@@ -1,0 +1,5 @@
+[INFO] Scanning for projects...
+[ERROR] COMPILATION ERROR :
+[ERROR] /workspace/src/main/java/com/example/BillingService.java:[42,13] cannot find symbol
+[ERROR] symbol:   variable missingReference
+[INFO] BUILD FAILURE

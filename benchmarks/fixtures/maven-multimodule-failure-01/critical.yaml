@@ -1,0 +1,10 @@
+must_include:
+  - "FAIL"
+  - "tests=5 failed=1 skipped=0"
+  - "com.example.ModuleBTest.fails"
+  - "ModuleBTest.java:77"
+must_not_claim:
+  - "PASS"
+identifiers:
+  - "com.example.ModuleBTest.fails"
+  - "ModuleBTest.java"

@@ -1,0 +1,184 @@
+import { spawn } from "node:child_process";
+import { createWriteStream, promises as fs } from "node:fs";
+import { finished } from "node:stream/promises";
+import type { CommandExecution, ExecutionSource, ParsedCommand } from "../../domain/types.js";
+import { createShortId } from "../storage/ids.js";
+import { ResultStore } from "../storage/store.js";
+import { normalizeEnvironment } from "../environment/normalize.js";
+import { classifyCommand } from "../security/classifier.js";
+import { StreamingRedactor } from "../redaction/stream-redactor.js";
+import { redactCommandArgs } from "../redaction/value.js";
+
+export interface RunOptions {
+  readonly sessionId: string;
+  readonly source?: ExecutionSource;
+  readonly timeoutMs?: number;
+  readonly killGraceMs?: number;
+  readonly store?: ResultStore;
+}
+
+/**
+ * Executes a finite child process while preserving exit code, signal, stdout and stderr.
+ * Redacted output is streamed directly to disk, so large logs do not have to live in memory.
+ */
+export async function runCommand(command: ParsedCommand, options: RunOptions): Promise<CommandExecution> {
+  const store = options.store ?? new ResultStore();
+  let resultId = "";
+  let resultPaths: Awaited<ReturnType<ResultStore["create"]>> | undefined;
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    resultId = createShortId();
+    try {
+      resultPaths = await store.create(options.sessionId, resultId);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+  }
+  if (!resultPaths) throw new Error("Unable to allocate a unique Mana result ID after 10 attempts.");
+  const normalized = normalizeEnvironment(command);
+  const securityClass = classifyCommand(command);
+  const startedAt = new Date();
+  const startedMs = performance.now();
+
+  const child = spawn(command.executable, [...command.args], {
+    cwd: command.cwd,
+    env: normalized.env,
+    stdio: ["ignore", "pipe", "pipe"],
+    shell: false,
+  });
+
+  const stdoutFile = createWriteStream(resultPaths.stdout, { encoding: "utf8" });
+  const stderrFile = createWriteStream(resultPaths.stderr, { encoding: "utf8" });
+  const stdoutRedactor = new StreamingRedactor();
+  const stderrRedactor = new StreamingRedactor();
+
+  child.stdout.pipe(stdoutRedactor).pipe(stdoutFile);
+  child.stderr.pipe(stderrRedactor).pipe(stderrFile);
+
+  let timedOut = false;
+  let escalationTimer: NodeJS.Timeout | undefined;
+  const timeout = options.timeoutMs
+    ? setTimeout(() => {
+        timedOut = true;
+        child.kill("SIGTERM");
+        escalationTimer = setTimeout(() => {
+          if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+        }, options.killGraceMs ?? 5_000);
+        escalationTimer.unref();
+      }, options.timeoutMs)
+    : undefined;
+  timeout?.unref();
+
+  let spawnError: Error | undefined;
+  const completion = await new Promise<{ exitCode: number | null; signal: NodeJS.Signals | null }>((resolve) => {
+    child.once("error", (error) => {
+      spawnError = error;
+      resolve({ exitCode: null, signal: null });
+    });
+    child.once("close", (exitCode, signal) => resolve({ exitCode, signal }));
+  });
+
+  if (timeout) clearTimeout(timeout);
+  if (escalationTimer) clearTimeout(escalationTimer);
+
+  // If spawn failed there may be no data, but the streams still need to close cleanly.
+  if (spawnError) {
+    stderrRedactor.end(`${spawnError.name}: ${spawnError.message}\n`);
+    stdoutRedactor.end();
+  }
+  await Promise.all([finished(stdoutFile), finished(stderrFile)]);
+
+  const execution: CommandExecution = {
+    id: resultId,
+    sessionId: options.sessionId,
+    source: options.source ?? "internal",
+    executable: command.executable,
+    args: redactCommandArgs(command.args),
+    cwd: command.cwd,
+    exitCode: completion.exitCode,
+    signal: completion.signal,
+    durationMs: Math.round(performance.now() - startedMs),
+    startedAt: startedAt.toISOString(),
+    finishedAt: new Date().toISOString(),
+    stdoutPath: resultPaths.stdout,
+    stderrPath: resultPaths.stderr,
+    normalizedEnvironment: normalized.applied,
+    securityClass,
+    timedOut,
+  };
+
+  await store.writeJson(resultPaths.metadata, execution);
+  await store.pruneIfDue();
+  return execution;
+}
+
+/**
+ * Runs an interactive or non-terminating command with inherited stdio.
+ * No output reduction is attempted; only process metadata is returned.
+ */
+export async function runPassthroughCommand(command: ParsedCommand, options: RunOptions): Promise<CommandExecution> {
+  const store = options.store ?? new ResultStore();
+  let resultId = "";
+  let resultPaths: Awaited<ReturnType<ResultStore["create"]>> | undefined;
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    resultId = createShortId();
+    try {
+      resultPaths = await store.create(options.sessionId, resultId);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+  }
+  if (!resultPaths) throw new Error("Unable to allocate a unique Mana result ID after 10 attempts.");
+  const normalized = normalizeEnvironment(command);
+  const startedAt = new Date();
+  const startedMs = performance.now();
+
+  const child = spawn(command.executable, [...command.args], {
+    cwd: command.cwd,
+    env: normalized.env,
+    stdio: "inherit",
+    shell: false,
+  });
+
+  const completion = await new Promise<{ exitCode: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
+    child.once("error", reject);
+    child.once("close", (exitCode, signal) => resolve({ exitCode, signal }));
+  });
+
+  await Promise.all([
+    fs.writeFile(resultPaths.stdout, "", "utf8"),
+    fs.writeFile(resultPaths.stderr, "", "utf8"),
+  ]);
+
+  const execution: CommandExecution = {
+    id: resultId,
+    sessionId: options.sessionId,
+    source: options.source ?? "cli",
+    executable: command.executable,
+    args: redactCommandArgs(command.args),
+    cwd: command.cwd,
+    exitCode: completion.exitCode,
+    signal: completion.signal,
+    durationMs: Math.round(performance.now() - startedMs),
+    startedAt: startedAt.toISOString(),
+    finishedAt: new Date().toISOString(),
+    stdoutPath: resultPaths.stdout,
+    stderrPath: resultPaths.stderr,
+    normalizedEnvironment: normalized.applied,
+    securityClass: classifyCommand(command),
+    timedOut: false,
+  };
+
+  await store.writeJson(resultPaths.metadata, execution);
+  return execution;
+}
+
+/** Reads both redacted result streams for reducer/CLI use. */
+export async function readExecutionOutput(execution: CommandExecution): Promise<{ stdout: string; stderr: string }> {
+  const [stdout, stderr] = await Promise.all([
+    fs.readFile(execution.stdoutPath, "utf8"),
+    fs.readFile(execution.stderrPath, "utf8"),
+  ]);
+  return { stdout, stderr };
+}

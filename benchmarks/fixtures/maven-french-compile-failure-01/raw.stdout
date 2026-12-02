@@ -1,0 +1,4 @@
+[INFO] Compilation de 42 fichiers source
+[ERREUR] /workspace/src/main/java/com/example/PaymentService.java:[54,21] symbole introuvable
+[ERREUR]   symbole : variable reference
+[ERREUR] ÉCHEC DE LA CONSTRUCTION

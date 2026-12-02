@@ -1,0 +1,201 @@
+# Mana Gate
+
+Mana Gate is a local **developer-tool intelligence layer for AI coding agents**.
+
+> Preserve evidence. Prefer structure. Send enough once. Measure everything.
+
+Instead of pushing thousands of lines of build/test/search output into Codex or Claude, Mana executes the developer tool, stores redacted evidence locally, extracts reliable structured information and returns a compact result with a short retrieval handle.
+
+## Current v0.1 scope
+
+Implemented foundation:
+
+- TypeScript / Node.js 22;
+- `mana run -- <command>` child-process runner;
+- exact exit-code/signal preservation;
+- streaming stdout/stderr redaction before storage;
+- private-key and split-token redaction protection;
+- short result IDs + unique-prefix and `last` retrieval;
+- redacted local RAW store with TTL/LRU retention;
+- per-session file locking;
+- environment-normalization metadata;
+- minimal MCP surface;
+- MCP security classification + allow-list;
+- bounded `grep` / `around` retrieval;
+- deterministic session state re-anchoring;
+- o200k BPE token counting (lazy-loaded);
+- Maven/Surefire/Failsafe reducer with stale-report protection;
+- `critical.yaml` benchmark truth harness;
+- Codex/Claude JSONL post-session coverage analyzer.
+
+Deferred until the Maven benchmark proves the core hypothesis:
+
+- true streaming-process supervision (`ng serve`, `tail -f`, etc.);
+- Git/`rg` specialized reducers;
+- Angular/Liquibase/PostgreSQL adapters;
+- embeddings / vector search;
+- local LLM distillation;
+- Rust rewrite.
+
+## Install for development
+
+```bash
+npm install
+npm run build
+npm test
+npm run bench:fixtures
+```
+
+Full check:
+
+```bash
+npm run check
+```
+
+## CLI
+
+Run a finite command through Mana:
+
+```bash
+mana run -- ./mvnw test
+```
+
+Retrieve targeted evidence:
+
+```bash
+mana result show last
+mana result grep last "SQLException"
+mana result around last "OrderSchedulerTest" 25
+```
+
+Human/debug full RAW access:
+
+```bash
+mana debug raw last
+```
+
+Metrics:
+
+```bash
+mana stats
+```
+
+Post-session adoption coverage:
+
+```bash
+mana coverage codex ~/.codex/sessions/<...>/rollout-....jsonl
+mana coverage claude ~/.claude/projects/<...>/<session>.jsonl
+```
+
+Repeated real-agent A/B benchmark summary (after collecting 3–5 runs per task/condition):
+
+```bash
+npm run bench:agent -- benchmarks/agent-runs.jsonl
+```
+
+The coverage metric counts shell/Mana **tool calls**, not individual shell subcommands hidden inside `&&`, pipes or shell scripts.
+
+Optional deterministic goal:
+
+```bash
+mana state goal "Fix duplicate scheduler execution"
+mana state
+```
+
+## MCP
+
+The MVP exposes a deliberately small surface:
+
+```text
+mana_run
+mana_result_grep
+mana_result_around
+mana_state
+```
+
+The MCP adapter contains no reducer/business logic. CLI and MCP call the same Mana Core services.
+
+### Security warning
+
+**Mana's MCP server does not inherit a coding agent's native shell sandbox or approval policy.**
+
+For this reason the MCP execution path:
+
+- rejects destructive commands;
+- rejects sensitive/interactive/streaming commands;
+- uses a strict allow-list;
+- sends unsupported commands back to the agent's normal shell path.
+
+The allow-list is **not a sandbox**. Maven builds can execute project code/plugins, so only enable MCP execution in trusted workspaces or an externally sandboxed environment.
+
+See [`docs/security.md`](docs/security.md).
+
+## Maven reducer
+
+Mana prefers machine-readable Surefire/Failsafe XML over parsing terminal prose.
+
+A report is trusted only when its modification time is newer than the command start time. This prevents a stale green report from a prior run from turning a current compilation failure into a false `PASS`.
+
+Success is intentionally tiny:
+
+```text
+[MAVEN]
+PASS
+tests=388 failed=0 skipped=2
+result=AB7KQ92M
+```
+
+Failure is intentionally more generous to avoid a second model turn:
+
+```text
+[MAVEN]
+FAIL
+tests=388 failed=1 skipped=2
+
+com.example.OrderSchedulerTest.shouldNotDoubleExecute
+org.opentest4j.AssertionFailedError: expected 1 but was 2
+at com.example.OrderSchedulerTest.shouldNotDoubleExecute(OrderSchedulerTest.java:184)
+
+result=AB7KQ92M
+```
+
+## Benchmark rule
+
+Mana is **not** successful merely because output is shorter.
+
+The v0.1 GO criteria are:
+
+```text
+critical evidence recall >= 99%
+invented identifiers = 0
+retrieval rate <= 25%
+model turns <= baseline
+coverage high enough to matter
+latency overhead acceptable
+```
+
+See [`docs/benchmark-protocol.md`](docs/benchmark-protocol.md).
+
+## Storage
+
+Default cache location:
+
+```text
+~/.cache/mana/
+```
+
+Override:
+
+```bash
+MANA_HOME=/custom/path
+```
+
+Default retention policy:
+
+```text
+14 days
+2 GiB
+LRU-like size eviction
+```
+
+Stored command output is redacted before persistence.

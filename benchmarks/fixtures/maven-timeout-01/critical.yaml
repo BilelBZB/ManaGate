@@ -1,0 +1,10 @@
+must_include:
+  - "UNKNOWN"
+  - "timed_out=true"
+  - "structured_reports=none_fresh"
+must_match:
+  - "^result=BENCH01$"
+must_not_claim:
+  - "PASS"
+  - "FAIL"
+identifiers: []

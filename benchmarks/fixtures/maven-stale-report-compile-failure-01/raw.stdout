@@ -1,0 +1,4 @@
+[INFO] Compiling 42 source files
+[ERROR] /workspace/src/main/java/com/example/OrderService.java:[81,17] cannot find symbol
+[ERROR]   symbol:   variable missingValue
+[INFO] BUILD FAILURE

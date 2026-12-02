@@ -1,0 +1,10 @@
+must_include:
+  - "com.example.OrderSchedulerTest.shouldNotDoubleExecute"
+  - "org.opentest4j.AssertionFailedError"
+  - "OrderSchedulerTest.java:184"
+  - "tests=1 failed=1 skipped=0"
+must_not_claim:
+  - "PASS"
+identifiers:
+  - "OrderSchedulerTest"
+  - "OrderSchedulerTest.java"

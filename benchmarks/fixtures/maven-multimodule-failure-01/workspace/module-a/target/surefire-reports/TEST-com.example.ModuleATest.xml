@@ -1,0 +1,5 @@
+<testsuite name="com.example.ModuleATest" tests="3" failures="0" errors="0" skipped="0">
+  <testcase classname="com.example.ModuleATest" name="one"/>
+  <testcase classname="com.example.ModuleATest" name="two"/>
+  <testcase classname="com.example.ModuleATest" name="three"/>
+</testsuite>

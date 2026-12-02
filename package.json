@@ -1,0 +1,43 @@
+{
+  "name": "mana-gate",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Developer-tool intelligence layer for AI coding agents.",
+  "type": "module",
+  "bin": {
+    "mana": "./dist/cli/index.js",
+    "mana-mcp": "./dist/mcp/server.js"
+  },
+  "scripts": {
+    "build": "node scripts/clean.mjs dist && tsc -p tsconfig.json",
+    "dev": "tsx src/cli/index.ts",
+    "mcp": "tsx src/mcp/server.ts",
+    "test": "node scripts/run-tests.mjs",
+    "bench:fixtures": "node scripts/run-benchmarks.mjs",
+    "check": "npm run typecheck && npm run build && npm test && npm run bench:fixtures",
+    "typecheck": "tsc -p tsconfig.dev.json",
+    "clean": "node scripts/clean.mjs dist .tmp-test .tmp-dist",
+    "prepack": "npm run build",
+    "bench:agent": "node scripts/run-agent-benchmark.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.17.0",
+    "fast-xml-parser": "^5.2.5",
+    "gpt-tokenizer": "^3.0.1",
+    "yaml": "^2.8.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^24.3.0",
+    "tsx": "^4.20.5",
+    "typescript": "^5.9.2"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "docs"
+  ]
+}

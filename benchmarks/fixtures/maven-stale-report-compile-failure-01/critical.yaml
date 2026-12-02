@@ -1,0 +1,10 @@
+must_include:
+  - "FAIL"
+  - "structured_reports=none_fresh"
+  - "OrderService.java:[81,17]"
+  - "cannot find symbol"
+must_not_claim:
+  - "tests=388"
+  - "PASS"
+identifiers:
+  - "OrderService.java"

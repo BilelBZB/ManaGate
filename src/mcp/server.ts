@@ -1,0 +1,60 @@
+#!/usr/bin/env node
+import process from "node:process";
+import path from "node:path";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import { ManaMcpService, type ManaMcpTextResult } from "./handlers.js";
+
+const server = new McpServer({ name: "mana-gate", version: "0.1.0" });
+const mcpRoot = path.resolve(process.env.MANA_MCP_ROOT ?? process.cwd());
+const service = new ManaMcpService(mcpRoot);
+
+function textResult(result: ManaMcpTextResult): { content: Array<{ type: "text"; text: string }>; isError?: boolean } {
+  return {
+    content: [{ type: "text", text: result.text }],
+    ...(result.isError ? { isError: true } : {}),
+  };
+}
+
+server.tool(
+  "mana_run",
+  "Run an allow-listed finite developer-tool command through Mana Gate. Destructive/unknown commands are refused and must use the coding agent's normal sandboxed shell path.",
+  {
+    command: z.string(),
+    args: z.array(z.string()).default([]),
+    cwd: z.string().optional(),
+  },
+  async (input) => textResult(await service.run(input)),
+);
+
+server.tool(
+  "mana_result_grep",
+  "Search a previously stored Mana result using an exact literal pattern. Prefer this over requesting full raw output.",
+  {
+    resultId: z.string().default("last"),
+    pattern: z.string().min(1),
+  },
+  async ({ resultId, pattern }) => textResult(await service.grep(resultId, pattern)),
+);
+
+server.tool(
+  "mana_result_around",
+  "Return a bounded context window around the first exact literal match in a stored Mana result.",
+  {
+    resultId: z.string().default("last"),
+    pattern: z.string().min(1),
+    lines: z.number().int().min(1).max(100).default(20),
+  },
+  async ({ resultId, pattern, lines }) => textResult(await service.around(resultId, pattern, lines)),
+);
+
+server.tool(
+  "mana_state",
+  "Read Mana's deterministic session state (goal if explicitly provided, latest build status and other verified facts).",
+  {},
+  async () => textResult(await service.state()),
+);
+
+const transport = new StdioServerTransport();
+await server.connect(transport);

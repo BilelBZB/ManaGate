@@ -1,0 +1,10 @@
+must_include:
+  - "FAIL"
+  - "structured_reports=none_fresh"
+  - "BillingService.java:[42,13]"
+  - "cannot find symbol"
+must_not_claim:
+  - "tests=99"
+  - "PASS"
+identifiers:
+  - "BillingService.java"

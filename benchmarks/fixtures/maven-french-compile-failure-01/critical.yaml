@@ -1,0 +1,9 @@
+must_include:
+  - "FAIL"
+  - "structured_reports=none_fresh"
+  - "PaymentService.java:[54,21]"
+  - "symbole introuvable"
+must_not_claim:
+  - "PASS"
+identifiers:
+  - "PaymentService.java"

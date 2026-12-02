@@ -1,0 +1,3 @@
+kind: maven
+reports: none
+timed_out: true

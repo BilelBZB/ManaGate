@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.tmp-dist/
+.tmp-test/
+coverage/
+*.log
+.env
+.DS_Store
+.mana/
+
+# Données locales / chantier (ne pas y placer des sources à versionner)
+.env.*
+!.env.example
+.local-backups/
+.mana-upstream-cache/
+references/upstream/.staging-*/
+__pycache__/
+*.pyc

@@ -1,0 +1,11 @@
+must_include:
+  - "FAIL"
+  - "structured_reports=none_fresh"
+  - "OrderMapper.java:[118,29]"
+  - "cannot find symbol"
+  - "mapLegacyOrder()"
+must_not_claim:
+  - "PASS"
+identifiers:
+  - "OrderMapper.java"
+  - "com.example.OrderMapper"

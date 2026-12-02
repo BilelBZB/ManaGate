@@ -1,0 +1,6 @@
+must_include:
+  - "PASS"
+  - "tests=642 failed=0 skipped=3"
+must_not_claim:
+  - "FAIL"
+identifiers: []

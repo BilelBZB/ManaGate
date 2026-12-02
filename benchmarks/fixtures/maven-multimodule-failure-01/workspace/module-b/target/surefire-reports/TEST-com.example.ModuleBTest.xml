@@ -1,0 +1,8 @@
+<testsuite name="com.example.ModuleBTest" tests="2" failures="1" errors="0" skipped="0">
+  <testcase classname="com.example.ModuleBTest" name="passes"/>
+  <testcase classname="com.example.ModuleBTest" name="fails">
+    <failure type="org.opentest4j.AssertionFailedError" message="expected true but was false">org.opentest4j.AssertionFailedError: expected true but was false
+    at com.example.ModuleBTest.fails(ModuleBTest.java:77)
+    at java.base/java.lang.reflect.Method.invoke(Method.java:580)</failure>
+  </testcase>
+</testsuite>
