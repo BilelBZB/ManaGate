@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 import { promises as fs } from "node:fs";
 import process from "node:process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseGraph, queryGraph } from "../core/graph/validate.js";
+import { parseCatalog, searchCatalog } from "../core/tools/catalog.js";
+import { readLocalText } from "../core/tools/read-local.js";
 import { executeManaCommand } from "../core/execution/execute.js";
 import { analyzeCoverage, type CoverageProvider } from "../core/coverage/analyzer.js";
 import { collectSessionStats } from "../core/metrics/stats.js";
@@ -23,6 +28,10 @@ Usage:
   mana coverage <codex|claude> <jsonl-file-or-directory>
   mana state
   mana state goal <text|--clear>
+  mana session hook                  # JSON on stdin; prints a scoped session ID
+  mana graph validate <graph.json>
+  mana graph query <graph.json> <query> [limit]
+  mana tools search <query> [catalog.md] [limit]
 `);
   process.exit(2);
 }
@@ -30,6 +39,39 @@ Usage:
 async function main(): Promise<void> {
   const [subcommand, ...rest] = process.argv.slice(2);
   const cwd = process.cwd();
+  if (subcommand === "session" && rest[0] === "hook") {
+    let input = "";
+    let bytes = 0;
+    process.stdin.setEncoding("utf8");
+    for await (const chunk of process.stdin) {
+      bytes += Buffer.byteLength(chunk as string);
+      if (bytes > 64 * 1024) throw new Error("Hook input too large");
+      input += chunk;
+    }
+    console.log(await resolveSessionId(cwd, undefined, undefined, input));
+    return;
+  }
+  if (subcommand === "graph") {
+    const [operation, file, query, limit] = rest;
+    if (!file || (operation !== "validate" && operation !== "query")) usage();
+    const graph = parseGraph(JSON.parse(await readLocalText(file)));
+    if (operation === "validate") console.log(JSON.stringify({status:"VALID", nodes:graph.nodes.length, edges:graph.edges.length}));
+    else {
+      if (!query) usage();
+      console.log(JSON.stringify(queryGraph(graph, query, limit === undefined ? 20 : Number(limit))));
+    }
+    return;
+  }
+  if (subcommand === "tools" && rest[0] === "search") {
+    const [, query, catalogPath, limit] = rest;
+    if (!query) usage();
+    const defaultCatalog = fileURLToPath(new URL("../../references/upstream/snapshots/public-apis/README.md", import.meta.url));
+    const file = path.resolve(catalogPath ?? process.env.MANA_API_CATALOG ?? defaultCatalog);
+    const catalog = parseCatalog(await readLocalText(file));
+    if (!catalog.entries.length) throw new Error("No API metadata parsed; check the catalog format and source");
+    console.log(JSON.stringify(searchCatalog(catalog,query,limit === undefined ? 10 : Number(limit))));
+    return;
+  }
   const sessionId = await resolveSessionId(cwd);
   const store = new ResultStore();
   const stateStore = new SessionStateStore(store.getHome());

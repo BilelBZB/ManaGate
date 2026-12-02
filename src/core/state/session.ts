@@ -4,6 +4,7 @@ import path from "node:path";
 import { createShortId } from "../storage/ids.js";
 import { getManaHome } from "../storage/paths.js";
 import { withFileLock } from "../locking/file-lock.js";
+import { deriveHookSessionId, resolveHookSessionId, validateExplicitSessionId } from "./hook-session.js";
 
 interface SessionPointer {
   readonly id: string;
@@ -31,8 +32,11 @@ export async function resolveSessionId(
   cwd = process.cwd(),
   home = getManaHome(),
   idleMs = DEFAULT_IDLE_MS,
+  hookInput = "",
 ): Promise<string> {
-  if (process.env.MANA_SESSION_ID) return process.env.MANA_SESSION_ID;
+  if (process.env.MANA_SESSION_ID) return validateExplicitSessionId(process.env.MANA_SESSION_ID);
+  const hookId = resolveHookSessionId(hookInput);
+  if (hookId) return deriveHookSessionId(cwd, hookId);
 
   const resolvedCwd = path.resolve(cwd);
   const workspaceDir = path.join(home, "workspaces", workspaceKey(resolvedCwd));

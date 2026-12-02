@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# Exact source snapshots must retain upstream bytes, even if an upstream file uses CRLF.
+references/upstream/snapshots/** -text

@@ -18,7 +18,12 @@
     "typecheck": "tsc -p tsconfig.dev.json",
     "clean": "node scripts/clean.mjs dist .tmp-test .tmp-dist",
     "prepack": "npm run build",
-    "bench:agent": "node scripts/run-agent-benchmark.mjs"
+    "bench:agent": "node scripts/run-agent-benchmark.mjs",
+    "upstream:plan": "node scripts/import-upstream.mjs --plan",
+    "upstream:fetch": "node scripts/import-upstream.mjs --fetch",
+    "upstream:import": "node scripts/import-upstream.mjs --import",
+    "upstream:verify": "node scripts/import-upstream.mjs --verify",
+    "publish:private": "node scripts/publish-private.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -38,6 +43,9 @@
   "files": [
     "dist",
     "README.md",
-    "docs"
+    "docs",
+    "references/upstream/snapshots/public-apis/README.md",
+    "references/upstream/snapshots/**/LICENSE*",
+    "references/upstream/snapshots/**/NOTICE"
   ]
 }

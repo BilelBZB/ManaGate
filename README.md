@@ -199,3 +199,38 @@ LRU-like size eviction
 ```
 
 Stored command output is redacted before persistence.
+
+## Reprise V2 (préparation locale)
+
+Le dépôt conserve le socle historique. Voir [état de reprise](docs/reprise/ETAT_REPRISE.md), [prompt Codex complet](docs/reprise/PROMPT_CODEX_FINAL.md) et [architecture cible](docs/reprise/ARCHITECTURE_V2.md).
+
+Nouveaux incréments :
+- adaptation ECC pour l'identifiant de session de hook, haché par workspace ;
+- adaptation Graphify pour valider et interroger un graphe JSON existant (pas encore un extracteur AST) ;
+- filtre Liquibase adapté de RTK avec conservation du RAW, protection des erreurs et références de lignes ;
+- catalogue Public APIs : import Markdown, recherche locale et résultats bornés (aucun appel HTTP automatique).
+
+Après installation et build (`npm install`, `npm run check`), exemples :
+
+```bash
+mana session hook
+mana graph validate graph.json
+mana graph query graph.json ClientController 10
+mana tools search "weather" /path/to/public-apis.md 10
+mana run -- liquibase status
+```
+
+La première commande attend un JSON de hook sur stdin. Ne pas l'utiliser comme une réécriture automatique des commandes natives ; l'intégration client reste à tester. Le catalogue intégral sera disponible après import.
+
+Acquisition et vérification des sources :
+
+```bash
+npm run upstream:plan
+npm run upstream:verify
+npm run upstream:fetch -- ecc graphify rtk public-apis
+npm run upstream:import -- ecc graphify rtk public-apis
+```
+
+`upstream:fetch` sans identifiant récupère les neuf arbres épinglés dans un cache Git bare local, peu profond ; `upstream:import` copie les fichiers sélectionnés dans le dépôt (aucun checkout ni exécution). Compléter progressivement `references/upstream/import-plan.json` pour les autres composants. Les snapshots exacts sont à distinguer du code adapté. Le cache d'acquisition est ignoré par Git.
+
+Publication privée prévue : `node scripts/publish-private.mjs` (simulation), puis `node scripts/publish-private.mjs --execute` depuis le compte `BilelBZB` authentifié avec `gh`. Le script refuse un autre compte, un autre dépôt, une destination publique ou un push non fast-forward. Aucun push n'a été exécuté dans le conteneur de reprise.

@@ -1,0 +1,274 @@
+TAP version 13
+# Subtest: median handles odd and even samples
+ok 1 - median handles odd and even samples
+  ---
+  duration_ms: 0.791151
+  type: 'test'
+  ...
+# Subtest: agent benchmark compares task conditions using medians
+ok 2 - agent benchmark compares task conditions using medians
+  ---
+  duration_ms: 1.933866
+  type: 'test'
+  ...
+# Subtest: agent benchmark refuses under-repeated task conditions
+ok 3 - agent benchmark refuses under-repeated task conditions
+  ---
+  duration_ms: 0.495402
+  type: 'test'
+  ...
+# Subtest: counts modern Codex shell and Mana tool calls
+ok 4 - counts modern Codex shell and Mana tool calls
+  ---
+  duration_ms: 6.615261
+  type: 'test'
+  ...
+# Subtest: counts Claude Bash and Mana tool_use blocks
+ok 5 - counts Claude Bash and Mana tool_use blocks
+  ---
+  duration_ms: 4.800176
+  type: 'test'
+  ...
+# Subtest: short IDs avoid ambiguous characters
+ok 6 - short IDs avoid ambiguous characters
+  ---
+  duration_ms: 1.496372
+  type: 'test'
+  ...
+# Subtest: stale lock from dead PID is reclaimed
+ok 7 - stale lock from dead PID is reclaimed
+  ---
+  duration_ms: 6.104416
+  type: 'test'
+  ...
+# Subtest: an old lock owned by a live process is never reclaimed
+ok 8 - an old lock owned by a live process is never reclaimed
+  ---
+  duration_ms: 74.162584
+  type: 'test'
+  ...
+# Subtest: redacts a GitHub token split over stream boundaries
+ok 9 - redacts a GitHub token split over stream boundaries
+  ---
+  duration_ms: 3.528786
+  type: 'test'
+  ...
+# Subtest: never emits a long PEM private key even when it exceeds overlap
+ok 10 - never emits a long PEM private key even when it exceeds overlap
+  ---
+  duration_ms: 2.05556
+  type: 'test'
+  ...
+# Subtest: redacts credentials embedded in database URIs
+ok 11 - redacts credentials embedded in database URIs
+  ---
+  duration_ms: 0.802939
+  type: 'test'
+  ...
+# Subtest: redacts labeled API keys and OpenAI/Anthropic-style sk tokens
+ok 12 - redacts labeled API keys and OpenAI/Anthropic-style sk tokens
+  ---
+  duration_ms: 0.747915
+  type: 'test'
+  ...
+# Subtest: retention removes expired results across sessions
+ok 13 - retention removes expired results across sessions
+  ---
+  duration_ms: 10.241916
+  type: 'test'
+  ...
+# Subtest: runner preserves stdout, stderr and exact exit code
+ok 14 - runner preserves stdout, stderr and exact exit code
+  ---
+  duration_ms: 49.119617
+  type: 'test'
+  ...
+# Subtest: runner marks timeout and terminates a non-ending finite process
+ok 15 - runner marks timeout and terminates a non-ending finite process
+  ---
+  duration_ms: 119.415578
+  type: 'test'
+  ...
+# Subtest: runner redacts secret-bearing command arguments in persisted metadata
+ok 16 - runner redacts secret-bearing command arguments in persisted metadata
+  ---
+  duration_ms: 37.074205
+  type: 'test'
+  ...
+# Subtest: runner redacts separate sensitive flag values in persisted metadata
+ok 17 - runner redacts separate sensitive flag values in persisted metadata
+  ---
+  duration_ms: 35.649532
+  type: 'test'
+  ...
+# Subtest: runner records a spawn failure as UNKNOWN-compatible metadata without hanging
+ok 18 - runner records a spawn failure as UNKNOWN-compatible metadata without hanging
+  ---
+  duration_ms: 9.722817
+  type: 'test'
+  ...
+# Subtest: destructive git force push is classified and denied through MCP
+ok 19 - destructive git force push is classified and denied through MCP
+  ---
+  duration_ms: 1.011435
+  type: 'test'
+  ...
+# Subtest: read-only git diff is MCP allow-listed
+ok 20 - read-only git diff is MCP allow-listed
+  ---
+  duration_ms: 1.347876
+  type: 'test'
+  ...
+# Subtest: safe Maven test is allow-listed but deploy is not
+ok 21 - safe Maven test is allow-listed but deploy is not
+  ---
+  duration_ms: 0.275257
+  type: 'test'
+  ...
+# Subtest: watch/serve processes are classified as streaming
+ok 22 - watch/serve processes are classified as streaming
+  ---
+  duration_ms: 0.116006
+  type: 'test'
+  ...
+# Subtest: arbitrary shell is not MCP allow-listed
+ok 23 - arbitrary shell is not MCP allow-listed
+  ---
+  duration_ms: 0.100793
+  type: 'test'
+  ...
+# Subtest: docker follow and editor-opening git commit are not treated as finite
+ok 24 - docker follow and editor-opening git commit are not treated as finite
+  ---
+  duration_ms: 0.250961
+  type: 'test'
+  ...
+# Subtest: MCP path guard keeps execution inside its configured root
+ok 25 - MCP path guard keeps execution inside its configured root
+  ---
+  duration_ms: 0.365114
+  type: 'test'
+  ...
+# Subtest: session identity is stable per workspace and isolated across workspaces
+ok 26 - session identity is stable per workspace and isolated across workspaces
+  ---
+  duration_ms: 19.091588
+  type: 'test'
+  ...
+# Subtest: expired workspace session rotates while preserving workspace isolation
+ok 27 - expired workspace session rotates while preserving workspace isolation
+  ---
+  duration_ms: 7.917277
+  type: 'test'
+  ...
+# Subtest: state emits full header on change then compact unchanged marker
+ok 28 - state emits full header on change then compact unchanged marker
+  ---
+  duration_ms: 8.691483
+  type: 'test'
+  ...
+# Subtest: stats distinguish MCP retrievals from total retrievals
+ok 29 - stats distinguish MCP retrievals from total retrievals
+  ---
+  duration_ms: 11.696594
+  type: 'test'
+  ...
+# Subtest: last alias follows execution time, not LRU touch time
+ok 30 - last alias follows execution time, not LRU touch time
+  ---
+  duration_ms: 10.742887
+  type: 'test'
+  ...
+# Subtest: result directory creation is exclusive
+ok 31 - result directory creation is exclusive
+  ---
+  duration_ms: 5.654102
+  type: 'test'
+  ...
+# Subtest: ECC port prefers explicit hook ID, safely falls back
+ok 32 - ECC port prefers explicit hook ID, safely falls back
+  ---
+  duration_ms: 1.05383
+  type: 'test'
+  ...
+# Subtest: hook identity is workspace-scoped and safe even with path-like input
+ok 33 - hook identity is workspace-scoped and safe even with path-like input
+  ---
+  duration_ms: 0.697429
+  type: 'test'
+  ...
+# Subtest: explicit session overrides reject traversal and Windows device names
+ok 34 - explicit session overrides reject traversal and Windows device names
+  ---
+  duration_ms: 0.485957
+  type: 'test'
+  ...
+# Subtest: session resolver integrates explicit hook payload without persisting raw ID
+ok 35 - session resolver integrates explicit hook payload without persisting raw ID
+  ---
+  duration_ms: 0.284091
+  type: 'test'
+  ...
+# Subtest: RTK port removes known boilerplate and preserves original line numbers
+ok 36 - RTK port removes known boilerplate and preserves original line numbers
+  ---
+  duration_ms: 1.230878
+  type: 'test'
+  ...
+# Subtest: failed process retains every stdout line
+ok 37 - failed process retains every stdout line
+  ---
+  duration_ms: 0.16468
+  type: 'test'
+  ...
+# Subtest: critical message overrides boilerplate filter; no cap drops errors
+ok 38 - critical message overrides boilerplate filter; no cap drops errors
+  ---
+  duration_ms: 0.226814
+  type: 'test'
+  ...
+# Subtest: Graphify port accepts valid graph and preserves confidence in results
+ok 39 - Graphify port accepts valid graph and preserves confidence in results
+  ---
+  duration_ms: 0.637578
+  type: 'test'
+  ...
+# Subtest: Graphify port accepts links alias and rejects malformed/duplicate/dangling endpoints
+ok 40 - Graphify port accepts links alias and rejects malformed/duplicate/dangling endpoints
+  ---
+  duration_ms: 0.631379
+  type: 'test'
+  ...
+# Subtest: catalog parser accepts only valid web links, rejects embedded credentials and counts errors
+ok 41 - catalog parser accepts only valid web links, rejects embedded credentials and counts errors
+  ---
+  duration_ms: 1.390901
+  type: 'test'
+  ...
+# Subtest: catalog search is bounded and deterministic; no network call
+ok 42 - catalog search is bounded and deterministic; no network call
+  ---
+  duration_ms: 0.78377
+  type: 'test'
+  ...
+# Subtest: local read limits input size and preserves valid content
+ok 43 - local read limits input size and preserves valid content
+  ---
+  duration_ms: 10.107321
+  type: 'test'
+  ...
+# Subtest: original RTK fixture cases are preserved; empty output never invents success
+ok 44 - original RTK fixture cases are preserved; empty output never invents success
+  ---
+  duration_ms: 0.880166
+  type: 'test'
+  ...
+1..44
+# tests 44
+# suites 0
+# pass 44
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 421.09179

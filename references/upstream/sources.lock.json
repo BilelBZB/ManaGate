@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "purpose": "Sources de référence pour reprise directe et intégration dans Mana Gate. Révisions vérifiées par les API GitHub ; les arbres ne sont pas inclus dans le ZIP initial.",
+  "sources": [
+    {"id":"graphify","repo":"Graphify-Labs/graphify","branch":"v8","commit":"9d5aaf128f36a4b58fdff617434b3fb114dbbd19","mode":"full_candidate","target":"graph","focus":"AST, index, recherche structurelle, provenance, tests ; vérifier les sous-arbres et exclure les services cloud non nécessaires"},
+    {"id":"ecc","repo":"affaan-m/ECC","branch":"main","commit":"4adeee6732a12d1540f49a4d50a38ce8c97f9a53","mode":"full_candidate","target":"memory,skills,integrations","focus":"hooks, skills, checkpoints, tests, workflows, mémoire"},
+    {"id":"rtk","repo":"rtk-ai/rtk","branch":"develop","commit":"c089965bb45fab320403b5f560969d92b22b4f65","mode":"selected_only","target":"reducers,integrations","focus":"édition OSS Apache : filtres de commandes, hooks et tests ; exclure moteur et proxy soumis aux restrictions"},
+    {"id":"distill","repo":"samuelfaj/distill","branch":"main","commit":"0f2dd0ad7f6a1e24971c6017fb6c68f9c4f9a460","mode":"full_candidate","target":"context,reducers","focus":"sélection, réduction, retrieval, workflows ; pas de modèle secondaire obligatoire"},
+    {"id":"codex","repo":"openai/codex","branch":"main","commit":"40f961b069b0a64df138a55ab393fc4803b76778","mode":"full_candidate","target":"integrations/codex,context,metrics","focus":"interfaces, hooks, tool search, compaction, métriques ; pas de fork client obligatoire"},
+    {"id":"claude-plugins","repo":"anthropics/claude-plugins-official","branch":"main","commit":"e599fbcef8b361848e833ec5e3f5de10f450dac7","mode":"selected_only","target":"integrations/claude,skills","focus":"plugins officiels et hooks réutilisables, vérifier les auteurs et notices par composant"},
+    {"id":"anthropic-skills","repo":"anthropics/skills","branch":"main","commit":"6e83444ffacecd38b93d1be8381967de84a427f6","mode":"selected_only","target":"skills","focus":"skills et scripts dont la reprise est autorisée, vérifier les conditions propres aux dossiers"},
+    {"id":"public-apis","repo":"public-apis/public-apis","branch":"master","commit":"8651fc26f9a37fe2cb2cd257082484691efdc730","mode":"full_candidate","target":"tools/catalog","focus":"catalogue, format, validation, tests ; ne pas appeler les API automatiquement"},
+    {"id":"mcp-typescript-sdk","repo":"modelcontextprotocol/typescript-sdk","branch":"main","commit":"5ee54ee30ddc00a914a3d981880f87fdce0e6246","mode":"full_candidate","target":"mcp","focus":"contrats, tests protocolaires, compatibilité avec SDK existant"}
+  ],
+  "documentary_references": [
+    {"url":"https://code.claude.com/docs/en/overview","purpose":"Interfaces officielles Claude Code, compaction, permissions et hooks"},
+    {"url":"https://modelcontextprotocol.io/","purpose":"Spécification MCP"},
+    {"url":"https://github.com/codeaashu/claude-code","purpose":"Référence historique seulement : ne pas récupérer ni incorporer le miroir propriétaire divulgué sans autorisation"}
+  ]
+}

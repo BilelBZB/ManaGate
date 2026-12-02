@@ -4,6 +4,7 @@ import { runCommand, runPassthroughCommand } from "../process/runner.js";
 import { ResultStore } from "../storage/store.js";
 import { isMaven, prepareMaven } from "../../strategies/maven.js";
 import { reduceGeneric } from "../../reducers/generic/reducer.js";
+import { isLiquibase, reduceLiquibase } from "../../reducers/liquibase/reducer.js";
 import { finalizeResult } from "../result/finalize.js";
 
 export interface ExecuteOptions {
@@ -50,7 +51,7 @@ export async function executeManaCommand(command: ParsedCommand, options: Execut
   const reducerStarted = performance.now();
   const baseReduced = isMaven(prepared)
     ? await (await import("../../reducers/maven/reducer.js")).reduceMaven(execution)
-    : await reduceGeneric(execution);
+    : isLiquibase(prepared) ? await reduceLiquibase(execution) : await reduceGeneric(execution);
   const reduced = {
     ...baseReduced,
     reducerMs: Math.round((performance.now() - reducerStarted) * 10) / 10,

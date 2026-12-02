@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "purpose": "Initial reviewed import selection. Expand with relevant source directories and their tests/notices in Codex after retrieving the pinned trees; no repository is an external runtime dependency.",
+  "imports": {
+    "graphify": ["LICENSE", "LICENSE-MIT", "NOTICE", "graphify/validate.py"],
+    "ecc": ["LICENSE", "scripts/lib/hook-session.js"],
+    "rtk": ["LICENSE", "src/filters/liquibase.toml", "src/filters/spring-boot.toml"],
+    "public-apis": ["LICENSE", "README.md", "scripts/validate/format.py", "scripts/validate/links.py", "scripts/tests/test_validate_links.py"]
+  },
+  "pending_selection": ["distill", "codex", "claude-plugins", "anthropic-skills", "mcp-typescript-sdk"],
+  "notes": "Retrieval is not execution. Extend selection in reviewable commits; do not copy proprietary leaked material or restricted engine/proxy; preserve attribution. No nested git repositories or submodules are created in snapshots."
+}

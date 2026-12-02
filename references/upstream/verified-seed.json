@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "verification": "Git blob SHA-1 matches the blobs retrieved individually via GitHub API",
+  "files": [
+    {
+      "source": "ecc",
+      "path": "LICENSE",
+      "gitBlob": "b832b6f642312312367c07688dc7426db40a82ed"
+    },
+    {
+      "source": "ecc",
+      "path": "scripts/lib/hook-session.js",
+      "gitBlob": "ad53d08f17d65f9aa489c825ce1c62b4a9b762ef"
+    },
+    {
+      "source": "graphify",
+      "path": "LICENSE",
+      "gitBlob": "d645695673349e3947e8e5ae42332d0ac3164cd7"
+    },
+    {
+      "source": "graphify",
+      "path": "LICENSE-MIT",
+      "gitBlob": "b1d9746fb5c6c39fd502e2ebe432a12ad9a097f3"
+    },
+    {
+      "source": "graphify",
+      "path": "NOTICE",
+      "gitBlob": "791bf88bb1e50572902dbbe9228153ea29846adf"
+    },
+    {
+      "source": "graphify",
+      "path": "graphify/validate.py",
+      "gitBlob": "262459d7425185253d6fdcd282e923924ee1b3b7"
+    },
+    {
+      "source": "public-apis",
+      "path": "LICENSE",
+      "gitBlob": "196b23b178fbf71317fc55c3d3e01d481b5760e5"
+    },
+    {
+      "source": "rtk",
+      "path": "LICENSE",
+      "gitBlob": "fb19f9923f93b788a02245f9a27f552aa7acb6ef"
+    },
+    {
+      "source": "rtk",
+      "path": "src/filters/liquibase.toml",
+      "gitBlob": "12d068f3fd7f7180245312766e9ecf94dbe0f120"
+    }
+  ]
+}
