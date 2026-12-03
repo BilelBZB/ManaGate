@@ -213,10 +213,16 @@ pub fn run_scoped(
     let candidate = body
         .filter(|s| {
             s != &out
-                && out
+                && (!matches!(
+                    route,
+                    registry::Route::Status
+                        | registry::Route::Diff
+                        | registry::Route::Profile(_)
+                        | registry::Route::Postgres
+                ) || out
                     .lines()
                     .filter(|l| registry::CRITICAL.is_match(l))
-                    .all(|l| s.contains(l))
+                    .all(|l| s.contains(l.trim())))
         })
         .and_then(|body| {
             let family = command.to_uppercase();
