@@ -47,7 +47,21 @@ for(const policy of ["memory","store"]){
   assert.equal(oversized.code,7);assert.equal(oversized.stdout,"plain row\n".repeat(70000));
   assert.equal(oversized.stderr,"SQLSTATE 42P01 token=[REDACTED]\n");
 }
-assert.equal((await fs.readdir(root)).length,ids.length+1);
+const oversizedId=(await fs.readdir(root)).find(id=>!ids.includes(id)&&id!=="FFFFFFFF");
+assert.ok(oversizedId);
+assert.equal((await run(["recall",oversizedId,"stdout"])).stdout,"plain row\n".repeat(70000));
+assert.equal((await run(["recall",oversizedId,"stderr"])).stdout,"SQLSTATE 42P01 token=[REDACTED]\n");
+assert.equal((await run(["recall",oversizedId,"stdout"],{MANA_NATIVE_SESSION:"separate"})).stdout,"");
+const auto=await capture("auto");assert.equal(auto.code,0);assert.match(auto.stdout,/result=[A-F0-9]{8}/);
+const hidden=await capture("auto",{MANA_HOME:invalid});assert.equal(hidden.code,0);assert.equal(hidden.stdout,refused.stdout);
+const cleanHome=path.join(work,"clean-proofs");
+await exec("git",["init","-q"],{cwd:work});
+const short=await run(["capture","auto","git","diff"],{MANA_HOME:cleanHome});
+assert.equal(short.code,0);assert.equal(short.stdout,"");assert.equal(await fs.stat(cleanHome).catch(()=>null),null);
+await run(["capture","store","git","diff"],{MANA_HOME:cleanHome});
+assert.equal((await fs.readdir(path.join(cleanHome,"sessions","LAB","results"))).length,1);
+const isolated=await capture("auto",{MANA_NATIVE_SESSION:"mission_2",FIXTURE_EXIT:"2"});
+assert.equal(isolated.code,2);assert.equal((await fs.readdir(path.join(home,"sessions","mission_2","results"))).length,1);
 const executions=(await fs.readFile(path.join(work,"counter"),"utf8")).length;
-assert.equal(executions,9);
-console.log(JSON.stringify({concurrentCaptures:ids.length,recovered:ids.length,rejectedCorruptProof:true,storageFailureDeliveredRaw:true,oversizePolicies:["memory","store"],bytesPerOversizeStdout:700000,expectedExit:7,childExecutions:executions},null,2));
+assert.equal(executions,12);
+console.log(JSON.stringify({selectivePersistence:true,largeExplicitProofRecovered:true,sessionIsolation:true,concurrentCaptures:ids.length,recovered:ids.length,rejectedCorruptProof:true,storageFailureDeliveredRaw:true,oversizePolicies:["memory","store"],bytesPerOversizeStdout:700000,expectedExit:7,childExecutions:executions},null,2));

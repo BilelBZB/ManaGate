@@ -2,7 +2,7 @@
 use regex::Regex;
 use serde::Deserialize;
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 #[derive(Deserialize)]
 pub struct Rule {
@@ -18,6 +18,10 @@ struct Message {
 #[derive(Deserialize)]
 pub struct Spec {
     pub command: String,
+    #[serde(skip)]
+    compiled: OnceLock<Result<Stages, regex::Error>>,
+    #[serde(skip)]
+    matcher: OnceLock<Result<Regex, regex::Error>>,
     strip: Vec<String>,
     keep: Vec<String>,
     matches: Vec<Message>,
@@ -29,6 +33,22 @@ pub struct Spec {
     max: usize,
     width: usize,
     empty: String,
+}
+struct Stages {
+    strip: Vec<Regex>, keep: Vec<Regex>, replace: Vec<Regex>,
+    matches: Vec<(Regex, Option<Regex>)>,
+}
+impl Spec {
+    fn stages(&self) -> Result<&Stages, regex::Error> {
+        self.compiled.get_or_init(|| {
+            let list = |v: &[String]| v.iter().map(|p| Regex::new(p)).collect::<Result<Vec<_>, _>>();
+            Ok(Stages {
+                strip: list(&self.strip)?, keep: list(&self.keep)?,
+                replace: self.replace.iter().map(|r| Regex::new(&r.pattern)).collect::<Result<_,_>>()?,
+                matches: self.matches.iter().map(|r| Ok((Regex::new(&r.pattern)?,r.unless.as_deref().map(Regex::new).transpose()?))).collect::<Result<_,regex::Error>>()?,
+            })
+        }).as_ref().map_err(Clone::clone)
+    }
 }
 #[derive(Deserialize)]
 pub struct Policy {
@@ -69,38 +89,21 @@ pub fn redact(raw: &str) -> String {
     text
 }
 pub fn body(raw: &str, s: &Spec) -> Result<String, regex::Error> {
-    let mut text = if s.ansi {
-        ANSI.replace_all(raw, "").into_owned()
-    } else {
-        raw.to_owned()
-    };
+    let stages = s.stages()?;
+    let text = if s.ansi { ANSI.replace_all(raw, "") } else { std::borrow::Cow::Borrowed(raw) };
     let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
-    for rule in &s.replace {
-        let re = Regex::new(&rule.pattern)?;
+    for (rule, re) in s.replace.iter().zip(&stages.replace) {
         for line in &mut lines {
-            *line = re.replace_all(line, &*rule.replacement).into_owned();
+            if let std::borrow::Cow::Owned(new) = re.replace_all(line, rule.replacement.as_str()) { *line = new; }
         }
     }
-    text = lines.join("\n");
-    for rule in &s.matches {
-        if Regex::new(&rule.pattern)?.is_match(&text)
-            && !rule
-                .unless
-                .as_ref()
-                .map(|p| Regex::new(p).map(|r| r.is_match(&text)))
-                .transpose()?
-                .unwrap_or(false)
-        {
-            return Ok(rule.message.clone());
+    if !stages.matches.is_empty() {
+        let joined = lines.join("\n");
+        for (rule, (pattern, unless)) in s.matches.iter().zip(&stages.matches) {
+            if pattern.is_match(&joined) && !unless.as_ref().is_some_and(|r| r.is_match(&joined)) { return Ok(rule.message.clone()); }
         }
     }
-    let compile = |p: &[String]| {
-        p.iter()
-            .map(|v| Regex::new(v))
-            .collect::<Result<Vec<_>, _>>()
-    };
-    let strip = compile(&s.strip)?;
-    let keep = compile(&s.keep)?;
+    let (strip, keep) = (&stages.strip, &stages.keep);
     lines.retain(|l| {
         !strip.iter().any(|r| r.is_match(l))
             && (keep.is_empty() || keep.iter().any(|r| r.is_match(l)))
@@ -147,7 +150,7 @@ pub fn route(command: &str, args: &[String]) -> Option<&'static str> {
         .iter()
         .find(|name| {
             command == "g++"
-                || Regex::new(&POLICY.profiles[*name].command).is_ok_and(|r| r.is_match(&rendered))
+                || { let spec = &POLICY.profiles[*name]; spec.matcher.get_or_init(|| Regex::new(&spec.command)).as_ref().is_ok_and(|r| r.is_match(&rendered)) }
         })
         .map(String::as_str)
 }

@@ -28,6 +28,11 @@ for(const [executable,args] of [["make",[]],["docker",["ps"]],["pnpm",["nx","bui
   add("","route/"+executable,{executable,args});
 }
 for(const [i,t] of ["plain","AKIAABCDEFGHIJKLMNOP","ghp_"+"q".repeat(36),"token=synth&db=test","postgresql://alice:sample@unit.invalid/db","Bearer aaaabbbbccccddddeeee","-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----","-----BEGIN PRIVATE KEY-----\nabc","réservé","re\u0301serve\u0301","عربي 中文 😀","<|endoftext|>"].entries())add(t,"edge/"+i);
+// Independent tokenizer oracle. Exercise ASCII split boundaries and fallback on long pieces.
+let seed=903;const next=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)>>>8);
+const syllables=["AB","foo","A","5","1234","\r","\n","/","."," ", "\v","\f","\t","\0", "é", "LL", "it\u0027s", "\u0027RE", " !?/", "   ", "]]-"];
+for(let i=0;i<1024;i++){let t="";for(let j=0;j<20;j++)t+=syllables[next()%syllables.length];add(t,"split/"+i);}
+for(let i=0;i<128;i++)add(String.fromCharCode(i).repeat(5)+" Foo123\n","ascii/"+i);
 const maven=[];
 for(const fixture of (await fs.readdir("benchmarks/fixtures")).sort()){
   const dir="benchmarks/fixtures/"+fixture+"/";

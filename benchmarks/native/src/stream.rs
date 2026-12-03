@@ -210,3 +210,16 @@ impl<W: Write> Write for Capture<W> {
         self.target.flush()
     }
 }
+
+pub struct Tee<'a,W> {
+    pub output: &'a mut W,
+    pub evidence: Option<&'a mut crate::proof::Channel>,
+}
+impl<W: Write> Write for Tee<'_,W> {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        let n = self.output.write(data)?;
+        if let Some(channel) = self.evidence.as_mut() { channel.record(&data[..n]); }
+        Ok(n)
+    }
+    fn flush(&mut self) -> io::Result<()> { self.output.flush() }
+}

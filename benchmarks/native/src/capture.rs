@@ -1,101 +1,19 @@
 //! Restricted experiment, never installed as an agent tool. Argv stays separate, with no shell.
-use crate::{filters, stream};
+use crate::{explore, filters, proof, stream};
 use regex::Regex;
-use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
-use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::LazyLock;
-use std::time::{SystemTime, UNIX_EPOCH};
-
 type Error = Box<dyn std::error::Error>;
 const LIMIT: usize = 512 * 1024;
-fn hash(data: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(data))
-}
-fn identity(out: &str, err: &str) -> String {
-    hash(format!("{}:{}", hash(out.as_bytes()), hash(err.as_bytes())).as_bytes())
-}
-fn bounded(mut input: impl Read) -> io::Result<String> {
-    let mut bytes = Vec::new();
-    input
-        .by_ref()
-        .take((LIMIT + 1) as u64)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() > LIMIT {
-        io::copy(&mut input, &mut io::sink())?;
-        return Err(io::Error::other(
-            "native laboratory stream exceeded 512 KiB",
-        ));
-    }
-    String::from_utf8(bytes).map_err(|_| io::Error::other("native laboratory requires UTF-8"))
-}
-fn private_write(path: PathBuf, bytes: &[u8]) -> io::Result<()> {
-    let mut options = OpenOptions::new();
-    options.create_new(true).write(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()
-}
-fn directory(root: &Path) -> PathBuf {
-    root.join("sessions").join("LAB").join("results")
-}
-fn persist(
-    root: &Path,
-    out: &str,
-    err: &str,
-    exit: i32,
-    command: &str,
-    sub: &str,
-) -> Result<String, Error> {
-    fs::create_dir_all(directory(root))?;
-    for n in 0..16 {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-        let id = hash(format!("{}-{now}-{n}", std::process::id()).as_bytes())[..8].to_uppercase();
-        let dir = directory(root).join(&id);
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        match builder.create(&dir) {
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-            res => res?,
-        }
-        private_write(dir.join("stdout.log"), out.as_bytes())?;
-        private_write(dir.join("stderr.log"), err.as_bytes())?;
-        // A result is published only after both streams and the commit marker are durable.
-        let meta = json!({"id":id,"sessionId":"LAB","executable":command,"args":[sub],"exitCode":exit,"rawSha256":identity(out,err)});
-        private_write(dir.join("metadata.json"), &serde_json::to_vec(&meta)?)?;
-        return Ok(id);
-    }
-    Err("result collision".into())
-}
 pub fn recover(root: &Path, id: &str, stream: &str) -> Result<String, Error> {
-    if id.len() != 8
-        || !id.bytes().all(|b| b.is_ascii_hexdigit())
-        || !["stdout", "stderr"].contains(&stream)
-    {
-        return Err("invalid laboratory reference".into());
-    }
-    let dir = directory(root).join(id);
-    let meta: Value = serde_json::from_slice(&fs::read(dir.join("metadata.json"))?)?;
-    let out = bounded(fs::File::open(dir.join("stdout.log"))?)?;
-    let err = bounded(fs::File::open(dir.join("stderr.log"))?)?;
-    if meta["id"] != id || meta["rawSha256"] != identity(&out, &err) {
-        return Err("evidence integrity mismatch".into());
-    }
-    Ok(if stream == "stdout" { out } else { err })
+    let mut text = String::new();
+    proof::verified(root,id,stream)?.take((LIMIT+1) as u64).read_to_string(&mut text)?;
+    if text.len() > LIMIT { return Err("preview exceeds memory budget; use recall".into()); }
+    Ok(text)
 }
-fn status(raw: &str) -> Option<String> {
+fn status_body(raw: &str) -> Option<String> {
     let lines = raw.split('\n').collect::<Vec<_>>();
     let start = lines.iter().position(|l| *l == "Untracked files:")?;
     let first = (start + 1..lines.len()).find(|&i| lines[i].starts_with('\t'))?;
@@ -180,99 +98,89 @@ pub struct Observation {
     pub stderr: String,
     pub exit: i32,
 }
-fn collect(input: impl Read, target: impl Write, limit: usize) -> io::Result<(String, bool)> {
+fn collect(input: impl Read, target: impl Write, limit: usize, evidence: Option<&mut proof::Channel>) -> io::Result<(String, bool)> {
     let mut buffer = stream::Capture::new(target, limit);
-    stream::copy(input, &mut buffer)?;
+    let mut tee = stream::Tee { output: &mut buffer, evidence };
+    stream::copy(input, &mut tee)?;
     Ok((
         String::from_utf8(buffer.bytes).map_err(|_| io::Error::other("invalid UTF-8"))?,
         buffer.streamed,
     ))
 }
-pub fn run(
-    args: &[String],
-    count: impl Fn(&str) -> usize,
-    cli: bool,
-) -> Result<Observation, Error> {
-    let [policy, command, sub] = args else {
-        return Err("expected memory|store git status|diff".into());
+pub fn run(args: &[String], count: impl Fn(&str) -> usize, cli: bool) -> Result<Observation, Error> {
+    let [policy, command, sub, extra @ ..] = args else {
+        return Err("expected capture memory|auto|store COMMAND ARGS".into());
     };
-    let git = command == "git" && ["status", "diff"].contains(&sub.as_str());
-    let profile = if ["make", "gcc"].contains(&command.as_str()) && sub == "--version" {
+    let search = matches!(command.as_str(), "rg" | "grep") && sub == "-nH" &&
+        matches!(extra, [literal, sep, _, path] if literal == "-F" && sep == "--" && !path.is_empty());
+    let git = command == "git" && match sub.as_str() {
+        "diff" | "status" => extra.is_empty(),
+        "log" => extra.is_empty() || matches!(extra,[n] if n.strip_prefix("--max-count=").is_some_and(|v| !v.is_empty() && v.bytes().all(|c| c.is_ascii_digit()))),
+        "ls-tree" => matches!(extra,[rev] if rev == "HEAD") || matches!(extra,[opt, rev] if opt == "-r" && rev == "HEAD"),
+        _ => false,
+    };
+    let profile = if ["make", "gcc"].contains(&command.as_str()) && sub == "--version" && extra.is_empty() {
         filters::route(command, std::slice::from_ref(sub))
-    } else {
-        None
-    };
-    if (!git && profile.is_none()) || !["memory", "store"].contains(&policy.as_str()) {
+    } else { None };
+    if (!git && !search && profile.is_none()) || !matches!(policy.as_str(), "memory"|"auto"|"store") {
         return Err("unsupported native laboratory command".into());
     }
-    let mut child = Command::new(command)
-        .arg(sub)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+    let session = proof::session()?;
+    let root = std::env::var_os("MANA_HOME");
+    let id = proof::id();
+    let open = || root.as_ref().and_then(|r| proof::Pending::open(Path::new(r), &session, &id).ok());
+    let explicit = if policy == "store" { open() } else { None };
+    let (ticket, mut left, mut right) = match explicit {
+        Some((t,a,b)) => (Some(t),Some(a),Some(b)),
+        None => (None,None,None),
+    };
+    let mut child = Command::new(command).args(&args[2..]).stdin(Stdio::null())
+        .stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     let out = child.stdout.take().unwrap();
     let err = child.stderr.take().unwrap();
     let limit = if cli && policy == "memory" { 0 } else { LIMIT };
-    let (a, b, exit) = std::thread::scope(|scope| {
-        let a = scope.spawn(|| {
-            if cli {
-                collect(out, io::stdout().lock(), limit)
-            } else {
-                collect(out, io::sink(), limit)
-            }
-        });
-        let b = scope.spawn(|| {
-            if cli {
-                collect(err, io::stderr().lock(), limit)
-            } else {
-                collect(err, io::sink(), limit)
-            }
-        });
+    let (a,b,exit) = std::thread::scope(|scope| {
+        let a = scope.spawn(|| if cli { collect(out,io::stdout().lock(),limit,left.as_mut()) }
+                                  else { collect(out,io::sink(),limit,left.as_mut()) });
+        let b = scope.spawn(|| if cli { collect(err,io::stderr().lock(),limit,right.as_mut()) }
+                                  else { collect(err,io::sink(),limit,right.as_mut()) });
         let exit = child.wait();
         (a.join().unwrap(), b.join().unwrap(), exit)
     });
-    let (out, streamed_out) = a?;
-    let (err, streamed_err) = b?;
-    let code = exit?.code().unwrap_or(1);
-    if streamed_out || streamed_err {
-        if !cli {
-            return Err("batch observation exceeds budget; request original CLI streams".into());
-        }
-        return Ok(Observation {
-            stdout: out,
-            stderr: err,
-            exit: code,
-        });
-    }
-    let id = if policy == "store" {
-        std::env::var_os("MANA_HOME")
-            .and_then(|root| persist(Path::new(&root), &out, &err, code, command, sub).ok())
-    } else {
-        None
+    let (out,streamed_out) = a?;
+    let (err,streamed_err) = b?;
+    let status = exit?;
+    #[cfg(unix)]
+    let code = { use std::os::unix::process::ExitStatusExt; status.code().unwrap_or_else(||128+status.signal().unwrap_or(1)) };
+    #[cfg(not(unix))]
+    let code = status.code().unwrap_or(1);
+    let mut committed = match (ticket,left,right) {
+        (Some(t),Some(a),Some(b)) => t.commit(a,b,code,command,&args[2..]).is_ok(),
+        _ => false,
     };
-    let mut shown = out.clone();
-    if let Some(id) = id.filter(|_| code == 0 && err.is_empty()) {
-        let body = if let Some(name) = profile {
-            Some(filters::protected(&out, &filters::POLICY.profiles[name])?)
-        } else if sub == "status" {
-            status(&out)
-        } else {
-            diff(&out)
-        };
-        if let Some(body) = body {
-            let family = command.to_uppercase();
-            let candidate = format!(
-                "[{family}] process_status=PASS exit_code=0 timed_out=false\n{body}\nresult={id}\n"
-            );
-            if count(&candidate) < count(&out) {
-                shown = candidate;
-            }
+    if streamed_out || streamed_err {
+        if !cli { return Err("batch observation exceeds budget; request original CLI streams".into()); }
+        return Ok(Observation { stdout: out, stderr: err, exit: code });
+    }
+    let can_reduce = policy != "memory" && root.is_some() && code == 0 && err.is_empty() &&
+        (policy != "store" || committed);
+    let body = if !can_reduce { None } else if let Some(name) = profile {
+        filters::protected(&out,&filters::POLICY.profiles[name]).ok()
+    } else if search { explore::search(&out) } else { match sub.as_str() {
+        "status" => status_body(&out), "diff" => diff(&out), "log" => explore::log(&out),
+        "ls-tree" => explore::tree(&out), _ => None,
+    }};
+    // Exact comparison includes the actual receipt. Avoid BPE entirely for identical/passthrough bodies.
+    let candidate = body.filter(|s| s != &out).and_then(|body| {
+        let family = command.to_uppercase();
+        let packed = format!("[{family}] process_status=PASS exit_code=0 timed_out=false\n{body}\nresult={id}\n");
+        (count(&packed) < count(&out)).then_some(packed)
+    });
+    if policy == "auto" && (candidate.is_some() || code != 0 || !err.is_empty() || CRITICAL.is_match(&out)) {
+        if let Some((t,mut a,mut b)) = open() {
+            a.record(out.as_bytes()); b.record(err.as_bytes());
+            committed = t.commit(a,b,code,command,&args[2..]).is_ok();
         }
     }
-    Ok(Observation {
-        stdout: shown,
-        stderr: err,
-        exit: code,
-    })
+    Ok(Observation { stdout: candidate.filter(|_|committed).unwrap_or(out), stderr: err, exit: code })
 }
