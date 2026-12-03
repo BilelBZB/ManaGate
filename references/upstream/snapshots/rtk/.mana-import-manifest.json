@@ -1,0 +1,21 @@
+{
+  "repo": "rtk-ai/rtk",
+  "commit": "c089965bb45fab320403b5f560969d92b22b4f65",
+  "files": [
+    {
+      "sha": "fb19f9923f93b788a02245f9a27f552aa7acb6ef",
+      "size": 10756,
+      "name": "LICENSE"
+    },
+    {
+      "sha": "12d068f3fd7f7180245312766e9ecf94dbe0f120",
+      "size": 2868,
+      "name": "src/filters/liquibase.toml"
+    },
+    {
+      "sha": "e4770a23939c711a406fd1d9811e9498fbb58ede",
+      "size": 1747,
+      "name": "src/filters/spring-boot.toml"
+    }
+  ]
+}

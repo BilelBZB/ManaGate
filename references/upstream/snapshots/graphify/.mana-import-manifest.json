@@ -1,0 +1,26 @@
+{
+  "repo": "Graphify-Labs/graphify",
+  "commit": "9d5aaf128f36a4b58fdff617434b3fb114dbbd19",
+  "files": [
+    {
+      "sha": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+      "size": 11358,
+      "name": "LICENSE"
+    },
+    {
+      "sha": "b1d9746fb5c6c39fd502e2ebe432a12ad9a097f3",
+      "size": 1068,
+      "name": "LICENSE-MIT"
+    },
+    {
+      "sha": "791bf88bb1e50572902dbbe9228153ea29846adf",
+      "size": 335,
+      "name": "NOTICE"
+    },
+    {
+      "sha": "262459d7425185253d6fdcd282e923924ee1b3b7",
+      "size": 4887,
+      "name": "graphify/validate.py"
+    }
+  ]
+}

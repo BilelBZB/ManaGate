@@ -1,0 +1,31 @@
+{
+  "repo": "public-apis/public-apis",
+  "commit": "8651fc26f9a37fe2cb2cd257082484691efdc730",
+  "files": [
+    {
+      "sha": "196b23b178fbf71317fc55c3d3e01d481b5760e5",
+      "size": 1068,
+      "name": "LICENSE"
+    },
+    {
+      "sha": "d8c42275f7526862c3b4fa961ab4fba05ae1edf2",
+      "size": 406386,
+      "name": "README.md"
+    },
+    {
+      "sha": "99939ae5f55144a64efa6be5be755e883fbd18ac",
+      "size": 5725,
+      "name": "scripts/tests/test_validate_links.py"
+    },
+    {
+      "sha": "092595dc0015c1d76d19b8631754e35ecd8af7fd",
+      "size": 8464,
+      "name": "scripts/validate/format.py"
+    },
+    {
+      "sha": "94a9817e71056dde5c50504d56476b6f518aea2b",
+      "size": 8060,
+      "name": "scripts/validate/links.py"
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import { executeManaCommand } from "../core/execution/execute.js";
 import { analyzeCoverage, type CoverageProvider } from "../core/coverage/analyzer.js";
 import { collectSessionStats } from "../core/metrics/stats.js";
 import { aroundResult, boundedRaw, grepResult } from "../core/retrieval/read.js";
+import { readResultPage } from "../core/retrieval/page.js";
 import { classifyCommand } from "../core/security/classifier.js";
 import { resolveSessionId } from "../core/state/session.js";
 import { SessionStateStore } from "../core/state/store.js";
@@ -21,6 +22,7 @@ function usage(): never {
 Usage:
   mana run -- <command> [args...]
   mana result show <id|last>
+  mana result page <id|last> <stdout|stderr> [byte-offset] [byte-budget]
   mana result grep <id|last> <pattern>
   mana result around <id|last> <pattern> [lines]
   mana debug raw <id|last> [max-lines]
@@ -103,6 +105,12 @@ async function main(): Promise<void> {
   if (subcommand === "result") {
     const [operation, requested, pattern, linesArg] = rest;
     if (!operation || !requested) usage();
+    if (operation === "page") {
+      if (pattern !== "stdout" && pattern !== "stderr") usage();
+      console.log(JSON.stringify(await readResultPage(sessionId, requested, pattern,
+        Number(linesArg ?? 0), Number(rest[4] ?? 8192), store)));
+      return;
+    }
     const resultId = await store.resolveResultId(sessionId, requested);
 
     if (operation === "show") {
