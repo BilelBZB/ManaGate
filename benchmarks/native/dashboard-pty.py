@@ -14,6 +14,11 @@ if sys.argv[1] == "--foreground":
     # Keep the controlling session alive until the same terminal modes have been checked.
     before = termios.tcgetattr(0)
     code = subprocess.call([sys.argv[2]])
+    # Darwin sets PENDIN when restoring ICANON. A real foreground-shell read
+    # processes pending input before we compare every termios field (XNU tty.c).
+    print("MANA_FOREGROUND_READY", flush=True)
+    if os.read(0, 64) != b"mana-input-probe\n":
+        raise AssertionError("foreground input was not restored")
     after = termios.tcgetattr(0)
     if after != before:
         changed = [(i, old, new) for i, (old, new) in enumerate(zip(before, after)) if old != new]
@@ -64,6 +69,8 @@ try:
     resize(22, 50)
     until(b"pilot")  # Full repaint at the narrower width before the next key.
     os.write(master, b"q")
+    until(b"MANA_FOREGROUND_READY")
+    os.write(master, b"mana-input-probe\n")
     # Keep consuming terminal output during the final repaint and terminal restoration.
     tail = b""
     deadline = time.monotonic() + 12
