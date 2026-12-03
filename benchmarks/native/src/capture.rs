@@ -45,57 +45,10 @@ fn status_body(raw: &str) -> Option<String> {
         .join("\n"),
     )
 }
-static HUNK: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@").unwrap());
 static CRITICAL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(conflict|warning|error|fatal|fixes|reverts|breaking change|sqlstate)\b")
         .unwrap()
 });
-fn diff(raw: &str) -> Option<String> {
-    let lines = raw.split('\n').collect::<Vec<_>>();
-    let mut out = Vec::new();
-    let (mut i, mut old, mut new) = (0, 0usize, 0usize);
-    let mut hunk = false;
-    let mut folded = false;
-    while i < lines.len() {
-        let line = lines[i];
-        if let Some(cap) = HUNK.captures(line) {
-            old = cap[1].parse().ok()?;
-            new = cap[2].parse().ok()?;
-            hunk = true;
-        } else if line.starts_with("diff ") || line.starts_with("@@@") {
-            hunk = false;
-        } else if hunk && line.starts_with(' ') {
-            let n = lines[i..].iter().take_while(|l| l.starts_with(' ')).count();
-            if n > 3 && !lines[i..i + n].iter().any(|l| CRITICAL.is_match(l)) {
-                out.push(line.to_string());
-                out.push(format!(
-                    "[context {} lines old {} new {}; raw {}..{}]",
-                    n - 2,
-                    old + 1,
-                    new + 1,
-                    i + 2,
-                    i + n - 1
-                ));
-                out.push(lines[i + n - 1].to_string());
-                folded = true;
-            } else {
-                out.extend(lines[i..i + n].iter().map(|l| l.to_string()));
-            }
-            i += n;
-            old += n;
-            new += n;
-            continue;
-        } else if hunk && line.starts_with('+') {
-            new += 1;
-        } else if hunk && line.starts_with('-') {
-            old += 1;
-        }
-        out.push(line.to_string());
-        i += 1;
-    }
-    folded.then(|| out.join("\n"))
-}
 #[derive(serde::Serialize)]
 pub struct Observation {
     pub stdout: String,
@@ -163,7 +116,11 @@ pub fn run(
     };
     let deadline = lifecycle::deadline()?;
     let mut launch = Command::new(command);
-    launch.args(&args[2..]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    launch
+        .args(&args[2..])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     let mut child = lifecycle::spawn(launch)?;
     let out = child.stdout().take().unwrap();
     let err = child.stderr().take().unwrap();
@@ -211,7 +168,9 @@ pub fn run(
     let code = status.code().unwrap_or(1);
     let code = completion.interrupted.unwrap_or(code);
     let mut committed = match (ticket, left, right) {
-        (Some(t), Some(a), Some(b)) => t.commit(a, b, code, completion.interrupted, command, &args[2..]).is_ok(),
+        (Some(t), Some(a), Some(b)) => t
+            .commit(a, b, code, completion.interrupted, command, &args[2..])
+            .is_ok(),
         _ => false,
     };
     if streamed_out || streamed_err {
@@ -238,7 +197,7 @@ pub fn run(
     } else {
         match sub.as_str() {
             "status" => status_body(&out),
-            "diff" => diff(&out),
+            "diff" => crate::git_diff::compact(&out, &CRITICAL),
             "log" => explore::log(&out),
             "ls-tree" => explore::tree(&out),
             _ => None,
@@ -258,7 +217,9 @@ pub fn run(
         if let Some((t, mut a, mut b)) = open() {
             a.record(out.as_bytes());
             b.record(err.as_bytes());
-            committed = t.commit(a, b, code, completion.interrupted, command, &args[2..]).is_ok();
+            committed = t
+                .commit(a, b, code, completion.interrupted, command, &args[2..])
+                .is_ok();
         }
     }
     Ok(Observation {

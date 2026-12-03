@@ -25,7 +25,8 @@ jobs:
         run: |
           node export-policy.mjs "$RUNNER_TEMP/policy.json"
           export MANA_LAB_POLICY="$RUNNER_TEMP/policy.json"
-          cargo metadata --format-version 1 > /dev/null
+
+          cargo test --locked --release --no-default-features --features prebuilt
           for variant in tiktoken prebuilt; do
             cargo build --locked --release --no-default-features --features "$variant"
             cp "$CARGO_TARGET_DIR/release/mana-representation-lab" "$RUNNER_TEMP/$variant"
@@ -49,6 +50,8 @@ jobs:
           node benchmarks/native/compare.mjs "$RUNNER_TEMP/tiktoken" "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/native.json"
       - name: Compare original RTK, tokenizer, Maven and redaction corpora
         run: node benchmarks/native/parity.mjs "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/parity.json"
+      - name: Stage ripgrep for the executable corpus
+        run: command -v rg || sudo apt-get install -y --no-install-recommends ripgrep
       - name: Check corruption, quota fallback, concurrency and Maven critical evidence
         run: |
           node benchmarks/native/explore-contract.mjs "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/explore.json"
@@ -94,7 +97,7 @@ jobs:
         run: |
           $env:MANA_LAB_POLICY = "$env:RUNNER_TEMP\policy.json"
           node benchmarks/native/export-policy.mjs $env:MANA_LAB_POLICY
-          cargo metadata --manifest-path benchmarks/native/Cargo.toml --format-version 1 | Out-Null
+
           cargo build --manifest-path benchmarks/native/Cargo.toml --release --locked --no-default-features --features prebuilt
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:MANA_COMPARE_KERNEL = "$env:CARGO_TARGET_DIR\release\mana-representation-lab.exe"
@@ -131,7 +134,7 @@ jobs:
         run: |
           export MANA_LAB_POLICY="$RUNNER_TEMP/policy.json" CARGO_TARGET_DIR="$RUNNER_TEMP/native-target"
           node benchmarks/native/export-policy.mjs "$MANA_LAB_POLICY"
-          cargo metadata --manifest-path benchmarks/native/Cargo.toml --format-version 1 > /dev/null
+
           cargo build --manifest-path benchmarks/native/Cargo.toml --locked --release --no-default-features --features prebuilt
           bin="$CARGO_TARGET_DIR/release/mana-representation-lab"
           mkdir "$RUNNER_TEMP/report"

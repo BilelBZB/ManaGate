@@ -4,10 +4,11 @@ mod capture;
 mod cascade;
 mod explore;
 mod filters;
+mod git_diff;
 #[cfg(feature = "prebuilt")]
 mod indexed;
-mod proof;
 mod lifecycle;
+mod proof;
 mod stream;
 use serde::Deserialize;
 use std::io::{self, BufRead, Write};

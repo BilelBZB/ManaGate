@@ -117,9 +117,17 @@ impl Pending {
         args: &[String],
     ) -> Result<(), Error> {
         let digest = combine(&out.finish()?, &err.finish()?);
-        let args = args.iter().enumerate().map(|(i,arg)| {
-            if matches!(command, "rg"|"grep") && i == 3 { "[search pattern]".into() } else { crate::filters::redact(arg) }
-        }).collect::<Vec<_>>();
+        let args = args
+            .iter()
+            .enumerate()
+            .map(|(i, arg)| {
+                if matches!(command, "rg" | "grep") && i == 3 {
+                    "[search pattern]".into()
+                } else {
+                    crate::filters::redact(arg)
+                }
+            })
+            .collect::<Vec<_>>();
         let meta = json!({"timedOut":interrupted==Some(124),"cancelled":interrupted==Some(130),"id":self.id,"sessionId":self.session,"executable":command,"args":args,"exitCode":code,"rawSha256":digest});
         let stage = self.dir.join("metadata.pending");
         let mut file = create(&stage)?;
