@@ -6,6 +6,8 @@ mod git_diff;
 #[cfg(feature = "prebuilt")]
 pub mod indexed;
 mod lifecycle;
+pub mod liquibase;
+pub mod maven;
 mod octet;
 mod postgres;
 pub mod proof;

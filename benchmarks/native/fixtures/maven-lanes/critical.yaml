@@ -1,0 +1,7 @@
+source: rtk v0.49.0 b1c0dc00649c50fbe8930f849c800d4d6ca12091
+comparison: exact normalized upstream bytes
+cases:
+  mvnd_test_fail: test
+  mvnd_compile_error: compile
+  mvnd_reactor_pass: package
+  mvnd_reactor_fail: package

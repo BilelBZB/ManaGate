@@ -24,10 +24,20 @@ function fallback(raw:string){
   return [...(critical.size>40?["diagnostics_total="+critical.size]:[]),...selected];
 }
 /** Report process, explicit Maven build markers and fresh test evidence independently. */
-export async function reduceMaven(execution:CommandExecution,before?:Awaited<ReturnType<typeof reportFiles>>):Promise<ManaResult>{
+export async function reduceMaven(execution:CommandExecution,before?:Awaited<ReturnType<typeof reportFiles>>,qualificationBinary?:string):Promise<ManaResult>{
   const evidence=await collectReports(execution,before);
   const {stdout,stderr}=await readExecutionOutput(execution);
   const raw=stdout+(stdout&&stderr&&!stdout.endsWith("\n")?"\n":"")+stderr;
+  if(qualificationBinary || process.env.MANA_MAVEN_RENDERER==="native"){
+    const {renderNative}=await import("./native.js");
+    const native=await renderNative(execution,stdout,stderr,evidence,qualificationBinary).catch(error=>{if(qualificationBinary)throw error;return null;});
+    if(native){
+      const text=redactSensitiveText(native.text);
+      const [rawTokenEstimate,returnedTokenEstimate]=await Promise.all([countTokens(raw),countTokens(text)]);
+      return {resultId:execution.id,sessionId:execution.sessionId,kind:"MAVEN",status:native.status,text,rawTokenEstimate,returnedTokenEstimate,
+        integrity:{facts:native.facts,structured:evidence.index.length>0,uncertain:native.uncertain,indexHash:evidence.indexHash,reportHashes:evidence.index.map(r=>r.sha256??"")},lossy:true,retrievable:true};
+    }
+  }
   const {tests,failures,errors,skipped}=evidence.total;
   const incomplete=evidence.invalid+evidence.partial+evidence.unreadable>0;
   const buildFailure=/^\s*(?:\[(?:INFO|ERROR)\]\s*)?BUILD FAILURE\s*$/m.test(raw);

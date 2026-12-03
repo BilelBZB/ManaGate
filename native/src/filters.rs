@@ -74,7 +74,13 @@ impl Spec {
     }
 }
 #[derive(Deserialize)]
+pub struct LiquibasePolicy {
+    pub noise: Vec<String>,
+    pub critical: String,
+}
+#[derive(Deserialize)]
 pub struct Policy {
+    pub liquibase: LiquibasePolicy,
     pub profiles: BTreeMap<String, Spec>,
     pub commands: BTreeMap<String, Vec<String>>,
     pub redaction: Vec<Rule>,
@@ -82,6 +88,9 @@ pub struct Policy {
 pub static POLICY: LazyLock<Policy> = LazyLock::new(|| {
     serde_json::from_str(include_str!(env!("MANA_LAB_POLICY"))).expect("compiled policy")
 });
+pub(crate) fn strip_ansi(raw: &str) -> std::borrow::Cow<'_, str> {
+    ANSI.replace_all(raw, "")
+}
 static ANSI: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\x1b\[[0-?]*[ -/]*[@-~]").unwrap());
 static SECRET: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| {
     POLICY

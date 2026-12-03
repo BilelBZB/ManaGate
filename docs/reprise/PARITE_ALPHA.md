@@ -101,3 +101,13 @@ Les chemins RTK du tableau désignent la révision `b1c0dc00649c50fbe8930f849c80
 | `src/cmds/jvm/mvn_cmd.rs` | Phases, voies Surefire, regroupement des modules et plafonds d’échecs étudiés. Le moteur de production Maven reste en TypeScript avec ses preuves XML. | 13/13 fixtures métier pour TypeScript. Le simple flux brut natif satisfait 0/13 contrats métier complets. La migration est planifiée séparément. |
 
 SQZ `68cccfba8d7728905e35476a5a6b6e2c75e01f5c` et Distill `0f2dd0ad7f6a1e24971c6017fb6c68f9c4f9a460` restent les références du vieillissement des aperçus et de la troncature Unicode déjà intégrés. Les instructions d’installation et les critères de promotion figurent dans [le guide de l’alpha](ALPHA_NATIVE.md).
+
+## Rendu natif des builds
+
+| Source et périmètre | Intégration dans Mana | Comparaison |
+|---|---|---|
+| RTK v0.49.0, b1c0dc00649c50fbe8930f849c800d4d6ca12091, mvn_cmd.rs | Phase Maven, blocs Surefire, files mvnd, plafonds de classes et de résumés, compilation, paquetage et mode quiet dans native/src/maven/lanes.rs | Quatre couples de sorties mvnd amont reproduits octet pour octet après normalisation des fins de ligne |
+| Mana Maven, rapports Surefire/Failsafe frais | Le rendu Rust reçoit la projection expurgée et immuable du collecteur TypeScript. Il distingue processus, build et tests, restaure les diagnostics et rend les causes et omissions | 13 fixtures de contrat réussies par les deux moteurs, avec comparaison des statuts et compteurs. Le témoin flux brut satisfait 0/13 |
+| RTK Liquibase et politique Mana | Rendu natif des flux, lignes originales, diagnostics, SQL, stderr et arbitrage BPE. La politique de filtrage est exportée depuis les règles communes | Deux fixtures, texte et comptes BPE identiques |
+
+Le lancement Maven et la collecte XML restent en TypeScript dans cette alpha. Pour sélectionner le rendu natif dans la distribution, définir `MANA_MAVEN_RENDERER=native`. Supprimer la variable pour retrouver le rendu TypeScript. Une erreur de rendu réutilise la même capture. Le processus Maven ou Liquibase garde une seule exécution. La parité du collecteur XML Rust autonome reste à établir.

@@ -101,7 +101,7 @@ async function collectWorkspaceEvidence(directory: string): Promise<string> {
   return evidence;
 }
 
-export async function runFixture(sourceDir: string, config: FixtureConfig): Promise<{ reduced: string; evidence: string; rawTokens: number; returnedTokens: number; reducerMs: number }> {
+export async function runFixture(sourceDir: string, config: FixtureConfig, qualificationBinary?: string): Promise<{ reduced: string; evidence: string; rawTokens: number; returnedTokens: number; reducerMs: number }> {
   const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "mana-bench-"));
   const workspace = path.join(tempRoot, "workspace");
   await fs.mkdir(workspace, { recursive: true });
@@ -153,8 +153,8 @@ export async function runFixture(sourceDir: string, config: FixtureConfig): Prom
   const reducerStarted = performance.now();
   const tool=developerTool(execution);
   if(!tool && config.kind!=="maven" && config.kind!=="liquibase")throw Error("No reducer registered for "+execution.executable);
-  const result = config.kind === "maven" ? await reduceMaven(execution)
-    : config.kind === "liquibase" ? await reduceLiquibase(execution)
+  const result = config.kind === "maven" ? await reduceMaven(execution,undefined,qualificationBinary)
+    : config.kind === "liquibase" ? await reduceLiquibase(execution,qualificationBinary)
     : await reduceDeveloperTool(execution, tool!);
   const reducerMs = Math.round((performance.now() - reducerStarted) * 10) / 10;
   const evidence = `${stdout}\n${stderr}\n${await collectWorkspaceEvidence(workspace)}`;

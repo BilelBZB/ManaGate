@@ -8,6 +8,12 @@ mod project;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let text: Option<Vec<String>> = args.iter().map(|s| s.to_str().map(str::to_owned)).collect();
+    if matches!(text.as_deref(),Some([a,b]) if a=="internal" && b=="maven-render") {
+        return mana_core::maven::observation();
+    }
+    if matches!(text.as_deref(),Some([a,b]) if a=="internal" && b=="liquibase-render") {
+        return mana_core::liquibase::observation();
+    }
     let package = std::env::current_exe()?;
     #[cfg(unix)]
     let package = package.canonicalize()?;
