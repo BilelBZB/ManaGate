@@ -245,4 +245,4 @@ Commencer avec [la mission Markdown d’exemple](docs/bridge-example.md) et [le 
 
 [Activation Windows, limites des hooks et résultats du pilote adaptatif A/B/E](docs/reprise/ADAPTIVE_WINDOWS.md)
 
-[Parité mesurée, écarts des moteurs et parcours minimal de l’alpha](docs/reprise/PARITE_ALPHA.md) · [Correctifs Maven et recette de stabilisation](docs/reprise/STABILISATION_ALPHA.md)
+[Noyau Rust, résultats Windows/Linux et lecture seule](docs/reprise/NOYAU_NATIF.md) · [Parité mesurée, écarts des moteurs et parcours minimal de l’alpha](docs/reprise/PARITE_ALPHA.md) · [Correctifs Maven et recette de stabilisation](docs/reprise/STABILISATION_ALPHA.md)

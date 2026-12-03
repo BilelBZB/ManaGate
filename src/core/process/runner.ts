@@ -29,7 +29,6 @@ export interface RunOptions {
   readonly source?: ExecutionSource;
   readonly timeoutMs?: number;
   readonly killGraceMs?: number;
-  readonly preserveEnvironment?:boolean;
   readonly store?: ResultStore;
 }
 
@@ -51,7 +50,7 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
     }
   }
   if (!resultPaths) throw new Error("Unable to allocate a unique Mana result ID after 10 attempts.");
-  const normalized = options.preserveEnvironment?{env:process.env,applied:{}}:normalizeEnvironment(command);
+  const normalized = normalizeEnvironment(command);
   const securityClass = classifyCommand(command);
   const startedAt = new Date();
   const startedMs = performance.now();
@@ -172,7 +171,7 @@ export async function runPassthroughCommand(command: ParsedCommand, options: Run
     }
   }
   if (!resultPaths) throw new Error("Unable to allocate a unique Mana result ID after 10 attempts.");
-  const normalized = options.preserveEnvironment?{env:process.env,applied:{}}:normalizeEnvironment(command);
+  const normalized = normalizeEnvironment(command);
   const startedAt = new Date();
   const startedMs = performance.now();
 

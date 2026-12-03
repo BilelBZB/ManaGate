@@ -1,0 +1,80 @@
+{
+  "scope": "Independent golden bodies, exact ordinary o200k, synthetic redaction, routing and memory fallback. Maven compares redacted original streams only. Structured XML/status parity remains open.",
+  "corpusSha256": "84137fe8691ac081ada67767d5e3571ff4b9cccf7c05af9ecd7454964d54cdc9",
+  "counts": {
+    "filterBodies": 151,
+    "bpeRtk": 302,
+    "redaction": 345,
+    "mavenStreams": 26,
+    "routes": 5,
+    "additionalBpe": 43
+  },
+  "maven": [
+    {
+      "fixture": "audit-distinct-diagnostics",
+      "required": 2,
+      "absentFromOriginalStreams": 1
+    },
+    {
+      "fixture": "audit-many-tests",
+      "required": 5,
+      "absentFromOriginalStreams": 5
+    },
+    {
+      "fixture": "audit-no-report",
+      "required": 3,
+      "absentFromOriginalStreams": 3
+    },
+    {
+      "fixture": "audit-spring-causes",
+      "required": 4,
+      "absentFromOriginalStreams": 4
+    },
+    {
+      "fixture": "maven-failure-01",
+      "required": 4,
+      "absentFromOriginalStreams": 2
+    },
+    {
+      "fixture": "maven-french-compile-failure-01",
+      "required": 4,
+      "absentFromOriginalStreams": 2
+    },
+    {
+      "fixture": "maven-malformed-report-failure-01",
+      "required": 4,
+      "absentFromOriginalStreams": 1
+    },
+    {
+      "fixture": "maven-multimodule-failure-01",
+      "required": 4,
+      "absentFromOriginalStreams": 3
+    },
+    {
+      "fixture": "maven-stale-report-compile-failure-01",
+      "required": 4,
+      "absentFromOriginalStreams": 1
+    },
+    {
+      "fixture": "maven-success-01",
+      "required": 2,
+      "absentFromOriginalStreams": 2
+    },
+    {
+      "fixture": "maven-success-verbose-01",
+      "required": 2,
+      "absentFromOriginalStreams": 2
+    },
+    {
+      "fixture": "maven-timeout-01",
+      "required": 3,
+      "absentFromOriginalStreams": 3
+    },
+    {
+      "fixture": "maven-verbose-compile-failure-01",
+      "required": 5,
+      "absentFromOriginalStreams": 1
+    }
+  ],
+  "failures": []
+}

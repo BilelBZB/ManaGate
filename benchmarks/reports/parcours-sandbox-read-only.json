@@ -1,0 +1,33 @@
+{
+  "sandbox": "read-only",
+  "model": "gpt-6.2-sol",
+  "effort": "low",
+  "exit": 0,
+  "eventsSha256": "716bbf4c0483ee150f0df840d386fb5f992ab36aefbde4eab19110d6210e3497",
+  "instructionTokens": 83,
+  "calls": [
+    {
+      "mana": true,
+      "memoryFlag": true,
+      "route": "matches",
+      "exit": 0,
+      "denied": false
+    },
+    {
+      "mana": true,
+      "memoryFlag": true,
+      "route": "git-status",
+      "exit": 0,
+      "denied": false
+    }
+  ],
+  "retainedResults": 0,
+  "correctAnswer": true,
+  "provider": {
+    "input_tokens": 46622,
+    "cached_input_tokens": 38656,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 181,
+    "reasoning_output_tokens": 0
+  }
+}

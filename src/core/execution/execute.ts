@@ -33,7 +33,6 @@ export async function executeManaCommand(command: ParsedCommand, options: Execut
   const store = options.store ?? new ResultStore();
   const securityClass = classifyCommand(command);
 
-  const nativeMinimal=options.source==="cli"&&process.env.MANA_CONTEXT_MODE==="minimal"&&securityClass==="NORMAL"&&commandRoute(command).mode==="native";
   if ((securityClass === "INTERACTIVE" || securityClass === "STREAMING") && options.allowPassthrough) {
     const execution = await runPassthroughCommand(command, {
       sessionId: options.sessionId,
@@ -50,7 +49,6 @@ export async function executeManaCommand(command: ParsedCommand, options: Execut
   const execution = await timed("capture",()=>runCommand(prepared, {
     sessionId: options.sessionId,
     source: options.source,
-    preserveEnvironment:nativeMinimal,
     timeoutMs: options.timeoutMs ?? 30 * 60 * 1000,
     store,
   }));

@@ -101,7 +101,7 @@ async function collectWorkspaceEvidence(directory: string): Promise<string> {
   return evidence;
 }
 
-async function runFixture(sourceDir: string, config: FixtureConfig): Promise<{ reduced: string; evidence: string; rawTokens: number; returnedTokens: number; reducerMs: number }> {
+export async function runFixture(sourceDir: string, config: FixtureConfig): Promise<{ reduced: string; evidence: string; rawTokens: number; returnedTokens: number; reducerMs: number }> {
   const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "mana-bench-"));
   const workspace = path.join(tempRoot, "workspace");
   await fs.mkdir(workspace, { recursive: true });

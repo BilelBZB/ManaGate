@@ -8,12 +8,18 @@ import {recordTime} from "../core/metrics/profile.js";
 
 export async function runCli(command:ParsedCommand,reduce:boolean,memory:boolean){
   if(reduce)process.env.MANA_CONTEXT_MODE="minimal";
-  if(classifyCommand(command)==="DESTRUCTIVE")console.error("[MANA WARNING] destructive command: CLI execution is explicit and remains the user's responsibility.");
+  const security=classifyCommand(command);
+  if(security==="DESTRUCTIVE")console.error("[MANA WARNING] destructive command: CLI execution is explicit and remains the user's responsibility.");
   async function stream(){
     const {runInMemory}=await import("../core/process/runner.js");
     process.exitCode=await runInMemory(command);
   }
   if(memory)return stream();
+  if(reduce && security==="NORMAL"){
+    const {commandRoute}=await import("../core/execution/registry.js");
+    const route=commandRoute(command);
+    if(route.recognized && route.mode==="native")return stream();
+  }
   let sessionId:string;
   try{sessionId=await resolveSessionId(command.cwd);}
   catch(error){if(reduce&&storageDenied(error))return stream();throw error;}

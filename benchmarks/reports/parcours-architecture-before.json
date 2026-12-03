@@ -1,0 +1,2168 @@
+{
+  "os": "win32",
+  "node": "v22.21.1",
+  "scope": "Cold CLI and existing persistent MCP on identical synthetic input. Includes actual envelopes. Times are nested; MCP startup reported separately. Process CPU/RSS exclude child Git.",
+  "connectMs": 419.3401000000001,
+  "fixtureHashes": {
+    "status": "675d99a89fc64d7ee355b61ab85597cfc6a0e47e09788dffd29924ede5a89d0b",
+    "diff": "9b3459044e669c7401ce929f25aa940ff4c7be5ec0ed5e85cfd19653a311400c"
+  },
+  "groups": {
+    "cli.status": {
+      "n": 20,
+      "p50Ms": 530.2131999999992,
+      "p95Ms": 633.824700000001,
+      "medianTokens": 125,
+      "verified": 20
+    },
+    "cli.diff": {
+      "n": 20,
+      "p50Ms": 513.5350999999991,
+      "p95Ms": 651.9760999999999,
+      "medianTokens": 160,
+      "verified": 20
+    },
+    "mcp.status": {
+      "n": 20,
+      "p50Ms": 215.83269999999902,
+      "p95Ms": 288.3142999999982,
+      "medianTokens": 148,
+      "verified": 20
+    },
+    "mcp.diff": {
+      "n": 20,
+      "p50Ms": 220.1199000000006,
+      "p95Ms": 297.35819999999876,
+      "medianTokens": 200,
+      "verified": 20
+    }
+  },
+  "rows": [
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 518.0956999999999,
+      "tokens": 125,
+      "reconstructed": true,
+      "bootstrapMs": 23.24090003967285,
+      "preloadReadyMs": 31.9937,
+      "cpuMs": 233,
+      "peakRssBytes": 60755968
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 291.3332999999998,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 548.6448,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 23.527299880981445,
+      "preloadReadyMs": 33.0686,
+      "cpuMs": 249,
+      "peakRssBytes": 59752448
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 214.35360000000037,
+      "tokens": 201,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 201.56429999999955,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 573.1889000000001,
+      "tokens": 127,
+      "reconstructed": true,
+      "bootstrapMs": 28.780200004577637,
+      "preloadReadyMs": 40.7949,
+      "cpuMs": 281,
+      "peakRssBytes": 60801024
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 219.67360000000008,
+      "tokens": 201,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 500.4297999999999,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 22.851099967956543,
+      "preloadReadyMs": 32.759,
+      "cpuMs": 249,
+      "peakRssBytes": 59604992
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 506.28920000000016,
+      "tokens": 124,
+      "reconstructed": true,
+      "bootstrapMs": 22.805699825286865,
+      "preloadReadyMs": 32.5198,
+      "cpuMs": 249,
+      "peakRssBytes": 60706816
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 212.39980000000014,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 519.5798000000004,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 25.7052001953125,
+      "preloadReadyMs": 35.2284,
+      "cpuMs": 296,
+      "peakRssBytes": 59572224
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 220.1199000000006,
+      "tokens": 200,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 202.97119999999995,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 530.2131999999992,
+      "tokens": 124,
+      "reconstructed": true,
+      "bootstrapMs": 22.83619999885559,
+      "preloadReadyMs": 32.2753,
+      "cpuMs": 281,
+      "peakRssBytes": 61124608
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 216.39249999999993,
+      "tokens": 203,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 492.54060000000027,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 22.256700038909912,
+      "preloadReadyMs": 31.8388,
+      "cpuMs": 250,
+      "peakRssBytes": 59650048
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 571.0043000000005,
+      "tokens": 125,
+      "reconstructed": true,
+      "bootstrapMs": 25.15370011329651,
+      "preloadReadyMs": 34.8927,
+      "cpuMs": 328,
+      "peakRssBytes": 60588032
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 228.8708999999999,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 513.5350999999991,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 29.064000129699707,
+      "preloadReadyMs": 38.2253,
+      "cpuMs": 249,
+      "peakRssBytes": 59572224
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 219.943299999999,
+      "tokens": 200,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 231.26290000000154,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 545.4413999999997,
+      "tokens": 124,
+      "reconstructed": true,
+      "bootstrapMs": 25.51480007171631,
+      "preloadReadyMs": 39.1122,
+      "cpuMs": 233,
+      "peakRssBytes": 60678144
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 211.38440000000082,
+      "tokens": 200,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 527.4444000000003,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 29.20680022239685,
+      "preloadReadyMs": 41.204,
+      "cpuMs": 296,
+      "peakRssBytes": 59789312
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 523.7121999999999,
+      "tokens": 125,
+      "reconstructed": true,
+      "bootstrapMs": 24.638700008392334,
+      "preloadReadyMs": 34.0898,
+      "cpuMs": 265,
+      "peakRssBytes": 61001728
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 215.83269999999902,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 502.09289999999964,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 24.309600114822388,
+      "preloadReadyMs": 33.3973,
+      "cpuMs": 233,
+      "peakRssBytes": 59723776
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 244.8155999999999,
+      "tokens": 201,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 259.5074000000004,
+      "tokens": 150,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 614.6300999999985,
+      "tokens": 124,
+      "reconstructed": true,
+      "bootstrapMs": 24.60859990119934,
+      "preloadReadyMs": 33.8262,
+      "cpuMs": 296,
+      "peakRssBytes": 60620800
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 222.54300000000148,
+      "tokens": 200,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 508.71440000000075,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 23.066699981689453,
+      "preloadReadyMs": 31.6921,
+      "cpuMs": 264,
+      "peakRssBytes": 59654144
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 517.197900000001,
+      "tokens": 126,
+      "reconstructed": true,
+      "bootstrapMs": 23.331400156021118,
+      "preloadReadyMs": 33.398,
+      "cpuMs": 265,
+      "peakRssBytes": 60747776
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 197.76909999999953,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 479.92109999999957,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 27.121999979019165,
+      "preloadReadyMs": 36.7737,
+      "cpuMs": 280,
+      "peakRssBytes": 59854848
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 225.77200000000084,
+      "tokens": 200,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 209.83449999999903,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 504.4537999999993,
+      "tokens": 126,
+      "reconstructed": true,
+      "bootstrapMs": 22.81749987602234,
+      "preloadReadyMs": 31.8955,
+      "cpuMs": 265,
+      "peakRssBytes": 60686336
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 188.8775999999998,
+      "tokens": 199,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 491.96180000000095,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 21.835099935531616,
+      "preloadReadyMs": 30.6169,
+      "cpuMs": 280,
+      "peakRssBytes": 59904000
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 536.1067999999977,
+      "tokens": 125,
+      "reconstructed": true,
+      "bootstrapMs": 23.691400051116943,
+      "preloadReadyMs": 32.6542,
+      "cpuMs": 249,
+      "peakRssBytes": 60715008
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 208.80010000000038,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 474.47529999999824,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 23.459399938583374,
+      "preloadReadyMs": 31.923,
+      "cpuMs": 234,
+      "peakRssBytes": 59838464
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 192.81620000000112,
+      "tokens": 200,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 214.28779999999824,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 529.7933000000012,
+      "tokens": 125,
+      "reconstructed": true,
+      "bootstrapMs": 24.437400102615356,
+      "preloadReadyMs": 33.537,
+      "cpuMs": 218,
+      "peakRssBytes": 60854272
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 224.93349999999919,
+      "tokens": 200,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 524.0131999999976,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 22.762500047683716,
+      "preloadReadyMs": 31.4048,
+      "cpuMs": 249,
+      "peakRssBytes": 60239872
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 528.6756999999998,
+      "tokens": 126,
+      "reconstructed": true,
+      "bootstrapMs": 24.230200052261353,
+      "preloadReadyMs": 33.3002,
+      "cpuMs": 265,
+      "peakRssBytes": 60755968
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 224.9975000000013,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 480.2646999999997,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 22.722300052642822,
+      "preloadReadyMs": 31.6913,
+      "cpuMs": 250,
+      "peakRssBytes": 60047360
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 214.18149999999878,
+      "tokens": 201,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 207.20340000000215,
+      "tokens": 150,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 513.8551999999981,
+      "tokens": 126,
+      "reconstructed": true,
+      "bootstrapMs": 23.55900001525879,
+      "preloadReadyMs": 32.9129,
+      "cpuMs": 281,
+      "peakRssBytes": 60776448
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 222.85399999999936,
+      "tokens": 200,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 622.0601999999999,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 25.197800159454346,
+      "preloadReadyMs": 34.5577,
+      "cpuMs": 296,
+      "peakRssBytes": 59871232
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 814.6671999999999,
+      "tokens": 125,
+      "reconstructed": true,
+      "bootstrapMs": 40.74780011177063,
+      "preloadReadyMs": 56.4695,
+      "cpuMs": 421,
+      "peakRssBytes": 60837888
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 288.3142999999982,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 698.7448000000004,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 33.56349992752075,
+      "preloadReadyMs": 45.427,
+      "cpuMs": 311,
+      "peakRssBytes": 59740160
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 307.70660000000134,
+      "tokens": 200,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 263.04179999999906,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 610.8701999999976,
+      "tokens": 125,
+      "reconstructed": true,
+      "bootstrapMs": 29.129299879074097,
+      "preloadReadyMs": 39.5326,
+      "cpuMs": 280,
+      "peakRssBytes": 60870656
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 297.35819999999876,
+      "tokens": 198,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 651.9760999999999,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 29.146300077438354,
+      "preloadReadyMs": 41.1664,
+      "cpuMs": 327,
+      "peakRssBytes": 59904000
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 633.824700000001,
+      "tokens": 126,
+      "reconstructed": true,
+      "bootstrapMs": 28.52329993247986,
+      "preloadReadyMs": 39.8711,
+      "cpuMs": 327,
+      "peakRssBytes": 60874752
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 273.2082999999984,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 575.7583999999988,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 26.90779995918274,
+      "preloadReadyMs": 37.4692,
+      "cpuMs": 265,
+      "peakRssBytes": 59891712
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 217.81900000000314,
+      "tokens": 201,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 179.0460000000021,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 478.29409999999916,
+      "tokens": 125,
+      "reconstructed": true,
+      "bootstrapMs": 22.384899854660034,
+      "preloadReadyMs": 31.0635,
+      "cpuMs": 249,
+      "peakRssBytes": 61362176
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 237.3106000000007,
+      "tokens": 200,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 500.9953999999998,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 23.815399885177612,
+      "preloadReadyMs": 32.8099,
+      "cpuMs": 265,
+      "peakRssBytes": 59953152
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 535.1530000000021,
+      "tokens": 125,
+      "reconstructed": true,
+      "bootstrapMs": 26.552000045776367,
+      "preloadReadyMs": 38.423,
+      "cpuMs": 281,
+      "peakRssBytes": 60989440
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 239.070499999998,
+      "tokens": 150,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 527.977899999998,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 25.627599954605103,
+      "preloadReadyMs": 36.0182,
+      "cpuMs": 311,
+      "peakRssBytes": 59854848
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 223.2524999999987,
+      "tokens": 199,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 218.69900000000052,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 567.5548000000017,
+      "tokens": 127,
+      "reconstructed": true,
+      "bootstrapMs": 25.13260006904602,
+      "preloadReadyMs": 34.2845,
+      "cpuMs": 218,
+      "peakRssBytes": 60686336
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 233.37889999999607,
+      "tokens": 201,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 532.9064999999973,
+      "tokens": 160,
+      "reconstructed": true,
+      "bootstrapMs": 23.515000104904175,
+      "preloadReadyMs": 32.6707,
+      "cpuMs": 249,
+      "peakRssBytes": 59875328
+    }
+  ],
+  "profiles": [
+    {
+      "bootstrapMs": 23.24090003967285,
+      "uptimeMs": 348.6003,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 59.7937
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.021700000000009823
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 5.722900000000038
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 33.75020000000001
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.4447999999999865
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 1.550799999999981
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 5.519499999999994
+        }
+      }
+    },
+    {
+      "bootstrapMs": 23.527299880981445,
+      "uptimeMs": 337.7972,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 64.1034
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.024400000000014188
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 4.969600000000014
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 20.31039999999996
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.0697999999999865
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.5844999999999914
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 3.65319999999997
+        }
+      }
+    },
+    {
+      "bootstrapMs": 28.780200004577637,
+      "uptimeMs": 378.4019,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 73.9538
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.026799999999980173
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 6.369599999999991
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 36.94830000000002
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.264599999999973
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 1.6048999999999864
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 6.04260000000005
+        }
+      }
+    },
+    {
+      "bootstrapMs": 22.851099967956543,
+      "uptimeMs": 336.0946,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 61.0223
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.024099999999975807
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 4.672600000000045
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 20.57510000000002
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.5271999999999935
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.6854999999999905
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 3.544400000000053
+        }
+      }
+    },
+    {
+      "bootstrapMs": 22.805699825286865,
+      "uptimeMs": 335.7054,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 61.6852
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.02600000000001046
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 5.765500000000031
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 36.109800000000064
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.2597999999999843
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 1.5692999999999984
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 5.138900000000035
+        }
+      }
+    },
+    {
+      "bootstrapMs": 25.7052001953125,
+      "uptimeMs": 345.3954,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 64.2345
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.024999999999977263
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 4.299199999999985
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 19.615999999999985
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.1954000000000065
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.2151999999999816
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 3.0932999999999993
+        }
+      }
+    },
+    {
+      "bootstrapMs": 22.83619999885559,
+      "uptimeMs": 351.2566,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 64.4255
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.026799999999980173
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 6.2427999999999315
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 36.160799999999995
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.5511999999999944
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.041499999999985
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 4.994200000000035
+        }
+      }
+    },
+    {
+      "bootstrapMs": 22.256700038909912,
+      "uptimeMs": 321.2936,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 59.3501
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.02660000000008722
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 5.8992000000000075
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 19.82510000000002
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.179399999999987
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 3.0833000000000084
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 5.29770000000002
+        }
+      }
+    },
+    {
+      "bootstrapMs": 25.15370011329651,
+      "uptimeMs": 400.7514,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 66.5512
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.029100000000028103
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 6.879099999999994
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 40.43770000000001
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.7701999999999884
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 1.7647000000000048
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 5.484200000000044
+        }
+      }
+    },
+    {
+      "bootstrapMs": 29.064000129699707,
+      "uptimeMs": 321.6994,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 67.8111
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.025100000000009004
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 5.697400000000016
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 19.3433
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.280399999999986
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.385499999999979
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 4.730700000000013
+        }
+      }
+    },
+    {
+      "bootstrapMs": 25.51480007171631,
+      "uptimeMs": 342.269,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 70.3689
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.02279999999990423
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 5.866100000000017
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 36.142199999999946
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.1748999999999796
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 1.6148000000000025
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 5.202500000000043
+        }
+      }
+    },
+    {
+      "bootstrapMs": 29.20680022239685,
+      "uptimeMs": 371.5309,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 77.0746
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.02569999999997208
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 5.346300000000042
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 27.146300000000053
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 3.0547000000000253
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.7216999999999985
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 4.077199999999948
+        }
+      }
+    },
+    {
+      "bootstrapMs": 24.638700008392334,
+      "uptimeMs": 357.1171,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 67.8942
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.032199999999988904
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 6.489300000000014
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 34.96999999999997
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.362699999999961
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 1.6514999999999986
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 5.075999999999965
+        }
+      }
+    },
+    {
+      "bootstrapMs": 24.309600114822388,
+      "uptimeMs": 344.3127,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 66.2227
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.02339999999998099
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 9.232200000000034
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 22.477400000000046
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.33929999999998
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.4162000000000035
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 8.390800000000013
+        }
+      }
+    },
+    {
+      "bootstrapMs": 24.60859990119934,
+      "uptimeMs": 439.592,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 68.8675
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.040300000000002
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 7.3048
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 51.06630000000001
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 3.8389999999999986
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.2538999999999874
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 6.7006000000000085
+        }
+      }
+    },
+    {
+      "bootstrapMs": 23.066699981689453,
+      "uptimeMs": 355.1307,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 60.7006
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.03180000000003247
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 5.980099999999993
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 20.11009999999993
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.3204000000000065
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.5616999999999734
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 4.9266999999999825
+        }
+      }
+    },
+    {
+      "bootstrapMs": 23.331400156021118,
+      "uptimeMs": 354.6906,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 63.5119
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.024900000000059208
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 5.632000000000005
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 39.017699999999934
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.4291000000000054
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 1.661200000000008
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 5.161000000000001
+        }
+      }
+    },
+    {
+      "bootstrapMs": 27.121999979019165,
+      "uptimeMs": 330.6818,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 64.8955
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.025899999999978718
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 6.557399999999973
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 27.623899999999935
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 3.1621000000000095
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 3.8170000000000073
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 5.1007999999999925
+        }
+      }
+    },
+    {
+      "bootstrapMs": 22.81749987602234,
+      "uptimeMs": 326.9415,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 63.1017
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.023700000000019372
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 6.5301000000000045
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 36.48729999999995
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.1809000000000083
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 1.539699999999982
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 5.217699999999979
+        }
+      }
+    },
+    {
+      "bootstrapMs": 21.835099935531616,
+      "uptimeMs": 321.0989,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 57.6973
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.03069999999996753
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 6.204600000000028
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 19.99610000000007
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.5745000000000005
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.3034000000000106
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 4.9763999999999555
+        }
+      }
+    },
+    {
+      "bootstrapMs": 23.691400051116943,
+      "uptimeMs": 359.1592,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 63.2054
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.02450000000004593
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 4.5482000000000085
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 64.75050000000005
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.450800000000015
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 1.54140000000001
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 3.5341999999999985
+        }
+      }
+    },
+    {
+      "bootstrapMs": 23.459399938583374,
+      "uptimeMs": 314.4516,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 62.0337
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.021700000000009823
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 4.442900000000009
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 19.13240000000002
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.6672000000000367
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.102300000000014
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 3.6422000000000025
+        }
+      }
+    },
+    {
+      "bootstrapMs": 24.437400102615356,
+      "uptimeMs": 365.0068,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 62.2653
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.028300000000001546
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 5.038799999999981
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 39.154300000000035
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.733600000000024
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 1.7452000000000112
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 4.287199999999984
+        }
+      }
+    },
+    {
+      "bootstrapMs": 22.762500047683716,
+      "uptimeMs": 349.0211,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 59.1606
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.022899999999992815
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 8.417700000000025
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 23.333399999999983
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.5207999999999515
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.5377999999999474
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 7.521599999999978
+        }
+      }
+    },
+    {
+      "bootstrapMs": 24.230200052261353,
+      "uptimeMs": 338.0956,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 63.0993
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.028999999999996362
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 4.867799999999988
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 44.094899999999996
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.386699999999962
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 1.824899999999957
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 3.9723999999999933
+        }
+      }
+    },
+    {
+      "bootstrapMs": 22.722300052642822,
+      "uptimeMs": 330.4681,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 58.729
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.021900000000016462
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 7.227199999999982
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 20.425499999999943
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.15930000000003
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.463899999999967
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 5.253399999999999
+        }
+      }
+    },
+    {
+      "bootstrapMs": 23.55900001525879,
+      "uptimeMs": 341.7096,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 59.8798
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.02899999999993952
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 6.918800000000033
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 35.43279999999993
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.823699999999974
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 1.746500000000026
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 6.535799999999995
+        }
+      }
+    },
+    {
+      "bootstrapMs": 25.197800159454346,
+      "uptimeMs": 449.0767,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 67.9051
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.03340000000002874
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 8.108600000000024
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 33.29989999999998
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 4.0201999999999884
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 3.66719999999998
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 6.215599999999995
+        }
+      }
+    },
+    {
+      "bootstrapMs": 40.74780011177063,
+      "uptimeMs": 559.2505,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 110.5652
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.03409999999996671
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 8.13639999999998
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 55.309699999999964
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 3.5247000000000526
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.85469999999998
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 6.54060000000004
+        }
+      }
+    },
+    {
+      "bootstrapMs": 33.56349992752075,
+      "uptimeMs": 450.7714,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 83.1657
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.03109999999998081
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 7.687999999999988
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 28.782200000000046
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.950499999999977
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 3.1469000000000165
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 6.262099999999975
+        }
+      }
+    },
+    {
+      "bootstrapMs": 29.129299879074097,
+      "uptimeMs": 422.5184,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 71.9778
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.03260000000000218
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 7.873100000000022
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 46.11659999999995
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 3.3711000000000126
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.0891000000000304
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 7.429499999999962
+        }
+      }
+    },
+    {
+      "bootstrapMs": 29.146300077438354,
+      "uptimeMs": 447.845,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 78.143
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.03170000000005757
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 6.957899999999938
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 29.591499999999996
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.817200000000014
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 3.1503000000000156
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 5.4798999999999864
+        }
+      }
+    },
+    {
+      "bootstrapMs": 28.52329993247986,
+      "uptimeMs": 433.0798,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 74.0278
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.02850000000006503
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 6.141300000000001
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 45.67489999999998
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.9624000000000024
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.1847999999999956
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 5.1521999999999935
+        }
+      }
+    },
+    {
+      "bootstrapMs": 26.90779995918274,
+      "uptimeMs": 379.1698,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 68.4318
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.02289999999993597
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 5.430700000000002
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 20.5985
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 3.4377999999999815
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.4909000000000106
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 4.3922999999999774
+        }
+      }
+    },
+    {
+      "bootstrapMs": 22.384899854660034,
+      "uptimeMs": 331.2551,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 61.8543
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.030099999999947613
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 6.184199999999976
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 37.51460000000003
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.4642000000000053
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 1.7252000000000294
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 4.925000000000011
+        }
+      }
+    },
+    {
+      "bootstrapMs": 23.815399885177612,
+      "uptimeMs": 333.1165,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 61.6067
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.029200000000003
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 6.715899999999976
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 21.663900000000012
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.196799999999996
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.200999999999965
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 5.063199999999995
+        }
+      }
+    },
+    {
+      "bootstrapMs": 26.552000045776367,
+      "uptimeMs": 373.6851,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 77.6121
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.025599999999940337
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 5.6188999999999965
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 38.055300000000045
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.5013000000000147
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 1.735400000000027
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 4.8688000000000216
+        }
+      }
+    },
+    {
+      "bootstrapMs": 25.627599954605103,
+      "uptimeMs": 355.1975,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 66.5734
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.026999999999986812
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 5.795999999999992
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 21.913099999999986
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.5634000000000015
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.7205999999999904
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 4.538600000000031
+        }
+      }
+    },
+    {
+      "bootstrapMs": 25.13260006904602,
+      "uptimeMs": 378.0407,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 64.1778
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.026999999999986812
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 6.508899999999983
+        },
+        "tokenizer.indexed": {
+          "calls": 3,
+          "ms": 39.105999999999995
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.2726000000000113
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 1.6532000000000266
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 5.640899999999988
+        }
+      }
+    },
+    {
+      "bootstrapMs": 23.515000104904175,
+      "uptimeMs": 354.1878,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 63.0968
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.022199999999998
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 5.5084999999999695
+        },
+        "tokenizer.indexed": {
+          "calls": 2,
+          "ms": 19.557999999999936
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.1656000000000404
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 2.204300000000046
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 4.676700000000039
+        }
+      }
+    },
+    {
+      "bootstrapMs": 22.543400049209595,
+      "uptimeMs": 31700.0141,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 60.1552
+        },
+        "serialize": {
+          "calls": 80,
+          "ms": 1.1736999999880027
+        },
+        "disk.write": {
+          "calls": 80,
+          "ms": 210.24450000001025
+        },
+        "tokenizer.indexed": {
+          "calls": 100,
+          "ms": 181.90440000001468
+        },
+        "hash": {
+          "calls": 40,
+          "ms": 49.57509999999934
+        },
+        "selection": {
+          "calls": 40,
+          "ms": 45.67089999999075
+        },
+        "disk.reduced": {
+          "calls": 40,
+          "ms": 177.3827000000099
+        },
+        "signals": {
+          "calls": 20,
+          "ms": 33.25040000000172
+        }
+      }
+    }
+  ],
+  "serverProcess": {
+    "bootstrapMs": 22.543400049209595,
+    "preloadReadyMs": 31.9126,
+    "cpuMs": 2405,
+    "peakRssBytes": 87142400
+  }
+}

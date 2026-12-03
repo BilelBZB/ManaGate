@@ -1,0 +1,82 @@
+{
+  "streamCases": 4,
+  "scope": "Independent golden bodies, exact ordinary o200k, synthetic redaction, routing and memory fallback. Maven compares redacted original streams only. Structured XML/status parity remains open.",
+  "corpusSha256": "dcb35df61ed0520cf608a77ff164fc0f0e95e4c0dcd4f10509c0c912dfda47d6",
+  "counts": {
+    "filterBodies": 151,
+    "bpeRtk": 302,
+    "redaction": 496,
+    "mavenStreams": 26,
+    "routes": 307,
+    "additionalBpe": 194,
+    "protectedStreams": 302
+  },
+  "maven": [
+    {
+      "fixture": "audit-distinct-diagnostics",
+      "required": 2,
+      "absentFromOriginalStreams": 1
+    },
+    {
+      "fixture": "audit-many-tests",
+      "required": 5,
+      "absentFromOriginalStreams": 5
+    },
+    {
+      "fixture": "audit-no-report",
+      "required": 3,
+      "absentFromOriginalStreams": 3
+    },
+    {
+      "fixture": "audit-spring-causes",
+      "required": 4,
+      "absentFromOriginalStreams": 4
+    },
+    {
+      "fixture": "maven-failure-01",
+      "required": 4,
+      "absentFromOriginalStreams": 2
+    },
+    {
+      "fixture": "maven-french-compile-failure-01",
+      "required": 4,
+      "absentFromOriginalStreams": 2
+    },
+    {
+      "fixture": "maven-malformed-report-failure-01",
+      "required": 4,
+      "absentFromOriginalStreams": 1
+    },
+    {
+      "fixture": "maven-multimodule-failure-01",
+      "required": 4,
+      "absentFromOriginalStreams": 3
+    },
+    {
+      "fixture": "maven-stale-report-compile-failure-01",
+      "required": 4,
+      "absentFromOriginalStreams": 1
+    },
+    {
+      "fixture": "maven-success-01",
+      "required": 2,
+      "absentFromOriginalStreams": 2
+    },
+    {
+      "fixture": "maven-success-verbose-01",
+      "required": 2,
+      "absentFromOriginalStreams": 2
+    },
+    {
+      "fixture": "maven-timeout-01",
+      "required": 3,
+      "absentFromOriginalStreams": 3
+    },
+    {
+      "fixture": "maven-verbose-compile-failure-01",
+      "required": 5,
+      "absentFromOriginalStreams": 1
+    }
+  ],
+  "failures": []
+}

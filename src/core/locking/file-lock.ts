@@ -67,22 +67,23 @@ export async function withFileLock<T>(
   await fs.mkdir(path.dirname(lockPath), { recursive: true });
 
   while (true) {
-    try {
-      const handle = await fs.open(lockPath, "wx");
-      try {
-        await handle.writeFile(`${process.pid}\n`, "utf8");
-        recordTime("lock.acquire",performance.now()-started);
-        return await operation();
-      } finally {
-        await handle.close().catch(() => undefined);
-        await fs.unlink(lockPath).catch(() => undefined);
-      }
-    } catch (error) {
+    let handle;
+    try { handle=await fs.open(lockPath,"wx"); }
+    catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code !== "EEXIST") throw error;
       if (await clearStaleLock(lockPath, staleMs)) continue;
       if (Date.now() >= deadline) throw new Error(`Timed out waiting for lock: ${lockPath}`);
       await new Promise((resolve) => setTimeout(resolve, retryMs));
+      continue;
+    }
+    try {
+      await handle.writeFile(`${process.pid}\n`, "utf8");
+      recordTime("lock.acquire",performance.now()-started);
+      return await operation();
+    } finally {
+      await handle.close().catch(() => undefined);
+      await fs.unlink(lockPath).catch(() => undefined);
     }
   }
 }

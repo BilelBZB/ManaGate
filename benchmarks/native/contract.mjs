@@ -1,0 +1,53 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import os from "node:os";
+import {promisify} from "node:util";
+import {execFile} from "node:child_process";
+import assert from "node:assert/strict";
+const exec=promisify(execFile),binary=process.argv[2];
+const work=await fs.mkdtemp(path.join(os.tmpdir(),"mana-contract-"));
+const bin=path.join(work,"bin"),home=path.join(work,"proofs"),invalid=path.join(work,"regular-file");
+await fs.mkdir(bin);await fs.writeFile(invalid,"fixture");
+await fs.writeFile(path.join(bin,"make"),[
+ "#!/usr/bin/env node","const fs=require('node:fs');",
+ "fs.appendFileSync('counter','x');",
+ "const big=process.env.FIXTURE_LARGE==='1';",
+ "if(big){process.stdout.write('plain row\\n'.repeat(70000));process.stderr.write('SQLSTATE 42P01 token=synthetic-secret\\n');}",
+ "else {process.stdout.write('make[1]: Entering directory /fixture\\n'.repeat(100)+'keep this diagnostic: ERROR ORD-42\\n');}",
+ "process.exitCode=Number(process.env.FIXTURE_EXIT||0);",
+].join("\n"),{mode:0o700});
+async function run(args,extra={}){
+  const env={...process.env,MANA_HOME:home,PATH:bin+path.delimiter+process.env.PATH,...extra};
+  try{const r=await exec(binary,args,{cwd:work,env,maxBuffer:2*1024*1024,timeout:15000});return {...r,code:0};}
+  catch(e){if(typeof e.code!=="number")throw e;return e;}
+}
+const capture=(policy,extra)=>run(["capture",policy,"make","--version"],extra);
+const root=path.join(home,"sessions","LAB","results");
+const successful=await Promise.all(Array.from({length:6},()=>capture("store")));
+assert.ok(successful.every(r=>r.code===0&&r.stdout.includes("ERROR ORD-42")&&r.stdout.includes("result=")));
+const ids=await fs.readdir(root);
+assert.equal(ids.length,6);
+for(const id of ids){
+  const raw=await run(["recall",id,"stdout"]);
+  assert.equal(raw.code,0);assert.ok(raw.stdout.includes("make[1]: Entering directory"));
+}
+const source=path.join(root,ids[0]),copy=path.join(root,"FFFFFFFF");
+assert.ok(!ids.includes("FFFFFFFF"));await fs.mkdir(copy);
+const meta=JSON.parse(await fs.readFile(path.join(source,"metadata.json"),"utf8"));
+meta.id="FFFFFFFF";
+await fs.writeFile(path.join(copy,"metadata.json"),JSON.stringify(meta));
+await fs.writeFile(path.join(copy,"stdout.log"),"unverified");
+await fs.writeFile(path.join(copy,"stderr.log"),"");
+const invalidProof=await run(["recall","FFFFFFFF","stdout"]);
+assert.notEqual(invalidProof.code,0);assert.equal(invalidProof.stdout,"");
+const refused=await capture("store",{MANA_HOME:invalid});
+assert.equal(refused.code,0);assert.equal(refused.stdout, (await run(["recall",ids[0],"stdout"])).stdout);
+for(const policy of ["memory","store"]){
+  const oversized=await capture(policy,{FIXTURE_LARGE:"1",FIXTURE_EXIT:"7"});
+  assert.equal(oversized.code,7);assert.equal(oversized.stdout,"plain row\n".repeat(70000));
+  assert.equal(oversized.stderr,"SQLSTATE 42P01 token=[REDACTED]\n");
+}
+assert.equal((await fs.readdir(root)).length,ids.length+1);
+const executions=(await fs.readFile(path.join(work,"counter"),"utf8")).length;
+assert.equal(executions,9);
+console.log(JSON.stringify({concurrentCaptures:ids.length,recovered:ids.length,rejectedCorruptProof:true,storageFailureDeliveredRaw:true,oversizePolicies:["memory","store"],bytesPerOversizeStdout:700000,expectedExit:7,childExecutions:executions},null,2));

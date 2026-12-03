@@ -1,0 +1,763 @@
+{
+  "os": "7.0.0-1020-azure",
+  "arch": "x64",
+  "node": "v22.23.5",
+  "scope": "Component replay after redaction, capture and integrity eligibility. Warm process CPU includes startup and 26 packets. Linux time CPU resolution 10 ms. RSS is process high-water, not summed across children.",
+  "cases": 13,
+  "corpusSha256": "2e5d6f99fa458b0aa4c36fb9400dbee2d6108b67d34a691946326ff92578896f",
+  "reference": [
+    [
+      51,
+      42,
+      true
+    ],
+    [
+      306,
+      100,
+      true
+    ],
+    [
+      36,
+      17,
+      true
+    ],
+    [
+      0,
+      0,
+      false
+    ],
+    [
+      7,
+      7,
+      false
+    ],
+    [
+      3,
+      3,
+      false
+    ],
+    [
+      4,
+      4,
+      false
+    ],
+    [
+      2,
+      2,
+      false
+    ],
+    [
+      6,
+      6,
+      false
+    ],
+    [
+      8,
+      8,
+      false
+    ],
+    [
+      1024,
+      3,
+      true
+    ],
+    [
+      308,
+      9,
+      true
+    ],
+    [
+      7,
+      1,
+      false
+    ]
+  ],
+  "bytes": {
+    "tiktoken": 6225760,
+    "prebuilt": 34784760
+  },
+  "summary": {
+    "ts.cold": {
+      "n": 12,
+      "p50Ms": 219.669938,
+      "p95Ms": 302.3005580000001,
+      "processCpuMs": 260,
+      "peakRssKiB": 119984,
+      "mismatches": []
+    },
+    "ts.warm": {
+      "n": 25,
+      "p50Ms": 0.4438690000006318,
+      "p95Ms": 0.9165720000000874,
+      "processCpuMs": 270,
+      "peakRssKiB": 119608,
+      "mismatches": []
+    },
+    "tiktoken.cold": {
+      "n": 12,
+      "p50Ms": 111.70753999999988,
+      "p95Ms": 131.54555699999992,
+      "processCpuMs": 139.99999999999997,
+      "peakRssKiB": 57112,
+      "mismatches": []
+    },
+    "tiktoken.warm": {
+      "n": 25,
+      "p50Ms": 13.955040000000736,
+      "p95Ms": 14.161275000000387,
+      "processCpuMs": 480.00000000000006,
+      "peakRssKiB": 57236,
+      "mismatches": []
+    },
+    "prebuilt.cold": {
+      "n": 12,
+      "p50Ms": 46.27883699999984,
+      "p95Ms": 47.361204000000726,
+      "processCpuMs": 40,
+      "peakRssKiB": 70252,
+      "mismatches": []
+    },
+    "prebuilt.warm": {
+      "n": 25,
+      "p50Ms": 0.23161900000013702,
+      "p95Ms": 0.38073400000030233,
+      "processCpuMs": 40,
+      "peakRssKiB": 70208,
+      "mismatches": []
+    },
+    "hybridFallback.cold": {
+      "n": 12,
+      "p50Ms": 221.99510099999998,
+      "p95Ms": 229.79166399999986,
+      "processCpuMs": 260,
+      "peakRssKiB": 120260,
+      "mismatches": []
+    },
+    "hybridFallback.warm": {
+      "n": 25,
+      "p50Ms": 0.35038800000074843,
+      "p95Ms": 1.5028959999999643,
+      "processCpuMs": 290,
+      "peakRssKiB": 129848,
+      "mismatches": []
+    }
+  },
+  "rows": [
+    {
+      "arm": "ts",
+      "warm": false,
+      "latencies": [
+        302.3005580000001
+      ],
+      "cpuMs": 310,
+      "peakRssKiB": 122868,
+      "mismatches": []
+    },
+    {
+      "arm": "tiktoken",
+      "warm": false,
+      "latencies": [
+        131.54555699999992
+      ],
+      "cpuMs": 160,
+      "peakRssKiB": 57112,
+      "mismatches": []
+    },
+    {
+      "arm": "prebuilt",
+      "warm": false,
+      "latencies": [
+        45.14152300000001
+      ],
+      "cpuMs": 40,
+      "peakRssKiB": 70368,
+      "mismatches": []
+    },
+    {
+      "arm": "hybridFallback",
+      "warm": false,
+      "latencies": [
+        218.24597399999993
+      ],
+      "cpuMs": 260,
+      "peakRssKiB": 120276,
+      "mismatches": []
+    },
+    {
+      "arm": "tiktoken",
+      "warm": false,
+      "latencies": [
+        125.45041600000013
+      ],
+      "cpuMs": 139.99999999999997,
+      "peakRssKiB": 57220,
+      "mismatches": []
+    },
+    {
+      "arm": "prebuilt",
+      "warm": false,
+      "latencies": [
+        46.254016999999976
+      ],
+      "cpuMs": 40,
+      "peakRssKiB": 70312,
+      "mismatches": []
+    },
+    {
+      "arm": "hybridFallback",
+      "warm": false,
+      "latencies": [
+        221.99510099999998
+      ],
+      "cpuMs": 260,
+      "peakRssKiB": 120260,
+      "mismatches": []
+    },
+    {
+      "arm": "ts",
+      "warm": false,
+      "latencies": [
+        218.20269900000017
+      ],
+      "cpuMs": 260,
+      "peakRssKiB": 119816,
+      "mismatches": []
+    },
+    {
+      "arm": "prebuilt",
+      "warm": false,
+      "latencies": [
+        46.20426199999997
+      ],
+      "cpuMs": 30,
+      "peakRssKiB": 70200,
+      "mismatches": []
+    },
+    {
+      "arm": "hybridFallback",
+      "warm": false,
+      "latencies": [
+        220.26720799999998
+      ],
+      "cpuMs": 260,
+      "peakRssKiB": 120064,
+      "mismatches": []
+    },
+    {
+      "arm": "ts",
+      "warm": false,
+      "latencies": [
+        218.51231600000006
+      ],
+      "cpuMs": 260,
+      "peakRssKiB": 119700,
+      "mismatches": []
+    },
+    {
+      "arm": "tiktoken",
+      "warm": false,
+      "latencies": [
+        108.25428200000033
+      ],
+      "cpuMs": 130,
+      "peakRssKiB": 57112,
+      "mismatches": []
+    },
+    {
+      "arm": "hybridFallback",
+      "warm": false,
+      "latencies": [
+        229.79166399999986
+      ],
+      "cpuMs": 279.99999999999994,
+      "peakRssKiB": 127112,
+      "mismatches": []
+    },
+    {
+      "arm": "ts",
+      "warm": false,
+      "latencies": [
+        217.86978599999975
+      ],
+      "cpuMs": 250,
+      "peakRssKiB": 119984,
+      "mismatches": []
+    },
+    {
+      "arm": "tiktoken",
+      "warm": false,
+      "latencies": [
+        108.77113699999973
+      ],
+      "cpuMs": 130,
+      "peakRssKiB": 57112,
+      "mismatches": []
+    },
+    {
+      "arm": "prebuilt",
+      "warm": false,
+      "latencies": [
+        46.27883699999984
+      ],
+      "cpuMs": 40,
+      "peakRssKiB": 70324,
+      "mismatches": []
+    },
+    {
+      "arm": "ts",
+      "warm": false,
+      "latencies": [
+        220.6896270000002
+      ],
+      "cpuMs": 260,
+      "peakRssKiB": 120008,
+      "mismatches": []
+    },
+    {
+      "arm": "tiktoken",
+      "warm": false,
+      "latencies": [
+        109.77835200000027
+      ],
+      "cpuMs": 140,
+      "peakRssKiB": 57176,
+      "mismatches": []
+    },
+    {
+      "arm": "prebuilt",
+      "warm": false,
+      "latencies": [
+        46.085685999999896
+      ],
+      "cpuMs": 40,
+      "peakRssKiB": 70356,
+      "mismatches": []
+    },
+    {
+      "arm": "hybridFallback",
+      "warm": false,
+      "latencies": [
+        228.55382899999995
+      ],
+      "cpuMs": 280,
+      "peakRssKiB": 126780,
+      "mismatches": []
+    },
+    {
+      "arm": "tiktoken",
+      "warm": false,
+      "latencies": [
+        111.70753999999988
+      ],
+      "cpuMs": 130,
+      "peakRssKiB": 57176,
+      "mismatches": []
+    },
+    {
+      "arm": "prebuilt",
+      "warm": false,
+      "latencies": [
+        46.617137000000184
+      ],
+      "cpuMs": 30,
+      "peakRssKiB": 70212,
+      "mismatches": []
+    },
+    {
+      "arm": "hybridFallback",
+      "warm": false,
+      "latencies": [
+        223.42818100000022
+      ],
+      "cpuMs": 270,
+      "peakRssKiB": 120228,
+      "mismatches": []
+    },
+    {
+      "arm": "ts",
+      "warm": false,
+      "latencies": [
+        225.5336100000004
+      ],
+      "cpuMs": 270,
+      "peakRssKiB": 126128,
+      "mismatches": []
+    },
+    {
+      "arm": "prebuilt",
+      "warm": false,
+      "latencies": [
+        47.361204000000726
+      ],
+      "cpuMs": 40,
+      "peakRssKiB": 70240,
+      "mismatches": []
+    },
+    {
+      "arm": "hybridFallback",
+      "warm": false,
+      "latencies": [
+        223.8765969999995
+      ],
+      "cpuMs": 260,
+      "peakRssKiB": 120900,
+      "mismatches": []
+    },
+    {
+      "arm": "ts",
+      "warm": false,
+      "latencies": [
+        221.70977500000026
+      ],
+      "cpuMs": 260,
+      "peakRssKiB": 119904,
+      "mismatches": []
+    },
+    {
+      "arm": "tiktoken",
+      "warm": false,
+      "latencies": [
+        117.67523400000027
+      ],
+      "cpuMs": 140,
+      "peakRssKiB": 57072,
+      "mismatches": []
+    },
+    {
+      "arm": "hybridFallback",
+      "warm": false,
+      "latencies": [
+        219.49875000000065
+      ],
+      "cpuMs": 260,
+      "peakRssKiB": 120400,
+      "mismatches": []
+    },
+    {
+      "arm": "ts",
+      "warm": false,
+      "latencies": [
+        221.9271859999999
+      ],
+      "cpuMs": 270,
+      "peakRssKiB": 119664,
+      "mismatches": []
+    },
+    {
+      "arm": "tiktoken",
+      "warm": false,
+      "latencies": [
+        111.800252
+      ],
+      "cpuMs": 139.99999999999997,
+      "peakRssKiB": 57172,
+      "mismatches": []
+    },
+    {
+      "arm": "prebuilt",
+      "warm": false,
+      "latencies": [
+        46.29032600000028
+      ],
+      "cpuMs": 40,
+      "peakRssKiB": 70360,
+      "mismatches": []
+    },
+    {
+      "arm": "ts",
+      "warm": false,
+      "latencies": [
+        219.44972599999983
+      ],
+      "cpuMs": 260,
+      "peakRssKiB": 119968,
+      "mismatches": []
+    },
+    {
+      "arm": "tiktoken",
+      "warm": false,
+      "latencies": [
+        118.9447139999993
+      ],
+      "cpuMs": 139.99999999999997,
+      "peakRssKiB": 57100,
+      "mismatches": []
+    },
+    {
+      "arm": "prebuilt",
+      "warm": false,
+      "latencies": [
+        46.31935900000008
+      ],
+      "cpuMs": 40,
+      "peakRssKiB": 70244,
+      "mismatches": []
+    },
+    {
+      "arm": "hybridFallback",
+      "warm": false,
+      "latencies": [
+        220.1418389999999
+      ],
+      "cpuMs": 260,
+      "peakRssKiB": 120304,
+      "mismatches": []
+    },
+    {
+      "arm": "tiktoken",
+      "warm": false,
+      "latencies": [
+        116.64494600000035
+      ],
+      "cpuMs": 140,
+      "peakRssKiB": 57176,
+      "mismatches": []
+    },
+    {
+      "arm": "prebuilt",
+      "warm": false,
+      "latencies": [
+        46.918431999999484
+      ],
+      "cpuMs": 40,
+      "peakRssKiB": 70312,
+      "mismatches": []
+    },
+    {
+      "arm": "hybridFallback",
+      "warm": false,
+      "latencies": [
+        225.92505899999924
+      ],
+      "cpuMs": 270,
+      "peakRssKiB": 120228,
+      "mismatches": []
+    },
+    {
+      "arm": "ts",
+      "warm": false,
+      "latencies": [
+        224.447545
+      ],
+      "cpuMs": 270,
+      "peakRssKiB": 120184,
+      "mismatches": []
+    },
+    {
+      "arm": "prebuilt",
+      "warm": false,
+      "latencies": [
+        45.888929000000644
+      ],
+      "cpuMs": 40,
+      "peakRssKiB": 70252,
+      "mismatches": []
+    },
+    {
+      "arm": "hybridFallback",
+      "warm": false,
+      "latencies": [
+        217.70684299999994
+      ],
+      "cpuMs": 260,
+      "peakRssKiB": 120060,
+      "mismatches": []
+    },
+    {
+      "arm": "ts",
+      "warm": false,
+      "latencies": [
+        218.38112999999976
+      ],
+      "cpuMs": 260,
+      "peakRssKiB": 120208,
+      "mismatches": []
+    },
+    {
+      "arm": "tiktoken",
+      "warm": false,
+      "latencies": [
+        109.33519100000012
+      ],
+      "cpuMs": 130,
+      "peakRssKiB": 57016,
+      "mismatches": []
+    },
+    {
+      "arm": "hybridFallback",
+      "warm": false,
+      "latencies": [
+        224.89076899999964
+      ],
+      "cpuMs": 270,
+      "peakRssKiB": 120060,
+      "mismatches": []
+    },
+    {
+      "arm": "ts",
+      "warm": false,
+      "latencies": [
+        219.669938
+      ],
+      "cpuMs": 260,
+      "peakRssKiB": 120076,
+      "mismatches": []
+    },
+    {
+      "arm": "tiktoken",
+      "warm": false,
+      "latencies": [
+        108.65906099999938
+      ],
+      "cpuMs": 130,
+      "peakRssKiB": 57084,
+      "mismatches": []
+    },
+    {
+      "arm": "prebuilt",
+      "warm": false,
+      "latencies": [
+        46.58477900000071
+      ],
+      "cpuMs": 40,
+      "peakRssKiB": 70248,
+      "mismatches": []
+    },
+    {
+      "arm": "ts",
+      "warm": true,
+      "latencies": [
+        1.3702859999993962,
+        0.5528340000000753,
+        0.45071899999857123,
+        0.5226380000003701,
+        0.4438690000006318,
+        0.474845999999161,
+        0.5975350000007893,
+        0.7944869999992079,
+        0.9165720000000874,
+        0.6792140000015934,
+        0.6572909999995318,
+        0.5933289999993576,
+        0.5053119999993214,
+        0.331689999999071,
+        0.3232380000008561,
+        0.34506099999998696,
+        0.3221059999996214,
+        0.33637799999996787,
+        0.3196619999998802,
+        0.31980299999850104,
+        0.3192220000000816,
+        0.32193499999993946,
+        0.32458000000042375,
+        0.3736530000005587,
+        0.3271130000011908
+      ],
+      "cpuMs": 270,
+      "peakRssKiB": 119608,
+      "mismatches": []
+    },
+    {
+      "arm": "tiktoken",
+      "warm": true,
+      "latencies": [
+        14.006165999999212,
+        13.926126000000295,
+        13.973776999999245,
+        13.92088800000056,
+        13.925294000000576,
+        14.14777999999933,
+        13.923682000000554,
+        13.948660000000018,
+        14.31808699999965,
+        13.934988999999405,
+        13.958755000001474,
+        13.971843999999692,
+        13.959375999998883,
+        13.939666000000216,
+        13.960949000000255,
+        13.930041999999958,
+        14.059215999999651,
+        14.161275000000387,
+        13.955040000000736,
+        13.917112999999517,
+        13.954187999999704,
+        14.011915000000954,
+        14.02338299999974,
+        13.952284999999392,
+        13.950613000000885
+      ],
+      "cpuMs": 480.00000000000006,
+      "peakRssKiB": 57236,
+      "mismatches": []
+    },
+    {
+      "arm": "prebuilt",
+      "warm": true,
+      "latencies": [
+        0.38073400000030233,
+        0.3835930000004737,
+        0.25492400000075577,
+        0.23371200000110548,
+        0.25906100000065635,
+        0.23772899999858055,
+        0.23072799999863491,
+        0.22577000000092085,
+        0.22627099999954225,
+        0.2414840000001277,
+        0.22363700000096287,
+        0.2216439999992872,
+        0.2232160000003205,
+        0.2439879999983532,
+        0.2347939999999653,
+        0.22614100000100734,
+        0.22442899999987276,
+        0.250597000000198,
+        0.23395200000049954,
+        0.22521900000174355,
+        0.22301599999991595,
+        0.2504480000006879,
+        0.23161900000013702,
+        0.23008699999991222,
+        0.22485899999992398
+      ],
+      "cpuMs": 40,
+      "peakRssKiB": 70208,
+      "mismatches": []
+    },
+    {
+      "arm": "hybridFallback",
+      "warm": true,
+      "latencies": [
+        1.4377869999989343,
+        0.6943169999995007,
+        0.5734649999994872,
+        0.6895189999995637,
+        0.5902200000000448,
+        0.6171099999992293,
+        0.7314829999995709,
+        1.5028959999999643,
+        0.9824009999992995,
+        1.5763420000002952,
+        0.3553459999984625,
+        0.34585100000003877,
+        0.341855000000578,
+        0.3385199999993347,
+        0.33072900000115624,
+        0.31981199999972887,
+        0.35038800000074843,
+        0.32109400000081223,
+        0.3259520000010525,
+        0.3394910000006348,
+        0.3222860000005312,
+        0.31997300000148243,
+        0.34699299999920186,
+        0.3631179999993037,
+        0.3274439999986498
+      ],
+      "cpuMs": 290,
+      "peakRssKiB": 129848,
+      "mismatches": []
+    }
+  ]
+}

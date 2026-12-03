@@ -29,12 +29,9 @@ jobs:
             cargo build --locked --release --no-default-features --features "$variant"
             cp "$CARGO_TARGET_DIR/release/mana-representation-lab" "$RUNNER_TEMP/$variant"
           done
-      - name: Format experimental sources on the existing toolchain
+      - name: Verify native source formatting
         working-directory: benchmarks/native
-        run: |
-          cargo fmt --all
-          mkdir -p "$RUNNER_TEMP/report/formatted"
-          cp src/*.rs "$RUNNER_TEMP/report/formatted/"
+        run: cargo fmt --all --check
       - name: Replay identical cases
         run: |
           mkdir -p "$RUNNER_TEMP/report"
@@ -44,6 +41,10 @@ jobs:
           node benchmarks/native/compare.mjs "$RUNNER_TEMP/tiktoken" "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/native.json"
       - name: Compare original RTK, tokenizer, Maven and redaction corpora
         run: node benchmarks/native/parity.mjs "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/parity.json"
+      - name: Check corruption, quota fallback, concurrency and Maven critical evidence
+        run: |
+          node benchmarks/native/contract.mjs "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/contract.json"
+          node --import tsx benchmarks/native/maven-parity.ts "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/maven-parity.json"
       - name: Time complete Git calls with the same Mana proof store
         run: MANA_COMPARE_KERNEL="$RUNNER_TEMP/prebuilt" node benchmarks/architecture.mjs 20 > "$RUNNER_TEMP/report/git.json"
       - uses: actions/upload-artifact@v4

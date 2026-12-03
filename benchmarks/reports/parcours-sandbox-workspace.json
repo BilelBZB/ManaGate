@@ -1,0 +1,33 @@
+{
+  "sandbox": "workspace-write",
+  "model": "gpt-6.2-sol",
+  "effort": "low",
+  "exit": 0,
+  "eventsSha256": "2480590c1253c1501caa9a49c669dbd9a35dd0c3ef3397825b016891323295ce",
+  "instructionTokens": 83,
+  "calls": [
+    {
+      "mana": true,
+      "memoryFlag": true,
+      "route": "git-status",
+      "exit": 0,
+      "denied": false
+    },
+    {
+      "mana": true,
+      "memoryFlag": true,
+      "route": "matches",
+      "exit": 0,
+      "denied": false
+    }
+  ],
+  "retainedResults": 0,
+  "correctAnswer": true,
+  "provider": {
+    "input_tokens": 47410,
+    "cached_input_tokens": 30976,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 119,
+    "reasoning_output_tokens": 0
+  }
+}

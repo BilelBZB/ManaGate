@@ -29,3 +29,10 @@ test("an old lock owned by a live process is never reclaimed", async () => {
   assert.equal((await fs.stat(lock)).isFile(), true);
   await fs.rm(dir, { recursive: true, force: true });
 });
+
+test("a collision inside a critical section never reruns that operation",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"mana-lock-body-"));
+  let calls=0;
+  await assert.rejects(withFileLock(path.join(dir,"once.lock"),async()=>{calls++;throw Object.assign(Error("inner collision"),{code:"EEXIST"});}),/inner collision/);
+  assert.equal(calls,1);
+});

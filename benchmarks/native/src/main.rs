@@ -1,9 +1,9 @@
 //! Experimental representation selector. Input consists exclusively of already-redacted
 //! synthetic evidence. The deployed Mana command never loads or invokes this executable.
-mod filters;
-mod cascade;
-mod stream;
 mod capture;
+mod cascade;
+mod filters;
+mod stream;
 use serde::Deserialize;
 use std::io::{self, BufRead, Write};
 
@@ -26,13 +26,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if matches!(args.as_slice(), [name, ..] if name == "cli") {
         let entry = std::env::var("MANA_LAB_CLI")?;
         let status = std::process::Command::new("node")
-            .arg("--import").arg(std::env::var("MANA_LAB_PRELOAD")?)
-            .arg(entry).args(&args[1..])
-            .env("MANA_LAB_KERNEL", std::env::current_exe()?).status()?;
+            .arg("--import")
+            .arg(std::env::var("MANA_LAB_PRELOAD")?)
+            .arg(entry)
+            .args(&args[1..])
+            .env("MANA_LAB_KERNEL", std::env::current_exe()?)
+            .status()?;
         std::process::exit(status.code().unwrap_or(1));
     }
-    if args.first().map(String::as_str)==Some("redact-stream"){stream::copy(io::stdin().lock(),io::stdout().lock())?;return Ok(());}
-    if let [op,id,stream]=args.as_slice(){if op=="recall"{let text=capture::recover(std::path::Path::new(&std::env::var("MANA_HOME")?),id,stream)?;io::stdout().write_all(text.as_bytes())?;return Ok(());}}
+    if args.first().map(String::as_str) == Some("redact-stream") {
+        stream::copy(io::stdin().lock(), io::stdout().lock())?;
+        return Ok(());
+    }
+    if let [op, id, stream] = args.as_slice() {
+        if op == "recall" {
+            let text = capture::recover(
+                std::path::Path::new(&std::env::var("MANA_HOME")?),
+                id,
+                stream,
+            )?;
+            io::stdout().write_all(text.as_bytes())?;
+            return Ok(());
+        }
+    }
     #[cfg(feature = "tiktoken")]
     let encoder = tiktoken_rs::o200k_base()?;
     #[cfg(feature = "tiktoken")]
@@ -40,10 +56,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "prebuilt")]
     let count = |s: &str| bpe_openai::o200k_base().count(s);
 
-    if let [op,id,stream,age]=args.as_slice(){if op=="preview"{let raw=capture::recover(std::path::Path::new(&std::env::var("MANA_HOME")?),id,stream)?;io::stdout().write_all(cascade::preview(&raw,id,stream,age.parse()?,count).as_bytes())?;return Ok(());}}
-    if args.first().map(String::as_str)==Some("capture"){
-        let observation=capture::run(&args[1..],count,true)?;
-        io::stdout().write_all(observation.stdout.as_bytes())?;io::stdout().flush()?;
+    if let [op, id, stream, age] = args.as_slice() {
+        if op == "preview" {
+            let raw = capture::recover(
+                std::path::Path::new(&std::env::var("MANA_HOME")?),
+                id,
+                stream,
+            )?;
+            io::stdout()
+                .write_all(cascade::preview(&raw, id, stream, age.parse()?, count).as_bytes())?;
+            return Ok(());
+        }
+    }
+    if args.first().map(String::as_str) == Some("capture") {
+        let observation = capture::run(&args[1..], count, true)?;
+        io::stdout().write_all(observation.stdout.as_bytes())?;
+        io::stdout().flush()?;
         io::stderr().write_all(observation.stderr.as_bytes())?;
         std::process::exit(observation.exit);
     }
@@ -51,22 +79,50 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut output = io::stdout().lock();
     for line in input.lock().lines() {
         let line = line?;
-        if args.first().map(String::as_str)==Some("batch"){
-            let request:Vec<String>=serde_json::from_str(&line)?;
-            serde_json::to_writer(&mut output,&capture::run(&request,count,false)?)?;
-            writeln!(output)?;output.flush()?;continue;
+        if args.first().map(String::as_str) == Some("batch") {
+            let request: Vec<String> = serde_json::from_str(&line)?;
+            serde_json::to_writer(&mut output, &capture::run(&request, count, false)?)?;
+            writeln!(output)?;
+            output.flush()?;
+            continue;
         }
-        if args.first().map(String::as_str)==Some("parity"){
-            let row:serde_json::Value=serde_json::from_str(&line)?;
-            let raw=row["raw"].as_str().ok_or("missing text")?;
-            let redacted=filters::redact(raw);
-            let name=row["profile"].as_str();
-            let body=name.map(|p|filters::body(raw,&filters::POLICY.profiles[p])).transpose()?;
-            let route=row["executable"].as_str().and_then(|cmd|filters::route(cmd,&row["args"].as_array().into_iter().flatten().filter_map(|s|s.as_str().map(str::to_owned)).collect::<Vec<_>>()));
-            let stderr=row["stderr"].as_str().unwrap_or("");
-            let routed=route.map(|p|filters::streams(&redacted,&filters::redact(stderr),&filters::POLICY.profiles[p],row["exit"].as_i64().unwrap_or(0)==0)).transpose()?;
-            serde_json::to_writer(&mut output,&serde_json::json!({"tokens":count(raw),"body":body,"redacted":redacted,"route":route,"streams":routed}))?;
-            writeln!(output)?;output.flush()?;continue;
+        if args.first().map(String::as_str) == Some("parity") {
+            let row: serde_json::Value = serde_json::from_str(&line)?;
+            let raw = row["raw"].as_str().ok_or("missing text")?;
+            let redacted = filters::redact(raw);
+            let name = row["profile"].as_str();
+            let body = name
+                .map(|p| filters::body(raw, &filters::POLICY.profiles[p]))
+                .transpose()?;
+            let route = row["executable"].as_str().and_then(|cmd| {
+                filters::route(
+                    cmd,
+                    &row["args"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|s| s.as_str().map(str::to_owned))
+                        .collect::<Vec<_>>(),
+                )
+            });
+            let stderr = row["stderr"].as_str().unwrap_or("");
+            let routed = route
+                .map(|p| {
+                    filters::streams(
+                        &redacted,
+                        &filters::redact(stderr),
+                        &filters::POLICY.profiles[p],
+                        row["exit"].as_i64().unwrap_or(0) == 0,
+                    )
+                })
+                .transpose()?;
+            serde_json::to_writer(
+                &mut output,
+                &serde_json::json!({"tokens":count(raw),"body":body,"redacted":redacted,"route":route,"streams":routed}),
+            )?;
+            writeln!(output)?;
+            output.flush()?;
+            continue;
         }
         if args.first().map(String::as_str) == Some("count") {
             let text: String = serde_json::from_str(&line)?;
@@ -75,11 +131,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             continue;
         }
         let cases: Vec<Case> = serde_json::from_str(&line)?;
-        let decisions: Vec<_> = cases.iter().map(|case| {
-            let raw = count(&case.raw);
-            let compact = count(&case.candidate);
-            (raw, compact, case.eligible && compact < raw)
-        }).collect();
+        let decisions: Vec<_> = cases
+            .iter()
+            .map(|case| {
+                let raw = count(&case.raw);
+                let compact = count(&case.candidate);
+                (raw, compact, case.eligible && compact < raw)
+            })
+            .collect();
         serde_json::to_writer(&mut output, &decisions)?;
         writeln!(output)?;
         output.flush()?;

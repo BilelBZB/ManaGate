@@ -1,0 +1,287 @@
+{
+  "os": "win32",
+  "node": "v22.21.1",
+  "n": 20,
+  "profiles": 62,
+  "scope": "Independent cold workers; eager cost is an explicit counterfactual. Git does not compile TOML regexes.",
+  "stages": {
+    "nodeBootstrap": {
+      "p50": 31.424299955368042,
+      "p95": 36.453099966049194
+    },
+    "specsImport": {
+      "p50": 2.7446999999999946,
+      "p95": 3.428699999999999
+    },
+    "pipelineImport": {
+      "p50": 7.774100000000004,
+      "p95": 10.1738
+    },
+    "registryImport": {
+      "p50": 3.555900000000001,
+      "p95": 4.5589999999999975
+    },
+    "gitClassification": {
+      "p50": 2.0012000000000114,
+      "p95": 2.4639999999999986
+    },
+    "singleRoute": {
+      "p50": 0.30290000000000106,
+      "p95": 0.5899000000000001
+    },
+    "singleCompile": {
+      "p50": 0.08599999999999852,
+      "p95": 0.13279999999999603
+    },
+    "eagerRegexCompile": {
+      "p50": 0.6959000000000017,
+      "p95": 1.0137
+    },
+    "wholeWorker": {
+      "p50": 184.29489999999987,
+      "p95": 231.07920000000001
+    }
+  },
+  "rows": [
+    {
+      "nodeBootstrap": 38.41219997406006,
+      "specsImport": 3.2180999999999997,
+      "pipelineImport": 8.818199999999997,
+      "registryImport": 3.6628999999999934,
+      "gitClassification": 1.9851999999999919,
+      "singleRoute": 0.3031000000000006,
+      "singleCompile": 0.08360000000000412,
+      "eagerRegexCompile": 0.6624999999999943,
+      "profiles": 62,
+      "wholeWorker": 239.4143
+    },
+    {
+      "nodeBootstrap": 36.24799990653992,
+      "specsImport": 2.8134999999999977,
+      "pipelineImport": 8.412300000000002,
+      "registryImport": 3.555900000000001,
+      "gitClassification": 2.0012000000000114,
+      "singleRoute": 0.3457000000000079,
+      "singleCompile": 0.10369999999998925,
+      "eagerRegexCompile": 0.7321000000000026,
+      "profiles": 62,
+      "wholeWorker": 206.21800000000002
+    },
+    {
+      "nodeBootstrap": 30.182999849319458,
+      "specsImport": 2.6925000000000026,
+      "pipelineImport": 9.024099999999997,
+      "registryImport": 4.5589999999999975,
+      "gitClassification": 2.2098000000000013,
+      "singleRoute": 0.5899000000000001,
+      "singleCompile": 0.22230000000000416,
+      "eagerRegexCompile": 1.561799999999998,
+      "profiles": 62,
+      "wholeWorker": 223.2543
+    },
+    {
+      "nodeBootstrap": 32.05040001869202,
+      "specsImport": 3.1546999999999983,
+      "pipelineImport": 8.992900000000006,
+      "registryImport": 4.003200000000007,
+      "gitClassification": 2.0497000000000014,
+      "singleRoute": 0.3160000000000025,
+      "singleCompile": 0.08859999999999957,
+      "eagerRegexCompile": 0.7352999999999952,
+      "profiles": 62,
+      "wholeWorker": 198.85000000000002
+    },
+    {
+      "nodeBootstrap": 33.63330006599426,
+      "specsImport": 2.4991999999999948,
+      "pipelineImport": 8.150599999999997,
+      "registryImport": 3.389400000000002,
+      "gitClassification": 2.0375000000000014,
+      "singleRoute": 0.30399999999999494,
+      "singleCompile": 0.08599999999999852,
+      "eagerRegexCompile": 0.6769999999999925,
+      "profiles": 62,
+      "wholeWorker": 231.07920000000001
+    },
+    {
+      "nodeBootstrap": 36.14450001716614,
+      "specsImport": 3.300699999999999,
+      "pipelineImport": 8.910499999999999,
+      "registryImport": 4.356099999999998,
+      "gitClassification": 2.4765000000000015,
+      "singleRoute": 0.3709999999999951,
+      "singleCompile": 0.10389999999999588,
+      "eagerRegexCompile": 0.8980000000000103,
+      "profiles": 62,
+      "wholeWorker": 205.45720000000006
+    },
+    {
+      "nodeBootstrap": 31.411700010299683,
+      "specsImport": 2.838000000000001,
+      "pipelineImport": 7.2759,
+      "registryImport": 3.4025999999999996,
+      "gitClassification": 2.4639999999999986,
+      "singleRoute": 0.314700000000002,
+      "singleCompile": 0.08830000000000382,
+      "eagerRegexCompile": 0.7296000000000049,
+      "profiles": 62,
+      "wholeWorker": 205.29219999999987
+    },
+    {
+      "nodeBootstrap": 28.44190001487732,
+      "specsImport": 2.5668000000000006,
+      "pipelineImport": 6.6096,
+      "registryImport": 3.124600000000001,
+      "gitClassification": 2.1129999999999995,
+      "singleRoute": 0.28600000000000136,
+      "singleCompile": 0.08639999999999759,
+      "eagerRegexCompile": 0.6584000000000003,
+      "profiles": 62,
+      "wholeWorker": 172.24070000000006
+    },
+    {
+      "nodeBootstrap": 31.820800065994263,
+      "specsImport": 3.428699999999999,
+      "pipelineImport": 7.263599999999997,
+      "registryImport": 3.4395000000000024,
+      "gitClassification": 1.8481999999999985,
+      "singleRoute": 0.26619999999999777,
+      "singleCompile": 0.07520000000000238,
+      "eagerRegexCompile": 0.6071999999999989,
+      "profiles": 62,
+      "wholeWorker": 190.2876000000001
+    },
+    {
+      "nodeBootstrap": 31.539700031280518,
+      "specsImport": 2.7261000000000024,
+      "pipelineImport": 7.6706,
+      "registryImport": 5.356999999999999,
+      "gitClassification": 2.3981999999999957,
+      "singleRoute": 0.3545999999999978,
+      "singleCompile": 0.10889999999999844,
+      "eagerRegexCompile": 0.7966000000000051,
+      "profiles": 62,
+      "wholeWorker": 181.55549999999994
+    },
+    {
+      "nodeBootstrap": 33.60759997367859,
+      "specsImport": 3.206800000000001,
+      "pipelineImport": 9.232999999999997,
+      "registryImport": 3.9398999999999944,
+      "gitClassification": 2.324399999999997,
+      "singleRoute": 0.3102000000000089,
+      "singleCompile": 0.08889999999999532,
+      "eagerRegexCompile": 0.7160999999999973,
+      "profiles": 62,
+      "wholeWorker": 183.23430000000008
+    },
+    {
+      "nodeBootstrap": 31.402400016784668,
+      "specsImport": 4.3459999999999965,
+      "pipelineImport": 11.758600000000001,
+      "registryImport": 4.1691999999999965,
+      "gitClassification": 1.8889000000000067,
+      "singleRoute": 0.2938999999999936,
+      "singleCompile": 0.0811999999999955,
+      "eagerRegexCompile": 0.7057999999999964,
+      "profiles": 62,
+      "wholeWorker": 204.11539999999968
+    },
+    {
+      "nodeBootstrap": 31.424299955368042,
+      "specsImport": 2.296199999999999,
+      "pipelineImport": 7.774100000000004,
+      "registryImport": 3.3327000000000027,
+      "gitClassification": 1.8689999999999998,
+      "singleRoute": 0.2775000000000034,
+      "singleCompile": 0.07670000000000243,
+      "eagerRegexCompile": 0.5991,
+      "profiles": 62,
+      "wholeWorker": 171.95879999999988
+    },
+    {
+      "nodeBootstrap": 28.3604998588562,
+      "specsImport": 2.7446999999999946,
+      "pipelineImport": 10.1738,
+      "registryImport": 4.4033000000000015,
+      "gitClassification": 2.2397999999999954,
+      "singleRoute": 0.27060000000000173,
+      "singleCompile": 0.07800000000000296,
+      "eagerRegexCompile": 1.0137,
+      "profiles": 62,
+      "wholeWorker": 172.96240000000034
+    },
+    {
+      "nodeBootstrap": 29.990700006484985,
+      "specsImport": 2.4769000000000005,
+      "pipelineImport": 8.509999999999998,
+      "registryImport": 4.290799999999997,
+      "gitClassification": 2.1189999999999998,
+      "singleRoute": 0.30009999999999337,
+      "singleCompile": 0.08429999999999893,
+      "eagerRegexCompile": 0.6959000000000017,
+      "profiles": 62,
+      "wholeWorker": 184.29489999999987
+    },
+    {
+      "nodeBootstrap": 30.385499954223633,
+      "specsImport": 3.117199999999997,
+      "pipelineImport": 7.646100000000004,
+      "registryImport": 3.4677000000000007,
+      "gitClassification": 1.7158000000000015,
+      "singleRoute": 0.25199999999999534,
+      "singleCompile": 0.07229999999999848,
+      "eagerRegexCompile": 0.5770000000000053,
+      "profiles": 62,
+      "wholeWorker": 171.95749999999998
+    },
+    {
+      "nodeBootstrap": 30.864500045776367,
+      "specsImport": 2.3840000000000003,
+      "pipelineImport": 6.705500000000001,
+      "registryImport": 2.932699999999997,
+      "gitClassification": 1.7995000000000019,
+      "singleRoute": 0.2504000000000062,
+      "singleCompile": 0.0764999999999958,
+      "eagerRegexCompile": 0.5966999999999985,
+      "profiles": 62,
+      "wholeWorker": 167.2719000000002
+    },
+    {
+      "nodeBootstrap": 36.453099966049194,
+      "specsImport": 2.5744000000000042,
+      "pipelineImport": 6.776899999999998,
+      "registryImport": 3.1529000000000025,
+      "gitClassification": 1.9553000000000011,
+      "singleRoute": 0.6343999999999994,
+      "singleCompile": 0.13279999999999603,
+      "eagerRegexCompile": 0.8182000000000045,
+      "profiles": 62,
+      "wholeWorker": 176.6280999999999
+    },
+    {
+      "nodeBootstrap": 29.690099954605103,
+      "specsImport": 2.2656999999999954,
+      "pipelineImport": 6.3592999999999975,
+      "registryImport": 2.997799999999998,
+      "gitClassification": 1.7483000000000004,
+      "singleRoute": 0.26900000000000546,
+      "singleCompile": 0.07750000000000057,
+      "eagerRegexCompile": 0.6271000000000058,
+      "profiles": 62,
+      "wholeWorker": 181.8977
+    },
+    {
+      "nodeBootstrap": 34.24049997329712,
+      "specsImport": 2.791399999999996,
+      "pipelineImport": 7.2271,
+      "registryImport": 3.627199999999995,
+      "gitClassification": 1.999600000000001,
+      "singleRoute": 0.30290000000000106,
+      "singleCompile": 0.08639999999999759,
+      "eagerRegexCompile": 0.6448999999999998,
+      "profiles": 62,
+      "wholeWorker": 187.55240000000003
+    }
+  ]
+}
