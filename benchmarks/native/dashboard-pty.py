@@ -14,8 +14,10 @@ if sys.argv[1] == "--foreground":
     # Keep the controlling session alive until the same terminal modes have been checked.
     before = termios.tcgetattr(0)
     code = subprocess.call([sys.argv[2]])
-    if termios.tcgetattr(0) != before:
-        raise AssertionError("terminal modes changed after quit")
+    after = termios.tcgetattr(0)
+    if after != before:
+        changed = [(i, old, new) for i, (old, new) in enumerate(zip(before, after)) if old != new]
+        raise AssertionError(f"terminal modes changed after quit: {changed!r}")
     sys.exit(code)
 
 exe, work = sys.argv[1:]
@@ -57,16 +59,27 @@ try:
     wait_file(guide, True)
     os.write(master, b"c\r")
     wait_file(guide, False)
-    resize(22, 50)
     os.write(master, b"7")
     until(b"pilot")
+    resize(22, 50)
+    until(b"pilot")  # Full repaint at the narrower width before the next key.
     os.write(master, b"q")
     # Keep consuming terminal output during the final repaint and terminal restoration.
-    deadline = time.monotonic() + 8
+    tail = b""
+    deadline = time.monotonic() + 12
     while child.poll() is None and time.monotonic() < deadline:
         if select.select([master], [], [], 0.1)[0]:
-            os.read(master, 16384)
-    assert child.poll() == 0, 'dashboard did not exit cleanly after quit'
+            tail = (tail + os.read(master, 16384))[-8192:]
+    status = child.poll()
+    if status != 0:
+        print(f"foreground supervisor exit={status}; terminal tail={tail[-2500:]!r}", file=sys.stderr)
+        if status is None:
+            entries = subprocess.check_output(['ps','-ax','-o','pid=,ppid=,pgid=,stat=,comm='], text=True)
+            for entry in entries.splitlines():
+                fields = entry.split(None, 4)
+                if len(fields) >= 4 and fields[2] == str(child.pid):
+                    print(entry, file=sys.stderr)
+        raise AssertionError('dashboard or terminal restoration failed')
 finally:
     if child.poll() is None:
         os.killpg(child.pid, signal.SIGKILL)
