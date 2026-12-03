@@ -1,0 +1,31 @@
+name: Native release profile comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [lab/native-rtk-capture]
+    paths:
+      - benchmarks/native/release-profiles.py
+      - .github/workflows/native-release.yml
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm run build
+      - name: Build four profiles and interleave matched cold and warm captures
+        run: |
+          export MANA_LAB_POLICY="$RUNNER_TEMP/policy.json"
+          node benchmarks/native/export-policy.mjs "$MANA_LAB_POLICY"
+          cargo fetch --locked --manifest-path benchmarks/native/Cargo.toml
+          python3 benchmarks/native/release-profiles.py "$RUNNER_TEMP/profiles.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-profiles
+          path: ${{ runner.temp }}/profiles.json
+          retention-days: 7
