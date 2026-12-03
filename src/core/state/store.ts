@@ -6,6 +6,7 @@ import type { ManaResult, ManaState } from "../../domain/types.js";
 import { withFileLock } from "../locking/file-lock.js";
 import { getManaHome } from "../storage/paths.js";
 import { redactSensitiveText } from "../redaction/value.js";
+import {checkpointReceipts,verifyReceipts} from "./checkpoint-receipts.js";
 import { revisionEvidence } from "./checkpoint.js";
 import type { MissionDocument } from "../bridge/mission.js";
 import type { CommandExecution } from "../../domain/types.js";
@@ -176,7 +177,7 @@ export class SessionStateStore {
     return withFileLock(this.lockPath(sessionId), async () => {
       const current = await this.readStored(sessionId);
       const checkpoint = {createdAt:new Date().toISOString(), goal:current.goal, lastBuild:current.lastBuild,
-        evidence:await revisionEvidence(cwd,files)};
+        native:await checkpointReceipts(this.home,sessionId),evidence:await revisionEvidence(cwd,files)};
       await this.writeStored({...current, revision:current.revision+1, generation:(current.generation??0)+1,presentations:{},deliveredState:undefined, checkpoint});
       return checkpoint;
     });
@@ -189,7 +190,8 @@ export class SessionStateStore {
     const saved=checkpoint.evidence;
     const now=await revisionEvidence(cwd,Object.keys(saved.files));
     const changedFiles=Object.keys(saved.files).filter(file=>saved.files[file]!==now.files[file]);
-    return {checkpoint, stale:saved.branch!==now.branch || saved.commit!==now.commit || changedFiles.length>0, changedFiles};
+    const receipts=await verifyReceipts(this.home,sessionId,checkpoint.native?.receipts??[]);
+    return {checkpoint,receipts, stale:saved.branch!==now.branch || saved.commit!==now.commit || changedFiles.length>0, changedFiles};
   }
 
   /** Stores an optional human-supplied goal. No agent inference is persisted here. */

@@ -11,6 +11,7 @@ export async function verifyInstallation(exe,work){
   const env={...process.env,MANA_HOME:path.join(work,"should-not-exist"),MANA_STORAGE:"memory",
     MANA_NATIVE_SESSION:"invalid/by/design",GIT_CONFIG_GLOBAL:path.join(work,"empty"),GIT_CONFIG_NOSYSTEM:"1",LC_ALL:"C"};
   const command=(args,custom)=>spawnSync(exe,args,{cwd:repo,env:custom,encoding:"utf8",timeout:25000});
+  const batchHelp=command([],{...env,MANA_HOME:path.join(work,"help home")});assert.doesNotMatch(batchHelp.stdout+batchHelp.stderr,/\x1b\[\?1049h/);
   const raw=execFileSync(git,["status"],{cwd:repo,env,encoding:"utf8"});
   // A selected memory capture ignores store configuration. Advanced calls still use the packaged CLI.
   for(const flags of [[],["--memory"]]){
@@ -36,6 +37,12 @@ export async function verifyInstallation(exe,work){
   const stats=JSON.parse(gain.stdout);assert.equal(stats.reducedResults,1);assert.ok(stats.rawTokens>stats.returnedTokens);
   assert.equal(stats.retrievalCount,1);
   const warm=command(["reduce","--","git","status"],{...scoped,NODE_OPTIONS:"--mana-native-path-check"});assert.equal(warm.status,0,warm.stderr);
+  execFileSync(git,["-c","user.name=Mana","-c","user.email=fixture@example.invalid","commit","--allow-empty","-qm","fixture"],{cwd:repo,env:scoped});
+  const saved=command(["state","checkpoint"],scoped);assert.equal(saved.status,0,saved.stderr);
+  assert.ok(JSON.parse(saved.stdout).native.receipts.some(v=>v.id===id));
+  const resumed=command(["state","resume"],scoped);assert.equal(resumed.status,0,resumed.stderr);
+  assert.ok(JSON.parse(resumed.stdout).receipts.some(v=>v.id===id&&v.available));
   const evidencePath=path.join(scoped.MANA_HOME,"sessions",stats.sessionId,"results",id,"stdout.log");
   await fs.appendFile(evidencePath,"tampered fixture");assert.notEqual(command(["recall",id],scoped).status,0);
+  const after=command(["state","resume"],scoped);assert.equal(after.status,0,after.stderr);assert.ok(JSON.parse(after.stdout).receipts.some(v=>v.id===id&&!v.available));
 }

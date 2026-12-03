@@ -68,7 +68,7 @@ export interface ManaResult {
 
 /** Deterministic session facts that Mana is allowed to persist. */
 export interface ManaState {
-  readonly checkpoint?: { createdAt: string; goal?: string; evidence: import("../core/state/checkpoint.js").RevisionEvidence; lastBuild?: ManaState["lastBuild"] };
+  readonly checkpoint?: { native?:{receipts:import("../core/state/checkpoint-receipts.js").CheckpointReceipt[];partial:boolean}; createdAt: string; goal?: string; evidence: import("../core/state/checkpoint.js").RevisionEvidence; lastBuild?: ManaState["lastBuild"] };
   readonly sessionId: string;
   readonly goal?: string;
   readonly changedFiles: readonly string[];
