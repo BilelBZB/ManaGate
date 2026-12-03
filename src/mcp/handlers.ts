@@ -122,7 +122,8 @@ export class ManaMcpService {
   }
 
   public async recordSchemas(tools: unknown) {
-    await this.store.recordRetrieval(await this.sessionId(), "", "schema", "mcp", JSON.stringify(tools));
+    const includesRun = Array.isArray(tools) && tools.some(tool => tool?.name === "mana_run");
+    await this.store.recordRetrieval(await this.sessionId(), "", "schema", "mcp", JSON.stringify(tools), includesRun);
   }
 
   private async sessionId(): Promise<string> {

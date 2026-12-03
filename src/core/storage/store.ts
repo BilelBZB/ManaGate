@@ -112,6 +112,7 @@ export class ResultStore {
     operation: "preview" | "report" | "show" | "grep" | "around" | "page" | "diagnostics" | "schema" | "state" | "pack" | "raw" | "search" | "delta" | "restore" | "skill" | "catalog" | "graph" | "bridge",
     source: "cli" | "mcp" | "internal" = "internal",
     payload?: string,
+    schemaIncludesRun?: boolean,
   ): Promise<void> {
     const sessionDir = path.join(this.home, "sessions", sessionId);
     const tokens = payload === undefined ? undefined : await countTokens(payload);
@@ -121,7 +122,7 @@ export class ResultStore {
       await fs.mkdir(sessionDir, { recursive: true });
       await fs.appendFile(
         file,
-        `${JSON.stringify({ resultId, operation, source, tokens, at: new Date().toISOString() })}\n`,
+        `${JSON.stringify({ resultId, operation, source, tokens, schemaIncludesRun, at: new Date().toISOString() })}\n`,
         "utf8",
       );
     });

@@ -5,6 +5,8 @@ import type { CommandExecution, ManaResult } from "../../domain/types.js";
 import { ResultStore } from "../storage/store.js";
 
 export interface SessionStats {
+  /** MCP command bodies, channel costs and recalls of MCP proofs, included in the session totals. */
+  readonly mcpBudget: { observations: number; gross: number; overhead: number; runSchemaCost?: number };
   readonly hooks:Record<string,number>;
   readonly byReducer: Record<string,{observations:number;raw:number;delivered:number}>;
   readonly history?: {id:string;kind:string;mode:string;raw:number;delivered:number}[];
@@ -36,6 +38,9 @@ export async function collectSessionStats(sessionId: string, store = new ResultS
   let headerTokens = 0, retrievalTokens = 0, schemaTokens = 0, contextTokens = 0, unmeasuredEvents = 0;
   const byReducer:SessionStats["byReducer"]=Object.create(null);
   const history:NonNullable<SessionStats["history"]>=[];
+  const mcpBudget: { observations: number; gross: number; overhead: number; runSchemaCost?: number } =
+    { observations: 0, gross: 0, overhead: 0 };
+  const mcpResults = new Set<string>();
   let executions = 0;
   let mcpExecutions = 0;
   let cliExecutions = 0;
@@ -50,12 +55,17 @@ export async function collectSessionStats(sessionId: string, store = new ResultS
   for (const entry of entries.filter((item) => item.isDirectory())) {
     const paths = store.paths(sessionId, entry.name);
     let committed=false;
+    let source: CommandExecution["source"] | undefined;
     try {
       const execution = JSON.parse(await fs.readFile(paths.metadata, "utf8")) as CommandExecution;
       committed=true;
+      source=execution.source;
       executions += 1;
       durationMs += execution.durationMs ?? 0;
-      if (execution.source === "mcp") mcpExecutions += 1;
+      if (execution.source === "mcp") {
+        mcpExecutions += 1;
+        mcpResults.add(entry.name);
+      }
       if (execution.source === "cli") cliExecutions += 1;
     } catch {
       // Historical reduced-only rows still contribute local token measurements.
@@ -65,6 +75,15 @@ export async function collectSessionStats(sessionId: string, store = new ResultS
       const result = JSON.parse(await fs.readFile(paths.reduced, "utf8")) as ManaResult & {nativeSchema?:number};
       if(result.nativeSchema===1 && !committed)continue;
       const delivered=result.delivery?.tokens ?? result.returnedTokenEstimate;
+      if (!Number.isSafeInteger(delivered) || delivered < 0 ||
+          !Number.isSafeInteger(result.rawTokenEstimate) || result.rawTokenEstimate < 0) {
+        unmeasuredEvents++;
+        continue;
+      }
+      if (source === "mcp") {
+        mcpBudget.observations++;
+        mcpBudget.gross += result.rawTokenEstimate - delivered;
+      }
       const row=byReducer[result.kind]??={observations:0,raw:0,delivered:0};
       row.observations++; row.raw+=result.rawTokenEstimate; row.delivered+=delivered;
       if(includeHistory)history.push({id:entry.name,kind:result.kind,mode:result.delivery?.mode??"historic",raw:result.rawTokenEstimate,delivered});
@@ -86,9 +105,16 @@ export async function collectSessionStats(sessionId: string, store = new ResultS
 
     for (const line of lines) {
       try {
-        const event = JSON.parse(line) as { source?: string; operation?: string; tokens?: number };
-        const tokens = event.tokens ?? 0;
-        if (event.tokens === undefined) unmeasuredEvents++;
+        const event = JSON.parse(line) as { source?: string; operation?: string; tokens?: number; resultId?: string; schemaIncludesRun?: boolean };
+        const measured = typeof event.tokens === "number" && Number.isSafeInteger(event.tokens) && event.tokens >= 0;
+        const tokens = measured ? event.tokens! : 0;
+        if (!measured) unmeasuredEvents++;
+        if (event.source === "mcp" || (event.resultId && mcpResults.has(event.resultId))) {
+          mcpBudget.overhead += tokens;
+        }
+        if (event.source === "mcp" && event.operation === "schema" && event.schemaIncludesRun === true && tokens > 0) {
+          mcpBudget.runSchemaCost = tokens;
+        }
         if (event.operation === "schema") {schemaTokens += tokens; continue;}
         if (["state","pack","skill","catalog","graph","bridge"].includes(event.operation??"")) {contextTokens += tokens; continue;}
         retrievalCount++;
@@ -98,7 +124,8 @@ export async function collectSessionStats(sessionId: string, store = new ResultS
         unmeasuredEvents++;
       }
     }
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") unmeasuredEvents++;
     retrievalCount = 0;
     mcpRetrievalCount = 0;
   }
@@ -106,6 +133,7 @@ export async function collectSessionStats(sessionId: string, store = new ResultS
   const savedTokens = rawTokens - returnedTokens - retrievalTokens - schemaTokens - contextTokens;
   return {
     sessionId,
+    mcpBudget,
     executions,
     mcpExecutions,
     cliExecutions,
