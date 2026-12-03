@@ -1,4 +1,5 @@
 import { promises as fs } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 /** Condition used by the real-agent A/B benchmark. */
 export type BenchmarkCondition = "baseline" | "mana";
@@ -148,4 +149,4 @@ async function main(): Promise<void> {
   console.log(summaries.map(render).join("\n\n"));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

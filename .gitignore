@@ -2,7 +2,7 @@ node_modules/
 dist/
 .tmp-dist/
 .tmp-test/
-coverage/
+/coverage/
 *.log
 .env
 .DS_Store

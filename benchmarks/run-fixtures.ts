@@ -1,4 +1,5 @@
 import { promises as fs } from "node:fs";
+import { pathToFileURL } from "node:url";
 import os from "node:os";
 import path from "node:path";
 import { parse } from "yaml";
@@ -167,7 +168,7 @@ async function main(): Promise<void> {
       console.error(`${fixture.name}: FAIL (recall=${(validation.recall * 100).toFixed(1)}%)\n  ${validation.failures.join("\n  ")}`);
       console.error(`--- reduced ---\n${generated.reduced}\n---`);
     } else {
-      const saved = Math.max(generated.rawTokens - generated.returnedTokens, 0);
+      const saved = generated.rawTokens - generated.returnedTokens;
       const reduction = generated.rawTokens > 0 ? ((saved / generated.rawTokens) * 100).toFixed(1) : "0.0";
       console.log(`${fixture.name}: PASS recall=${(validation.recall * 100).toFixed(1)}% reduction=${reduction}% reducer=${generated.reducerMs}ms`);
     }
@@ -176,4 +177,4 @@ async function main(): Promise<void> {
   if (failed > 0) process.exitCode = 1;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

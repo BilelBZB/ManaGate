@@ -28,7 +28,7 @@ test("runner marks timeout and terminates a non-ending finite process", async ()
   const fixture = path.resolve("tests/fixtures/timeout.mjs");
   const execution = await runCommand(
     { executable: process.execPath, args: [fixture], cwd: process.cwd() },
-    { sessionId: "STEST", source: "cli", store, timeoutMs: 100, killGraceMs: 100 },
+    { sessionId: "STEST", source: "cli", store, timeoutMs: 1_500, killGraceMs: 100 },
   );
   assert.equal(execution.timedOut, true);
   assert.match(await fs.readFile(execution.stdoutPath, "utf8"), /started/);

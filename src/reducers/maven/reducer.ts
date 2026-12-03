@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { XMLParser } from "fast-xml-parser";
+import { XMLParser, XMLValidator } from "fast-xml-parser";
 import type { CommandExecution, ManaResult, ResultStatus } from "../../domain/types.js";
 import { countTokens } from "../../core/metrics/tokenizer.js";
 import { readExecutionOutput } from "../../core/process/runner.js";
@@ -24,6 +24,7 @@ const parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: "",
   trimValues: false,
+  processEntities: false,
 });
 
 async function findFreshReports(root: string, startedAtMs: number): Promise<string[]> {
@@ -160,7 +161,8 @@ export async function reduceMaven(execution: CommandExecution): Promise<ManaResu
   let validReportCount = 0;
   for (const report of reports) {
     try {
-      if (summarizeSuite(parser.parse(await fs.readFile(report, "utf8")), summary)) validReportCount += 1;
+      const xml = await fs.readFile(report, "utf8");
+      if (XMLValidator.validate(xml) === true && summarizeSuite(parser.parse(xml), summary)) validReportCount++;
     } catch {
       // Invalid/truncated report: ignore it and rely on remaining deterministic evidence.
     }
