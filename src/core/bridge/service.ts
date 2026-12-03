@@ -1,4 +1,5 @@
-import { promises as fs } from "node:fs";
+import { createReadStream, promises as fs } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
 import { deriveHookSessionId } from "../state/hook-session.js";
 import { SessionStateStore } from "../state/store.js";
@@ -60,9 +61,9 @@ export class ManaBridge {
       memory:{goal:memory.goal,lastBuild:memory.lastBuild,checkpointAt:checkpoint?.checkpoint.createdAt,stale:checkpoint?.stale}};
   }
 
-  async report(id:string,requested:string[]) {
+  async report(id:string,requested:string[],version?:number) {
     if(requested.length>12) throw new Error("Specify at most 12 result references");
-    const doc=await this.revision(id), session=await missionSession(this.cwd,id);
+    const doc=await this.revision(id,version), session=await missionSession(this.cwd,id);
     const evidence=[];
     for(const ref of requested) {
       const result=await this.store.resolveResultId(session,ref);
@@ -70,10 +71,27 @@ export class ManaBridge {
       const raw=await fs.readFile(paths.metadata);
       const meta=JSON.parse(raw.toString("utf8")) as CommandExecution;
       if(meta.sessionId!==session || meta.id!==result || await fs.realpath(meta.cwd)!==await fs.realpath(this.cwd)) throw new Error("Result evidence outside mission");
-      evidence.push({result,exitCode:meta.exitCode,timedOut:meta.timedOut,signal:meta.signal,finishedAt:meta.finishedAt,
-        metadataSha256:createHash("sha256").update(raw).digest("hex"),source:"mana result show "+result});
+      const hashStream=async(file:string) => {
+        const hash=createHash("sha256");
+        for await(const chunk of createReadStream(file)) hash.update(chunk);
+        return hash.digest("hex");
+      };
+      const [stdoutSha256,stderrSha256]=await Promise.all([hashStream(paths.stdout),hashStream(paths.stderr)]);
+      evidence.push({result,origin:meta.captureOrigin==="client"?"client-reported":"mana-runner",exitCode:meta.exitCode,timedOut:meta.timedOut,signal:meta.signal,finishedAt:meta.finishedAt,
+        metadataSha256:createHash("sha256").update(raw).digest("hex"),stdoutSha256,stderrSha256,source:"mana result show "+result});
     }
     return {id,version:doc.version,title:doc.spec.title,specSha256:missionHash(doc),evidence,
       acceptance:doc.spec.acceptance.map(criterion=>({criterion,status:"unassessed"}))};
+  }
+
+  /** Recompute the pinned report from this project's local evidence, including both redacted streams. */
+  async verify(id:string,input:unknown) {
+    if (!input || typeof input!=="object") throw new Error("Invalid report");
+    const r=input as {id?:unknown;version?:number;evidence?:{result:string}[]};
+    if (r.id!==id || !Number.isSafeInteger(r.version) || !Array.isArray(r.evidence) || r.evidence.length>12
+      || r.evidence.some(e=>!e || typeof e.result!=="string" || !/^[A-Z2-9]{8}$/.test(e.result))) throw new Error("Invalid report references");
+    const expected=await this.report(id,r.evidence.map(e=>e.result),r.version);
+    if (!isDeepStrictEqual(expected,input)) throw new Error("Report does not match local evidence");
+    return {id,version:r.version,verifiedEvidence:r.evidence.length,specSha256:expected.specSha256};
   }
 }

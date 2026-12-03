@@ -156,7 +156,7 @@ function fallbackDiagnostics(raw: string): string[] {
  */
 export async function reduceMaven(execution: CommandExecution): Promise<ManaResult> {
   const startedAtMs = Date.parse(execution.startedAt);
-  const reports = await findFreshReports(execution.cwd, startedAtMs);
+  const reports = execution.captureOrigin==="client" ? [] : await findFreshReports(execution.cwd, startedAtMs);
   const summary: TestSummary = { tests: 0, failures: 0, errors: 0, skipped: 0, failedCases: [] };
 
   let validReportCount = 0;
@@ -172,13 +172,16 @@ export async function reduceMaven(execution: CommandExecution): Promise<ManaResu
   const { stdout, stderr } = await readExecutionOutput(execution);
   const raw = `${stdout}${stderr ? `${stdout && !stdout.endsWith("\n") ? "\n" : ""}${stderr}` : ""}`;
   const rawTokenEstimate = await countTokens(raw);
-  const status = statusOf(execution);
+  let status = statusOf(execution);
+  if (status==="PASS" && summary.failures+summary.errors>0) status="FAIL";
+  if (status==="PASS" && !validReportCount && !raw.trim()) status="UNKNOWN";
   const lines: string[] = ["[MAVEN]", status];
 
   if (execution.timedOut) lines.push("timed_out=true");
 
   if (validReportCount > 0) {
     lines.push(`tests=${summary.tests} failed=${summary.failures + summary.errors} skipped=${summary.skipped}`);
+    if (status!=="PASS" && !summary.failedCases.length) lines.push(...fallbackDiagnostics(raw));
     if (status !== "PASS" && summary.failedCases.length > 0) {
       for (const failed of summary.failedCases.slice(0, 10)) {
         lines.push("", failed.id);

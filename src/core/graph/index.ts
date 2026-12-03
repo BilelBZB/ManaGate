@@ -7,9 +7,11 @@ import { parser as java } from "@lezer/java";
 import { withFileLock } from "../locking/file-lock.js";
 import { getManaHome } from "../storage/paths.js";
 import { parseGraph, type ManaGraph } from "./validate.js";
+import { sqlTables } from "./sql.js";
+import { angularRoute, springRoute } from "./routes.js";
 
 interface Entry { hash: string; graph: ManaGraph }
-interface Index { version: 1; entries: Record<string, Entry> }
+interface Index { version: 1; extractor?: string; entries: Record<string, Entry> }
 const digest = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 const configKeys = new Set(["dependencies","devDependencies","peerDependencies","optionalDependencies","extends","$schema","compilerOptions"]);
 
@@ -23,7 +25,9 @@ export function extractFile(file: string, source: string): ManaGraph {
     graph.edges.push({source:parent,target:id,relation,confidence:"EXTRACTED",source_file:file,source_location:line});
     return id;
   };
-  if (/\.java$/i.test(file)) {
+  if (/\.sql$/i.test(file)) {
+    for (const table of sqlTables(source)) add(table.label,table.offset,table.line,"declares_table");
+  } else if (/\.java$/i.test(file)) {
     const starts = [0];
     for (let i=0; i<source.length; i++) if (source[i] === "\n") starts.push(i+1);
     const lineOf = (offset: number) => {
@@ -32,19 +36,34 @@ export function extractFile(file: string, source: string): ManaGraph {
       return lo+1;
     };
     const owners: {end:number; id:string}[] = [];
+    const imports=new Set<string>();
     java.parse(source).iterate({enter(cursor) {
       while (owners.length && owners.at(-1)!.end <= cursor.from) owners.pop();
+      if(cursor.name==="ImportDeclaration") imports.add(source.slice(cursor.from,cursor.to).replace(/^import\s+|;|\s/g,""));
       const definition = cursor.node.getChild("Definition");
       const target = definition ?? (cursor.name === "MethodInvocation" ? cursor.node.getChild("MethodName")
         : cursor.name === "ImportDeclaration" ? cursor.node.getChild("ScopedIdentifier") : null);
       if (!target) return;
       const relation = definition ? "declares" : cursor.name === "MethodInvocation" ? "call_site" : "imports";
       const id = add(source.slice(target.from,target.to),target.from,lineOf(target.from),relation,owners.at(-1)?.id);
+      if(cursor.name==="MethodDeclaration") {
+        const route=springRoute(cursor.node,source,imports);
+        if(route) add(route,cursor.from,lineOf(cursor.from),"handles_http",id);
+      }
       if (definition) owners.push({end:cursor.to,id});
     }});
   } else {
     const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true,
       file.endsWith(".json") ? ts.ScriptKind.JSON : file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const clientNames=new Set<string>();
+    for (const statement of ast.statements) {
+      if(!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)
+        || statement.moduleSpecifier.text!=="@angular/common/http") continue;
+      const bindings=statement.importClause?.namedBindings;
+      if(bindings && ts.isNamedImports(bindings)) for(const item of bindings.elements) {
+        if((item.propertyName??item.name).text==="HttpClient") clientNames.add(item.name.text);
+      }
+    }
     const visit = (node: ts.Node, parent: string) => {
       let target: ts.Node | undefined;
       let relation = "declares";
@@ -59,6 +78,10 @@ export function extractFile(file: string, source: string): ManaGraph {
       if (target) {
         const pos=target.getStart(ast);
         const id=add(ts.isStringLiteral(target) ? target.text : target.getText(ast), pos, ast.getLineAndCharacterOfPosition(pos).line+1, relation, parent);
+        if (clientNames.size && ts.isCallExpression(node)) {
+          const route=angularRoute(node,ast,clientNames);
+          if(route) add(route,pos,ast.getLineAndCharacterOfPosition(pos).line+1,"uses_http",id);
+        }
         if (relation === "declares") parent=id;
       }
       ts.forEachChild(node, child => visit(child,parent));
@@ -90,10 +113,12 @@ export async function indexWorkspace(workspace: string, home = getManaHome()) {
     });
     const files = execFileSync("git",["ls-files","-z","--cached","--others","--exclude-standard","--","."],
       {cwd:root,encoding:"utf8",maxBuffer:32*1024*1024}).split("\0").filter(Boolean);
+    const ignored=new Set(execFileSync("git",["ls-files","-z","--cached","--ignored","--exclude-standard","--","."],
+      {cwd:root,encoding:"utf8",maxBuffer:32*1024*1024}).split("\0"));
     const next: Index = {version:1, entries:Object.create(null)};
     let parsed=0, reused=0, skipped=0;
     for (const file of new Set(files)) {
-      if (!/\.(tsx?|java)$|(?:^|\/)(?:package|tsconfig|angular)\.json$/i.test(file)
+      if (ignored.has(file) || !/\.(tsx?|java|sql)$|(?:^|\/)(?:package|tsconfig|angular)\.json$/i.test(file)
         || /(?:^|\/)(?:\.git|\.mana[^/]*|node_modules|target|dist|build|coverage|references\/upstream|secrets?|credentials)(?:\/|$)/i.test(file)
         || /(?:^|\/)\.[^/]+/.test(file) || /(?:secret|credential|private[-_]?key)/i.test(path.basename(file))) continue;
       const full = path.resolve(root,file);
@@ -103,10 +128,11 @@ export async function indexWorkspace(workspace: string, home = getManaHome()) {
       if (!stat.isFile() || stat.size > 2*1024*1024) {skipped++;continue;}
       const bytes=await fs.readFile(full), hash=digest(bytes);
       const old=previous.entries[file];
-      if (old?.hash === hash) {next.entries[file]=old;reused++;}
+      if (old?.hash === hash && previous.extractor==="syntax-2") {next.entries[file]=old;reused++;}
       else {next.entries[file]={hash,graph:extractFile(file,bytes.toString("utf8"))};parsed++;}
     }
     const temp = index+"."+randomUUID()+".tmp";
+    next.extractor="syntax-2";
     await fs.writeFile(temp,JSON.stringify(next),{flag:"wx",mode:0o600});
     await fs.rename(temp,index);
     return {parsed,reused,skipped,removed:Object.keys(previous.entries).filter(f=>!next.entries[f]).length};
@@ -117,5 +143,31 @@ export async function indexWorkspace(workspace: string, home = getManaHome()) {
 export async function workspaceGraph(workspace: string, home=getManaHome()): Promise<ManaGraph> {
   const index=await loadIndex((await storage(workspace,home)).index);
   const graphs=Object.values(index.entries).map(e=>e.graph);
-  return parseGraph({nodes:graphs.flatMap(g=>g.nodes),edges:graphs.flatMap(g=>g.edges)});
+  const graph={nodes:graphs.flatMap(g=>g.nodes),edges:graphs.flatMap(g=>g.edges)};
+  const byId=new Map(graph.nodes.map(n=>[n.id,n]));
+  const handlers=new Map<string,string[]>();
+  const routes=graph.edges.filter(e=>e.relation==="handles_http" || e.relation==="uses_http");
+  for(const e of routes.filter(r=>r.relation==="handles_http")) {
+    const label=byId.get(e.target)!.label;
+    const targets=handlers.get(label)??[];
+    targets.push(e.target);
+    handlers.set(label,targets);
+  }
+  for(const e of routes.filter(r=>r.relation==="uses_http")) {
+    const targets=handlers.get(byId.get(e.target)!.label)??[];
+    for(const target of targets) graph.edges.push({...e,source:e.target,target,relation:"http_route_candidate",
+      confidence:targets.length===1?"INFERRED":"AMBIGUOUS"});
+  }
+  for (const edge of [...graph.edges]) {
+    if (edge.relation!=="imports") continue;
+    const dependency=byId.get(edge.target);
+    if (!dependency || !dependency.label.startsWith(".")) continue;
+    const base=path.posix.normalize(path.posix.join(path.posix.dirname(edge.source_file),dependency.label));
+    const stem=base.replace(/\.js$/,"");
+    const candidates=[...new Set([base,stem+".ts",stem+".tsx",stem+"/index.ts",stem+"/index.tsx"])]
+      .filter(f=>Object.hasOwn(index.entries,f));
+    for (const candidate of candidates) graph.edges.push({...edge,source:edge.target,target:"file:"+candidate,
+      relation:"local_import_candidate",confidence:candidates.length===1?"INFERRED":"AMBIGUOUS"});
+  }
+  return parseGraph(graph);
 }

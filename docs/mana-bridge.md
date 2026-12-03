@@ -14,6 +14,10 @@ Dans l’autre sens, `mana bridge export <uuid> json 1` restitue une ancienne sp
 
 ### Intégration directe à ChatGPT Web
 
+Pour contrôler un rapport reçu, enregistrer son JSON puis exécuter `mana bridge verify <uuid> rapport.json`. La vérification recharge la version exacte de la spécification et recalcule les empreintes des métadonnées et des deux flux locaux expurgés. Une modification du rapport ou d’un flux fait échouer la commande. Après expiration des preuves, le rapport ne peut plus être vérifié localement.
+
+### Connexion depuis le Web
+
 L’échange de fichiers fonctionne avec la CLI locale. Pour un branchement direct, OpenAI documente la connexion d’un serveur MCP distant par HTTPS, ou d’un serveur privé via Secure MCP Tunnel. Le tunnel peut atteindre un serveur local stdio et établit une connexion sortante. Les permissions disponibles dépendent du forfait et du rôle dans le workspace. [Connexion dans ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) · [Connexion et test](https://developers.openai.com/plugins/deploy/connect-chatgpt) · [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
 
 La prochaine intégration prévoit un serveur dédié à la lecture des missions, avec identité utilisateur, autorisation par projet et projection des champs partageables. Exposer uniquement les opérations Bridge nécessaires. Le serveur historique comprend un outil d’exécution locale. Il n’est pas destiné à être exposé tel quel sur le Web. Valider d’abord la consultation d’une mission synthétique dans un workspace de test, puis les mises à jour conditionnelles de version. Ce chantier n’a activé aucun endpoint, tunnel ni connecteur dans le compte ChatGPT.

@@ -1,0 +1,51 @@
+{
+  "archive": "claude-code-main.zip",
+  "archiveSha256": "aaa725da716847cad921237000626aa6e565457ec793f59aab2f11ec1160ac4e",
+  "source": "src/utils/toolResultStorage.ts",
+  "sourceSha256": "fea1b0a4189451a028ec3f4c44636b2eb88279f9147b63fe028d0c1bb23eaaad",
+  "integrated": "src/core/context/claude-result-budget.ts",
+  "declarations": [
+    {
+      "name": "generatePreview",
+      "from": 339,
+      "to": 356,
+      "sha256": "c5dd1fcf739331a457010ca8f152556141d002ccb77afe1cb72e62f0a8e093b2"
+    },
+    {
+      "name": "ContentReplacementState",
+      "from": 390,
+      "to": 393,
+      "sha256": "91dc6fb0f743484093df0068585e3ff9f42d90f63eb09d735518cddb6677513d"
+    },
+    {
+      "name": "createContentReplacementState",
+      "from": 395,
+      "to": 397,
+      "sha256": "b8ef14a11c610901929bc39a920b1585891029e6a3e36e665a718af7d54b69db"
+    },
+    {
+      "name": "ToolResultCandidate",
+      "from": 486,
+      "to": 490,
+      "sha256": "b9cb260f13d043d8d25c493cf3ffbdea97e64d36553a389a06b87674bcb1b45f"
+    },
+    {
+      "name": "CandidatePartition",
+      "from": 492,
+      "to": 496,
+      "sha256": "159c64093685da72cc002480f9bcbc2328caa162e05e5a90b5bc5eb71dac9abb"
+    },
+    {
+      "name": "partitionByPriorDecision",
+      "from": 649,
+      "to": 667,
+      "sha256": "845088ae70988fdb8bf33d3d31f3d7b0a63b506354aa758ca6c1fb5a2a93b161"
+    },
+    {
+      "name": "selectFreshToReplace",
+      "from": 675,
+      "to": 692,
+      "sha256": "14cd9ceaffc706dd409efa7614cbc47cbc008b498dbad4419ae423eab9f56333"
+    }
+  ]
+}

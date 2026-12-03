@@ -21,6 +21,7 @@ export interface ParsedCommand {
 
 /** Metadata captured for an executed child process. */
 export interface CommandExecution {
+  readonly captureOrigin?: "client";
   readonly id: string;
   readonly sessionId: string;
   readonly source: ExecutionSource;

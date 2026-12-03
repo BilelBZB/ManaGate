@@ -17,10 +17,12 @@ import { SessionStateStore } from "../core/state/store.js";
 import { ResultStore } from "../core/storage/store.js";
 
 function usage(): never {
-  console.error(`Mana Gate v0.1
+  console.error(`Mana Gate
 
 Usage:
   mana run -- <command> [args...]
+  mana observe <capture.json>
+  mana context pack <token-budget> <result-id...>
   mana result show <id|last>
   mana result page <id|last> <stdout|stderr> [byte-offset] [byte-budget]
   mana result grep <id|last> <pattern>
@@ -39,6 +41,7 @@ Usage:
   mana bridge diff <id> <base-version> [target-version]
   mana bridge context <id> <query>
   mana bridge report <id> [result-id...]
+  mana bridge verify <id> <report.json>
   mana session hook                  # JSON on stdin; prints a scoped session ID
   mana graph validate <graph.json>
   mana graph index
@@ -67,6 +70,7 @@ async function main(): Promise<void> {
       console.error(JSON.stringify(metrics));
     } else if (operation === "context" && arg) console.log(JSON.stringify(await bridge.context(id,rest.slice(2).join(" "))));
     else if (operation === "report") console.log(JSON.stringify(await bridge.report(id,rest.slice(2))));
+    else if (operation === "verify" && arg) console.log(JSON.stringify(await bridge.verify(id,JSON.parse(await readLocalText(arg,256*1024)))));
     else usage();
     return;
   }
@@ -120,6 +124,28 @@ async function main(): Promise<void> {
   const sessionId = await resolveSessionId(cwd);
   const store = new ResultStore();
   const stateStore = new SessionStateStore(store.getHome());
+  if(subcommand==="context" && rest[0]==="pack") {
+    const refs=rest.slice(2);
+    if(refs.length<1 || refs.length>32) usage();
+    const results=await Promise.all(refs.map(async ref=>{
+      const id=await store.resolveResultId(sessionId,ref);
+      const result=await store.readReduced(sessionId,id);
+      if(!result || result.resultId!==id) throw new Error("Reduced observation unavailable: "+id);
+      return result;
+    }));
+    const packed=await stateStore.pack(sessionId,results,Number(rest[1]));
+    process.stdout.write(packed.text);
+    console.error(JSON.stringify(packed.metrics));
+    return;
+  }
+
+  if (subcommand === "observe" && rest.length===1) {
+    const {observe}=await import("../core/execution/observe.js");
+    const result=await observe(JSON.parse(await readLocalText(rest[0]!,16*1024*1024)),cwd,sessionId,store);
+    console.log(result.text);
+    process.exitCode=result.exitCode??1;
+    return;
+  }
 
   if (subcommand === "run") {
     const separator = rest.indexOf("--");

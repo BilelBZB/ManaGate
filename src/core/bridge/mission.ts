@@ -37,6 +37,7 @@ function safeText(value:string) {
 /** Parse an explicit handoff. Its text remains user data and never executes a hook. */
 export function parseMission(input:unknown):MissionDocument {
   const d=document.parse(input);
+  if(d.version>1 && (!d.id || !d.parent)) throw new Error("A later revision requires its mission ID and parent hash");
   const fields:Spec={...d.spec};
   for (const k of scalarKeys) fields[k]=safeText(fields[k]);
   for (const k of listKeys) fields[k]=fields[k].map(safeText);
@@ -49,14 +50,52 @@ export function missionHash(d:MissionDocument) {
 }
 
 export function serializeMission(d:MissionDocument, format:"json"|"md") {
-  return format==="json" ? JSON.stringify(d,null,2)+"\n"
-    : "# Mana Bridge\n\n~~~yaml\n"+stringifyYaml(d,{lineWidth:0})+"~~~\n";
+  if(format==="json") return JSON.stringify(d,null,2)+"\n";
+  const {spec:fields,...metadata}=d;
+  const sections=["---",stringifyYaml(metadata).trimEnd(),"---","# Mana Bridge"];
+  for(const [key,title] of headings) {
+    const value=fields[key];
+    const lines=Array.isArray(value) ? value.map(item=>"- "+item.replace(/\n/g,"\n  "))
+      : value.split("\n").map(line=>"> "+line);
+    sections.push("", "## "+title, ...lines);
+  }
+  return sections.join("\n")+"\n";
 }
+
+const headings=[
+  ["title","Titre"],["objective","Objectif"],["decisions","Décisions validées"],
+  ["constraints","Contraintes"],["acceptance","Critères d’acceptation"],["instructions","Instructions"],
+] as const;
 
 export function decodeTransfer(text:string):unknown {
   if (Buffer.byteLength(text)>256*1024) throw new Error("Mission transfer exceeds 256 KiB");
-  const source=text.replace(/^\uFEFF/,"").trim();
+  const source=text.replace(/^\uFEFF/,"").replace(/\r\n/g,"\n").trim();
   if (source.startsWith("{")) return JSON.parse(source);
+  const markdown=/^---\n([\s\S]*?)\n---\n# Mana Bridge\n([\s\S]*)$/.exec(source);
+  if(markdown) {
+    const metadata=parseYaml(markdown[1]!,{maxAliasCount:0});
+    const fields:Record<string,string|string[]>={};
+    let active:typeof headings[number][0]|undefined;
+    for (const line of markdown[2]!.split("\n")) {
+      if (!line) continue;
+      if(line.startsWith("## ")) {
+        active=headings.find(([,title])=>title===line.slice(3))?.[0];
+        if(!active || active in fields) throw new Error("Unknown or duplicate mission heading");
+        fields[active]=[];
+        continue;
+      }
+      if(!active) throw new Error("Expected a mission heading");
+      const items=fields[active] as string[];
+      if(active==="title" || active==="objective") {
+        if(!line.startsWith("> ")) throw new Error("Expected a Markdown block quote");
+        items.push(line.slice(2));
+      } else if(line.startsWith("- ")) items.push(line.slice(2));
+      else if(line.startsWith("  ") && items.length) items[items.length-1]+="\n"+line.slice(2);
+      else throw new Error("Expected a Markdown list item");
+    }
+    for(const key of scalarKeys) if(Array.isArray(fields[key])) fields[key]=fields[key].join("\n");
+    return {...metadata,spec:fields};
+  }
   const block=/^# Mana Bridge\r?\n\s*~~~yaml\r?\n([\s\S]*)\r?\n~~~$/.exec(source);
   if (!block) throw new Error("Expected a JSON mission or the structured Mana Bridge Markdown template");
   return parseYaml(block[1]!,{maxAliasCount:0});

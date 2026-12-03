@@ -6,7 +6,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { ManaMcpService, type ManaMcpTextResult } from "./handlers.js";
 
-const server = new McpServer({ name: "mana-gate", version: "0.1.0" });
+const server = new McpServer({ name: "mana-gate", version: "0.2.0-dev.1" });
 const mcpRoot = path.resolve(process.env.MANA_MCP_ROOT ?? process.cwd());
 const service = new ManaMcpService(mcpRoot);
 

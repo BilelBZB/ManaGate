@@ -40,6 +40,8 @@ test("mission transfers round trip, redact credentials and reproduce the exact d
     const report=await reader.report(v1.id,[]);
     assert.equal(report.specSha256,missionHash(v2));
     assert.equal(report.acceptance[0]?.status,"unassessed");
+    assert.equal((await reader.verify(v1.id,report)).verifiedEvidence,0);
+    await assert.rejects(reader.verify(v1.id,{...report,title:"changed"}),/does not match/);
     assert.notEqual(await missionSession(other,v1.id),await missionSession(temp,v1.id));
     await assert.rejects(reader.report(v1.id,["last"]));
   } finally { await fs.rm(temp,{recursive:true,force:true}); }

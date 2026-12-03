@@ -9,6 +9,7 @@ import { revisionEvidence } from "./checkpoint.js";
 import { missionHash, type MissionDocument } from "../bridge/mission.js";
 
 interface StoredState extends ManaState {
+  readonly presentations?: import("../context/pack.js").PresentationHistory;
   readonly missions?: MissionDocument[];
   readonly emission: {
     readonly lastHash?: string;
@@ -62,6 +63,18 @@ export class SessionStateStore {
     return (await this.readStored(sessionId)).missions ?? [];
   }
 
+  /** Persist stable presentation decisions with the same per-session lock as all ledger updates. */
+  public async pack(sessionId:string,results:ManaResult[],budget:number) {
+    if(results.some(r=>r.sessionId!==sessionId)) throw new Error("Observation belongs to another session");
+    const {packObservations}=await import("../context/pack.js");
+    return withFileLock(this.lockPath(sessionId),async()=>{
+      const state=await this.readStored(sessionId);
+      const {choices,text,metrics}=await packObservations(results,budget,state.presentations??{});
+      await this.writeStored({...state,presentations:choices});
+      return {text,metrics};
+    });
+  }
+
   /** Serialize spec updates with the same lock used by goals, execution facts and checkpoints. */
   public async putMission(sessionId: string, doc: MissionDocument, expected?: string) {
     return withFileLock(this.lockPath(sessionId), async () => {
@@ -73,7 +86,9 @@ export class SessionStateStore {
       if (last) {
         if (last.id!==doc.id || missionHash(last)!==(expected??doc.parent) || doc.version<=last.version
           || (!expected && doc.version!==last.version+1)) throw new Error("Mission conflict: reload the latest revision");
-      } else if (doc.version!==1 || doc.parent || expected) throw new Error("Import the initial version first");
+      } else if (expected || (doc.version===1 && doc.parent) || (doc.version>1 && !doc.parent)) {
+        throw new Error("Import a complete mission snapshot first");
+      }
       if(history.length>=256) throw new Error("Mission revision limit reached");
       await this.writeStored({...state,missions:[...history,doc],revision:state.revision+1});
       return {version:doc.version,hash,created:true};
@@ -179,6 +194,7 @@ export class SessionStateStore {
         goal: parsed.goal,
         checkpoint: parsed.checkpoint,
         missions: parsed.missions,
+        presentations: parsed.presentations,
         changedFiles: Array.isArray(parsed.changedFiles) ? parsed.changedFiles : [],
         lastBuild: parsed.lastBuild,
         revision: typeof parsed.revision === "number" ? parsed.revision : 0,

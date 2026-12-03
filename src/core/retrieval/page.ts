@@ -14,7 +14,12 @@ export async function readResultPage(sessionId: string, requested: string, strea
     if (offset > size) throw new Error("Offset exceeds stream size");
     // One byte of lookahead determines whether the budget cuts a UTF-8 character.
     const bytes = Buffer.alloc(Math.min(size - offset, budget + 1));
-    const { bytesRead } = await file.read(bytes, 0, bytes.length, offset);
+    let bytesRead=0;
+    while (bytesRead<bytes.length) {
+      const read=await file.read(bytes,bytesRead,bytes.length-bytesRead,offset+bytesRead);
+      if (!read.bytesRead) throw new Error("Result stream changed during retrieval");
+      bytesRead+=read.bytesRead;
+    }
     if (bytesRead && (bytes[0]! & 0xc0) === 0x80) throw new Error("Offset is inside a UTF-8 character");
     let end = bytesRead;
     if (bytesRead > budget) {

@@ -1,4 +1,4 @@
-import type { ExecutionSource, ManaResult, ParsedCommand } from "../../domain/types.js";
+import type { CommandExecution, ExecutionSource, ManaResult, ParsedCommand } from "../../domain/types.js";
 import { classifyCommand } from "../security/classifier.js";
 import { runCommand, runPassthroughCommand } from "../process/runner.js";
 import { ResultStore } from "../storage/store.js";
@@ -49,6 +49,13 @@ export async function executeManaCommand(command: ParsedCommand, options: Execut
     store,
   });
 
+  const result=await reduceExecution(execution,store);
+  return { result, exitCode: execution.exitCode, passthrough: false };
+}
+
+/** Reduce completed redacted evidence without launching a process. */
+export async function reduceExecution(execution:CommandExecution, store:ResultStore) {
+  const prepared=execution;
   const reducerStarted = performance.now();
   const tool = developerTool(prepared);
   const baseReduced = isMaven(prepared)
@@ -63,6 +70,5 @@ export async function executeManaCommand(command: ParsedCommand, options: Execut
     timedOut: execution.timedOut,
     reducerMs: Math.round((performance.now() - reducerStarted) * 10) / 10,
   };
-  const result = await finalizeResult(reduced, store);
-  return { result, exitCode: execution.exitCode, passthrough: false };
+  return finalizeResult(reduced, store);
 }
