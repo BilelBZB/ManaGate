@@ -51,7 +51,12 @@ try:
     os.write(master, b"7")
     until(b"pilot")
     os.write(master, b"q")
-    assert child.wait(timeout=8) == 0
+    # Keep consuming terminal output during the final repaint and terminal restoration.
+    deadline = time.monotonic() + 8
+    while child.poll() is None and time.monotonic() < deadline:
+        if select.select([master], [], [], 0.1)[0]:
+            os.read(master, 16384)
+    assert child.poll() == 0, 'dashboard did not exit cleanly after quit'
     assert termios.tcgetattr(slave) == before, "terminal modes changed after quit"
 finally:
     if child.poll() is None:

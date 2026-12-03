@@ -1,0 +1,69 @@
+{
+  "implementation": "80962ce",
+  "toolchain": "stable-x86_64-pc-windows-gnu 1.100.1, release prebuilt",
+  "installed": {
+    "os": "win32",
+    "node": "v22.21.1",
+    "rtk": "rtk 0.49.0",
+    "scope": "Installed CLI and separate OS process per sample. Project session bootstrapped once. Retrieval verified outside timings. Counts are local o200k, not provider usage.",
+    "bootstrapMs": 880.52,
+    "fixtureHashes": {
+      "status": "675d99a89fc64d7ee355b61ab85597cfc6a0e47e09788dffd29924ede5a89d0b",
+      "diff": "9b3459044e669c7401ce929f25aa940ff4c7be5ec0ed5e85cfd19653a311400c"
+    },
+    "groups": {
+      "status.git": {
+        "n": 20,
+        "p50Ms": 308.35,
+        "p95Ms": 325.73,
+        "medianTokens": 281,
+        "retrieved": 0
+      },
+      "status.rtk": {
+        "n": 20,
+        "p50Ms": 708.24,
+        "p95Ms": 791.63,
+        "medianTokens": 207,
+        "retrieved": 0
+      },
+      "status.mana": {
+        "n": 20,
+        "p50Ms": 608.28,
+        "p95Ms": 669.36,
+        "medianTokens": 124,
+        "retrieved": 20
+      },
+      "diff.git": {
+        "n": 20,
+        "p50Ms": 306.82,
+        "p95Ms": 346.26,
+        "medianTokens": 160,
+        "retrieved": 0
+      },
+      "diff.rtk": {
+        "n": 20,
+        "p50Ms": 669.12,
+        "p95Ms": 719.47,
+        "medianTokens": 70,
+        "retrieved": 0
+      },
+      "diff.mana": {
+        "n": 20,
+        "p50Ms": 606.51,
+        "p95Ms": 653.55,
+        "medianTokens": 131,
+        "retrieved": 20
+      }
+    }
+  },
+  "renderer": {
+    "runs": 12,
+    "oneShotP50Ms": 250.7,
+    "oneShotP95Ms": 287.8,
+    "workerFirstMs": 240.56,
+    "workerWarmP50Ms": 0.96,
+    "workerWarmP95Ms": 1.35,
+    "equalOutputs": 12,
+    "invalidFrameRecovery": true
+  }
+}
