@@ -3,7 +3,6 @@ import fcntl
 import os
 import pty
 import select
-import signal
 import struct
 import subprocess
 import sys
@@ -36,7 +35,11 @@ def wait_file(path, present):
 resize(30, 104)
 before = termios.tcgetattr(slave)
 env = dict(os.environ, MANA_HOME=os.path.join(work, "proof store"), TERM="xterm-256color")
-child = subprocess.Popen([exe], cwd=os.path.join(work, "project space"), stdin=slave, stdout=slave, stderr=slave, env=env, start_new_session=True)
+def claim_tty():
+    os.setsid()
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+child = subprocess.Popen([exe], cwd=os.path.join(work, "project space"), stdin=slave, stdout=slave, stderr=slave, env=env, preexec_fn=claim_tty)
 try:
     until(b"MANA GATE")
     os.write(master, b"4")
@@ -47,7 +50,6 @@ try:
     os.write(master, b"c\r")
     wait_file(guide, False)
     resize(22, 50)
-    os.kill(child.pid, signal.SIGWINCH)
     os.write(master, b"7")
     until(b"pilot")
     os.write(master, b"q")

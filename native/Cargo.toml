@@ -22,7 +22,7 @@ prebuilt = ["dep:bpe-openai"]
 [dependencies]
 roxmltree = { version = "=0.21.2", default-features = false, features = ["std"] }
 ratatui = { version = "=0.29.0", default-features = false, features = ["crossterm"] }
-crossterm = "=0.28.1"
+crossterm = { version = "=0.28.1", features = ["use-dev-tty"] }
 time = { version = "0.3", features = ["formatting", "parsing"] }
 process-wrap = { version = "=10.0.1", default-features = false, features = ["std", "process-group", "job-object"] }
 ctrlc = { version = "=3.5.1", features = ["termination"] }

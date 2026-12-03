@@ -64,7 +64,10 @@ execFileSync("tar",["-xzf",archive,"-C",fresh]);
 const installed=path.join(fresh,"mana",launcher);
 await verifyInstallation(installed,work);
 const renderSession=await qualifyRenderSession(installed);
-if(process.platform!=="win32")execFileSync("python3",["benchmarks/native/dashboard-pty.py",installed,work],{stdio:"inherit"});
+if(process.platform!=="win32"){
+  // Reopen the same installation and exercise resize, input and restore in three independent terminals.
+  for(let trial=0;trial<3;trial++)execFileSync("python3",["benchmarks/native/dashboard-pty.py",installed,work],{stdio:"inherit"});
+}
 await fs.writeFile(path.join(out,"qualification.json"),JSON.stringify({platform:process.platform,arch:process.arch,
   source:process.env.GITHUB_SHA,archiveBytes:(await fs.stat(archive)).size,nativeGitMemory:2,
   renderSession,terminalPty:process.platform!=="win32",adaptiveRecall:true,corruptionRejected:true,warmNative:true,fallbackExecutions:1,explicitFormatFallback:true,createdEvidence:false},null,2));
