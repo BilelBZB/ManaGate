@@ -3,11 +3,20 @@ import fcntl
 import os
 import pty
 import select
+import signal
 import struct
 import subprocess
 import sys
 import termios
 import time
+
+if sys.argv[1] == "--foreground":
+    # Keep the controlling session alive until the same terminal modes have been checked.
+    before = termios.tcgetattr(0)
+    code = subprocess.call([sys.argv[2]])
+    if termios.tcgetattr(0) != before:
+        raise AssertionError("terminal modes changed after quit")
+    sys.exit(code)
 
 exe, work = sys.argv[1:]
 master, slave = pty.openpty()
@@ -33,13 +42,12 @@ def wait_file(path, present):
     raise AssertionError("activation did not reach expected filesystem state")
 
 resize(30, 104)
-before = termios.tcgetattr(slave)
 env = dict(os.environ, MANA_HOME=os.path.join(work, "proof store"), TERM="xterm-256color")
 def claim_tty():
     os.setsid()
     fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
-child = subprocess.Popen([exe], cwd=os.path.join(work, "project space"), stdin=slave, stdout=slave, stderr=slave, env=env, preexec_fn=claim_tty)
+child = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--foreground", exe], cwd=os.path.join(work, "project space"), stdin=slave, stdout=slave, stderr=slave, env=env, preexec_fn=claim_tty)
 try:
     until(b"MANA GATE")
     os.write(master, b"4")
@@ -59,10 +67,9 @@ try:
         if select.select([master], [], [], 0.1)[0]:
             os.read(master, 16384)
     assert child.poll() == 0, 'dashboard did not exit cleanly after quit'
-    assert termios.tcgetattr(slave) == before, "terminal modes changed after quit"
 finally:
     if child.poll() is None:
-        child.kill()
+        os.killpg(child.pid, signal.SIGKILL)
         child.wait()
     os.close(master)
     os.close(slave)
