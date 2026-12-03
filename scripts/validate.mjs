@@ -120,7 +120,7 @@ try {
     tokenizers(){diskBudget();const other=nativeArgs.with(-1,"tiktoken");run("alternate-build","cargo",["build",...other]);const alternate=path.join(work,"tiktoken"+suffix);fs.copyFileSync(lab,alternate);run("prebuilt-build","cargo",["build",...nativeArgs]);node("tokenizer-comparison",["benchmarks/native/compare.mjs",alternate,lab],"tokenizer-comparison.json");},
     package(){
       diskBudget();
-      run("packlist","npm",["pack","--offline","--ignore-scripts","--dry-run","--json"],"packlist.json");
+      run("packlist","npm",["pack","--offline","--ignore-scripts","--dry-run","--json","--cache",path.join(root,".tmp-dist","npm-pack-cache")],"packlist.json");
       const emitted=new Set(fs.readFileSync(path.join(output,"typescript.log"),"utf8").split(/\r?\n/).filter(l=>l.startsWith("TSFILE: ")).map(l=>path.relative(root,l.slice(8)).split(path.sep).join("/")));
       if(!emitted.has("dist/cli/index.js"))throw Error("Missing emitted CLI");
       emitted.add("dist/"+index);
