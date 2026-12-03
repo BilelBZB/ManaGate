@@ -107,6 +107,8 @@ jobs:
 
           cargo build --manifest-path native/Cargo.toml --release --locked --no-default-features --features prebuilt
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --manifest-path native/Cargo.toml --release --locked --no-default-features --features prebuilt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:MANA_COMPARE_KERNEL = "$env:CARGO_TARGET_DIR\release\mana-representation-lab.exe"
           node benchmarks/native/contract.mjs $env:MANA_COMPARE_KERNEL > "$env:RUNNER_TEMP/contract.json"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -160,6 +162,7 @@ jobs:
           node benchmarks/native/export-policy.mjs "$MANA_LAB_POLICY"
 
           cargo build --manifest-path native/Cargo.toml --locked --release --no-default-features --features prebuilt
+          cargo test --manifest-path native/Cargo.toml --locked --release --no-default-features --features prebuilt
           bin="$CARGO_TARGET_DIR/release/mana-representation-lab"
           mkdir "$RUNNER_TEMP/report"
           node --import tsx benchmarks/native/maven-parity.ts "$bin" > "$RUNNER_TEMP/report/maven-parity.json"
@@ -200,4 +203,4 @@ jobs:
             jq -e --arg sha "$GITHUB_SHA" '.source == $sha and .fallbackExecutions == 1' "alpha-$platform/qualification.json" > /dev/null
           done
           tag="native-alpha-${GITHUB_SHA:0:8}"
-          gh release create "$tag" alpha-*/*.tar.gz alpha-*/*.tar.gz.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Mana Gate — alpha native" --notes "Git en mémoire sur le noyau Rust. Les autres commandes utilisent le moteur TypeScript livré dans la même archive. Voir docs/reprise/ALPHA_NATIVE.md dans le paquet."
+          gh release create "$tag" alpha-*/*.tar.gz alpha-*/*.tar.gz.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Mana Gate — alpha native" --notes "Terminal interactif, sélection adaptative Rust, preuves partagées et rendu Maven/Liquibase disponible sur demande. Voir docs/reprise/ALPHA_NATIVE.md dans le paquet."

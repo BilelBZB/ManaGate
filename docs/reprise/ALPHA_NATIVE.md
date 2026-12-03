@@ -73,11 +73,11 @@ Le changement de `PATH` concerne le terminal courant. Fermer ce terminal rétabl
 | `mana reduce --memory -- git log --max-count=5` | Même chemin. Le journal par défaut et la limite numérique sont pris en charge. |
 | `mana reduce --memory -- git ls-tree -r HEAD` | Même chemin pour l’arbre de HEAD, avec ou sans `-r`. |
 | `mana reduce --memory -- git status --porcelain=v1` | La CLI transmet les arguments au moteur TypeScript avant de démarrer Git. La sortie explicite conserve son format. |
-| `mana reduce -- git diff` | Réduction et preuves via le moteur de production TypeScript. `MANA_STORAGE=memory` active la politique mémoire pour le processus. |
+| `mana reduce -- git diff` | Sélection adaptative Rust et publication conditionnelle des preuves. `MANA_STORAGE=memory` active la politique mémoire pour le processus. |
 | `mana recall ID stdout 0 2048` | Lecture ciblée d’une preuve effectivement conservée dans la session courante. |
 | `mana doctor`, `mana gain`, `mana mcp` | Diagnostic, mesures et serveur MCP du produit. Le serveur conserve ses règles d’autorisation. |
 
-Les seules formes Git exécutées nativement par la CLI distribuée sont les formes mémoire ci-dessus et leurs variantes indiquées. Le parcours Rust avec compression adaptative et persistance sélective est mesuré dans le laboratoire. Les paquets excluent le binaire du laboratoire. Le client agent continue à choisir et à autoriser ses appels shell.
+La CLI consulte le registre natif avant de lancer une commande. Les formes non qualifiées passent au moteur TypeScript livré dans l’archive. Chaque client conserve ses approbations.
 
 ## Reproduire les essais du noyau
 
@@ -109,7 +109,7 @@ Les distributions de latence, les comptes de tokens, les paramètres de compilat
 | 3 | Comparer les coûts fournisseur sur une mission longue avec correctif vérifié indépendamment. Commencer par natif, RTK et Mana, puis isoler les profils minimal et complet. | Trois répétitions appariées, ordre alterné, mêmes modèle et effort, projet et permissions. Rapporter cache, raisonnement disponible, tokens, outils, relances, retrieval, latence et réussite. Sol puis Astra selon accès. |
 | 4 | Concevoir l’interface terminal native Ratatui/Crossterm à partir des besoins observés en usage réel. | Prototype futur sur enregistrements synthétiques, lecture des contrats partagés pour sessions, gains, diagnostics et preuves. Tester redimensionnement, clavier, accessibilité et retour propre au terminal sur les trois systèmes. |
 
-La promotion de Maven/Liquibase, la campagne fournisseur et le développement du terminal sont réservés au prochain chantier. Le pilote historique Sol à une répétition demeure la seule comparaison globale citée pour Mana complet.
+Le protocole fournisseur et la première tentative de cette cohorte sont consignés dans COHORTE_ALPHA.md.
 
 ## Parcours adaptatif installé
 
@@ -124,3 +124,22 @@ mana state checkpoint
 ```
 
 Le premier appel avec stockage utilise le résolveur de session et la rétention communs. Les appels ordinaires suivants réutilisent le pointeur du projet. Les missions et sessions nommées passent par le résolveur partagé. La lecture vérifie les empreintes des deux flux natifs. Le compteur local porte sur les observations conservées. Les passages directs sans preuve ne fournissent aucune télémétrie fournisseur.
+
+## Interface terminal
+
+Depuis le projet, lancer `mana` dans un terminal interactif. Les deux flux d’entrée et de sortie doivent être des terminaux. Les commandes scriptées gardent leur interface habituelle.
+
+| Touche | Action |
+|---|---|
+| 1 à 8, Tab, flèches gauche et droite | Choisir un écran |
+| Flèches haut et bas, j et k | Faire défiler les lignes |
+| r | Relire les données du projet |
+| c ou a dans Projects & Agents | Préparer l’activation ou la désactivation de Codex ou Claude Code |
+| Entrée ou Échap | Confirmer ou annuler l’action proposée |
+| q, Échap ou Ctrl+C | Quitter et restaurer le terminal |
+
+Overview, Projects & Agents, Live Sessions, Token Analytics, Context & Memory et Mana Bridge lisent les fichiers du projet courant. Live Sessions rafraîchit les exécutions consignées. La présence d’un journal d’activation indique une configuration gérée. La procédure partagée vérifie les modifications utilisateur avant toute restauration. Settings & Doctor affiche la plateforme, le stockage et la politique. `mana doctor` effectue les sondes du runtime TypeScript.
+
+Token Analytics présente les tokens locaux des sorties conservées et les coûts locaux de récupération. Benchmark Lab affiche le pilote fournisseur historique identifié comme tel. Pour ouvrir un relevé de cohorte, définir `MANA_BENCH_REPORT` sur son fichier local `results.jsonl`. Une lecture incomplète du stockage est signalée à l’écran. Aucun transcript brut n’est nécessaire. Le terminal lit les données dans son propre processus. Les actions de configuration explicites appellent brièvement le gestionnaire commun livré dans l’archive.
+
+Pour le rendu expérimental de Maven et Liquibase sous PowerShell, exécuter `$env:MANA_MAVEN_RENDERER = "native"`, puis `mana run -- mvn -B verify`. La suppression de cette variable rétablit le rendu TypeScript. Les rapports XML frais, la rétention et les checkpoints utilisent le stockage commun.

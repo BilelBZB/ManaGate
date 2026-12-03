@@ -60,7 +60,9 @@ await fs.writeFile(archive+".sha256",digest.digest("hex")+"  "+path.basename(arc
 // Verify from the extracted archive away from the build installation, including the TS fallback.
 const fresh=path.join(work,"unpacked alpha package");await fs.mkdir(fresh);
 execFileSync("tar",["-xzf",archive,"-C",fresh]);
-await verifyInstallation(path.join(fresh,"mana",launcher),work);
+const installed=path.join(fresh,"mana",launcher);
+await verifyInstallation(installed,work);
+if(process.platform!=="win32")execFileSync("python3",["benchmarks/native/dashboard-pty.py",installed,work],{stdio:"inherit"});
 await fs.writeFile(path.join(out,"qualification.json"),JSON.stringify({platform:process.platform,arch:process.arch,
   source:process.env.GITHUB_SHA,archiveBytes:(await fs.stat(archive)).size,nativeGitMemory:2,
-  adaptiveRecall:true,corruptionRejected:true,warmNative:true,fallbackExecutions:1,explicitFormatFallback:true,createdEvidence:false},null,2));
+  terminalPty:process.platform!=="win32",adaptiveRecall:true,corruptionRejected:true,warmNative:true,fallbackExecutions:1,explicitFormatFallback:true,createdEvidence:false},null,2));

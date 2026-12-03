@@ -1,8 +1,9 @@
 //! Platform alpha entry point. Dispatch happens exactly once, before the tool process starts.
 use std::ffi::OsString;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::process::Command;
 
+mod dashboard;
 mod project;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -18,6 +19,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(unix)]
     let package = package.canonicalize()?;
     let package = package.parent().ok_or("installation has no parent")?;
+    if args.is_empty() && io::stdin().is_terminal() && io::stdout().is_terminal() {
+        dashboard::run(package)?;
+        return Ok(());
+    }
     if let Some(text) = text.as_deref() {
         let parsed = match text {
             [op, dash, command, argv @ ..] if op == "reduce" && dash == "--" => Some((

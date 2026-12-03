@@ -32,23 +32,26 @@ pub fn home() -> Option<PathBuf> {
             var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(|p| p.join(".cache/mana"))
         })
 }
-fn cached() -> Option<Scope> {
-    if ["MANA_MISSION_ID", "MANA_SESSION_ID"]
-        .iter()
-        .any(|k| env::var_os(k).is_some())
+pub fn existing(fresh: bool) -> Option<Scope> {
+    if fresh
+        && ["MANA_MISSION_ID", "MANA_SESSION_ID"]
+            .iter()
+            .any(|k| env::var_os(k).is_some())
     {
         return None;
     }
     let home = std::path::absolute(home()?).ok()?;
     let now = OffsetDateTime::now_utc();
-    let age = now.unix_timestamp_nanos() / 1_000_000
-        - fs::read_to_string(home.join(".last-prune"))
-            .ok()?
-            .trim()
-            .parse::<i128>()
-            .ok()?;
-    if !(0..3_600_000).contains(&age) {
-        return None;
+    if fresh {
+        let age = now.unix_timestamp_nanos() / 1_000_000
+            - fs::read_to_string(home.join(".last-prune"))
+                .ok()?
+                .trim()
+                .parse::<i128>()
+                .ok()?;
+        if !(0..3_600_000).contains(&age) {
+            return None;
+        }
     }
     let cwd = env::current_dir().ok()?;
     let raw = cwd.to_str()?;
@@ -57,6 +60,37 @@ fn cached() -> Option<Scope> {
     } else {
         raw.to_owned()
     };
+    if !fresh {
+        if let Ok(id) = env::var("MANA_MISSION_ID") {
+            let json = serde_json::to_string(&[&key, &format!("bridge:{id}")]).ok()?;
+            return Some(Scope {
+                home,
+                session: format!(
+                    "H{}",
+                    &format!("{:X}", Sha256::digest(json.as_bytes()))[..32]
+                ),
+            });
+        }
+        if let Ok(name) = env::var("MANA_SESSION_ID") {
+            if name.is_empty()
+                || name.len() > 128
+                || !name
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+            {
+                return None;
+            }
+            let digest = Sha256::digest(serde_json::to_vec(&[&key, &name]).ok()?);
+            return Some(Scope {
+                home,
+                session: format!(
+                    "{}_{}",
+                    &name[..32.min(name.len())],
+                    &format!("{digest:x}")[..32]
+                ),
+            });
+        }
+    }
     let hook = ["ECC_SESSION_ID", "CLAUDE_SESSION_ID"]
         .into_iter()
         .filter_map(|k| env::var(k).ok())
@@ -83,7 +117,7 @@ fn cached() -> Option<Scope> {
         let p: Pointer = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
         let used = OffsetDateTime::parse(&p.last_used_at, &Rfc3339).ok()?;
         if p.cwd != raw
-            || !(0..3600).contains(&(now - used).whole_seconds())
+            || fresh && !(0..3600).contains(&(now - used).whole_seconds())
             || p.id.len() != 8
             || !p.id.starts_with('S')
             || !p.id.bytes().all(|c| c.is_ascii_alphanumeric())
@@ -95,7 +129,7 @@ fn cached() -> Option<Scope> {
     Some(Scope { home, session })
 }
 pub fn scope(package: &Path) -> Result<Option<Scope>, Box<dyn std::error::Error>> {
-    if let Some(s) = cached() {
+    if let Some(s) = existing(true) {
         return Ok(Some(s));
     }
     let r = Command::new("node")
