@@ -15,7 +15,11 @@ fn rank(key: &[u8]) -> usize {
     while lo < hi {
         let mid = lo + (hi - lo) / 2;
         let pos = 12 + mid * 8;
-        let end = if mid + 1 == count { DATA.len() - 32 } else { word(pos + 8) };
+        let end = if mid + 1 == count {
+            DATA.len() - 32
+        } else {
+            word(pos + 8)
+        };
         match DATA[word(pos)..end].cmp(key) {
             std::cmp::Ordering::Equal => return word(pos + 4),
             std::cmp::Ordering::Less => lo = mid + 1,
@@ -26,29 +30,47 @@ fn rank(key: &[u8]) -> usize {
 }
 
 fn piece_count(piece: &[u8], budget: &mut usize) -> Option<usize> {
-    if piece.len() == 1 || rank(piece) != usize::MAX { return Some(1); }
+    if piece.len() == 1 || rank(piece) != usize::MAX {
+        return Some(1);
+    }
     // Store ranks on neighboring spans. A merge invalidates only the two touching pairs.
     let mut edges = [0usize; 129];
     let mut ranks = [usize::MAX; 128];
     let mut n = piece.len();
-    for (i, edge) in edges[..=n].iter_mut().enumerate() { *edge = i; }
-    for i in 0..n-1 { ranks[i] = rank(&piece[i..i+2]); }
+    for (i, edge) in edges[..=n].iter_mut().enumerate() {
+        *edge = i;
+    }
+    for i in 0..n - 1 {
+        ranks[i] = rank(&piece[i..i + 2]);
+    }
     while n > 1 {
         *budget = budget.checked_sub(n - 1)?;
-        let i = (0..n-1).min_by_key(|&j| ranks[j])?;
-        if ranks[i] == usize::MAX { break; }
-        edges.copy_within(i+2..=n, i+1);
-        ranks.copy_within(i+1..n-1, i);
+        let i = (0..n - 1).min_by_key(|&j| ranks[j])?;
+        if ranks[i] == usize::MAX {
+            break;
+        }
+        edges.copy_within(i + 2..=n, i + 1);
+        ranks.copy_within(i + 1..n - 1, i);
         n -= 1;
-        if i > 0 { ranks[i-1] = rank(&piece[edges[i-1]..edges[i+1]]); }
-        if i+1 < n { ranks[i] = rank(&piece[edges[i]..edges[i+2]]); }
+        if i > 0 {
+            ranks[i - 1] = rank(&piece[edges[i - 1]..edges[i + 1]]);
+        }
+        if i + 1 < n {
+            ranks[i] = rank(&piece[edges[i]..edges[i + 2]]);
+        }
     }
     Some(n)
 }
 
-fn space(b: u8) -> bool { b.is_ascii_whitespace() || b == 11 }
-fn punctuation(b: u8) -> bool { !b.is_ascii_alphanumeric() && !space(b) }
-fn newline(b: u8) -> bool { matches!(b, b'\n' | b'\r') }
+fn space(b: u8) -> bool {
+    b.is_ascii_whitespace() || b == 11
+}
+fn punctuation(b: u8) -> bool {
+    !b.is_ascii_alphanumeric() && !space(b)
+}
+fn newline(b: u8) -> bool {
+    matches!(b, b'\n' | b'\r')
+}
 
 // ASCII specialization of O200K_TOKEN_SPLIT_REGEX, in its original alternative order.
 fn next_piece(s: &[u8]) -> usize {
@@ -56,41 +78,67 @@ fn next_piece(s: &[u8]) -> usize {
     let prefix = usize::from(!a.is_ascii_alphanumeric() && !newline(a));
     if s.get(prefix).is_some_and(u8::is_ascii_alphabetic) {
         let mut i = prefix;
-        while s.get(i).is_some_and(u8::is_ascii_uppercase) { i += 1; }
-        while s.get(i).is_some_and(u8::is_ascii_lowercase) { i += 1; }
+        while s.get(i).is_some_and(u8::is_ascii_uppercase) {
+            i += 1;
+        }
+        while s.get(i).is_some_and(u8::is_ascii_lowercase) {
+            i += 1;
+        }
         if s.get(i) == Some(&b'\'') {
             for suffix in [b"ll".as_slice(), b"ve", b"re", b"s", b"d", b"m", b"t"] {
-                if s.get(i+1..i+1+suffix.len()).is_some_and(|v| v.eq_ignore_ascii_case(suffix)) {
-                    return i+1+suffix.len();
+                if s.get(i + 1..i + 1 + suffix.len())
+                    .is_some_and(|v| v.eq_ignore_ascii_case(suffix))
+                {
+                    return i + 1 + suffix.len();
                 }
             }
         }
         return i;
     }
-    if a.is_ascii_digit() { return s.iter().take(3).take_while(|b| b.is_ascii_digit()).count(); }
+    if a.is_ascii_digit() {
+        return s.iter().take(3).take_while(|b| b.is_ascii_digit()).count();
+    }
     let i = usize::from(a == b' ');
     if s.get(i).is_some_and(|&b| punctuation(b)) {
         let end = i + s[i..].iter().take_while(|&&b| punctuation(b)).count();
-        return end + s[end..].iter().take_while(|&&b| newline(b) || b == b'/').count();
+        return end
+            + s[end..]
+                .iter()
+                .take_while(|&&b| newline(b) || b == b'/')
+                .count();
     }
     let end = s.iter().take_while(|&&b| space(b)).count();
-    if let Some(i) = s[..end].iter().rposition(|&b| newline(b)) { return i+1; }
-    if end > 1 && end < s.len() { end-1 } else { end }
+    if let Some(i) = s[..end].iter().rposition(|&b| newline(b)) {
+        return i + 1;
+    }
+    if end > 1 && end < s.len() {
+        end - 1
+    } else {
+        end
+    }
 }
 
 pub fn count(text: &str) -> Option<usize> {
-    if text.len() > 131072 || !text.is_ascii() { return None; }
+    if text.len() > 131072 || !text.is_ascii() {
+        return None;
+    }
     let mut remaining = text.as_bytes();
     let mut cache = HashMap::new();
     let mut budget = 65536usize;
     let mut total = 0;
     while !remaining.is_empty() {
         let size = next_piece(remaining);
-        if size == 0 || size > 128 { return None; }
+        if size == 0 || size > 128 {
+            return None;
+        }
         let (piece, tail) = remaining.split_at(size);
-        let tokens = if let Some(n) = cache.get(piece) { *n } else {
+        let tokens = if let Some(n) = cache.get(piece) {
+            *n
+        } else {
             let n = piece_count(piece, &mut budget)?;
-            if cache.len() < 4096 { cache.insert(piece, n); }
+            if cache.len() < 4096 {
+                cache.insert(piece, n);
+            }
             n
         };
         total += tokens;

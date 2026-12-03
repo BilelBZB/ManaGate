@@ -3,10 +3,11 @@
 mod capture;
 mod cascade;
 mod explore;
-mod proof;
 mod filters;
 #[cfg(feature = "prebuilt")]
 mod indexed;
+mod proof;
+mod lifecycle;
 mod stream;
 use serde::Deserialize;
 use std::io::{self, BufRead, Write};
@@ -54,14 +55,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     #[cfg(feature = "tiktoken")]
-    let encoder = std::cell::LazyCell::new(|| tiktoken_rs::o200k_base().expect("embedded o200k encoder"));
+    let encoder =
+        std::cell::LazyCell::new(|| tiktoken_rs::o200k_base().expect("embedded o200k encoder"));
     #[cfg(feature = "tiktoken")]
     let count = |s: &str| encoder.encode_ordinary(s).len();
     #[cfg(feature = "prebuilt")]
     let full_only = std::env::var_os("MANA_LAB_FULL_BPE").is_some();
     #[cfg(feature = "prebuilt")]
     let count = |s: &str| {
-        if !full_only { if let Some(n) = indexed::count(s) { return n; } }
+        if !full_only {
+            if let Some(n) = indexed::count(s) {
+                return n;
+            }
+        }
         bpe_openai::o200k_base().count(s)
     };
 

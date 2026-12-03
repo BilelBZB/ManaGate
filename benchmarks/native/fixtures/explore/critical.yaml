@@ -1,0 +1,9 @@
+log:
+  - "fixes BILL-402"
+  - "SQLSTATE 42P01"
+tree:
+  - "invoice rate [EUR].ts"
+  - "BillingCase.java"
+search:
+  - "ERROR ORD-42"
+  - "SQLSTATE 42P01"

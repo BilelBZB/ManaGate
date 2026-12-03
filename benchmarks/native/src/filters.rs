@@ -35,19 +35,42 @@ pub struct Spec {
     empty: String,
 }
 struct Stages {
-    strip: Vec<Regex>, keep: Vec<Regex>, replace: Vec<Regex>,
+    strip: Vec<Regex>,
+    keep: Vec<Regex>,
+    replace: Vec<Regex>,
     matches: Vec<(Regex, Option<Regex>)>,
 }
 impl Spec {
     fn stages(&self) -> Result<&Stages, regex::Error> {
-        self.compiled.get_or_init(|| {
-            let list = |v: &[String]| v.iter().map(|p| Regex::new(p)).collect::<Result<Vec<_>, _>>();
-            Ok(Stages {
-                strip: list(&self.strip)?, keep: list(&self.keep)?,
-                replace: self.replace.iter().map(|r| Regex::new(&r.pattern)).collect::<Result<_,_>>()?,
-                matches: self.matches.iter().map(|r| Ok((Regex::new(&r.pattern)?,r.unless.as_deref().map(Regex::new).transpose()?))).collect::<Result<_,regex::Error>>()?,
+        self.compiled
+            .get_or_init(|| {
+                let list = |v: &[String]| {
+                    v.iter()
+                        .map(|p| Regex::new(p))
+                        .collect::<Result<Vec<_>, _>>()
+                };
+                Ok(Stages {
+                    strip: list(&self.strip)?,
+                    keep: list(&self.keep)?,
+                    replace: self
+                        .replace
+                        .iter()
+                        .map(|r| Regex::new(&r.pattern))
+                        .collect::<Result<_, _>>()?,
+                    matches: self
+                        .matches
+                        .iter()
+                        .map(|r| {
+                            Ok((
+                                Regex::new(&r.pattern)?,
+                                r.unless.as_deref().map(Regex::new).transpose()?,
+                            ))
+                        })
+                        .collect::<Result<_, regex::Error>>()?,
+                })
             })
-        }).as_ref().map_err(Clone::clone)
+            .as_ref()
+            .map_err(Clone::clone)
     }
 }
 #[derive(Deserialize)]
@@ -90,17 +113,25 @@ pub fn redact(raw: &str) -> String {
 }
 pub fn body(raw: &str, s: &Spec) -> Result<String, regex::Error> {
     let stages = s.stages()?;
-    let text = if s.ansi { ANSI.replace_all(raw, "") } else { std::borrow::Cow::Borrowed(raw) };
+    let text = if s.ansi {
+        ANSI.replace_all(raw, "")
+    } else {
+        std::borrow::Cow::Borrowed(raw)
+    };
     let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
     for (rule, re) in s.replace.iter().zip(&stages.replace) {
         for line in &mut lines {
-            if let std::borrow::Cow::Owned(new) = re.replace_all(line, rule.replacement.as_str()) { *line = new; }
+            if let std::borrow::Cow::Owned(new) = re.replace_all(line, rule.replacement.as_str()) {
+                *line = new;
+            }
         }
     }
     if !stages.matches.is_empty() {
         let joined = lines.join("\n");
         for (rule, (pattern, unless)) in s.matches.iter().zip(&stages.matches) {
-            if pattern.is_match(&joined) && !unless.as_ref().is_some_and(|r| r.is_match(&joined)) { return Ok(rule.message.clone()); }
+            if pattern.is_match(&joined) && !unless.as_ref().is_some_and(|r| r.is_match(&joined)) {
+                return Ok(rule.message.clone());
+            }
         }
     }
     let (strip, keep) = (&stages.strip, &stages.keep);
@@ -149,8 +180,13 @@ pub fn route(command: &str, args: &[String]) -> Option<&'static str> {
         .get(command)?
         .iter()
         .find(|name| {
-            command == "g++"
-                || { let spec = &POLICY.profiles[*name]; spec.matcher.get_or_init(|| Regex::new(&spec.command)).as_ref().is_ok_and(|r| r.is_match(&rendered)) }
+            command == "g++" || {
+                let spec = &POLICY.profiles[*name];
+                spec.matcher
+                    .get_or_init(|| Regex::new(&spec.command))
+                    .as_ref()
+                    .is_ok_and(|r| r.is_match(&rendered))
+            }
         })
         .map(String::as_str)
 }
