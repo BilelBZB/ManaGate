@@ -13,7 +13,7 @@ const lock = JSON.parse(await fs.readFile(path.join(refs,"sources.lock.json"),"u
 const plan = JSON.parse(await fs.readFile(path.join(refs,"import-plan.json"),"utf8"));
 const [action = "--plan", ...ids] = process.argv.slice(2);
 const all = lock.sources;
-if (!["--plan","--fetch","--import","--verify"].includes(action)) throw new Error("Use --plan, --fetch [source...], --import [source...], --verify");
+if (!["--plan","--fetch","--import","--extend","--verify"].includes(action)) throw new Error("Use --plan, --fetch, --import, --extend or --verify");
 const sources = ids.length ? ids.map(id=>{const s=all.find(s=>s.id===id);if(!s)throw new Error(`Unknown source ${id}`);return s;}) : all;
 const gitEnv = {...process.env, GIT_TERMINAL_PROMPT:"0"};
 // Only declared public repository coordinates; no credentials, shell or checkout.
@@ -80,6 +80,28 @@ async function importSource(s){
   const bytes=items.reduce((sum,x)=>sum+x.size,0);
   if(bytes>100*1024*1024||items.some(x=>x.size>16*1024*1024))throw new Error(`Review large import ${s.id} (${bytes} bytes); split explicit selection`);
   const target=await safeDir(project,["references","upstream","snapshots",s.id]);
+  const manifestPath=path.join(target,".mana-import-manifest.json");
+  const manifest=JSON.stringify({repo:s.repo,commit:s.commit,files:items},null,2)+"\n";
+  let extend = false;
+  if (await exists(manifestPath)) {
+    const stat = await fs.lstat(manifestPath);
+    if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("Unsafe manifest");
+    const old = await fs.readFile(manifestPath, "utf8");
+    if (old !== manifest) {
+      if (action !== "--extend") throw new Error("Selection changed. Use --extend to verify and record a superset.");
+      const previous = JSON.parse(old);
+      if (previous.repo !== s.repo || previous.commit !== s.commit) throw new Error("Old manifest coordinates changed");
+      for (const entry of previous.files) {
+        if (!items.some(i => i.name === entry.name && i.sha === entry.sha && i.size === entry.size)) throw new Error("Extension must preserve all old blobs");
+        const parts = safeParts(entry.name);
+        const leaf = parts.pop();
+        const file = path.join(await safeDir(target,parts),leaf);
+        if (!(await fs.lstat(file)).isFile()) throw new Error("Unsafe existing blob");
+        checkBlob(s,await fs.readFile(file),entry.sha);
+      }
+      extend = true;
+    }
+  }
   for(const item of items){
     const parts=safeParts(item.name), leaf=parts.pop();
     const destination=path.join(await safeDir(target,parts),leaf);
@@ -92,12 +114,11 @@ async function importSource(s){
     }else await fs.writeFile(destination,data,{flag:"wx"});
   }
   // Use one stable manifest per imported source; it contains no credentials or runtime paths.
-  const manifestPath=path.join(target,".mana-import-manifest.json");
-  const manifest=JSON.stringify({repo:s.repo,commit:s.commit,files:items},null,2)+"\n";
-  if(await exists(manifestPath)){
-    const st=await fs.lstat(manifestPath);if(!st.isFile()||st.isSymbolicLink())throw new Error("Unsafe manifest");
-    if((await fs.readFile(manifestPath,"utf8"))!==manifest)throw new Error(`Selection changed; retain existing manifest and reconcile explicitly: ${manifestPath}`);
-  }else await fs.writeFile(manifestPath,manifest,{flag:"wx"});
+  if (extend) {
+    const temp = `${manifestPath}.${process.pid}.tmp`;
+    await fs.writeFile(temp, manifest, {flag:"wx"});
+    await fs.rename(temp, manifestPath);
+  } else if (!await exists(manifestPath)) await fs.writeFile(manifestPath,manifest,{flag:"wx"});
   console.log(`Imported ${s.id}: ${items.length} files, ${bytes} bytes (exact source snapshots)`);
 }
 if(action==="--plan"){
@@ -105,7 +126,7 @@ if(action==="--plan"){
   console.log("No download or modification performed.");
 }else if(action==="--fetch"){
   for(const s of sources)await fetchSource(s);
-}else if(action==="--import"){
+}else if(action==="--import" || action==="--extend"){
   for(const s of sources)await importSource(s);
 }else{
   const baseline=JSON.parse(await fs.readFile(path.join(refs,"verified-seed.json"),"utf8"));

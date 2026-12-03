@@ -1,0 +1,21 @@
+{
+  "repo": "anthropics/skills",
+  "commit": "6e83444ffacecd38b93d1be8381967de84a427f6",
+  "files": [
+    {
+      "sha": "4f881c52d1f72f4cfb720e339e2d35c3058d01a9",
+      "size": 11345,
+      "name": "skills/webapp-testing/LICENSE.txt"
+    },
+    {
+      "sha": "4726215301db64a0cc4d41fc3219c61f37a30f4a",
+      "size": 3913,
+      "name": "skills/webapp-testing/SKILL.md"
+    },
+    {
+      "sha": "9329b5e232ed53d944bfe95e750070117d31b9ab",
+      "size": 1027,
+      "name": "skills/webapp-testing/examples/console_logging.py"
+    }
+  ]
+}

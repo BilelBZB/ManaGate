@@ -8,6 +8,41 @@
       "name": "LICENSE"
     },
     {
+      "sha": "d160c4ad29eda86529b8c9e02f0cfacf62d4fd1b",
+      "size": 34793,
+      "name": "src/cmds/cloud/container.rs"
+    },
+    {
+      "sha": "6ffa41650ed6a6b0decbba9c4195ecd746f1777b",
+      "size": 13230,
+      "name": "src/cmds/cloud/psql_cmd.rs"
+    },
+    {
+      "sha": "741ca044c9b0229d181d7393e3a58fcc83ac30ae",
+      "size": 330221,
+      "name": "src/cmds/git/diff_cmd.rs"
+    },
+    {
+      "sha": "9093ce4de6727c7827bf91d725aa34ff2e7e8b17",
+      "size": 399419,
+      "name": "src/cmds/git/git_cmd.rs"
+    },
+    {
+      "sha": "aa6c18ebf3f410cd7f20bbe7afcad4c878b9a5bf",
+      "size": 15353,
+      "name": "src/cmds/js/ng_cmd.rs"
+    },
+    {
+      "sha": "600e118ae28ba3f6fa5f5832e6151b5893699c12",
+      "size": 8429,
+      "name": "src/cmds/js/npm_cmd.rs"
+    },
+    {
+      "sha": "0958aba131f3e6946352f6d72d2daa922751a16c",
+      "size": 27037,
+      "name": "src/cmds/js/tsc_cmd.rs"
+    },
+    {
       "sha": "12d068f3fd7f7180245312766e9ecf94dbe0f120",
       "size": 2868,
       "name": "src/filters/liquibase.toml"
@@ -16,6 +51,21 @@
       "sha": "e4770a23939c711a406fd1d9811e9498fbb58ede",
       "size": 1747,
       "name": "src/filters/spring-boot.toml"
+    },
+    {
+      "sha": "c440043912a86326f8be734c3740611d8795df86",
+      "size": 199,
+      "name": "tests/fixtures/tsc_global_config_error_raw.txt"
+    },
+    {
+      "sha": "219958fc33edd1c7ee2e536a0c467ed134321c74",
+      "size": 5240,
+      "name": "tests/fixtures/tsc_no_project_raw.txt"
+    },
+    {
+      "sha": "fc383ba6fc8aa4b94cb725da3471fc9c45112fe4",
+      "size": 1120,
+      "name": "tests/fixtures/tsc_pretty_raw.txt"
     }
   ]
 }

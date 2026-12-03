@@ -1,0 +1,21 @@
+{
+  "repo": "openai/codex",
+  "commit": "40f961b069b0a64df138a55ab393fc4803b76778",
+  "files": [
+    {
+      "sha": "4606e72e042564097e8780d66c1d4dcb611869bd",
+      "size": 10926,
+      "name": "LICENSE"
+    },
+    {
+      "sha": "2805899d56d0332d175cfc613c67d45d6f006db7",
+      "size": 242,
+      "name": "NOTICE"
+    },
+    {
+      "sha": "54e9a8b7f4f7b3ac642444264e6451c215431a67",
+      "size": 1069,
+      "name": "codex-rs/hooks/schema/generated/pre-compact.command.input.schema.json"
+    }
+  ]
+}

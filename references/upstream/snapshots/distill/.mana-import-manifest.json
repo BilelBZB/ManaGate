@@ -1,0 +1,21 @@
+{
+  "repo": "samuelfaj/distill",
+  "commit": "0f2dd0ad7f6a1e24971c6017fb6c68f9c4f9a460",
+  "files": [
+    {
+      "sha": "b5dabb5d5b39863e100327331050c886b1db61bb",
+      "size": 11446,
+      "name": "LICENSE"
+    },
+    {
+      "sha": "7ddea9c9b786e4320bbdd7f2694338fcaac66061",
+      "size": 741,
+      "name": "NOTICE"
+    },
+    {
+      "sha": "da7242f001b8314cfa2ffaace45d6a6e421af10a",
+      "size": 27127,
+      "name": "crates/codegen/distill-tools/src/util/truncate.rs"
+    }
+  ]
+}

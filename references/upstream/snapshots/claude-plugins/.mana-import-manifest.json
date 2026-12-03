@@ -1,0 +1,21 @@
+{
+  "repo": "anthropics/claude-plugins-official",
+  "commit": "e599fbcef8b361848e833ec5e3f5de10f450dac7",
+  "files": [
+    {
+      "sha": "85fbd7c6855c8574db6f60ca811cd1cf49d37829",
+      "size": 256,
+      "name": "plugins/code-review/.claude-plugin/plugin.json"
+    },
+    {
+      "sha": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+      "size": 11358,
+      "name": "plugins/code-review/LICENSE"
+    },
+    {
+      "sha": "8d1533fa424c89a2790541fd7687270be3993397",
+      "size": 7329,
+      "name": "plugins/code-review/commands/code-review.md"
+    }
+  ]
+}

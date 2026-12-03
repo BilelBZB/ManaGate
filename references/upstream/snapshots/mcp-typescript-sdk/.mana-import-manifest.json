@@ -1,0 +1,16 @@
+{
+  "repo": "modelcontextprotocol/typescript-sdk",
+  "commit": "5ee54ee30ddc00a914a3d981880f87fdce0e6246",
+  "files": [
+    {
+      "sha": "4a93985763241755401a10678395303de4e720ba",
+      "size": 12227,
+      "name": "LICENSE"
+    },
+    {
+      "sha": "f8d27a4c1f14c8fbf2a03825d4cc21399f17ffa3",
+      "size": 6282,
+      "name": "packages/core-internal/test/shared/stdio.test.ts"
+    }
+  ]
+}

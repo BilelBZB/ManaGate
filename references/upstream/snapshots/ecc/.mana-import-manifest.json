@@ -8,9 +8,24 @@
       "name": "LICENSE"
     },
     {
+      "sha": "2002ac3df2d3dac309d7ecbeaa814aba2f2fc3c3",
+      "size": 6863,
+      "name": "scripts/hooks/pre-compact.js"
+    },
+    {
       "sha": "ad53d08f17d65f9aa489c825ce1c62b4a9b762ef",
       "size": 917,
       "name": "scripts/lib/hook-session.js"
+    },
+    {
+      "sha": "12a3a4a05c2278c7fe1316d9403b5ca037dadf69",
+      "size": 3914,
+      "name": "skills/postgres-patterns/SKILL.md"
+    },
+    {
+      "sha": "fc07f24face95ac19568ae338760a8e73d18b01e",
+      "size": 3786,
+      "name": "skills/springboot-tdd/SKILL.md"
     }
   ]
 }

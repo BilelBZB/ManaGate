@@ -2,11 +2,16 @@
   "schema_version": 1,
   "purpose": "Initial reviewed import selection. Expand with relevant source directories and their tests/notices in Codex after retrieving the pinned trees; no repository is an external runtime dependency.",
   "imports": {
-    "graphify": ["LICENSE", "LICENSE-MIT", "NOTICE", "graphify/validate.py"],
-    "ecc": ["LICENSE", "scripts/lib/hook-session.js"],
-    "rtk": ["LICENSE", "src/filters/liquibase.toml", "src/filters/spring-boot.toml"],
+    "graphify": ["LICENSE", "LICENSE-MIT", "NOTICE", "graphify/validate.py", "graphify/extractors/json_config.py", "graphify/extractors/sql.py"],
+    "ecc": ["LICENSE", "scripts/lib/hook-session.js", "scripts/hooks/pre-compact.js", "skills/springboot-tdd/SKILL.md", "skills/postgres-patterns/SKILL.md"],
+    "rtk": ["LICENSE", "src/filters/liquibase.toml", "src/filters/spring-boot.toml", "src/cmds/js/tsc_cmd.rs", "src/cmds/js/ng_cmd.rs", "src/cmds/js/npm_cmd.rs", "src/cmds/git/git_cmd.rs", "src/cmds/git/diff_cmd.rs", "src/cmds/cloud/container.rs", "src/cmds/cloud/psql_cmd.rs", "tests/fixtures/tsc_pretty_raw.txt", "tests/fixtures/tsc_global_config_error_raw.txt", "tests/fixtures/tsc_no_project_raw.txt"],
+    "distill": ["LICENSE", "NOTICE", "crates/codegen/distill-tools/src/util/truncate.rs"],
+    "codex": ["LICENSE", "NOTICE", "codex-rs/hooks/schema/generated/pre-compact.command.input.schema.json"],
+    "claude-plugins": ["plugins/code-review/LICENSE", "plugins/code-review/.claude-plugin/plugin.json", "plugins/code-review/commands/code-review.md"],
+    "anthropic-skills": ["skills/webapp-testing/LICENSE.txt", "skills/webapp-testing/SKILL.md", "skills/webapp-testing/examples/console_logging.py"],
+    "mcp-typescript-sdk": ["LICENSE", "packages/core-internal/test/shared/stdio.test.ts"],
     "public-apis": ["LICENSE", "README.md", "scripts/validate/format.py", "scripts/validate/links.py", "scripts/tests/test_validate_links.py"]
   },
-  "pending_selection": ["distill", "codex", "claude-plugins", "anthropic-skills", "mcp-typescript-sdk"],
+  "pending_selection": [],
   "notes": "Retrieval is not execution. Extend selection in reviewable commits; do not copy proprietary leaked material or restricted engine/proxy; preserve attribution. No nested git repositories or submodules are created in snapshots."
 }
