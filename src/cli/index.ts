@@ -6,8 +6,9 @@ import { fileURLToPath } from "node:url";
 import { parseGraph, queryGraph } from "../core/graph/validate.js";
 import { parseCatalog, searchCatalog } from "../core/tools/catalog.js";
 import { readLocalText } from "../core/tools/read-local.js";
-import { executeManaCommand } from "../core/execution/execute.js";
-import { analyzeCoverage, type CoverageProvider } from "../core/coverage/analyzer.js";
+import {recordTime} from "../core/metrics/profile.js";
+import type {ManaResult} from "../domain/types.js";
+import type { CoverageProvider } from "../core/coverage/analyzer.js";
 import { collectSessionStats } from "../core/metrics/stats.js";
 import { aroundResult, boundedRaw, grepResult } from "../core/retrieval/read.js";
 import { readResultPage } from "../core/retrieval/page.js";
@@ -15,6 +16,11 @@ import { classifyCommand } from "../core/security/classifier.js";
 import { resolveSessionId } from "../core/state/session.js";
 import { SessionStateStore } from "../core/state/store.js";
 import { ResultStore } from "../core/storage/store.js";
+
+function emitObservation(result:ManaResult){
+  if(result.rawStreams){process.stdout.write(result.rawStreams.stdout);process.stderr.write(result.rawStreams.stderr);}
+  else console.log(result.text);
+}
 
 async function emitContext(text:string,kind:"graph"|"skill"|"catalog"|"bridge",cwd:string,missionId?:string){
   const store=new ResultStore();
@@ -43,6 +49,7 @@ Usage:
   mana result around <id|last> <pattern> [lines]
   mana debug raw <id|last> [max-lines]
   mana stats | gain
+  mana activate <codex|claude> | deactivate <codex|claude>
   mana doctor | mcp
   mana hook <codex|claude|gemini>
   mana context search <id> <query>
@@ -72,6 +79,7 @@ Usage:
   mana session hook                  # JSON on stdin; prints a scoped session ID
   mana graph validate <graph.json>
   mana graph index
+  mana graph impact <typescript-file> <line> <column>
   mana graph search <query> [limit]
   mana graph query <graph.json> <query> [limit]
   mana tools search <query> [catalog.md] [limit]
@@ -80,6 +88,7 @@ Usage:
 }
 
 async function main(): Promise<void> {
+  recordTime("cli.ready",performance.now());
   const [subcommand, ...rest] = process.argv.slice(2);
   const cwd = process.cwd();
   if(subcommand==="mcp"){await import("../mcp/server.js");return;}
@@ -123,6 +132,10 @@ async function main(): Promise<void> {
   }
   if (subcommand === "graph") {
     const [operation, file, query, limit] = rest;
+    if(operation==="impact" && file && query && limit){
+      const {symbolImpact}=await import("../core/graph/impact.js");
+      await emitContext(JSON.stringify(await symbolImpact(cwd,file,Number(query),Number(limit)))+"\n","graph",cwd);return;
+    }
     if (operation === "index" || operation === "search") {
       const { indexWorkspace, workspaceGraph } = await import("../core/graph/index.js");
       if (operation === "index") console.log(JSON.stringify(await indexWorkspace(cwd)));
@@ -161,10 +174,17 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(await nativeHook(rest[0]!,JSON.parse(input),cwd)));
     return;
   }
+  if(subcommand==="activate"||subcommand==="deactivate"){
+    const client=rest[0];if(rest.length!==1 || (client!=="codex"&&client!=="claude"))usage();
+    const {configureClient}=await import("../core/integration/activate.js");
+    console.log(JSON.stringify({client,state:await configureClient(cwd,client,subcommand==="activate",fileURLToPath(import.meta.url))}));return;
+  }
   if(subcommand==="doctor"){
+    const {activeClient}=await import("../core/integration/activate.js");
+    const clients={codex:await activeClient(cwd,"codex"),claude:await activeClient(cwd,"claude")};
     let fts5=false;
     try{const {DatabaseSync}=await import("node:sqlite");const db=new DatabaseSync(":memory:");try{db.exec("CREATE VIRTUAL TABLE probe USING fts5(body)");fts5=true;}finally{db.close();}}catch{}
-    console.log(JSON.stringify({node:process.version,platform:process.platform,fts5,contextMode:process.env.MANA_CONTEXT_MODE??"auto",tokenizer:"o200k_base",store:new ResultStore().getHome()}));return;
+    console.log(JSON.stringify({node:process.version,platform:process.platform,fts5,clients,contextMode:process.env.MANA_CONTEXT_MODE??"auto",tokenizer:"o200k_base",store:new ResultStore().getHome()}));return;
   }
   if(subcommand==="benchmark" && rest[0]==="transcript" && rest[1]){
     const {transcriptMetrics}=await import("../core/metrics/transcript.js");
@@ -186,7 +206,7 @@ async function main(): Promise<void> {
   }
   if (subcommand === "discover" || subcommand === "session") {
     if ((rest[0] !== "codex" && rest[0] !== "claude") || !rest[1]) usage();
-    console.log(JSON.stringify(await analyzeCoverage(rest[0],rest[1]),null,2));
+    console.log(JSON.stringify(await (await import("../core/coverage/analyzer.js")).analyzeCoverage(rest[0],rest[1]),null,2));
     return;
   }
   if (subcommand === "recall") {
@@ -224,7 +244,7 @@ async function main(): Promise<void> {
   if (subcommand === "observe" && rest.length===1) {
     const {observe}=await import("../core/execution/observe.js");
     const result=await observe(JSON.parse(rest[0]==="-"?await stdinText(16*1024*1024):await readLocalText(rest[0]!,16*1024*1024)),cwd,sessionId,store);
-    console.log(result.text);
+    emitObservation(result);
     process.exitCode=result.exitCode??1;
     return;
   }
@@ -241,13 +261,14 @@ async function main(): Promise<void> {
       console.error("[MANA WARNING] destructive command: CLI execution is explicit and remains the user's responsibility.");
     }
 
+    const {executeManaCommand}=await import("../core/execution/execute.js");
     const outcome = await executeManaCommand(command, {
       sessionId,
       source: "cli",
       store,
       allowPassthrough: true,
     });
-    if (outcome.result) console.log(outcome.result.text);
+    if (outcome.result) emitObservation(outcome.result);
     if (outcome.passthrough) console.error("[MANA passthrough] interactive/streaming command was not reduced.");
     process.exitCode = outcome.exitCode ?? 1;
     return;
@@ -330,7 +351,7 @@ async function main(): Promise<void> {
   if (subcommand === "coverage") {
     const [providerArg, transcriptPath] = rest;
     if ((providerArg !== "codex" && providerArg !== "claude") || !transcriptPath) usage();
-    const coverage = await analyzeCoverage(providerArg as CoverageProvider, transcriptPath);
+    const coverage = await (await import("../core/coverage/analyzer.js")).analyzeCoverage(providerArg as CoverageProvider, transcriptPath);
     console.log([
       `[MANA COVERAGE] provider=${coverage.provider}`,
       `files=${coverage.transcriptFiles}`,

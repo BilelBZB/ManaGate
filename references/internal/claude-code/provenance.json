@@ -3,7 +3,7 @@
   "archiveSha256": "aaa725da716847cad921237000626aa6e565457ec793f59aab2f11ec1160ac4e",
   "source": "src/utils/toolResultStorage.ts",
   "sourceSha256": "fea1b0a4189451a028ec3f4c44636b2eb88279f9147b63fe028d0c1bb23eaaad",
-  "integrated": "src/core/context/claude-result-budget.ts",
+  "archivedExcerpt": "references/internal/claude-code/budget-excerpt.ts",
   "declarations": [
     {
       "name": "generatePreview",

@@ -82,7 +82,8 @@ export async function reduceDeveloperTool(execution: CommandExecution, kind: str
   const gitStatus=kind==="GIT" && execution.args[0]==="status" && status==="PASS" ? compactGitStatus(stdout) : undefined;
   const filtered = gitStatus ?? (profile && status === "PASS" && !stderr.trim() ? filterStdout(printable,profile) : printable);
   const compact = framed(entries ? entries.map(e => JSON.stringify(e)).join("\n") : compactRuns(filtered), compactRuns(stderr));
-  const [fullTokens, compactTokens, rawTokenEstimate] = await Promise.all([countTokens(full), countTokens(compact), countTokens(stdout + (stdout && stderr && !stdout.endsWith("\n") ? "\n" : "") + stderr)]);
+  const fullCost=countTokens(full);
+  const [fullTokens, compactTokens, rawTokenEstimate] = await Promise.all([fullCost, full===compact?fullCost:countTokens(compact), countTokens(stdout + (stdout && stderr && !stdout.endsWith("\n") ? "\n" : "") + stderr)]);
   const useCompact = compactTokens < fullTokens;
   return {kind, status, resultId: execution.id, sessionId: execution.sessionId, text: useCompact ? compact : full,
     rawTokenEstimate, returnedTokenEstimate: useCompact ? compactTokens : fullTokens, lossy: useCompact, retrievable: true,

@@ -1,3 +1,4 @@
+import {recordTime} from "../metrics/profile.js";
 import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import path from "node:path";
@@ -27,6 +28,7 @@ export async function searchEvidence(
         if (
           !db.prepare("SELECT name FROM sqlite_master WHERE name='lines'").get()
         ) {
+          const indexStart=performance.now();
           db.exec("BEGIN IMMEDIATE");
           db.exec(
             "CREATE VIRTUAL TABLE lines USING fts5(body,stream UNINDEXED,line UNINDEXED,part UNINDEXED)",
@@ -56,13 +58,15 @@ export async function searchEvidence(
               input.destroy();
             }
           }
-          db.exec("COMMIT");
+          db.exec("COMMIT");recordTime("sqlite.index",performance.now()-indexStart);
         }
-        return db
+        const queryStart=performance.now();
+        const rows=db
           .prepare(
             "SELECT stream,line,part,snippet(lines,0,'[',']','...',24) AS excerpt,bm25(lines) AS rank, (rowid IN (SELECT rowid FROM lines WHERE lines MATCH ?)) AS allTerms FROM lines WHERE lines MATCH ? ORDER BY allTerms DESC,rank,rowid LIMIT ?",
           )
           .all(words.map(word=>'"'+word+'"').join(" AND "), words.map(word=>'"'+word+'"').join(" OR "),limit);
+        recordTime("sqlite.query",performance.now()-queryStart);return rows;
       } finally {
         db.close();
       }

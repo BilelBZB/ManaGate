@@ -4,9 +4,8 @@ import { SessionStateStore } from "../state/store.js";
 import { ResultStore } from "../storage/store.js";
 
 /**
- * Persists a reduced result, updates deterministic state and prepends the low-cost
- * state re-anchor that agents receive. CLI and MCP use this same function so their
- * semantics cannot drift.
+ * Select and persist the delivered representation for completed commands. The legacy
+ * result-only entry point retains its state rendering until callers supply execution evidence.
  */
 export async function finalizeResult(
   result: ManaResult,

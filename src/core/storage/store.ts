@@ -1,3 +1,4 @@
+import {recordTime,timed} from "../metrics/profile.js";
 import { promises as fs } from "node:fs";
 import { countTokens } from "../metrics/tokenizer.js";
 import path from "node:path";
@@ -53,7 +54,9 @@ export class ResultStore {
   public async writeJson(file: string, data: unknown): Promise<void> {
     await fs.mkdir(path.dirname(file), { recursive: true });
     const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
-    await fs.writeFile(temp, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+    const start=performance.now(),payload=JSON.stringify(data,null,2)+"\n";
+    recordTime("serialize",performance.now()-start);
+    await timed("disk.write",()=>fs.writeFile(temp,payload,"utf8"));
     await fs.rename(temp, file);
   }
 

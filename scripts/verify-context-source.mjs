@@ -4,8 +4,8 @@ import ts from "typescript";
 
 const root=new URL("../",import.meta.url);
 const manifest=JSON.parse(await readFile(new URL("references/internal/claude-code/provenance.json",root),"utf8"));
-const source=(await readFile(new URL(manifest.integrated,root),"utf8")).replace(/\r\n/g,"\n");
-const ast=ts.createSourceFile(manifest.integrated,source,ts.ScriptTarget.Latest,true);
+const source=(await readFile(new URL(manifest.archivedExcerpt,root),"utf8")).replace(/\r\n/g,"\n");
+const ast=ts.createSourceFile(manifest.archivedExcerpt,source,ts.ScriptTarget.Latest,true);
 for(const expected of manifest.declarations) {
   const declaration=ast.statements.find(node=>node.name?.text===expected.name);
   if(!declaration) throw new Error("Missing Claude declaration: "+expected.name);

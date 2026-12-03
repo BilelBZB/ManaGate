@@ -9,25 +9,36 @@ import {
   makeRawDelta,
   restoreRawDelta,
 } from "./raw-delta.js";
-import { generatePreview } from "./claude-result-budget.js";
-import { encodeTable } from "./codec.js";
+import { excerpt } from "./excerpt.js";
+import { tableCandidates } from "./codec.js";
 import { noveltyPreview } from "./novelty.js";
 import { scanSignals } from "./signals.js";
 
+import {neededSupplement} from "./diagnostic-policy.js";
+import {tryRepresentation} from "./engine-cost.js";
+import {timed,recordTime} from "../metrics/profile.js";
+import {packObservations} from "./pack.js";
+import {randomUUID} from "node:crypto";
+const processConsumer=randomUUID();
 const sha = (str: string) => createHash("sha256").update(str).digest("hex");
+/** Knowledge of a delivered observation is private to the client conversation. */
+export const consumerKey=(id?:string)=>sha(id ?? process.env.MANA_CONTEXT_ID ?? process.env.CODEX_THREAD_ID ?? process.env.CLAUDE_CODE_SESSION_ID ?? processConsumer);
 export interface Anchor {
   id: string;
   scope: string;
   raw: string;
   semantic: string;
   at: number;
+  consumer?:string;
+  generation?:number;
+  presented?:boolean;
 }
 export type DeliveryMode =
   | "full"
   | "reference"
   | "delta"
   | "unchanged"
-  | "table";
+  | "table" | "raw" | "diagnostics" | "pack";
 export interface DeliveryInfo {
   mode: DeliveryMode;
   rawSha256: string;
@@ -49,6 +60,7 @@ export async function makeAnchor(
   );
   return {
     id: result.resultId,
+    consumer:consumerKey(execution.consumerId),
     scope: sha(
       JSON.stringify([
         execution.cwd,
@@ -88,11 +100,13 @@ export async function chooseDelivery(
   let text = result.text,
     mode: DeliveryMode = "full",
     base: string | undefined;
-  const fullTokens = await countTokens(text);
+  const fullTokens = result.returnedTokenEstimate;
+  let rawStreams:{stdout:string;stderr:string}|undefined;
   let cost = fullTokens;
   const requested = Number(process.env.MANA_CONTEXT_BUDGET ?? 768);
   if (!Number.isInteger(requested) || requested < 64 || requested > 65536)
     throw new Error("MANA_CONTEXT_BUDGET must be 64..65536");
+  history=history.filter(old=>old.presented!==false && old.consumer===anchor.consumer && old.generation===anchor.generation && anchor.at-old.at<30*60*1000);
   const prior = history.find((old) => old.scope === anchor.scope);
   // A new task, relevant result or resumed session receives more initial context than a rapid repeat.
   const relevant = goal
@@ -112,13 +126,17 @@ export async function chooseDelivery(
     (execution.exitCode ?? "unknown") +
     " result=" +
     anchor.id;
+  const bucket=result.kind+":"+Math.floor(Math.log2(1+result.rawTokenEstimate));
+  let score=cost;
   const offer = async (
     candidate: string,
     kind: DeliveryMode,
     baseId?: string,
   ) => {
-    const tokens = await countTokens(candidate);
-    if (tokens < cost) {
+    const tokens = await timed("candidate."+kind,()=>countTokens(candidate));
+    const retrievalPenalty=kind==="reference" || kind==="pack" ? Math.min(fullTokens,256)*(relevant?0.65:0.20) : kind==="delta"?8:0;
+    if (tokens+retrievalPenalty < score) {
+      score=tokens+retrievalPenalty;
       text = candidate;
       cost = tokens;
       mode = kind;
@@ -130,9 +148,22 @@ export async function chooseDelivery(
     result.kind === "GIT" && execution.args[0] === "status";
   if (
     !protectedStatus &&
-    (fullTokens >= 64 || result.rawTokenEstimate >= 256) &&
+    (fullTokens >= 64 || result.rawTokenEstimate >= 256 || execution.source==="cli") &&
     process.env.MANA_CONTEXT_MODE !== "reduce"
   ) {
+    const paths = store.paths(execution.sessionId, anchor.id);
+    const plainEligible=execution.source==="cli" && execution.exitCode!==null && !execution.signal && !execution.timedOut && result.status!=="UNKNOWN" && !["MAVEN","LIQUIBASE"].includes(result.kind);
+    if(plainEligible && result.rawTokenEstimate<=fullTokens && result.rawTokenEstimate<=768 && (await fs.stat(paths.stdout)).size+(await fs.stat(paths.stderr)).size<=32768){
+      const [stdout,stderr]=await timed("disk.raw",()=>Promise.all([fs.readFile(paths.stdout,"utf8"),fs.readFile(paths.stderr,"utf8")]));
+      const raw=stdout+(stdout && stderr && !stdout.endsWith("\n")?"\n":"")+stderr;
+      const rawCost=await countTokens(raw);
+      const structured=raw.length>512 && raw.trimStart().startsWith("[");
+      if(raw && rawCost<=fullTokens && !prior && !structured){
+        return {text:raw,mode:"raw" as DeliveryMode,base,budget,fullTokens,cost:rawCost,rawStreams:{stdout,stderr}};
+      }
+      if(raw){await offer(raw,"raw");rawStreams={stdout,stderr};}
+    }
+    if(fullTokens<64 && result.rawTokenEstimate<256)return {text,mode,base,budget,fullTokens,cost,rawStreams:(mode as DeliveryMode)==="raw"?rawStreams:undefined};
     const equal = history.find(
       (old) =>
         old.scope === anchor.scope &&
@@ -140,7 +171,6 @@ export async function chooseDelivery(
         old.semantic === anchor.semantic,
     );
     const previous = equal ?? prior;
-    const paths = store.paths(execution.sessionId, anchor.id);
     const oldPaths = previous && store.paths(execution.sessionId, previous.id);
     const available =
       oldPaths &&
@@ -151,7 +181,7 @@ export async function chooseDelivery(
       )
         .then(() => true)
         .catch(() => false));
-    if (equal && available) {
+    if (equal && available && result.status==="PASS" && !result.diagnostics?.length && !(await scanSignals(paths,"",0,1)).total) {
       await offer(
         lead + " unchanged=" + equal.id + " sha256=" + anchor.raw,
         "unchanged",
@@ -161,12 +191,19 @@ export async function chooseDelivery(
       const normalize=(line:string)=>line.replace(/^\s*\[(?:ERROR|WARNING|WARN)\]\s*/,"").trim();
       const known=new Set(text.split(/\r?\n/).map(normalize));
       const missing:string[]=[];
-      const inventory = await scanSignals(paths, goal,0,24,(line,stream,n)=>{
+      const diagnosticLines=new Set<string>();
+      let firstFrameworkFrame:string|undefined;
+      const inventory = await timed("signals",()=>scanSignals(paths, goal,0,24,(line,stream,n)=>{
+        if(!neededSupplement(line,result.kind,goal)){
+          if(/^at /.test(normalize(line)))firstFrameworkFrame??=normalize(line);
+          return;
+        }
+        if(result.kind==="MAVEN" && line.trim())diagnosticLines.add(normalize(line));
         const key=normalize(line);
         if(!key || known.has(key))return;
         known.add(key);
         if(!result.text.includes(key))missing.push(stream+":"+n+" "+line);
-      });
+      }));
       // A client may supply a completed text result without a numeric exit code.
       // Its reference keeps UNKNOWN explicit and both redacted streams remain retrievable.
       const clientStatusUnknown=result.status==="UNKNOWN" && execution.captureOrigin==="client" && execution.exitCode===null && !execution.timedOut && !execution.signal;
@@ -176,7 +213,7 @@ export async function chooseDelivery(
         !!result.diagnostics?.length;
       // Never replace a first failure with a preview. Include missing critical samples and a cursor when needed.
       if (critical) {
-        if (missing.length) {
+        if (missing.length && (mode as DeliveryMode)!=="raw") {
           text +=
             "\n" +
             missing.join("\n") +
@@ -185,7 +222,11 @@ export async function chooseDelivery(
             "; mana result diagnostics " +
             anchor.id +
             " 0";
-          cost = await countTokens(text);
+          score=cost = await countTokens(text);
+        }
+        if(firstFrameworkFrame && ![...diagnosticLines].some(line=>/^at /.test(line)))diagnosticLines.add(firstFrameworkFrame);
+        if(!execution.timedOut && !execution.signal && execution.exitCode!==null && result.kind==="MAVEN" && result.text.includes("structured_reports=none_fresh") && diagnosticLines.size){
+          await offer([lead,"structured_reports=none_fresh",...diagnosticLines].join("\n"),"diagnostics");
         }
       } else {
         if (
@@ -194,8 +235,11 @@ export async function chooseDelivery(
           (await fs.stat(paths.stdout)).size <= 2 * 1024 * 1024 &&
           (await fs.stat(paths.stderr)).size === 0
         ) {
-          const table = encodeTable(await fs.readFile(paths.stdout, "utf8"));
-          if (table) await offer(lead + "\n" + table, "table");
+          await tryRepresentation("codec:"+bucket,async()=>{
+            const tables=await timed("codec",async()=>tableCandidates(await fs.readFile(paths.stdout,"utf8")));
+            for(const table of tables??[])await offer(lead+"\n"+table,"table");
+            return (mode as DeliveryMode)==="table";
+          });
         }
         if (
           prior &&
@@ -203,6 +247,7 @@ export async function chooseDelivery(
           result.kind !== "MAVEN" &&
           result.kind !== "LIQUIBASE"
         ) {
+          const deltaStart=performance.now();
           const [old, now] = await Promise.all([
             deltaInput(oldPaths!).catch((e:NodeJS.ErrnoException)=>{if(e.code==="ENOENT")return undefined;throw e;}),
             deltaInput(paths),
@@ -222,10 +267,11 @@ export async function chooseDelivery(
               );
             }
           }
+          recordTime("delta",performance.now()-deltaStart);
         }
         if (cost > budget && !base) {
           const prefix = noveltyPreview(
-            generatePreview(result.text, Math.min(640, budget)).preview,
+            excerpt(result.text, Math.min(640, budget)),
             Math.min(640, budget),
           ).replace(/[\uD800-\uDBFF]$/, "");
           const compact = [
@@ -239,9 +285,16 @@ export async function chooseDelivery(
               " stdout",
           ].join("\n");
           await offer(compact, "reference");
+          if(!inventory.relevant.length && result.status==="PASS"){
+            await tryRepresentation("pack:"+bucket,async()=>{
+              const packed=await timed("pack",()=>packObservations([result],budget,{}));
+              if(packed.metrics.referenced.length)await offer(lead+" sha256="+anchor.raw+"\n"+packed.text,"pack");
+              return (mode as DeliveryMode)==="pack";
+            });
+          }
         }
       }
     }
   }
-  return { text, mode, base, budget, fullTokens };
+  return { text, mode, base, budget, fullTokens,cost,rawStreams:(mode as DeliveryMode)==="raw"?rawStreams:undefined };
 }

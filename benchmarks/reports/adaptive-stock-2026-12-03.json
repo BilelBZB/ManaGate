@@ -1,0 +1,130 @@
+{
+  "fixture": "f057cf30f6c3c7ef22a75126b657fe61248701c2",
+  "scope": "warm local output from deliberately failing gate; no model; one sample per cell",
+  "environment": {
+    "node": "v22.21.1",
+    "platform": "win32"
+  },
+  "rows": [
+    {
+      "task": "spring",
+      "arm": "A",
+      "criticalPreserved": true,
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 1865,
+      "ms": 9254
+    },
+    {
+      "task": "spring",
+      "arm": "B",
+      "criticalPreserved": true,
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 723,
+      "ms": 8702
+    },
+    {
+      "task": "spring",
+      "arm": "C",
+      "criticalPreserved": true,
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 411,
+      "ms": 7631
+    },
+    {
+      "task": "spring",
+      "arm": "D",
+      "criticalPreserved": true,
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 217,
+      "ms": 7026
+    },
+    {
+      "task": "angular",
+      "arm": "A",
+      "criticalPreserved": true,
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 225,
+      "ms": 4952
+    },
+    {
+      "task": "angular",
+      "arm": "B",
+      "criticalPreserved": true,
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 209,
+      "ms": 5672
+    },
+    {
+      "task": "angular",
+      "arm": "C",
+      "criticalPreserved": true,
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 249,
+      "ms": 6442
+    },
+    {
+      "task": "angular",
+      "arm": "D",
+      "criticalPreserved": true,
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 225,
+      "ms": 7328
+    },
+    {
+      "task": "sql",
+      "arm": "A",
+      "criticalPreserved": true,
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 598,
+      "ms": 4015
+    },
+    {
+      "task": "sql",
+      "arm": "B",
+      "criticalPreserved": true,
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 598,
+      "ms": 4353
+    },
+    {
+      "task": "sql",
+      "arm": "C",
+      "criticalPreserved": true,
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 613,
+      "ms": 3552
+    },
+    {
+      "task": "sql",
+      "arm": "D",
+      "criticalPreserved": true,
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 598,
+      "ms": 3755
+    }
+  ]
+}

@@ -43,13 +43,16 @@ export async function nativeHook(
   )
     return {};
   const session = await resolveSessionId(root, store.getHome());
+  const ledger=new SessionStateStore(store.getHome());
+  const keep=async(reason:string)=>{await ledger.countHook(session,client+"."+reason);return {};};
   if (
     ((client === "codex" || client === "claude") &&
       data.hook_event_name === "PreCompact") ||
     (client === "gemini" && data.hook_event_name === "PreCompress")
   ) {
-    await new SessionStateStore(store.getHome()).checkpoint(session, root, []);
-    return {};
+    try{await ledger.checkpoint(session,root,[]);}
+    catch(e){await ledger.forgetPresentations(session);if(!(e instanceof Error && e.message.includes("git rev-parse")))throw e;}
+    return keep("compaction");
   }
   if (
     client !== "claude" ||
@@ -60,15 +63,13 @@ export async function nativeHook(
   const response = shell.safeParse(data.tool_response),
     request = command.safeParse(data.tool_input);
   if (
-    !response.success ||
-    !request.success ||
-    response.data.stdout.length < 2048
-  )
-    return {};
+    !response.success || !request.success
+  )return keep("unsupported-shape");
+  if(response.data.stdout.length<2048)return keep("short-output");
   // Commands with shell syntax cannot be confidently attributed to one filter.
-  if (!/^[a-zA-Z0-9_./:= +@,-]+$/.test(request.data.command)) return {};
+  if (!/^[a-zA-Z0-9_./:= +@,-]+$/.test(request.data.command)) return keep("compound-shell");
   const [executable, ...args] = request.data.command.trim().split(/\s+/);
-  if (!executable || !developerTool({ executable, args, cwd: root })) return {};
+  if (!executable || !developerTool({ executable, args, cwd: root })) return keep("unregistered-command");
   const ended = Date.now();
   const observation = await observe(
     {
@@ -84,9 +85,11 @@ export async function nativeHook(
     root,
     session,
     store,
+    data.session_id,
   );
   const original = await countTokens(response.data.stdout);
   if (observation.returnedTokenEstimate >= original) {
+    await new SessionStateStore(store.getHome()).markNotPresented(session,observation.resultId);
     const paths = store.paths(session, observation.resultId);
     const canonical = await store.readReduced(session, observation.resultId);
     if (canonical?.delivery)
@@ -94,8 +97,9 @@ export async function nativeHook(
         ...canonical,
         delivery: { ...canonical.delivery, tokens: original, headerTokens: 0 },
       });
-    return {};
+    return keep("no-token-benefit");
   }
+  await ledger.countHook(session,client+".replaced");
   return {
     hookSpecificOutput: {
       hookEventName: "PostToolUse",

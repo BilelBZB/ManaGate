@@ -1,9 +1,11 @@
+import {SessionStateStore} from "../state/store.js";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { CommandExecution, ManaResult } from "../../domain/types.js";
 import { ResultStore } from "../storage/store.js";
 
 export interface SessionStats {
+  readonly hooks:Record<string,number>;
   readonly byReducer: Record<string,{observations:number;raw:number;delivered:number}>;
   readonly history?: {id:string;kind:string;mode:string;raw:number;delivered:number}[];
   readonly sessionId: string;
@@ -106,7 +108,7 @@ export async function collectSessionStats(sessionId: string, store = new ResultS
     cliExecutions,
     rawTokens,
     returnedTokens,
-    byReducer,history:includeHistory?history:undefined,
+    hooks:await new SessionStateStore(store.getHome()).hookCounts(sessionId),byReducer,history:includeHistory?history:undefined,
     savedTokens, headerTokens, retrievalTokens, schemaTokens, contextTokens, unmeasuredEvents,
     reductionPercent: rawTokens > 0 ? Number(((savedTokens / rawTokens) * 100).toFixed(1)) : 0,
     averageExecutionMs: executions > 0 ? Math.round(durationMs / executions) : 0,

@@ -1,0 +1,196 @@
+{
+  "scope": "allowed git status --short --branch, one modified SQL file; warm MCP includes stdio latency; setup measured separately",
+  "connectMs": 785,
+  "rows": [
+    {
+      "arm": "native",
+      "ms": 178
+    },
+    {
+      "arm": "cli",
+      "ms": 840
+    },
+    {
+      "arm": "mcp",
+      "ms": 536
+    },
+    {
+      "arm": "mcp",
+      "ms": 293
+    },
+    {
+      "arm": "native",
+      "ms": 195
+    },
+    {
+      "arm": "cli",
+      "ms": 744
+    },
+    {
+      "arm": "cli",
+      "ms": 681
+    },
+    {
+      "arm": "mcp",
+      "ms": 273
+    },
+    {
+      "arm": "native",
+      "ms": 179
+    }
+  ],
+  "stages": [
+    {
+      "bootstrapMs": 35.06069993972778,
+      "uptimeMs": 712.1094,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 93.978
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.030800000000056116
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 6.326999999999941
+        },
+        "tokenizer.init": {
+          "calls": 1,
+          "ms": 214.98200000000003
+        },
+        "tokenizer.encode": {
+          "calls": 2,
+          "ms": 7.248900000000049
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 3.584799999999973
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 0.9688999999999623
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 4.524999999999977
+        }
+      }
+    },
+    {
+      "bootstrapMs": 29.781800031661987,
+      "uptimeMs": 619.0652,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 80.9551
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.028599999999983083
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 6.374899999999968
+        },
+        "tokenizer.init": {
+          "calls": 1,
+          "ms": 171.33550000000002
+        },
+        "tokenizer.encode": {
+          "calls": 2,
+          "ms": 6.288999999999987
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.921999999999912
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 0.7119000000000142
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 6.082499999999982
+        }
+      }
+    },
+    {
+      "bootstrapMs": 24.793699979782104,
+      "uptimeMs": 547.3875,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 65.9005
+        },
+        "serialize": {
+          "calls": 2,
+          "ms": 0.02299999999991087
+        },
+        "disk.write": {
+          "calls": 2,
+          "ms": 6.939999999999941
+        },
+        "tokenizer.init": {
+          "calls": 1,
+          "ms": 174.07739999999995
+        },
+        "tokenizer.encode": {
+          "calls": 2,
+          "ms": 5.526900000000069
+        },
+        "hash": {
+          "calls": 1,
+          "ms": 2.4547999999999774
+        },
+        "selection": {
+          "calls": 1,
+          "ms": 0.6282999999999674
+        },
+        "disk.reduced": {
+          "calls": 1,
+          "ms": 6.3040999999999485
+        }
+      }
+    },
+    {
+      "bootstrapMs": 35.417099952697754,
+      "uptimeMs": 4573.09,
+      "stages": {
+        "cli.ready": {
+          "calls": 1,
+          "ms": 112.7055
+        },
+        "serialize": {
+          "calls": 6,
+          "ms": 0.10920000000032815
+        },
+        "disk.write": {
+          "calls": 6,
+          "ms": 17.61160000000018
+        },
+        "tokenizer.init": {
+          "calls": 1,
+          "ms": 172.94229999999993
+        },
+        "tokenizer.encode": {
+          "calls": 6,
+          "ms": 7.018499999999676
+        },
+        "hash": {
+          "calls": 3,
+          "ms": 7.551300000000083
+        },
+        "selection": {
+          "calls": 3,
+          "ms": 1.0431000000003223
+        },
+        "disk.reduced": {
+          "calls": 3,
+          "ms": 15.748500000000604
+        }
+      }
+    }
+  ]
+}

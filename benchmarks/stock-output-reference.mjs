@@ -18,7 +18,10 @@ for(const [task,signal] of [["spring",/\$\.available|StockControllerTest/],["ang
       MANA_HOME:storage,RTK_DB_PATH:path.join(storage,"rtk.db"),RTK_RECALL_DB:path.join(storage,"recall.db"),CLAUDE_CONFIG_DIR:path.join(storage,"claude")};
     const start=performance.now(),r=call(["check.mjs",task],{cwd:trial,env});
     const text=r.stdout+"\n"+r.stderr;
-    rows.push({task,arm,exit:r.status,diagnostic:signal.test(text),expectedValue:/expected|Assertion|expected:<0>/i.test(text),
+    const checks=task==="spring"?[/StockControllerTest/,/expected:<0> but was:<-3>/,/Tests run: 4, Failures: 1/]:task==="angular"?[/Unknown/,/\x270\x27/,/acceptance.mjs/]:[/over/,/-3/,/unknown/,/null/,/expected/i];
+    const criticalPreserved=checks.every(check=>check.test(text));
+    if((arm==="A"||arm==="D") && (r.status!==1||!criticalPreserved))throw Error(task+" "+arm+" lost fixture diagnostic or exit code");
+    rows.push({task,arm,criticalPreserved,exit:r.status,diagnostic:signal.test(text),expectedValue:/expected|Assertion|expected:<0>/i.test(text),
       tokens:await countTokens(text),ms:Math.round(performance.now()-start)});
   }
 }

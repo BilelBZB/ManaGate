@@ -1,3 +1,4 @@
+import {timed} from "../metrics/profile.js";
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -6,13 +7,16 @@ import { withFileLock } from "../locking/file-lock.js";
 import { getManaHome } from "../storage/paths.js";
 import { redactSensitiveText } from "../redaction/value.js";
 import { revisionEvidence } from "./checkpoint.js";
-import { missionHash, type MissionDocument } from "../bridge/mission.js";
+import type { MissionDocument } from "../bridge/mission.js";
 import type { CommandExecution } from "../../domain/types.js";
 import type { Anchor } from "../context/delivery.js";
 import type { ResultStore } from "../storage/store.js";
 
 interface StoredState extends ManaState {
   readonly observations?: Anchor[];
+  readonly generation?: number;
+  readonly hookCounts?:Record<string,number>;
+  readonly presentationConsumer?:string;
   readonly deliveredState?: string;
   readonly presentations?: import("../context/pack.js").PresentationHistory;
   readonly missions?: MissionDocument[];
@@ -68,6 +72,16 @@ export class SessionStateStore {
     return (await this.readStored(sessionId)).missions ?? [];
   }
 
+  /** Fixed reason codes only. No shell text or captured output is written to these counters. */
+  public async countHook(sessionId:string,reason:string){
+    await withFileLock(this.lockPath(sessionId),async()=>{
+      const state=await this.readStored(sessionId),counts={...state.hookCounts};
+      counts[reason]=(counts[reason]??0)+1;
+      await this.writeStored({...state,hookCounts:counts});
+    });
+  }
+  public async hookCounts(sessionId:string){return (await this.readStored(sessionId)).hookCounts??{};}
+
   /** Recent unique evidence handles for retrieval; hashes and mission contents stay in the ledger. */
   public async recentEvidence(sessionId:string){
     const state=await this.readStored(sessionId);
@@ -82,25 +96,34 @@ export class SessionStateStore {
   public async deliver(result:ManaResult,execution:CommandExecution,store:ResultStore) {
     const {makeAnchor,chooseDelivery}=await import("../context/delivery.js");
     const {countTokens}=await import("../metrics/tokenizer.js");
-    const anchor=await makeAnchor(result,execution);
-    const snapshot=await this.readStored(result.sessionId);
-    const initial=await chooseDelivery(result,execution,anchor,snapshot.observations??[],snapshot.goal??"",store);
+    const [identity,snapshot]=await Promise.all([timed("hash",()=>makeAnchor(result,execution)),this.readStored(result.sessionId)]);
+    const anchor={...identity,generation:snapshot.generation??0};
+    const initial=await timed("selection",()=>chooseDelivery(result,execution,anchor,snapshot.observations??[],snapshot.goal??"",store));
     return withFileLock(this.lockPath(result.sessionId),async()=>{
       const state=await this.readStored(result.sessionId);
       const history=state.observations??[];
-      const chosen=snapshot.goal===state.goal && snapshot.observations?.[0]?.id===history[0]?.id ? initial : await chooseDelivery(result,execution,anchor,history,state.goal??"",store);
+      anchor.generation=state.generation??0;
+      const chosen=snapshot.generation===state.generation && snapshot.goal===state.goal && snapshot.observations?.[0]?.id===history[0]?.id ? initial : await chooseDelivery(result,execution,anchor,history,state.goal??"",store);
       const build=result.kind==="MAVEN" ? {status:result.status,resultId:result.resultId,updatedAt:execution.finishedAt} : state.lastBuild;
-      const signature=createHash("sha256").update(JSON.stringify([state.goal,build?.status,state.changedFiles])).digest("hex");
+      const signature=createHash("sha256").update(JSON.stringify([anchor.consumer,anchor.generation,state.goal,build?.status,state.changedFiles])).digest("hex");
       const header=state.deliveredState!==signature
         ? [state.goal && "goal="+state.goal,build && result.kind!=="MAVEN" && "last_build="+build.status+" result="+build.resultId].filter(Boolean).join("\n") : "";
       const text=header ? header+"\n"+chosen.text : chosen.text;
-      const tokens=await countTokens(text);
+      const tokens=header?await countTokens(text):chosen.cost;
       const delivery={mode:chosen.mode,rawSha256:anchor.raw,base:chosen.base,budget:chosen.budget,tokens,
-        headerTokens:tokens-await countTokens(chosen.text),fullTokens:chosen.fullTokens};
-      await store.writeJson(store.paths(result.sessionId,result.resultId).reduced,{...result,delivery});
+        headerTokens:tokens-chosen.cost,fullTokens:chosen.fullTokens};
+      await timed("disk.reduced",()=>store.writeJson(store.paths(result.sessionId,result.resultId).reduced,{...result,delivery}));
       await this.writeStored({...state,lastBuild:build,deliveredState:signature,
-        revision:state.revision+(result.kind==="MAVEN"?1:0),observations:[anchor,...history].slice(0,128)});
-      return {...result,text,returnedTokenEstimate:tokens,delivery,lossy:result.lossy || chosen.mode!=="full"};
+        revision:state.revision+(result.kind==="MAVEN"?1:0),observations:[{...anchor,presented:chosen.mode!=="raw"},...history].slice(0,128)});
+      return {...result,text,rawStreams:chosen.rawStreams && {stdout:(header?header+"\n":"")+chosen.rawStreams.stdout,stderr:chosen.rawStreams.stderr},returnedTokenEstimate:tokens,delivery,lossy:chosen.mode==="raw" || chosen.mode==="table" ? false : result.lossy || chosen.mode!=="full"};
+    });
+  }
+
+  /** A client can keep the original output instead of the proposed presentation. */
+  public async markNotPresented(sessionId:string,id:string){
+    await withFileLock(this.lockPath(sessionId),async()=>{
+      const state=await this.readStored(sessionId);
+      await this.writeStored({...state,deliveredState:undefined,observations:state.observations?.map(a=>a.id===id?{...a,presented:false}:a)});
     });
   }
 
@@ -108,16 +131,19 @@ export class SessionStateStore {
   public async pack(sessionId:string,results:ManaResult[],budget:number) {
     if(results.some(r=>r.sessionId!==sessionId)) throw new Error("Observation belongs to another session");
     const {packObservations}=await import("../context/pack.js");
+    const {consumerKey}=await import("../context/delivery.js");
+    const consumer=consumerKey();
     return withFileLock(this.lockPath(sessionId),async()=>{
       const state=await this.readStored(sessionId);
-      const {choices,text,metrics}=await packObservations(results,budget,state.presentations??{});
-      await this.writeStored({...state,presentations:choices});
+      const {choices,text,metrics}=await packObservations(results,budget,state.presentationConsumer===consumer?state.presentations??{}:{});
+      await this.writeStored({...state,presentationConsumer:consumer,presentations:choices});
       return {text,metrics};
     });
   }
 
   /** Serialize spec updates with the same lock used by goals, execution facts and checkpoints. */
   public async putMission(sessionId: string, doc: MissionDocument, expected?: string) {
+    const {missionHash}=await import("../bridge/mission.js");
     return withFileLock(this.lockPath(sessionId), async () => {
       const state=await this.readStored(sessionId);
       const history=state.missions ?? [];
@@ -136,13 +162,21 @@ export class SessionStateStore {
     });
   }
 
+  /** Invalidate assumptions about model history even in a workspace without a Git revision. */
+  public async forgetPresentations(sessionId:string){
+    await withFileLock(this.lockPath(sessionId),async()=>{
+      const state=await this.readStored(sessionId);
+      await this.writeStored({...state,generation:(state.generation??0)+1,presentations:{},deliveredState:undefined});
+    });
+  }
+
   /** Save a deterministic snapshot of explicit facts in the existing session ledger. */
   public async checkpoint(sessionId: string, cwd: string, files: readonly string[]) {
     return withFileLock(this.lockPath(sessionId), async () => {
       const current = await this.readStored(sessionId);
       const checkpoint = {createdAt:new Date().toISOString(), goal:current.goal, lastBuild:current.lastBuild,
         evidence:await revisionEvidence(cwd,files)};
-      await this.writeStored({...current, revision:current.revision+1, checkpoint});
+      await this.writeStored({...current, revision:current.revision+1, generation:(current.generation??0)+1,presentations:{},deliveredState:undefined, checkpoint});
       return checkpoint;
     });
   }
@@ -161,9 +195,13 @@ export class SessionStateStore {
   public async setGoal(sessionId: string, goal: string | undefined): Promise<ManaState> {
     return withFileLock(this.lockPath(sessionId), async () => {
       const current = await this.readStored(sessionId);
+      const updatedGoal=goal?.trim()?redactSensitiveText(goal.trim()):undefined;
+      const changed=updatedGoal!==current.goal;
       const next: StoredState = {
         ...current,
-        goal: goal?.trim() ? redactSensitiveText(goal.trim()) : undefined,
+        generation:(current.generation??0)+(changed?1:0),
+        presentations:changed?{}:current.presentations,
+        goal:updatedGoal,
         revision: current.revision + 1,
       };
       await this.writeStored(next);
@@ -236,6 +274,9 @@ export class SessionStateStore {
         checkpoint: parsed.checkpoint,
         missions: parsed.missions,
         presentations: parsed.presentations,
+        generation: parsed.generation,
+        hookCounts:parsed.hookCounts,
+        presentationConsumer:parsed.presentationConsumer,
         observations: parsed.observations,
         deliveredState: parsed.deliveredState,
         changedFiles: Array.isArray(parsed.changedFiles) ? parsed.changedFiles : [],

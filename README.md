@@ -242,3 +242,5 @@ Commencer avec [la mission Markdown d’exemple](docs/bridge-example.md) et [le 
 ### Optimisation du contexte et mesures
 
 [Commandes Mana, moteur de contexte, hooks et preuves](docs/reprise/CONTEXT_2026-12-03.md) · [Recette interactive Java/Spring, Angular et PostgreSQL A–F](docs/reprise/BENCHMARK_AF.md)
+
+[Activation Windows, limites des hooks et résultats du pilote adaptatif A/B/E](docs/reprise/ADAPTIVE_WINDOWS.md)

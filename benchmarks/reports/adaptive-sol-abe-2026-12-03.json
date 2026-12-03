@@ -1,0 +1,159 @@
+{
+  "scope": "One real provider session per arm. Full independent acceptance on fresh verifier copies. Outputs include reasoning, inputs include cached tokens. No long-run inference.",
+  "runtime": "Windows, Node 22.21.1; adaptive pilot build before final native integration and CLI startup changes",
+  "rows": [
+    {
+      "revision": "f057cf30f6c3c7ef22a75126b657fe61248701c2",
+      "promptSha": "9894fe3324472407891da43375b45ab4483ab2c5962f7ef08f61374a0c5fd329",
+      "arm": "A",
+      "repeat": 1,
+      "model": "gpt-6.2-sol",
+      "effort": "low",
+      "wallMs": 141562,
+      "turns": 1,
+      "usage": [
+        {
+          "input_tokens": 242093,
+          "cached_input_tokens": 217472,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1000,
+          "reasoning_output_tokens": 77
+        }
+      ],
+      "calls": 12,
+      "failedCalls": 5,
+      "traceSha": "4305c5372006ecdcfa15b0a70a5a898e637116402e5aef049937d8e1bc99e299",
+      "clientExit": 0,
+      "verifierExit": 0,
+      "changesAllowed": true,
+      "success": true,
+      "clientReportedBlock": "Maven JAR inaccessible",
+      "itemKinds": {
+        "agent_message": 3,
+        "command_execution": 12,
+        "file_change": 1
+      },
+      "checkShellCalls": 7,
+      "treatment": {
+        "observed": true
+      },
+      "failedMcpCalls": 0
+    },
+    {
+      "revision": "f057cf30f6c3c7ef22a75126b657fe61248701c2",
+      "promptSha": "9894fe3324472407891da43375b45ab4483ab2c5962f7ef08f61374a0c5fd329",
+      "arm": "B",
+      "repeat": 1,
+      "model": "gpt-6.2-sol",
+      "effort": "low",
+      "wallMs": 123169,
+      "turns": 1,
+      "usage": [
+        {
+          "input_tokens": 180434,
+          "cached_input_tokens": 167552,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1002,
+          "reasoning_output_tokens": 88
+        }
+      ],
+      "calls": 11,
+      "failedCalls": 5,
+      "traceSha": "e0918e286ed44cb071c7da4adae2f4c18ab7587f1ed077d55c2cba8b3d22eb09",
+      "clientExit": 0,
+      "verifierExit": 0,
+      "changesAllowed": true,
+      "success": true,
+      "clientReportedBlock": "Maven compiler failed at a dependency JAR; RTK npm could not resolve its config directory",
+      "itemKinds": {
+        "agent_message": 3,
+        "command_execution": 11,
+        "file_change": 1
+      },
+      "checkShellCalls": 6,
+      "treatment": {
+        "observed": true,
+        "rtkCommands": 4
+      },
+      "failedMcpCalls": 0
+    },
+    {
+      "revision": "f057cf30f6c3c7ef22a75126b657fe61248701c2",
+      "promptSha": "9894fe3324472407891da43375b45ab4483ab2c5962f7ef08f61374a0c5fd329",
+      "arm": "E",
+      "repeat": 1,
+      "model": "gpt-6.2-sol",
+      "effort": "low",
+      "wallMs": 126194,
+      "turns": 1,
+      "usage": [
+        {
+          "input_tokens": 268276,
+          "cached_input_tokens": 241664,
+          "cache_write_input_tokens": 0,
+          "output_tokens": 1239,
+          "reasoning_output_tokens": 68
+        }
+      ],
+      "calls": 13,
+      "failedCalls": 4,
+      "traceSha": "f62429d2f238e190e0b3ced1a78c7e2b84571262a330a4f8e66c130ecd55ef9c",
+      "clientExit": 0,
+      "verifierExit": 0,
+      "changesAllowed": true,
+      "success": true,
+      "clientReportedBlock": "Maven compiler failed at a dependency JAR; approval required for MCP retrieval",
+      "itemKinds": {
+        "agent_message": 3,
+        "command_execution": 12,
+        "file_change": 1,
+        "mcp_tool_call": 1
+      },
+      "checkShellCalls": 6,
+      "treatment": {
+        "observed": true,
+        "observations": [
+          {
+            "kind": "MAVEN",
+            "mode": "diagnostics",
+            "raw": 482,
+            "sent": 123
+          },
+          {
+            "kind": "MAVEN",
+            "mode": "diagnostics",
+            "raw": 482,
+            "sent": 123
+          },
+          {
+            "kind": "GENERIC",
+            "mode": "raw",
+            "raw": 597,
+            "sent": 597
+          },
+          {
+            "kind": "GENERIC",
+            "mode": "full",
+            "raw": 370,
+            "sent": 42
+          },
+          {
+            "kind": "NPM",
+            "mode": "raw",
+            "raw": 225,
+            "sent": 225
+          },
+          {
+            "kind": "NPM",
+            "mode": "full",
+            "raw": 38,
+            "sent": 59
+          }
+        ],
+        "schemaTokens": 500,
+        "retrievalTokens": 0
+      },
+      "failedMcpCalls": 1
+    }
+  ]
+}

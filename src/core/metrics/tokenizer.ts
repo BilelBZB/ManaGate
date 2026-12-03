@@ -1,10 +1,11 @@
+import {timed,recordTime} from "./profile.js";
 type TokenizerModule = typeof import("gpt-tokenizer/encoding/o200k_base");
 
 let tokenizerPromise: Promise<TokenizerModule> | undefined;
 
 /** Lazy-loads the relatively heavy BPE tables only after a command has completed. */
 function tokenizer(): Promise<TokenizerModule> {
-  tokenizerPromise ??= import("gpt-tokenizer/encoding/o200k_base");
+  tokenizerPromise ??= timed("tokenizer.init",()=>import("gpt-tokenizer/encoding/o200k_base"));
   return tokenizerPromise;
 }
 
@@ -17,5 +18,6 @@ function tokenizer(): Promise<TokenizerModule> {
  */
 export async function countTokens(text: string): Promise<number> {
   const module = await tokenizer();
-  return module.countTokens(text);
+  if(!process.env.MANA_PROFILE_FILE)return module.countTokens(text);
+  const start=performance.now(),tokens=module.countTokens(text);recordTime("tokenizer.encode",performance.now()-start);return tokens;
 }
