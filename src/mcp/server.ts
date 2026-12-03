@@ -57,4 +57,11 @@ server.tool(
 );
 
 const transport = new StdioServerTransport();
+const send = transport.send.bind(transport);
+transport.send = async (message) => {
+  await send(message);
+  if ("result" in message && Array.isArray(message.result.tools)) {
+    await service.recordSchemas(message.result.tools).catch(() => console.error("Mana could not meter the tools/list response"));
+  }
+};
 await server.connect(transport);

@@ -1,4 +1,5 @@
 import { promises as fs } from "node:fs";
+import { countTokens } from "../metrics/tokenizer.js";
 import path from "node:path";
 import type { CommandExecution, ManaResult } from "../../domain/types.js";
 import { withFileLock } from "../locking/file-lock.js";
@@ -104,17 +105,19 @@ export class ResultStore {
   public async recordRetrieval(
     sessionId: string,
     resultId: string,
-    operation: "show" | "grep" | "around",
+    operation: "show" | "grep" | "around" | "page" | "diagnostics" | "schema" | "state" | "pack" | "raw" | "search" | "delta" | "restore",
     source: "cli" | "mcp" | "internal" = "internal",
+    payload?: string,
   ): Promise<void> {
     const sessionDir = path.join(this.home, "sessions", sessionId);
+    const tokens = payload === undefined ? undefined : await countTokens(payload);
     const file = path.join(sessionDir, "retrievals.jsonl");
     const lock = path.join(sessionDir, ".retrievals.lock");
     await withFileLock(lock, async () => {
       await fs.mkdir(sessionDir, { recursive: true });
       await fs.appendFile(
         file,
-        `${JSON.stringify({ resultId, operation, source, at: new Date().toISOString() })}\n`,
+        `${JSON.stringify({ resultId, operation, source, tokens, at: new Date().toISOString() })}\n`,
         "utf8",
       );
     });

@@ -26,7 +26,6 @@ export async function boundedRaw(
   source: "cli" | "mcp" | "internal" = "internal",
 ): Promise<BoundedRawResult> {
   const resultId = await store.resolveResultId(sessionId, requestedId);
-  await store.recordRetrieval(sessionId, resultId, "show", source);
   const raw = await readCombined(sessionId, resultId, store);
   const lines = raw.split(/\r?\n/);
   const shown = lines.slice(0, Math.max(1, maxLines));
@@ -34,8 +33,10 @@ export async function boundedRaw(
   const suffix = truncated
     ? `\n[MANA RAW VIEW TRUNCATED | shown=${shown.length} | total=${lines.length} | use grep/around for targeted retrieval]`
     : "";
+  const text = shown.join("\n") + suffix;
+  await store.recordRetrieval(sessionId, resultId, "show", source, text);
   return {
-    text: `${shown.join("\n")}${suffix}`,
+    text,
     totalLines: lines.length,
     shownLines: shown.length,
     truncated,
@@ -52,12 +53,13 @@ export async function grepResult(
   source: "cli" | "mcp" | "internal" = "internal",
 ): Promise<string> {
   const resultId = await store.resolveResultId(sessionId, requestedId);
-  await store.recordRetrieval(sessionId, resultId, "grep", source);
   const raw = await readCombined(sessionId, resultId, store);
   const matches = raw.split(/\r?\n/).filter((line) => line.includes(pattern));
   const shown = matches.slice(0, maxMatches);
   const suffix = matches.length > shown.length ? `\n[MANA MATCHES TRUNCATED | shown=${shown.length} | total=${matches.length}]` : "";
-  return `${shown.join("\n")}${suffix}`;
+  const text = shown.join("\n") + suffix;
+  await store.recordRetrieval(sessionId, resultId, "grep", source, text);
+  return text;
 }
 
 /** Returns a bounded context window around the first exact literal match. */
@@ -70,11 +72,12 @@ export async function aroundResult(
   source: "cli" | "mcp" | "internal" = "internal",
 ): Promise<string> {
   const resultId = await store.resolveResultId(sessionId, requestedId);
-  await store.recordRetrieval(sessionId, resultId, "around", source);
   const raw = await readCombined(sessionId, resultId, store);
   const lines = raw.split(/\r?\n/);
   const index = lines.findIndex((line) => line.includes(pattern));
   if (index < 0) throw new Error(`Pattern not found: ${pattern}`);
   const safeRadius = Math.min(Math.max(radius, 1), 100);
-  return lines.slice(Math.max(0, index - safeRadius), index + safeRadius + 1).join("\n");
+  const text = lines.slice(Math.max(0, index - safeRadius), index + safeRadius + 1).join("\n");
+  await store.recordRetrieval(sessionId, resultId, "around", source, text);
+  return text;
 }

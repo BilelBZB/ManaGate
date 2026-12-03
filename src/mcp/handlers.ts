@@ -111,7 +111,13 @@ export class ManaMcpService {
   public async state(): Promise<ManaMcpTextResult> {
     const sessionId = await this.sessionId();
     const state = await new SessionStateStore(this.store.getHome()).read(sessionId);
-    return { text: JSON.stringify(state) };
+    const text = JSON.stringify(state);
+    await this.store.recordRetrieval(sessionId, "", "state", "mcp", text);
+    return { text };
+  }
+
+  public async recordSchemas(tools: unknown) {
+    await this.store.recordRetrieval(await this.sessionId(), "", "schema", "mcp", JSON.stringify(tools));
   }
 
   private async sessionId(): Promise<string> {

@@ -1,4 +1,5 @@
 import { createReadStream, promises as fs } from "node:fs";
+import {developerTool} from "../../reducers/developer-tools.js";
 import path from "node:path";
 import { createInterface } from "node:readline";
 
@@ -34,6 +35,8 @@ function callKind(name: unknown, args: unknown): "mana" | "shell" | undefined {
 
 /** Count command-tool invocations without storing transcript content. */
 export async function analyzeCoverage(provider: CoverageProvider, input: string) {
+  const missed = new Map<string,number>();
+  let otherShellCalls = 0;
   let files = 0, manaCalls = 0, directShellCalls = 0;
   for await (const file of transcriptFiles(input)) {
     files++;
@@ -52,7 +55,17 @@ export async function analyzeCoverage(provider: CoverageProvider, input: string)
         for (const call of calls) {
           const kind = callKind(call.name, call.input ?? call.arguments);
           if (kind === "mana") manaCalls++;
-          if (kind === "shell") directShellCalls++;
+          if (kind === "shell") {
+            directShellCalls++;
+            const args=call.input ?? call.arguments;
+            const params=object(typeof args==="string"?JSON.parse(args):args);
+            const command=params.cmd ?? params.command;
+            const words=typeof command==="string" && !/[;&|$<>\x60\r\n]/.test(command)?command.trim().split(/\s+/):Array.isArray(command) && command.every(x=>typeof x==="string")?command as string[]:[];
+            const executable=words[0]?.toLowerCase()??"";
+            const family=developerTool({executable,args:words.slice(1),cwd:""}) ?? (/^(?:mvnw?|liquibase)(?:\.cmd)?$/.test(executable)?"BUILD":undefined);
+            if(family)missed.set(family,(missed.get(family)??0)+1);
+            else otherShellCalls++;
+          }
         }
       }
     } catch (error) {
@@ -61,6 +74,6 @@ export async function analyzeCoverage(provider: CoverageProvider, input: string)
     } finally { stream.destroy(); }
   }
   const totalCommandCalls = manaCalls + directShellCalls;
-  return { provider, transcriptFiles: files, manaCalls, directShellCalls, totalCommandCalls,
+  return { provider, opportunities:Object.fromEntries([...missed].sort((a,b)=>b[1]-a[1])), otherShellCalls, transcriptFiles: files, manaCalls, directShellCalls, totalCommandCalls,
     coveragePercent: totalCommandCalls ? Math.round(1000 * manaCalls / totalCommandCalls) / 10 : 0 };
 }

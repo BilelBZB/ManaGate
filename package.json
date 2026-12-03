@@ -14,7 +14,7 @@
     "mcp": "tsx src/mcp/server.ts",
     "test": "node scripts/run-tests.mjs",
     "bench:fixtures": "node scripts/run-benchmarks.mjs",
-    "check": "node scripts/verify-context-source.mjs && npm run typecheck && npm run build && npm test && npm run bench:fixtures",
+    "check": "node scripts/compile-filter-profiles.mjs --check && node scripts/verify-context-source.mjs && npm run typecheck && npm run build && npm test && npm run bench:fixtures",
     "typecheck": "tsc -p tsconfig.dev.json",
     "clean": "node scripts/clean.mjs dist .tmp-test .tmp-dist",
     "prepack": "npm run build",
@@ -39,6 +39,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.3.0",
+    "smol-toml": "1.4.2",
     "tsx": "^4.20.5"
   },
   "files": [

@@ -1,3 +1,5 @@
+import {compactGitStatus} from "./git-status.js";
+import { filterProfile, filterStdout } from "./filter-pipeline.js";
 import { stripVTControlCharacters } from "node:util";
 import type { CommandExecution, ManaResult, ParsedCommand } from "../domain/types.js";
 import { countTokens } from "../core/metrics/tokenizer.js";
@@ -10,7 +12,7 @@ const kinds = new Map(Object.entries({
 /** Match explicit binaries without rewriting arguments or dispatching a shell. */
 export function developerTool(command: ParsedCommand): string | undefined {
   const name = command.executable.split(/[\\/]/).pop()?.toLowerCase().replace(/\.(cmd|exe|bat)$/, "");
-  return kinds.get(name ?? "");
+  return kinds.get(name ?? "") ?? filterProfile(command.executable,command.args)?.toUpperCase();
 }
 
 // RTK src/cmds/js/tsc_cmd.rs: default, --pretty and fileless diagnostics.
@@ -76,8 +78,11 @@ export async function reduceDeveloperTool(execution: CommandExecution, kind: str
   ].filter(Boolean).join("\n");
   const printable = porcelain ? JSON.stringify(stdout) : stdout;
   const full = framed(printable, stderr);
-  const compact = framed(entries ? entries.map(e => JSON.stringify(e)).join("\n") : compactRuns(printable), compactRuns(stderr));
-  const [fullTokens, compactTokens, rawTokenEstimate] = await Promise.all([countTokens(full), countTokens(compact), countTokens(stdout + "\n" + stderr)]);
+  const profile = filterProfile(execution.executable,execution.args);
+  const gitStatus=kind==="GIT" && execution.args[0]==="status" && status==="PASS" ? compactGitStatus(stdout) : undefined;
+  const filtered = gitStatus ?? (profile && status === "PASS" && !stderr.trim() ? filterStdout(printable,profile) : printable);
+  const compact = framed(entries ? entries.map(e => JSON.stringify(e)).join("\n") : compactRuns(filtered), compactRuns(stderr));
+  const [fullTokens, compactTokens, rawTokenEstimate] = await Promise.all([countTokens(full), countTokens(compact), countTokens(stdout + (stdout && stderr && !stdout.endsWith("\n") ? "\n" : "") + stderr)]);
   const useCompact = compactTokens < fullTokens;
   return {kind, status, resultId: execution.id, sessionId: execution.sessionId, text: useCompact ? compact : full,
     rawTokenEstimate, returnedTokenEstimate: useCompact ? compactTokens : fullTokens, lossy: useCompact, retrievable: true,

@@ -8,6 +8,31 @@
       "name": "LICENSE"
     },
     {
+      "sha": "2fd7eb680931a00e12d5a13a17a763927d2cf4fa",
+      "size": 357,
+      "name": "examples/pipelines/tune-one-thing.toml"
+    },
+    {
+      "sha": "c0d64d378d8d955c3723dd534b2dbe33ff19bd50",
+      "size": 3638,
+      "name": "hooks/claude/rtk-rewrite.sh"
+    },
+    {
+      "sha": "8deb10cb1768361685a404f691fa1b5be1cb43c9",
+      "size": 2384,
+      "name": "hooks/codex/README.md"
+    },
+    {
+      "sha": "5213c14825f2a20e373ad04513e653b499458867",
+      "size": 77084,
+      "name": "src/analytics/gain.rs"
+    },
+    {
+      "sha": "47293287de153768f9d127c66a57318b11c91213",
+      "size": 16390,
+      "name": "src/analytics/session_cmd.rs"
+    },
+    {
       "sha": "d160c4ad29eda86529b8c9e02f0cfacf62d4fd1b",
       "size": 34793,
       "name": "src/cmds/cloud/container.rs"
@@ -43,9 +68,49 @@
       "name": "src/cmds/js/tsc_cmd.rs"
     },
     {
+      "sha": "46c41ceac1bb93c1dfcd02e72fca1dcb3f53ca59",
+      "size": 82449,
+      "name": "src/discover/lexer.rs"
+    },
+    {
+      "sha": "a39f139c077f2dfb8db3829b0e0d0af82e3c3824",
+      "size": 341870,
+      "name": "src/discover/registry.rs"
+    },
+    {
+      "sha": "f2dcd277eeed27b0ec0577df246565bbb2910c13",
+      "size": 37448,
+      "name": "src/discover/rules.rs"
+    },
+    {
+      "sha": "cf5f9837ac6892928407b4d237f0359ba981b445",
+      "size": 1363,
+      "name": "src/filters/gcc.toml"
+    },
+    {
       "sha": "12d068f3fd7f7180245312766e9ecf94dbe0f120",
       "size": 2868,
       "name": "src/filters/liquibase.toml"
+    },
+    {
+      "sha": "94c41c2e949ed88c866645c0ce45b77f5c187d4f",
+      "size": 886,
+      "name": "src/filters/make.toml"
+    },
+    {
+      "sha": "2b25d8c7d85e9a9bd8c9dc789b8438782bca40d1",
+      "size": 949,
+      "name": "src/filters/markdownlint.toml"
+    },
+    {
+      "sha": "d42dfb76e71319ab2b93ad54ae07314708770299",
+      "size": 1120,
+      "name": "src/filters/nx.toml"
+    },
+    {
+      "sha": "74326cacefc3e7be5f2063ef2dfa7001307a5869",
+      "size": 1228,
+      "name": "src/filters/oxlint.toml"
     },
     {
       "sha": "e4770a23939c711a406fd1d9811e9498fbb58ede",
@@ -66,6 +131,16 @@
       "sha": "fc383ba6fc8aa4b94cb725da3471fc9c45112fe4",
       "size": 1120,
       "name": "tests/fixtures/tsc_pretty_raw.txt"
+    },
+    {
+      "sha": "aba02f29da25bf27eaa33a53f2dd6e2dd6309c6f",
+      "size": 3332,
+      "name": "tests/gain_recall_store_test.rs"
+    },
+    {
+      "sha": "db0f68a12e4d6994a9ce3e74e941be9a4769b40f",
+      "size": 10322,
+      "name": "tests/recall_accounting_test.rs"
     }
   ]
 }

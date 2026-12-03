@@ -7,8 +7,13 @@ import { getManaHome } from "../storage/paths.js";
 import { redactSensitiveText } from "../redaction/value.js";
 import { revisionEvidence } from "./checkpoint.js";
 import { missionHash, type MissionDocument } from "../bridge/mission.js";
+import type { CommandExecution } from "../../domain/types.js";
+import type { Anchor } from "../context/delivery.js";
+import type { ResultStore } from "../storage/store.js";
 
 interface StoredState extends ManaState {
+  readonly observations?: Anchor[];
+  readonly deliveredState?: string;
   readonly presentations?: import("../context/pack.js").PresentationHistory;
   readonly missions?: MissionDocument[];
   readonly emission: {
@@ -61,6 +66,32 @@ export class SessionStateStore {
   /** One mission per workspace-scoped ledger. General state reads exclude its specifications. */
   public async missionHistory(sessionId: string) {
     return (await this.readStored(sessionId)).missions ?? [];
+  }
+
+  /** Commit the canonical result before exposing its handle to another concurrent command. */
+  public async deliver(result:ManaResult,execution:CommandExecution,store:ResultStore) {
+    const {makeAnchor,chooseDelivery}=await import("../context/delivery.js");
+    const {countTokens}=await import("../metrics/tokenizer.js");
+    const anchor=await makeAnchor(result,execution);
+    const snapshot=await this.readStored(result.sessionId);
+    const initial=await chooseDelivery(result,execution,anchor,snapshot.observations??[],snapshot.goal??"",store);
+    return withFileLock(this.lockPath(result.sessionId),async()=>{
+      const state=await this.readStored(result.sessionId);
+      const history=state.observations??[];
+      const chosen=snapshot.goal===state.goal && snapshot.observations?.[0]?.id===history[0]?.id ? initial : await chooseDelivery(result,execution,anchor,history,state.goal??"",store);
+      const build=result.kind==="MAVEN" ? {status:result.status,resultId:result.resultId,updatedAt:execution.finishedAt} : state.lastBuild;
+      const signature=createHash("sha256").update(JSON.stringify([state.goal,build?.status,state.changedFiles])).digest("hex");
+      const header=state.deliveredState!==signature
+        ? [state.goal && "goal="+state.goal,build && result.kind!=="MAVEN" && "last_build="+build.status+" result="+build.resultId].filter(Boolean).join("\n") : "";
+      const text=header ? header+"\n"+chosen.text : chosen.text;
+      const tokens=await countTokens(text);
+      const delivery={mode:chosen.mode,rawSha256:anchor.raw,base:chosen.base,budget:chosen.budget,tokens,
+        headerTokens:tokens-await countTokens(chosen.text),fullTokens:chosen.fullTokens};
+      await store.writeJson(store.paths(result.sessionId,result.resultId).reduced,{...result,delivery});
+      await this.writeStored({...state,lastBuild:build,deliveredState:signature,
+        revision:state.revision+(result.kind==="MAVEN"?1:0),observations:[anchor,...history].slice(0,128)});
+      return {...result,text,returnedTokenEstimate:tokens,delivery,lossy:result.lossy || chosen.mode!=="full"};
+    });
   }
 
   /** Persist stable presentation decisions with the same per-session lock as all ledger updates. */
@@ -195,6 +226,8 @@ export class SessionStateStore {
         checkpoint: parsed.checkpoint,
         missions: parsed.missions,
         presentations: parsed.presentations,
+        observations: parsed.observations,
+        deliveredState: parsed.deliveredState,
         changedFiles: Array.isArray(parsed.changedFiles) ? parsed.changedFiles : [],
         lastBuild: parsed.lastBuild,
         revision: typeof parsed.revision === "number" ? parsed.revision : 0,

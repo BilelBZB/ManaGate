@@ -53,6 +53,7 @@ export interface ManaResult {
   readonly retrievable: boolean;
   readonly reducerMs?: number;
   readonly observationVersion?: 2;
+  readonly delivery?: import("../core/context/delivery.js").DeliveryInfo;
   readonly processStatus?: "exited" | "signaled" | "timed_out" | "unknown";
   readonly exitCode?: number | null;
   readonly timedOut?: boolean;

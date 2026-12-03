@@ -1,0 +1,335 @@
+{
+  "schema": 1,
+  "repositories": {
+    "headroomlabs-ai/headroom": {
+      "revision": "fd5e1f5c83481216073d89bcfcda3e2d152fa6dc",
+      "files": [
+        {
+          "path": "headroom/transforms/__init__.py",
+          "sha": "3f3447e7f90004ca49706fd2c8ee85d0e0e1ab6d",
+          "size": 9371
+        },
+        {
+          "path": "headroom/transforms/adaptive_sizer.py",
+          "sha": "5f73aabd85bdcafc9ffd43e9e05cfc06c7d84670",
+          "size": 10954
+        },
+        {
+          "path": "headroom/transforms/anchor_selector.py",
+          "sha": "9c966aafc424868afc4cc7979541280c85d421fb",
+          "size": 26222
+        },
+        {
+          "path": "tests/test_anthropic_fork_lineage_cache.py",
+          "sha": "689383ee0de6b6f9341004fa1ffb1a5127d596a8",
+          "size": 14206
+        },
+        {
+          "path": "tests/test_azure_foundry_claude_compression.py",
+          "sha": "850d7e68c88f9daae3ebeaa4a65a8230b2061be1",
+          "size": 5606
+        }
+      ]
+    },
+    "ojuschugh1/sqz": {
+      "revision": "68cccfba8d7728905e35476a5a6b6e2c75e01f5c",
+      "files": [
+        {
+          "path": "sqz_engine/examples/basic_compress.rs",
+          "sha": "a7b92a3ccd701bec11a9234c1770a45b1a2a7c67",
+          "size": 1425
+        },
+        {
+          "path": "sqz_engine/examples/cache_dedup.rs",
+          "sha": "d79ef03b86bc1e53938bb22f4b500f2b274dc31d",
+          "size": 2737
+        },
+        {
+          "path": "sqz_engine/examples/json_compress.rs",
+          "sha": "c1f23756cd039e587e9c81082bfda758d993aa0f",
+          "size": 1608
+        },
+        {
+          "path": "sqz_engine/src/json_projection.rs",
+          "sha": "073e446049c74fecb195783664583aff1187887a",
+          "size": 17842
+        },
+        {
+          "path": "sqz_engine/src/cascade_compressor.rs",
+          "sha": "bd64f96f6d4b6689a3be508fdaa7b086b898ddf6",
+          "size": 8885
+        },
+        {
+          "path": "sqz/tests/quality_bench.rs",
+          "sha": "a3135b644278430f7320269b1deeab7a80caa21a",
+          "size": 31545
+        }
+      ]
+    },
+    "Open330/context-compress": {
+      "revision": "59fae35a7b383876a34f84090f6da978e230795a",
+      "files": [
+        {
+          "path": "src/tools/context.ts",
+          "sha": "0c71392eb91a970f3608dbf2d74207468588cf11",
+          "size": 566
+        },
+        {
+          "path": "src/util/byte-budget.ts",
+          "sha": "dd3bfe89d63b52395b3fdeee2ad768f13e1c365a",
+          "size": 6374
+        },
+        {
+          "path": "src/util/stream-compress.ts",
+          "sha": "cc5ee40ee750126152026a65172f89062adb4957",
+          "size": 4180
+        },
+        {
+          "path": "tests/unit/byte-budget.test.ts",
+          "sha": "abbe2087f0a5450ad598b209b825ac75e41fe534",
+          "size": 1531
+        },
+        {
+          "path": "tests/unit/stream-compress.test.ts",
+          "sha": "90d4b27e60a48cfaad47841e81f5ff31d240a34d",
+          "size": 3394
+        }
+      ]
+    },
+    "OpenHands/software-agent-sdk": {
+      "revision": "b9b1aa1edded6d011d464b5d7fb108eac77a8686",
+      "files": [
+        {
+          "path": "examples/01_standalone_sdk/14_context_condenser.py",
+          "sha": "deb3ab7c15992e4c6cf91a9178915376b9a8ad63",
+          "size": 4142
+        },
+        {
+          "path": "openhands-sdk/openhands/sdk/event/condenser.py",
+          "sha": "724696b847bf678365918678d062c62945111fa8",
+          "size": 4679
+        },
+        {
+          "path": "openhands-sdk/openhands/sdk/context/condenser/__init__.py",
+          "sha": "04d962e2a535592a4b8188b500f5a0236ecb9e2b",
+          "size": 616
+        },
+        {
+          "path": "tests/integration/tests/c01_thinking_block_condenser.py",
+          "sha": "67690d457d8f08b8447b53cdc2ad0ad16efd4a6b",
+          "size": 11048
+        },
+        {
+          "path": "tests/integration/tests/c03_delayed_condensation.py",
+          "sha": "885e133d659a1eb76c17aa98a7e9a4569ecd8fa4",
+          "size": 3861
+        },
+        {
+          "path": "openhands-sdk/openhands/sdk/context/condenser/pipeline_condenser.py",
+          "sha": "e548a02d26fa4c875d5f63836a80720efe0501fb",
+          "size": 2559
+        },
+        {
+          "path": "tests/sdk/context/condenser/test_rolling_condenser.py",
+          "sha": "573ed8fe2d7f49a9d12c5f9c91fd9dfcc63d2cc3",
+          "size": 7802
+        }
+      ]
+    },
+    "mksglu/context-mode": {
+      "revision": "fed860191fd42aacc25ead6ed8a1442f9a0d73c0",
+      "files": [
+        {
+          "path": "bench/search/crosscheck.mjs",
+          "sha": "c96b03c9a759509f10742eb946da104bea1f6bc6",
+          "size": 11855
+        },
+        {
+          "path": "bench/search/heldout.mjs",
+          "sha": "0c3f85355ef6d23e25662dedb8b2e9e3cc3c1d22",
+          "size": 9909
+        },
+        {
+          "path": "e2e/cases/GP-SEARCH-heldout.e2e.mjs",
+          "sha": "3ab9c07df3c4f16e2f7c49fdbbc983ffb211f273",
+          "size": 9023
+        },
+        {
+          "path": "tests/0002-store.test.mjs",
+          "sha": "d0ed79c878f9fc343aa088179d9c928777166fd1",
+          "size": 66042
+        }
+      ]
+    },
+    "atlassian-labs/mcp-compressor": {
+      "revision": "225a61212c3a951a41ebbc4973f6e64e34616151",
+      "files": [
+        {
+          "path": "crates/mcp-compressor-node/build.rs",
+          "sha": "0f1b01002b079d101cc8ccc17a3b1fab5d84068e",
+          "size": 39
+        },
+        {
+          "path": "typescript/src/executable_tool_bridge.ts",
+          "sha": "fb6f7eb27c1e4e14ca0ac3e9171e01e0183bf4dd",
+          "size": 2272
+        },
+        {
+          "path": "typescript/src/local_tool_bridge.ts",
+          "sha": "b8925a8af782d74070b2f530e0c106c01ac778ca",
+          "size": 2609
+        },
+        {
+          "path": "typescript/tests/executable_tool_bridge.test.ts",
+          "sha": "89342cef4a3cc2cd8ee648e575b612c967e111d9",
+          "size": 2247
+        },
+        {
+          "path": "typescript/tests/local_tools_schema.test.ts",
+          "sha": "5df5fc038458ba57c661272f545b8b277365da76",
+          "size": 2330
+        }
+      ]
+    },
+    "oraios/serena": {
+      "revision": "46f5dca7a0847be965bee988b4efa3ca14cedb3b",
+      "files": [
+        {
+          "path": "scripts/demo_find_defining_symbol.py",
+          "sha": "92107fe71098af69d68d01d8801bc96e920cce7c",
+          "size": 4398
+        },
+        {
+          "path": "scripts/demo_find_implementing_symbol.py",
+          "sha": "87ea6c629dc5bce47eaee9162a4451ae44c5bc96",
+          "size": 2747
+        },
+        {
+          "path": "src/serena/symbol.py",
+          "sha": "e0d357369bf2e20fecfa7d8d580db8f55f3d6747",
+          "size": 60584
+        },
+        {
+          "path": "test/serena/test_symbol_editing.py",
+          "sha": "edc87315b8ddd041dd04ab0d60121fdfdabd895c",
+          "size": 29708
+        },
+        {
+          "path": "test/serena/test_symbol.py",
+          "sha": "5dfc2029aaec0b83397b9e410e453b5861c91175",
+          "size": 23333
+        }
+      ]
+    },
+    "Aider-AI/aider": {
+      "revision": "5dc9490bb35f9729ef2c95d00a19ccd30c26339c",
+      "files": [
+        {
+          "path": "aider/repomap.py",
+          "sha": "541bba6ef4a5385b8cf032201ec6e3f3e32a6ea6",
+          "size": 27306
+        },
+        {
+          "path": "tests/basic/test_repomap.py",
+          "sha": "9453f6c05a82a66343d5066bedb66e7aa9429ee3",
+          "size": 18820
+        }
+      ]
+    },
+    "toon-format/toon": {
+      "revision": "604e499918f68c60dff0f0b44f31b31db962a0f6",
+      "files": [
+        {
+          "path": "benchmarks/src/questions/tabular.ts",
+          "sha": "cf93b19a3ec67e8ce2bafbcc6a0912e5d4036bda",
+          "size": 7214
+        },
+        {
+          "path": "packages/toon/src/decode/decoders.ts",
+          "sha": "9708f2df5474713cf38396b8377ae5aa15c081b8",
+          "size": 20346
+        },
+        {
+          "path": "packages/toon/src/decode/errors.ts",
+          "sha": "21d12e5010dbaa212838b0f84f13692e4f9663b8",
+          "size": 1591
+        },
+        {
+          "path": "packages/toon/test/decode-errors.test.ts",
+          "sha": "5ec3be6d9da6a8b018190fb4064b2d57d7abc84e",
+          "size": 4014
+        },
+        {
+          "path": "packages/toon/test/decode-security.test.ts",
+          "sha": "834d97ed8f0d1cb17a66ba99281dd348ca3a1431",
+          "size": 1012
+        }
+      ]
+    },
+    "microsoft/LLMLingua": {
+      "revision": "2c6af3f84b9a8f85d6b0903ec13dbed26b7dccf8",
+      "files": [
+        {
+          "path": "llmlingua/prompt_compressor.py",
+          "sha": "5a674f085f709a8411b3ce120af8bf676cda22ae",
+          "size": 111375
+        }
+      ]
+    },
+    "ehk2509/ai-coding-context-optimizer": {
+      "revision": "285487578358065aa5a749896559b44c1b86cdd5",
+      "files": [
+        {
+          "path": "src/acco/browser_context.py",
+          "sha": "be44f67ce263760f8d15cadc5675eaf743760751",
+          "size": 20956
+        },
+        {
+          "path": "src/acco/context_audit.py",
+          "sha": "2e1373b2e8c2dd6f5d57e6d92105bffbd24d4dfa",
+          "size": 5096
+        },
+        {
+          "path": "src/acco/context_browser.py",
+          "sha": "28d46db82caec3a8816cfdcb2dcb91ebf6cb2843",
+          "size": 3134
+        },
+        {
+          "path": "tests/test_context_browser_mcp.py",
+          "sha": "c75f995b6f045e515c3d27ffc9ba47614c8ac88c",
+          "size": 714
+        },
+        {
+          "path": "tests/test_context_budget.py",
+          "sha": "fae3d566b2d4b2f0e4084b193533c7de30eff49d",
+          "size": 7114
+        }
+      ]
+    },
+    "greyok00/slimtoken": {
+      "revision": "90c1fa43fd51964d08c77326089130e69be75dfb",
+      "files": [
+        {
+          "path": "src/slimtoken/__init__.py",
+          "sha": "6e5ef238ab0bdae20ae8c0ff9082158fdaa87e07",
+          "size": 1857
+        },
+        {
+          "path": "src/slimtoken/_artifacts_fix.py",
+          "sha": "4015fe3adde5c87ef1decffef7e9811e00360d3a",
+          "size": 4248
+        },
+        {
+          "path": "src/slimtoken/_deps.py",
+          "sha": "78e962c3ecdcc13c458a29d3fa4260963b03c4bf",
+          "size": 1583
+        },
+        {
+          "path": "tests/test_token_guard.py",
+          "sha": "e29d75cdc44691c1b6fd2dfe842fff5ed3e3b748",
+          "size": 2794
+        }
+      ]
+    }
+  }
+}

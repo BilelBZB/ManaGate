@@ -29,8 +29,9 @@ export async function readResultPage(sessionId: string, requested: string, strea
       const newline = bytes.subarray(0, end).lastIndexOf(10);
       if (newline + 1 >= budget / 2) end = newline + 1;
     }
-    await store.recordRetrieval(sessionId, result, "show", "cli");
-    return { result, stream, offset, nextOffset: offset + end < size ? offset + end : null,
+    const page = { result, stream, offset, nextOffset: offset + end < size ? offset + end : null,
       size, text: bytes.toString("utf8", 0, end) };
+    await store.recordRetrieval(sessionId, result, "page", "cli", JSON.stringify(page));
+    return page;
   } finally { await file.close(); }
 }

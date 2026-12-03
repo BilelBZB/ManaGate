@@ -16,6 +16,13 @@ import { resolveSessionId } from "../core/state/session.js";
 import { SessionStateStore } from "../core/state/store.js";
 import { ResultStore } from "../core/storage/store.js";
 
+async function stdinText(maxBytes:number):Promise<string>{
+  process.stdin.setEncoding("utf8");
+  let input="",size=0;
+  for await(const chunk of process.stdin){size+=Buffer.byteLength(chunk);if(size>maxBytes)throw Error("Input exceeds byte limit");input+=chunk;}
+  return input;
+}
+
 function usage(): never {
   console.error(`Mana Gate
 
@@ -28,7 +35,18 @@ Usage:
   mana result grep <id|last> <pattern>
   mana result around <id|last> <pattern> [lines]
   mana debug raw <id|last> [max-lines]
-  mana stats
+  mana stats | gain
+  mana doctor | mcp
+  mana hook <codex|claude|gemini>
+  mana context search <id> <query>
+  mana codec decode <file>
+  mana benchmark <runs.jsonl>
+  mana discover <codex|claude> <transcript>
+  mana session [codex|claude transcript]
+  mana recall <id> [stdout|stderr [offset [bytes]] | --grep <pattern>]
+  mana result diagnostics <id> [offset]
+  mana result delta <base> <target>
+  mana result restore <base> <patch.json>
   mana coverage <codex|claude> <jsonl-file-or-directory>
   mana state
   mana state goal <text|--clear>
@@ -55,6 +73,7 @@ Usage:
 async function main(): Promise<void> {
   const [subcommand, ...rest] = process.argv.slice(2);
   const cwd = process.cwd();
+  if(subcommand==="mcp"){await import("../mcp/server.js");return;}
   if (subcommand === "bridge") {
     const {ManaBridge}=await import("../core/bridge/service.js");
     const {decodeTransfer,serializeMission}=await import("../core/bridge/mission.js");
@@ -121,9 +140,54 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(searchCatalog(catalog,query,limit === undefined ? 10 : Number(limit))));
     return;
   }
+  if(subcommand==="codec" && rest[0]==="decode" && rest[1]){
+    const {decodeTable}=await import("../core/context/codec.js");
+    process.stdout.write(decodeTable(await readLocalText(rest[1],4*1024*1024)));
+    return;
+  }
+  if(subcommand==="hook" && ["codex","claude","gemini"].includes(rest[0]??"")){
+    const {nativeHook}=await import("../core/context/native-hook.js");
+    let input="",size=0; process.stdin.setEncoding("utf8");
+    for await(const chunk of process.stdin){size+=Buffer.byteLength(chunk);if(size>16*1024*1024){console.log("{}");return;}input+=chunk;}
+    console.log(JSON.stringify(await nativeHook(rest[0]!,JSON.parse(input),cwd)));
+    return;
+  }
+  if(subcommand==="doctor"){
+    let fts5=false;
+    try{const {DatabaseSync}=await import("node:sqlite");const db=new DatabaseSync(":memory:");try{db.exec("CREATE VIRTUAL TABLE probe USING fts5(body)");fts5=true;}finally{db.close();}}catch{}
+    console.log(JSON.stringify({node:process.version,platform:process.platform,fts5,contextMode:process.env.MANA_CONTEXT_MODE??"auto",tokenizer:"o200k_base",store:new ResultStore().getHome()}));return;
+  }
+  if(subcommand==="benchmark" && rest[0]){
+    const {summarizeTrials}=await import("../core/metrics/trials.js");
+    console.log(JSON.stringify(summarizeTrials((await readLocalText(rest[0],8*1024*1024)).trim().split(/\r?\n/).map(line=>JSON.parse(line))),null,2));return;
+  }
   const sessionId = await resolveSessionId(cwd);
   const store = new ResultStore();
   const stateStore = new SessionStateStore(store.getHome());
+  if (subcommand === "gain" || subcommand === "session" && rest.length === 0) {
+    if(subcommand==="gain" && rest.some(arg=>arg!=="--history")) usage();
+    const stats=await collectSessionStats(sessionId,store,rest.includes("--history"));
+    const report=subcommand==="session"?{state:await stateStore.read(sessionId),stats}:stats;
+    console.log(JSON.stringify(report,null,2));
+    return;
+  }
+  if (subcommand === "discover" || subcommand === "session") {
+    if ((rest[0] !== "codex" && rest[0] !== "claude") || !rest[1]) usage();
+    console.log(JSON.stringify(await analyzeCoverage(rest[0],rest[1]),null,2));
+    return;
+  }
+  if (subcommand === "recall") {
+    const [id, stream="stdout", offset="0", budget="8192"]=rest;
+    if(!id) usage();
+    if(stream==="--grep" && rest[2]) console.log(await grepResult(sessionId,id,rest[2],200,store,"cli"));
+    else if(stream==="stdout" || stream==="stderr") console.log(JSON.stringify(await readResultPage(sessionId,id,stream,Number(offset),Number(budget),store)));
+    else usage();
+    return;
+  }
+  if(subcommand==="context" && rest[0]==="search" && rest[1] && rest[2]){
+    const {searchEvidence}=await import("../core/retrieval/search.js");
+    console.log(JSON.stringify(await searchEvidence(store,sessionId,rest[1],rest.slice(2).join(" "))));return;
+  }
   if(subcommand==="context" && rest[0]==="pack") {
     const refs=rest.slice(2);
     if(refs.length<1 || refs.length>32) usage();
@@ -134,6 +198,7 @@ async function main(): Promise<void> {
       return result;
     }));
     const packed=await stateStore.pack(sessionId,results,Number(rest[1]));
+    await store.recordRetrieval(sessionId,"","pack","cli",packed.text);
     process.stdout.write(packed.text);
     console.error(JSON.stringify(packed.metrics));
     return;
@@ -141,7 +206,7 @@ async function main(): Promise<void> {
 
   if (subcommand === "observe" && rest.length===1) {
     const {observe}=await import("../core/execution/observe.js");
-    const result=await observe(JSON.parse(await readLocalText(rest[0]!,16*1024*1024)),cwd,sessionId,store);
+    const result=await observe(JSON.parse(rest[0]==="-"?await stdinText(16*1024*1024):await readLocalText(rest[0]!,16*1024*1024)),cwd,sessionId,store);
     console.log(result.text);
     process.exitCode=result.exitCode??1;
     return;
@@ -174,6 +239,11 @@ async function main(): Promise<void> {
   if (subcommand === "result") {
     const [operation, requested, pattern, linesArg] = rest;
     if (!operation || !requested) usage();
+    if ((operation==="delta" || operation==="restore") && pattern) {
+      const {exportDelta,restoreEvidence}=await import("../core/retrieval/delta.js");
+      const text=operation==="delta"?await exportDelta(store,sessionId,requested,pattern):await restoreEvidence(store,sessionId,requested,JSON.parse(await readLocalText(pattern,16*1024*1024)));
+      process.stdout.write(text);return;
+    }
     if (operation === "page") {
       if (pattern !== "stdout" && pattern !== "stderr") usage();
       console.log(JSON.stringify(await readResultPage(sessionId, requested, pattern,
@@ -182,9 +252,19 @@ async function main(): Promise<void> {
     }
     const resultId = await store.resolveResultId(sessionId, requested);
 
+    if (operation === "diagnostics") {
+      const offset=Number(pattern??0);
+      if(!Number.isSafeInteger(offset)||offset<0) usage();
+      const {scanSignals}=await import("../core/context/signals.js");
+      const text=JSON.stringify(await scanSignals(store.paths(sessionId,resultId),"",offset));
+      await store.recordRetrieval(sessionId,resultId,"diagnostics","cli",text);
+      console.log(text);
+      return;
+    }
     if (operation === "show") {
       const reduced = await store.readReduced(sessionId, resultId);
       if (reduced) {
+        await store.recordRetrieval(sessionId,resultId,"show","cli",reduced.text);
         console.log(reduced.text);
         return;
       }
@@ -219,11 +299,14 @@ async function main(): Promise<void> {
     ]);
     const raw = stderr ? `${stdout}${stdout && !stdout.endsWith("\n") ? "\n" : ""}${stderr}` : stdout;
     if (!maxLinesArg) {
+      await store.recordRetrieval(sessionId,resultId,"raw","cli",raw);
       process.stdout.write(raw);
       return;
     }
     const limit = Math.max(1, Number(maxLinesArg));
-    console.log(raw.split(/\r?\n/).slice(0, limit).join("\n"));
+    const text=raw.split(/\r?\n/).slice(0,limit).join("\n");
+    await store.recordRetrieval(sessionId,resultId,"raw","cli",text);
+    console.log(text);
     return;
   }
 

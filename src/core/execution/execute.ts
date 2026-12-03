@@ -70,5 +70,5 @@ export async function reduceExecution(execution:CommandExecution, store:ResultSt
     timedOut: execution.timedOut,
     reducerMs: Math.round((performance.now() - reducerStarted) * 10) / 10,
   };
-  return finalizeResult(reduced, store);
+  return finalizeResult(reduced, store, undefined, execution);
 }

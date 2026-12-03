@@ -1,4 +1,4 @@
-import type { ManaResult } from "../../domain/types.js";
+import type { CommandExecution, ManaResult } from "../../domain/types.js";
 import { countTokens } from "../metrics/tokenizer.js";
 import { SessionStateStore } from "../state/store.js";
 import { ResultStore } from "../storage/store.js";
@@ -12,7 +12,9 @@ export async function finalizeResult(
   result: ManaResult,
   store = new ResultStore(),
   stateStore = new SessionStateStore(store.getHome()),
+  execution?:CommandExecution,
 ): Promise<ManaResult> {
+  if(execution) return stateStore.deliver(result,execution,store);
   await stateStore.recordResult(result);
   const header = await stateStore.renderHeader(result.sessionId);
   const text = header ? `${header}\n\n${result.text}` : result.text;

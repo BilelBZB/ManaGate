@@ -1,0 +1,105 @@
+import { promises as fs } from "node:fs";
+import { z } from "zod";
+import { resolveSessionId } from "../state/session.js";
+import { SessionStateStore } from "../state/store.js";
+import { ResultStore } from "../storage/store.js";
+import { observe } from "../execution/observe.js";
+import { countTokens } from "../metrics/tokenizer.js";
+import { developerTool } from "../../reducers/developer-tools.js";
+
+const event = z.object({
+  cwd: z.string(),
+  session_id: z.string().min(1),
+  hook_event_name: z.string(),
+  tool_name: z.string().optional(),
+  tool_input: z.unknown(),
+  tool_response: z.unknown(),
+  duration_ms: z.number().int().min(0).optional(),
+});
+const shell = z
+  .object({
+    stdout: z.string(),
+    stderr: z.literal(""),
+    isImage: z.literal(false),
+    interrupted: z.literal(false),
+    exitCode: z.number().int().optional(),
+  })
+  .strict();
+const command = z.object({ command: z.string().max(4096) });
+
+/** Project hook. It receives completed observations and never starts the captured command. */
+export async function nativeHook(
+  client: string,
+  input: unknown,
+  root: string,
+  store = new ResultStore(),
+) {
+  const parsed = event.safeParse(input);
+  if (!parsed.success) return {};
+  const data = parsed.data;
+  if (
+    (await fs.realpath(data.cwd).catch(() => null)) !==
+    (await fs.realpath(root))
+  )
+    return {};
+  const session = await resolveSessionId(root, store.getHome());
+  if (
+    ((client === "codex" || client === "claude") &&
+      data.hook_event_name === "PreCompact") ||
+    (client === "gemini" && data.hook_event_name === "PreCompress")
+  ) {
+    await new SessionStateStore(store.getHome()).checkpoint(session, root, []);
+    return {};
+  }
+  if (
+    client !== "claude" ||
+    data.hook_event_name !== "PostToolUse" ||
+    data.tool_name !== "Bash"
+  )
+    return {};
+  const response = shell.safeParse(data.tool_response),
+    request = command.safeParse(data.tool_input);
+  if (
+    !response.success ||
+    !request.success ||
+    response.data.stdout.length < 2048
+  )
+    return {};
+  // Commands with shell syntax cannot be confidently attributed to one filter.
+  if (!/^[a-zA-Z0-9_./:= +@,-]+$/.test(request.data.command)) return {};
+  const [executable, ...args] = request.data.command.trim().split(/\s+/);
+  if (!executable || !developerTool({ executable, args, cwd: root })) return {};
+  const ended = Date.now();
+  const observation = await observe(
+    {
+      executable,
+      args,
+      stdout: response.data.stdout,
+      stderr: "",
+      exitCode: response.data.exitCode ?? null,
+      timedOut: false,
+      startedAt: new Date(ended - (data.duration_ms ?? 0)).toISOString(),
+      finishedAt: new Date(ended).toISOString(),
+    },
+    root,
+    session,
+    store,
+  );
+  const original = await countTokens(response.data.stdout);
+  if (observation.returnedTokenEstimate >= original) {
+    const paths = store.paths(session, observation.resultId);
+    const canonical = await store.readReduced(session, observation.resultId);
+    if (canonical?.delivery)
+      await store.writeJson(paths.reduced, {
+        ...canonical,
+        delivery: { ...canonical.delivery, tokens: original, headerTokens: 0 },
+      });
+    return {};
+  }
+  return {
+    hookSpecificOutput: {
+      hookEventName: "PostToolUse",
+      updatedToolOutput: { ...response.data, stdout: observation.text },
+    },
+  };
+}

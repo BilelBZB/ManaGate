@@ -58,8 +58,9 @@ export async function reduceGeneric(execution: CommandExecution): Promise<ManaRe
     const diagnostics = normalized.filter((line) => /\b(?:ERROR|ERREUR|FATAL|FAIL(?:ED|URE)?|ÉCHEC|ECHEC|Exception|WARN(?:ING)?|AVERTISSEMENT)\b/i.test(line));
     const selected: string[] = [];
     selected.push(...normalized.slice(0, 20));
-    for (const line of diagnostics.slice(0, 80)) {
-      if (!selected.includes(line)) selected.push(line);
+    const seen=new Set(selected);
+    for (const line of diagnostics) {
+      if (!seen.has(line)) { selected.push(line); seen.add(line); }
     }
     for (const line of normalized.slice(-20)) {
       if (!selected.includes(line)) selected.push(line);
