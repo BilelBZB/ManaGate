@@ -6,6 +6,7 @@ import { isMaven, prepareMaven } from "../../strategies/maven.js";
 import { reduceGeneric } from "../../reducers/generic/reducer.js";
 import { isLiquibase, reduceLiquibase } from "../../reducers/liquibase/reducer.js";
 import { finalizeResult } from "../result/finalize.js";
+import {storageDenied,UnpublishedExecution} from "../process/evidence-error.js";
 import {commandRoute} from "./registry.js";
 import {recordTime,timed} from "../metrics/profile.js";
 import { reduceDeveloperTool } from "../../reducers/developer-tools.js";
@@ -54,8 +55,13 @@ export async function executeManaCommand(command: ParsedCommand, options: Execut
     store,
   }));
 
-  const result=await reduceExecution(execution,store,reports);
-  return { result, exitCode: execution.exitCode, passthrough: false };
+  try{
+    const result=await reduceExecution(execution,store,reports);
+    return {result,exitCode:execution.exitCode,passthrough:false};
+  }catch(error){
+    if(storageDenied(error))throw new UnpublishedExecution(execution,error);
+    throw error;
+  }
 }
 
 /** Reduce completed redacted evidence without launching a process. */

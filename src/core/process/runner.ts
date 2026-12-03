@@ -1,7 +1,8 @@
 import path from "node:path";
 import {createRequire} from "node:module";
 import { execFile,spawn } from "node:child_process";
-import {beforeSpawn} from "./evidence-error.js";
+import {CaptureSink} from "./capture-sink.js";
+import {beforeSpawn,storageDenied,UnpublishedExecution} from "./evidence-error.js";
 import {recordTime} from "../metrics/profile.js";
 import { promises as fs } from "node:fs";
 import {pipeline, finished } from "node:stream/promises";
@@ -55,8 +56,10 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
   const startedAt = new Date();
   const startedMs = performance.now();
 
-  const stdoutHandle=await fs.open(resultPaths.stdout,"wx",0o600).catch(beforeSpawn);
-  const stderrHandle=await fs.open(resultPaths.stderr,"wx",0o600).catch(async error=>{await stdoutHandle.close();return beforeSpawn(error);});
+  const canStream=options.source==="cli"&&process.env.MANA_CONTEXT_MODE==="minimal";
+  const access=canStream?"wx+":"wx";
+  const stdoutHandle=await fs.open(resultPaths.stdout,access,0o600).catch(beforeSpawn);
+  const stderrHandle=await fs.open(resultPaths.stderr,access,0o600).catch(async error=>{await stdoutHandle.close();return beforeSpawn(error);});
   const child = launcher(command,options.source)(command.executable, [...command.args], {
     cwd: command.cwd,
     env: normalized.env,
@@ -65,7 +68,8 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
     windowsHide: true,
   });
 
-  const stdoutFile=stdoutHandle.createWriteStream(),stderrFile=stderrHandle.createWriteStream();
+  const stdoutFile=canStream?new CaptureSink(stdoutHandle,process.stdout):stdoutHandle.createWriteStream();
+  const stderrFile=canStream?new CaptureSink(stderrHandle,process.stderr):stderrHandle.createWriteStream();
   const writes=Promise.allSettled([finished(stdoutFile),finished(stderrFile)]);
   const stdoutRedactor = new StreamingRedactor();
   const stderrRedactor = new StreamingRedactor();
@@ -115,7 +119,9 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
     stderrRedactor.end(`${spawnError.name}: ${spawnError.message}\n`);
     stdoutRedactor.end();
   }
-  for(const written of await writes)if(written.status==="rejected")throw written.reason;
+  const writtenStreams=await writes;
+  if(canStream)await Promise.all([stdoutHandle.close(),stderrHandle.close()]);
+  for(const written of writtenStreams)if(written.status==="rejected")throw written.reason;
 
   const execution: CommandExecution = {
     id: resultId,
@@ -136,8 +142,15 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
     timedOut,treeKillFailed:treeKillFailed||undefined,
   };
 
-  await store.writeJson(resultPaths.metadata, execution);
-  await store.pruneIfDue();
+  const streamed={stdout:stdoutFile instanceof CaptureSink&&stdoutFile.streamed,stderr:stderrFile instanceof CaptureSink&&stderrFile.streamed};
+  if(streamed.stdout||streamed.stderr)throw new UnpublishedExecution(execution,"stream storage unavailable",streamed);
+  try{
+    await store.writeJson(resultPaths.metadata,execution);
+    await store.pruneIfDue();
+  }catch(error){
+    if(storageDenied(error))throw new UnpublishedExecution(execution,error);
+    throw error;
+  }
   return execution;
 }
 

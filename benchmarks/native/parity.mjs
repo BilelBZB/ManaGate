@@ -7,15 +7,20 @@ import {parse} from "smol-toml";
 import {parse as yaml} from "yaml";
 import {encode} from "gpt-tokenizer/encoding/o200k_base";
 import {redactSensitiveText} from "../../dist/core/redaction/value.js";
-import {filteredBody,filterProfile} from "../../dist/reducers/filter-pipeline.js";
+import {filteredBody,filterProfile,filterStreams} from "../../dist/reducers/filter-pipeline.js";
 const binary=process.argv[2],rows=[],failures=[];
-const counts={filterBodies:0,bpeRtk:0,redaction:0,mavenStreams:0,routes:0,additionalBpe:0};
+const counts={filterBodies:0,bpeRtk:0,redaction:0,mavenStreams:0,routes:0,additionalBpe:0,protectedStreams:0};
 function add(raw,key,extra={}){rows.push({raw,key,...extra});}
 const root="references/upstream/snapshots/rtk/src/filters";
 for(const f of (await fs.readdir(root)).filter(f=>f.endsWith(".toml")).sort()){
   const profile=f.slice(0,-5);
   for(const [index,c] of parse(await fs.readFile(path.join(root,f),"utf8")).tests[profile].entries()){
-    add(c.input,"rtk/input/"+profile+"/"+index,{profile,expected:c.expected});
+    const special={jj:"jj log",mise:"mise run",ollama:"ollama run",nx:"nx", "shopify-theme":"shopify theme pull","spring-boot":"mvn spring-boot:run","ansible-playbook":"ansible-playbook","fail2ban-client":"fail2ban-client","pre-commit":"pre-commit"};
+    const [executable,...args]=(special[profile]??profile.replace("-"," ")).split(" ");
+    if(filterProfile(executable,args)!==profile)throw Error("Invalid corpus invocation: "+profile);
+    const stderr="WARNING SQLSTATE 40001 from stderr\n";
+    add(c.input,"rtk/input/"+profile+"/"+index,{profile,expected:c.expected,executable,args,stderr,exit:0});
+    add(c.input,"failure/"+profile+"/"+index,{executable,args,stderr,exit:7});
     add(c.expected,"rtk/output/"+profile+"/"+index);
   }
 }
@@ -33,7 +38,7 @@ for(const fixture of (await fs.readdir("benchmarks/fixtures")).sort()){
   maven.push({fixture,required:required.length,absentFromOriginalStreams:required.filter(s=>!(out+"\n"+err).includes(s)).length});
   add(out,"maven/"+fixture+"/stdout");add(err,"maven/"+fixture+"/stderr");
 }
-const payload=rows.map(({raw,profile,executable,args})=>JSON.stringify({raw,profile,executable,args})).join("\n")+"\n";
+const payload=rows.map(({raw,profile,executable,args,stderr,exit})=>JSON.stringify({raw,profile,executable,args,stderr,exit})).join("\n")+"\n";
 const run=spawnSync(binary,["parity"],{encoding:"utf8",input:payload,maxBuffer:16*1024*1024,timeout:120000});
 if(run.status!==0)throw Error(run.error?.message??run.stderr);
 const results=run.stdout.trimEnd().split("\n").map(line=>JSON.parse(line));
@@ -43,6 +48,8 @@ for(const [i,c] of rows.entries()){
   check(c.key.startsWith("rtk/")?"bpeRtk":"additionalBpe",result.tokens===encode(c.raw,{disallowedSpecial:new Set()}).length);
   if(c.profile)check("filterBodies",result.body.trimEnd()===c.expected.trimEnd()&&result.body.trimEnd()===filteredBody(c.raw,c.profile).trimEnd());
   if(c.executable)check("routes",result.route===(filterProfile(c.executable,c.args)??null));
+  if(c.stderr){const profile=filterProfile(c.executable,c.args),wanted=filterStreams(redactSensitiveText(c.raw),redactSensitiveText(c.stderr),profile,c.exit===0);
+    check("protectedStreams",result.streams?.[0]===wanted.stdout&&result.streams?.[1]===wanted.stderr);}
   const canonical=c.raw==="-----BEGIN PRIVATE KEY-----\nabc"?"[REDACTED PRIVATE KEY]":redactSensitiveText(c.raw);
   check("redaction",result.redacted===canonical);
   if(c.key.startsWith("maven/"))check("mavenStreams",result.redacted===canonical);
@@ -51,5 +58,15 @@ const temp=await fs.mkdtemp(path.join(os.tmpdir(),"mana-native-no-store-"));
 const env={...process.env,MANA_HOME:path.join(temp,"absent")};
 const denied=spawnSync(binary,["capture","memory","git","status"],{cwd:temp,env,encoding:"utf8"});
 if(denied.status===0||!denied.stderr.includes("not a git repository")||await fs.stat(env.MANA_HOME).catch(()=>null))failures.push({case:"memory",criterion:"preserve failing Git exit/stderr; create no proof"});
-console.log(JSON.stringify({scope:"Independent golden bodies, exact ordinary o200k, synthetic redaction, routing and memory fallback. Maven compares redacted original streams only. Structured XML/status parity remains open.",corpusSha256:createHash("sha256").update(payload).digest("hex"),counts,maven,failures},null,2));
+const streamCases=[
+  ["é中".repeat(150000),"é中".repeat(150000)],
+  ["token="+"x".repeat(800000)+"&next=ok\nSQLSTATE 42P01\n","token=[REDACTED]&next=ok\nSQLSTATE 42P01\n"],
+  ["p\n-----BEGIN PRIVATE KEY-----\n"+"q".repeat(780000)+"\n-----END PRIVATE KEY-----\nz","p\n[REDACTED PRIVATE KEY]\nz"],
+  ["Bearer\n"+" ".repeat(160000)+"a".repeat(40)+"\nSQLSTATE 40001","Bearer\n"+" ".repeat(160000)+"[REDACTED]\nSQLSTATE 40001"]
+ ];
+for(const [i,[input,expected]] of streamCases.entries()){
+ const p=spawnSync(binary,["redact-stream"],{input,encoding:"utf8",maxBuffer:4*1024*1024,timeout:15000});
+ if(p.status!==0||p.stdout!==expected)failures.push({case:"stream-"+i,criterion:"bounded redaction, exact text"});
+}
+console.log(JSON.stringify({streamCases:streamCases.length,scope:"Independent golden bodies, exact ordinary o200k, synthetic redaction, routing and memory fallback. Maven compares redacted original streams only. Structured XML/status parity remains open.",corpusSha256:createHash("sha256").update(payload).digest("hex"),counts,maven,failures},null,2));
 if(failures.length)process.exitCode=1;

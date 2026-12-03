@@ -25,11 +25,16 @@ jobs:
         run: |
           node export-policy.mjs "$RUNNER_TEMP/policy.json"
           export MANA_LAB_POLICY="$RUNNER_TEMP/policy.json"
-          cargo update --workspace
           for variant in tiktoken prebuilt; do
             cargo build --locked --release --no-default-features --features "$variant"
             cp "$CARGO_TARGET_DIR/release/mana-representation-lab" "$RUNNER_TEMP/$variant"
           done
+      - name: Format experimental sources on the existing toolchain
+        working-directory: benchmarks/native
+        run: |
+          cargo fmt --all
+          mkdir -p "$RUNNER_TEMP/report/formatted"
+          cp src/*.rs "$RUNNER_TEMP/report/formatted/"
       - name: Replay identical cases
         run: |
           mkdir -p "$RUNNER_TEMP/report"
@@ -46,4 +51,39 @@ jobs:
         with:
           name: native-replay
           path: ${{ runner.temp }}/report/
+          retention-days: 7
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check preinstalled tools and temporary drive
+        shell: pwsh
+        run: |
+          rustc --version
+          cargo --version
+          $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($env:RUNNER_TEMP))
+          if ($drive.AvailableFreeSpace -lt 10GB) { throw "Insufficient temporary disk" }
+          "CARGO_TARGET_DIR=$env:RUNNER_TEMP\native-target" >> $env:GITHUB_ENV
+      - run: npm ci
+      - run: npm run build
+      - name: Measure protected Windows command paths
+        shell: pwsh
+        run: |
+          $env:MANA_LAB_POLICY = "$env:RUNNER_TEMP\policy.json"
+          node benchmarks/native/export-policy.mjs $env:MANA_LAB_POLICY
+          cargo build --manifest-path benchmarks/native/Cargo.toml --release --locked --no-default-features --features prebuilt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:MANA_COMPARE_KERNEL = "$env:CARGO_TARGET_DIR\release\mana-representation-lab.exe"
+          node benchmarks/architecture.mjs 20 > "$env:RUNNER_TEMP/git-windows.json"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-windows
+          path: ${{ runner.temp }}/git-windows.json
           retention-days: 7

@@ -1,8 +1,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import {spawnSync} from "node:child_process";
+import {createInterface} from "node:readline";
+import {spawn,spawnSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {fileURLToPath,pathToFileURL} from "node:url";
+import {readResultPage} from "../dist/core/retrieval/page.js";
+import {ResultStore} from "../dist/core/storage/store.js";
 import {countTokens} from "../dist/core/metrics/tokenizer.js";
 import {redactSensitiveText} from "../dist/core/redaction/value.js";
 import {Client} from "@modelcontextprotocol/sdk/client/index.js";
@@ -12,7 +15,7 @@ const project=fileURLToPath(new URL("../",import.meta.url)),cli=path.join(projec
 await fs.mkdir(path.join(project,".tmp-dist"),{recursive:true});
 const root=await fs.mkdtemp(path.join(project,".tmp-dist","arch-")),repo=path.join(root,"corpus");
 const kernel=process.env.MANA_COMPARE_KERNEL;
-const arms=kernel?["native-git","rust-cli","cli","hybrid-cli","mcp","hybrid-mcp"]:["cli","mcp"];
+const arms=kernel?["native-git","rust-cli","rust-warm","cli","hybrid-cli","mcp","hybrid-mcp"]:["cli","mcp"];
 const count=Number(process.argv[2]??20);
 if(!Number.isInteger(count)||count<2||count>50)throw Error("Choose 2..50 samples");
 await fs.mkdir(repo);
@@ -52,21 +55,27 @@ async function measure(arm,task,operation){
  }
  if(current.length!==1)throw Error(arm+" expected one retained proof");
  const dir=current[0],streams=await Promise.all(["stdout.log","stderr.log"].map(f=>fs.readFile(path.join(dir,f),"utf8")));
- if(arm==="rust-cli"){
+ if(arm==="rust-cli"||arm==="rust-warm"){
    const meta=JSON.parse(await fs.readFile(path.join(dir,"metadata.json"),"utf8"));
    if(meta.rawSha256!==sha(sha(streams[0])+":"+sha(streams[1])))throw Error("Native hash mismatch");
    for(const [i,stream] of ["stdout","stderr"].entries())if(run(kernel,["recall",path.basename(dir),stream])!==streams[i])throw Error("Native recovery mismatch");
+   const page=await readResultPage("LAB",path.basename(dir),"stdout",0,16384,new ResultStore(env.MANA_HOME));
+   if(page.text!==streams[0]||page.nextOffset!==null)throw Error("Cross-runtime page mismatch");
+   if(task==="diff" && !run(kernel,["preview",path.basename(dir),"stdout","30"]).includes("SQLSTATE 40001"))throw Error("Native aged preview lost critical evidence");
  }
  const valid=streams[0]===redactSensitiveText(raw[task])&&streams[1]==="";
  if(kernel && (text.includes("synthetic-redaction-probe") || task==="diff" && !text.includes("SQLSTATE 40001")))throw Error("Diagnostic or redaction mismatch");
  if(!valid)throw Error("Evidence mismatch for "+arm+" "+task);
  const p=!kernel&&arm==="cli"?(await jsonlines(env.MANA_BENCH_SAMPLE)).at(-1):undefined;
- const resource=kernel && arm.endsWith("cli")?(await fs.readFile(path.join(root,"usage"),"utf8")).trim().split(" ").map(Number):null;
+ const resource=kernel && process.platform==="linux" && arm.endsWith("cli")?(await fs.readFile(path.join(root,"usage"),"utf8")).trim().split(" ").map(Number):null;
  rows.push({arm,task,ms,tokens:await countTokens(text),reconstructed:valid,...p,...resource?{treeCpuMs:(resource[0]+resource[1])*1000,peakRssKiB:resource[2]}:{}});
 }
 const args=kernel?[cli]:["--import",pathToFileURL(path.join(project,"benchmarks/architecture-preload.mjs")).href,cli];
 const kernelEnv={...env,MANA_LAB_CLI:cli,MANA_LAB_PRELOAD:pathToFileURL(path.join(project,"benchmarks/native/registered-kernel.mjs")).href,MANA_LAB_COUNTER:path.join(root,"counts")};
 const clients={},connection={};
+const server=kernel?spawn(kernel,["batch"],{cwd:repo,env,stdio:["pipe","pipe","inherit"]}):null;
+const replies=server?createInterface({input:server.stdout})[Symbol.asyncIterator]():null;
+const closed=server?new Promise((resolve,reject)=>{server.on("error",reject);server.once("close",c=>c===0?resolve():reject(Error("native batch exit "+c)));}):null;
 for(const arm of arms.filter(a=>a.endsWith("mcp"))){
  const hybrid=arm==="hybrid-mcp";
  const transport=new StdioClientTransport({command:hybrid?kernel:process.execPath,args:hybrid?["cli","mcp"]:[...args,"mcp"],cwd:repo,env:hybrid?kernelEnv:env});
@@ -80,11 +89,18 @@ try{
    const arm=arms[(i+j)%arms.length];
    await measure(arm,task,async()=>{
     if(arm==="native-git")return run("git",cmd);
+    if(arm==="rust-warm"){
+      server.stdin.write(JSON.stringify(["store","git",...cmd])+"\n");
+      const reply=await replies.next();if(reply.done)throw Error("Native batch closed");
+      const result=JSON.parse(reply.value);if(result.exit!==0||result.stderr)throw Error("Native batch command failed");
+      return reply.value;
+    }
     if(arm.endsWith("cli")){
      const invoke=arm==="rust-cli"?[kernel,"capture","store"]:arm==="hybrid-cli"?[kernel,"cli"]:[process.execPath,...args];
      if(arm==="rust-cli")invoke.push("git",...cmd);else invoke.push("reduce","--","git",...cmd);
      if(!kernel)return run(invoke[0],invoke.slice(1));
-     const r=spawnSync("/usr/bin/time",["-o",path.join(root,"usage"),"-f","%U %S %M","--",...invoke],{cwd:repo,env:kernelEnv,encoding:"utf8",timeout:30000});
+     const wrapped=process.platform==="linux"?["/usr/bin/time","-o",path.join(root,"usage"),"-f","%U %S %M","--",...invoke]:invoke;
+     const r=spawnSync(wrapped[0],wrapped.slice(1),{cwd:repo,env:kernelEnv,encoding:"utf8",timeout:30000});
      if(r.status!==0)throw Error(r.error?.message??r.stderr);return r.stdout;
     }
     const r=await clients[arm].callTool({name:"mana_run",arguments:{command:"git",args:cmd}});
@@ -92,7 +108,7 @@ try{
    });
   }
  }
-}finally{for(const client of Object.values(clients))await client.close();}
+}finally{for(const client of Object.values(clients))await client.close();if(server){server.stdin.end();await closed;}}
 const nativeCounts=kernel?(await fs.readFile(kernelEnv.MANA_LAB_COUNTER,"utf8")).trim().split(/\s+/).map(Number):[];
 if(kernel && nativeCounts.filter(v=>v>0).length<2*count)throw Error("Missing native calls");
 const timings=await jsonlines(env.MANA_PROFILE_FILE);

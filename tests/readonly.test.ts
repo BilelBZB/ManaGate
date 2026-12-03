@@ -7,9 +7,11 @@ import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {ResultStore} from "../src/core/storage/store.js";
 import {executeManaCommand} from "../src/core/execution/execute.js";
-import {EvidenceUnavailable} from "../src/core/process/evidence-error.js";
+import {UnpublishedExecution} from "../src/core/process/evidence-error.js";
 import {StreamingRedactor} from "../src/core/redaction/stream-redactor.js";
-import {Readable} from "node:stream";
+import {Readable,Writable} from "node:stream";
+import {pipeline} from "node:stream/promises";
+import {CaptureSink} from "../src/core/process/capture-sink.js";
 
 test("explicit memory and denied allocation preserve streams/exit without a result or second execution",async()=>{
   const root=await fs.mkdtemp(path.join(os.tmpdir(),"mana-memory-"));
@@ -30,7 +32,7 @@ test("storage failure after process exit is never a pre-spawn fallback",async()=
     override async writeJson():Promise<void>{throw Object.assign(Error("proof quota"),{code:"ENOSPC"});}
   }
   const cwd=await fs.mkdtemp(path.join(os.tmpdir(),"mana-once-"));
-  await assert.rejects(executeManaCommand({executable:process.execPath,args:["-e","require('fs').appendFileSync('counter','X')"],cwd},{sessionId:"TEST",source:"cli",store:new FailingStore(cwd)}),e=>e instanceof Error && !(e instanceof EvidenceUnavailable) && e.message==="proof quota");
+  await assert.rejects(executeManaCommand({executable:process.execPath,args:["-e","require('fs').appendFileSync('counter','X')"],cwd},{sessionId:"TEST",source:"cli",store:new FailingStore(cwd)}),e=>e instanceof UnpublishedExecution && e.execution.exitCode===0 && (e.cause as Error).message==="proof quota");
   assert.equal(await fs.readFile(path.join(cwd,"counter"),"utf8"),"X");
 });
 test("redaction across large unbroken fields preserves plain UTF-8 and surrounding diagnostics",async()=>{
@@ -41,4 +43,21 @@ test("redaction across large unbroken fields preserves plain UTF-8 and surroundi
   assert.equal(await run([long,long]),long+long);
   assert.equal(await run(["ERROR token="+long,long,"&next=ok\nSQLSTATE 42P01\n"]),"ERROR token=[REDACTED]&next=ok\nSQLSTATE 42P01\n");
   assert.equal(await run(["before token=\n"," ".repeat(6000),"sensitive\nend"]),"before token=\n"+" ".repeat(6000)+"[REDACTED]\nend");
+});
+
+test("a partial disk write replays the verified length exactly once and then streams with backpressure",async()=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),"mana-quota-"));
+  const file=await fs.open(path.join(root,"stream"),"wx+");
+  const chunks:Buffer[]=[];
+  const target=new Writable({write(chunk,_enc,cb){chunks.push(Buffer.from(chunk));cb();}});
+  let calls=0;
+  const backing={read:file.read.bind(file),write:async(buffer:Buffer,offset:number,length:number,position:number)=>{
+    if(++calls>1)throw Object.assign(Error("quota"),{code:"ENOSPC"});
+    return file.write(buffer,offset,Math.min(length,3),position);
+  }} as Pick<typeof file,"read"|"write">;
+  try{
+    const sink=new CaptureSink(backing,target);
+    await pipeline(Readable.from([Buffer.from("préfix"),Buffer.from("e final")]),sink);
+    assert.equal(sink.streamed,true);assert.equal(Buffer.concat(chunks).toString(),"préfixe final");
+  }finally{await file.close();}
 });

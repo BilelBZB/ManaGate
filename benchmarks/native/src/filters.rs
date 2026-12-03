@@ -65,3 +65,20 @@ pub fn route(command:&str,args:&[String])->Option<&'static str>{
     let rendered=std::iter::once(command).chain(args.iter().map(String::as_str)).collect::<Vec<_>>().join(" ");
     POLICY.commands.get(command)?.iter().find(|name|command=="g++"||Regex::new(&POLICY.profiles[*name].command).is_ok_and(|r|r.is_match(&rendered))).map(String::as_str)
 }
+
+/// Preserve exact diagnostic lines elided by any declarative stage.
+pub fn protected(raw:&str,s:&Spec)->Result<String,regex::Error>{
+    static CRITICAL:LazyLock<Regex>=LazyLock::new(||Regex::new(r"(?i)\b(error|warning|fatal|sqlstate|failed|denied|caused by)\b|\w+(Exception|Error)\b|\b(TS|NG|MD)\d{3,}").unwrap());
+    static EMPTY_COUNT:LazyLock<Regex>=LazyLock::new(||Regex::new(r"(?i)^\s*(0 (errors?|warnings?)(\(s\))?[.!]?|\d+ (errors?|warnings?) generated\.)\s*$").unwrap());
+    let mut text=body(raw,s)?;
+    let mut known:std::collections::HashSet<String>=text.lines().map(|l|l.trim().to_owned()).collect();
+    for line in ANSI.replace_all(raw,"").lines(){if CRITICAL.is_match(line)&&!EMPTY_COUNT.is_match(line)&&known.insert(line.trim().to_owned()){text.push('\n');text.push_str(line);}}
+    Ok(text)
+}
+
+pub fn streams(out:&str,err:&str,s:&Spec,success:bool)->Result<(String,String),regex::Error>{
+    if !success{return Ok((out.to_owned(),err.to_owned()));}
+    if !s.stderr{return Ok((protected(out,s)?,err.to_owned()));}
+    let mut merged=out.to_owned();if !out.is_empty()&&!err.is_empty()&&!out.ends_with('\n'){merged.push('\n');}merged.push_str(err);
+    Ok((protected(&merged,s)?,String::new()))
+}

@@ -1,5 +1,7 @@
 import type {ParsedCommand} from "../domain/types.js";
-import {EvidenceUnavailable,storageDenied} from "../core/process/evidence-error.js";
+import {createReadStream} from "node:fs";
+import {pipeline} from "node:stream/promises";
+import {EvidenceUnavailable,storageDenied,UnpublishedExecution} from "../core/process/evidence-error.js";
 import {resolveSessionId} from "../core/state/session.js";
 import {classifyCommand} from "../core/security/classifier.js";
 import {recordTime} from "../core/metrics/profile.js";
@@ -27,6 +29,13 @@ export async function runCli(command:ParsedCommand,reduce:boolean,memory:boolean
     process.exitCode=outcome.exitCode??1;
   }catch(error){
     if(reduce && error instanceof EvidenceUnavailable)return stream();
+    if(error instanceof UnpublishedExecution){
+      const e=error.execution;
+      await Promise.all([error.streamed.stdout?undefined:pipeline(createReadStream(e.stdoutPath),process.stdout,{end:false}),
+        error.streamed.stderr?undefined:pipeline(createReadStream(e.stderrPath),process.stderr,{end:false})]);
+      process.exitCode=e.exitCode??1;
+      return;
+    }
     throw error;
   }
 }

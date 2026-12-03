@@ -66,7 +66,8 @@ function classifyWords(words:string[]){
   const mana=executableName(words[0]!)==="mana";
   if(mana&&words[1]==="recall")return {used:false,recall:true,route:undefined};
   const used=mana && ["run","reduce"].includes(words[1]??"");
-  const start=used?(words[2]==="--"?3:2):0;
+  const flagsEnd=used&&words[2]==="--memory"?3:2;
+  const start=used?(words[flagsEnd]==="--"?flagsEnd+1:flagsEnd):0;
   if(!words[start])return;
   return {used,recall:false,route:commandRoute({executable:words[start]!,args:words.slice(start+1),cwd:""})};
 }
