@@ -1,0 +1,4 @@
+must_include:
+  - "TS2322"
+  - "src/index.ts(4,8)"
+  - "TS5023"

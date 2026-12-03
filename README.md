@@ -234,3 +234,7 @@ npm run upstream:import -- ecc graphify rtk public-apis
 `upstream:fetch` sans identifiant récupère les neuf arbres épinglés dans un cache Git bare local, peu profond ; `upstream:import` copie les fichiers sélectionnés dans le dépôt (aucun checkout ni exécution). Compléter progressivement `references/upstream/import-plan.json` pour les autres composants. Les snapshots exacts sont à distinguer du code adapté. Le cache d'acquisition est ignoré par Git.
 
 Publication privée prévue : `node scripts/publish-private.mjs` (simulation), puis `node scripts/publish-private.mjs --execute` depuis le compte `BilelBZB` authentifié avec `gh`. Le script refuse un autre compte, un autre dépôt, une destination publique ou un push non fast-forward. Aucun push n'a été exécuté dans le conteneur de reprise.
+
+## Développement V2 et Mana Bridge
+
+Commencer avec [la mission Markdown d’exemple](docs/bridge-example.md) et [le guide de transfert entre ChatGPT Web, Codex et Claude Code](docs/mana-bridge.md). La [matrice des composants](docs/reprise/INTEGRATION_MATRIX.md) décrit les adaptations réellement raccordées. Les [mesures et commandes de reprise](docs/reprise/VALIDATION_WINDOWS.md) précisent le périmètre des résultats.

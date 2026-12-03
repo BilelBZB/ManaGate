@@ -1,0 +1,3 @@
+must_include:
+  - "rename from old.ts"
+  - "rename to new.ts"

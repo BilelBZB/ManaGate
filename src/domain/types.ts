@@ -51,10 +51,18 @@ export interface ManaResult {
   readonly lossy: boolean;
   readonly retrievable: boolean;
   readonly reducerMs?: number;
+  readonly observationVersion?: 2;
+  readonly processStatus?: "exited" | "signaled" | "timed_out" | "unknown";
+  readonly exitCode?: number | null;
+  readonly timedOut?: boolean;
+  readonly parseStatus?: "parsed" | "raw";
+  readonly diagnostics?: readonly {id: string; file?: string; line?: number; column?: number; stream: "stdout" | "stderr"; rawLine: number}[];
+  readonly gitEntries?: readonly {xy: string; path: string; original?: string}[];
 }
 
 /** Deterministic session facts that Mana is allowed to persist. */
 export interface ManaState {
+  readonly checkpoint?: { createdAt: string; goal?: string; evidence: import("../core/state/checkpoint.js").RevisionEvidence; lastBuild?: ManaState["lastBuild"] };
   readonly sessionId: string;
   readonly goal?: string;
   readonly changedFiles: readonly string[];

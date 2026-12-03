@@ -16,4 +16,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      - run: brew install ripgrep
+        if: runner.os == 'macOS'
+      - run: command -v rg || sudo apt-get install -y ripgrep
+        if: runner.os == 'Linux'
       - run: npm run check

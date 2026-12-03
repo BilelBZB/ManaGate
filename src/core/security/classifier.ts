@@ -67,15 +67,26 @@ export function isAllowedViaMcp(command: ParsedCommand): boolean {
   if (classifyCommand(command) !== "NORMAL") return false;
 
   if (["mvn", "mvnw", "mvnw.cmd"].includes(base)) {
+    if (command.args.some(arg => arg.startsWith("-") && !["-B","-q","-o","--offline","--batch-mode","-ntp"].includes(arg))) return false;
     const positional = command.args.filter((arg) => !arg.startsWith("-"));
     return positional.length > 0 && positional.every((goal) => SAFE_MAVEN_GOALS.has(goal));
   }
 
-  if (base === "rg" || base === "rg.exe") return true;
+  if (base === "rg" || base === "rg.exe") {
+    const allowed = new Set(["-n","-i","-F","-l","-w","--line-number","--ignore-case","--fixed-strings"]);
+    return command.args.some(arg => !arg.startsWith("-"))
+      && command.args.every(arg => !arg.startsWith("-") || allowed.has(arg));
+  }
 
   if (base === "git" || base === "git.exe") {
-    const subcommand = command.args.find((arg) => !arg.startsWith("-"))?.toLowerCase();
-    return ["status", "diff", "log", "show", "rev-parse"].includes(subcommand ?? "");
+    const [subcommand, ...args] = command.args;
+    const allowed: Record<string, readonly string[]> = {
+      status:["--porcelain","--porcelain=v1","--short","-s","-z","--branch"],
+      diff:["--stat","--name-only","--cached","--no-ext-diff","--no-textconv"],
+      log:["-1","--oneline","--no-decorate"], show:["--stat","--oneline","HEAD"],
+      "rev-parse":["HEAD","--show-toplevel","--abbrev-ref"],
+    };
+    return !!subcommand && Object.hasOwn(allowed,subcommand) && args.every(a => allowed[subcommand]!.includes(a));
   }
 
   return false;

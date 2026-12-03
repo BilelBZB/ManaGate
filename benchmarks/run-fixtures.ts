@@ -5,6 +5,8 @@ import path from "node:path";
 import { parse } from "yaml";
 import type { CommandExecution } from "../src/domain/types.js";
 import { reduceMaven } from "../src/reducers/maven/reducer.js";
+import { reduceLiquibase } from "../src/reducers/liquibase/reducer.js";
+import { reduceDeveloperTool } from "../src/reducers/developer-tools.js";
 
 interface CriticalFixture {
   must_include?: string[];
@@ -15,7 +17,7 @@ interface CriticalFixture {
 }
 
 interface FixtureConfig {
-  kind: "maven";
+  kind: "maven" | "liquibase" | "typescript" | "angular" | "npm" | "docker" | "postgresql" | "git";
   reports?: "fresh" | "stale" | "none";
   timed_out?: boolean;
 }
@@ -91,7 +93,7 @@ async function collectWorkspaceEvidence(directory: string): Promise<string> {
   return evidence;
 }
 
-async function runMavenFixture(sourceDir: string, config: FixtureConfig): Promise<{ reduced: string; evidence: string; rawTokens: number; returnedTokens: number; reducerMs: number }> {
+async function runFixture(sourceDir: string, config: FixtureConfig): Promise<{ reduced: string; evidence: string; rawTokens: number; returnedTokens: number; reducerMs: number }> {
   const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "mana-bench-"));
   const workspace = path.join(tempRoot, "workspace");
   await fs.mkdir(workspace, { recursive: true });
@@ -125,7 +127,7 @@ async function runMavenFixture(sourceDir: string, config: FixtureConfig): Promis
     id: "BENCH01",
     sessionId: "SBENCH",
     source: "internal",
-    executable: "mvn",
+    executable: config.kind === "maven" ? "mvn" : config.kind,
     args: ["-B", "test"],
     cwd: workspace,
     exitCode: Number.parseInt(exitCodeText.trim(), 10),
@@ -141,7 +143,9 @@ async function runMavenFixture(sourceDir: string, config: FixtureConfig): Promis
   };
 
   const reducerStarted = performance.now();
-  const result = await reduceMaven(execution);
+  const result = config.kind === "maven" ? await reduceMaven(execution)
+    : config.kind === "liquibase" ? await reduceLiquibase(execution)
+    : await reduceDeveloperTool(execution, config.kind.toUpperCase());
   const reducerMs = Math.round((performance.now() - reducerStarted) * 10) / 10;
   const evidence = `${stdout}\n${stderr}\n${await collectWorkspaceEvidence(workspace)}`;
   await fs.rm(tempRoot, { recursive: true, force: true });
@@ -158,9 +162,7 @@ async function main(): Promise<void> {
     const config = parse(await fs.readFile(path.join(dir, "fixture.yaml"), "utf8")) as FixtureConfig;
     const critical = parse(await fs.readFile(path.join(dir, "critical.yaml"), "utf8")) as CriticalFixture;
 
-    let generated: { reduced: string; evidence: string; rawTokens: number; returnedTokens: number; reducerMs: number };
-    if (config.kind === "maven") generated = await runMavenFixture(dir, config);
-    else throw new Error(`Unsupported fixture kind: ${(config as { kind?: string }).kind ?? "unknown"}`);
+    const generated = await runFixture(dir, config);
 
     const validation = validateFixture(generated.evidence, generated.reduced, critical);
     if (validation.failures.length > 0) {

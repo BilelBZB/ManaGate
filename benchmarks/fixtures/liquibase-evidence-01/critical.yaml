@@ -1,0 +1,4 @@
+must_include:
+  - "SQLSTATE 23505"
+  - "orders.xml::42::test"
+  - "duplicate key"

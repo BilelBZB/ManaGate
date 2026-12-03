@@ -77,7 +77,7 @@ export async function collectSessionStats(sessionId: string, store = new ResultS
     mcpRetrievalCount = 0;
   }
 
-  const savedTokens = Math.max(rawTokens - returnedTokens, 0);
+  const savedTokens = rawTokens - returnedTokens;
   return {
     sessionId,
     executions,

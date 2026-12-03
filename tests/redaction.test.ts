@@ -37,6 +37,14 @@ test("never emits a long PEM private key even when it exceeds overlap", async ()
   assert.match(output, /after/);
 });
 
+test("redacts a token that straddles the rolling emission boundary", async () => {
+  const token = "ghp_" + "Z".repeat(36);
+  const output = await run(["prefix\n" + token.slice(0,20), token.slice(20) + " ".repeat(110), "\ntail"]);
+  assert.equal(output.includes(token),false);
+  assert.match(output,/prefix\n\[REDACTED\]/);
+  assert.match(output,/tail$/);
+});
+
 test("redacts credentials embedded in database URIs", async () => {
   const output = await run(["postgresql://alice:super-secret@example.test/db"]);
   assert.equal(output.includes("super-secret"), false);

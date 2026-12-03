@@ -1,0 +1,1 @@
+ERROR: SQLSTATE 23505 duplicate key violates unique constraint test_pk

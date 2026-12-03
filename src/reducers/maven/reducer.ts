@@ -4,6 +4,7 @@ import { XMLParser, XMLValidator } from "fast-xml-parser";
 import type { CommandExecution, ManaResult, ResultStatus } from "../../domain/types.js";
 import { countTokens } from "../../core/metrics/tokenizer.js";
 import { readExecutionOutput } from "../../core/process/runner.js";
+import { redactSensitiveText } from "../../core/redaction/value.js";
 
 interface FailedCase {
   readonly id: string;
@@ -192,7 +193,7 @@ export async function reduceMaven(execution: CommandExecution): Promise<ManaResu
   }
 
   lines.push(`result=${execution.id}`);
-  const text = lines.join("\n");
+  const text = redactSensitiveText(lines.join("\n"));
   return {
     resultId: execution.id,
     sessionId: execution.sessionId,

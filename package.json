@@ -29,22 +29,26 @@
     "node": ">=22"
   },
   "dependencies": {
+    "@lezer/java": "1.2.1",
     "@modelcontextprotocol/sdk": "^1.17.0",
     "fast-xml-parser": "^5.2.5",
     "gpt-tokenizer": "^3.0.1",
+    "typescript": "5.9.3",
     "yaml": "^2.8.1",
     "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/node": "^24.3.0",
-    "tsx": "^4.20.5",
-    "typescript": "^5.9.2"
+    "tsx": "^4.20.5"
   },
   "files": [
     "dist",
     "README.md",
     "docs",
     "references/upstream/snapshots/public-apis/README.md",
+    "references/upstream/snapshots/ecc/skills/**/SKILL.md",
+    "references/upstream/snapshots/anthropic-skills/skills/webapp-testing/SKILL.md",
+    "references/upstream/snapshots/claude-plugins/plugins/code-review/commands/code-review.md",
     "references/upstream/snapshots/**/LICENSE*",
     "references/upstream/snapshots/**/NOTICE"
   ]

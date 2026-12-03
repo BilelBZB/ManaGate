@@ -34,6 +34,10 @@ export async function resolveSessionId(
   idleMs = DEFAULT_IDLE_MS,
   hookInput = "",
 ): Promise<string> {
+  if (process.env.MANA_MISSION_ID) {
+    const {missionSession}=await import("../bridge/service.js");
+    return missionSession(cwd,process.env.MANA_MISSION_ID);
+  }
   if (process.env.MANA_SESSION_ID) return validateExplicitSessionId(process.env.MANA_SESSION_ID);
   const hookId = resolveHookSessionId(hookInput);
   if (hookId) return deriveHookSessionId(cwd, hookId);
@@ -60,7 +64,7 @@ export async function resolveSessionId(
       && now - lastUsed <= idleMs;
 
     const next: SessionPointer = {
-      id: reusable && current ? current.id : `S${createShortId(7)}`,
+      id: reusable && current ? validateExplicitSessionId(current.id) : `S${createShortId(7)}`,
       cwd: resolvedCwd,
       lastUsedAt: new Date(now).toISOString(),
     };

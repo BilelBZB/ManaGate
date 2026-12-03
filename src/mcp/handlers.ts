@@ -1,4 +1,5 @@
 import path from "node:path";
+import { promises as fs } from "node:fs";
 import { executeManaCommand } from "../core/execution/execute.js";
 import { aroundResult, grepResult } from "../core/retrieval/read.js";
 import { classifyCommand, isAllowedViaMcp, isPathWithinRoot, isSafeMcpExecutablePath } from "../core/security/classifier.js";
@@ -59,6 +60,21 @@ export class ManaMcpService {
       return this.error("MANA_REFUSED_NOT_ALLOWLISTED: command is outside the v0.1 MCP allow-list; use the normal shell path.");
     }
 
+    const root = await fs.realpath(this.root);
+    parsed.cwd = await fs.realpath(parsed.cwd);
+    if (!isPathWithinRoot(root, parsed.cwd)) return this.error("MANA_REFUSED_OUTSIDE_ROOT: resolved cwd");
+    if (/[\\/]/.test(parsed.executable)) {
+      const wrapper = await fs.realpath(path.resolve(parsed.cwd,parsed.executable));
+      if (!isPathWithinRoot(root,wrapper)) return this.error("MANA_REFUSED_EXECUTABLE_PATH: resolved wrapper");
+      parsed.executable = wrapper;
+    }
+    if (["rg","rg.exe"].includes(parsed.executable.toLowerCase())) {
+      const positionals = parsed.args.filter(arg => !arg.startsWith("-"));
+      for (const arg of positionals.slice(1)) {
+        const real = await fs.realpath(path.resolve(parsed.cwd,arg)).catch(()=>"");
+        if (!real || !isPathWithinRoot(root,real)) return this.error("MANA_REFUSED_OUTSIDE_ROOT: search path");
+      }
+    }
     const sessionId = await resolveSessionId(parsed.cwd, this.store.getHome());
     this.activeSessionId = sessionId;
     const outcome = await executeManaCommand(parsed, {

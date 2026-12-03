@@ -12,7 +12,8 @@ export function isLiquibase(command: ParsedCommand): boolean {
 /** Reports the process exit independently from the content of Liquibase messages. */
 export async function reduceLiquibase(execution: CommandExecution): Promise<ManaResult> {
   const { stdout, stderr } = await readExecutionOutput(execution);
-  const status: ResultStatus = execution.timedOut || execution.exitCode === null ? "UNKNOWN" : execution.exitCode === 0 ? "PASS" : "FAIL";
+  const status: ResultStatus = execution.timedOut || execution.exitCode === null ? "UNKNOWN"
+    : execution.exitCode !== 0 ? "FAIL" : stdout.trim() || stderr.trim() ? "PASS" : "UNKNOWN";
   const compact = compactLiquibase(stdout, stderr, status !== "PASS");
   const body = compact.retained.map(({line, text}) => `stdout:${line}: ${text}`).join("\n");
   const candidate = [`[MANA LIQUIBASE] status=${status} exit_code=${execution.exitCode ?? "unknown"}`,

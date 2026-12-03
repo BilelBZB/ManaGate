@@ -78,7 +78,10 @@ export class StreamingRedactor extends Transform {
       }
 
       if (this.buffer.length <= this.overlapChars) return;
-      const emitLength = this.buffer.length - this.overlapChars;
+      // Emit complete lines only. Splitting a token at the overlap boundary
+      // lets each half appear benign when the redaction expressions run.
+      const emitLength = this.buffer.lastIndexOf("\n", this.buffer.length - this.overlapChars) + 1;
+      if (emitLength === 0) return;
       this.push(redactSensitiveText(this.buffer.slice(0, emitLength)));
       this.buffer = this.buffer.slice(emitLength);
       return;

@@ -30,8 +30,19 @@ Usage:
   mana coverage <codex|claude> <jsonl-file-or-directory>
   mana state
   mana state goal <text|--clear>
+  mana state checkpoint [files...]
+  mana state resume
+  mana skills search <terms>
+  mana skills show <id>
+  mana bridge import <mission.md|mission.json|delta.json>
+  mana bridge export <id> <md|json> [version]
+  mana bridge diff <id> <base-version> [target-version]
+  mana bridge context <id> <query>
+  mana bridge report <id> [result-id...]
   mana session hook                  # JSON on stdin; prints a scoped session ID
   mana graph validate <graph.json>
+  mana graph index
+  mana graph search <query> [limit]
   mana graph query <graph.json> <query> [limit]
   mana tools search <query> [catalog.md] [limit]
 `);
@@ -41,6 +52,31 @@ Usage:
 async function main(): Promise<void> {
   const [subcommand, ...rest] = process.argv.slice(2);
   const cwd = process.cwd();
+  if (subcommand === "bridge") {
+    const {ManaBridge}=await import("../core/bridge/service.js");
+    const {decodeTransfer,serializeMission}=await import("../core/bridge/mission.js");
+    const bridge=new ManaBridge(cwd);
+    const [operation,id,arg,version]=rest;
+    if (!id) usage();
+    if (operation === "import") console.log(JSON.stringify(await bridge.import(decodeTransfer(await readLocalText(id,256*1024)))));
+    else if (operation === "export" && (arg==="md" || arg==="json")) {
+      process.stdout.write(serializeMission(await bridge.revision(id,version===undefined?undefined:Number(version)),arg));
+    } else if (operation === "diff" && arg) {
+      const {payload,metrics}=await bridge.diff(id,Number(arg),version===undefined?undefined:Number(version));
+      process.stdout.write(payload);
+      console.error(JSON.stringify(metrics));
+    } else if (operation === "context" && arg) console.log(JSON.stringify(await bridge.context(id,rest.slice(2).join(" "))));
+    else if (operation === "report") console.log(JSON.stringify(await bridge.report(id,rest.slice(2))));
+    else usage();
+    return;
+  }
+  if (subcommand === "skills") {
+    const {findSkills,readSkill} = await import("../core/tools/skills.js");
+    if (rest[0] === "search") console.log(JSON.stringify(findSkills(rest.slice(1).join(" "))));
+    else if (rest[0] === "show" && rest[1]) process.stdout.write(await readSkill(rest[1]));
+    else usage();
+    return;
+  }
   if (subcommand === "session" && rest[0] === "hook") {
     let input = "";
     let bytes = 0;
@@ -55,6 +91,13 @@ async function main(): Promise<void> {
   }
   if (subcommand === "graph") {
     const [operation, file, query, limit] = rest;
+    if (operation === "index" || operation === "search") {
+      const { indexWorkspace, workspaceGraph } = await import("../core/graph/index.js");
+      if (operation === "index") console.log(JSON.stringify(await indexWorkspace(cwd)));
+      else if (file) console.log(JSON.stringify(queryGraph(await workspaceGraph(cwd),file,Number(query ?? 20))));
+      else usage();
+      return;
+    }
     if (!file || (operation !== "validate" && operation !== "query")) usage();
     const graph = parseGraph(JSON.parse(await readLocalText(file)));
     if (operation === "validate") console.log(JSON.stringify({status:"VALID", nodes:graph.nodes.length, edges:graph.edges.length}));
@@ -189,6 +232,11 @@ async function main(): Promise<void> {
 
   if (subcommand === "state") {
     const [operation, ...args] = rest;
+    if (operation === "checkpoint" || operation === "resume") {
+      const result = operation === "checkpoint" ? await stateStore.checkpoint(sessionId,cwd,args) : await stateStore.resume(sessionId,cwd);
+      console.log(JSON.stringify(result));
+      return;
+    }
     if (!operation) {
       console.log(JSON.stringify(await stateStore.read(sessionId), null, 2));
       return;

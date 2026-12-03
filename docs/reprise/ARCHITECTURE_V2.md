@@ -65,3 +65,19 @@ flowchart TD
 - TypeScript/Node 22 reste le socle. Rust/Python peuvent être intégrés si cela évite une réécriture coûteuse et si l'installation/portabilité sont démontrées ; ne pas convertir par principe.
 - Aucune compaction du contexte interne de GPT n'est présumée accessible. Les hooks doivent être vérifiés client par client ; ne pas transformer une API MCP en contournement de la sandbox.
 - La preuve de performance est la consommation totale par tâche résolue, jamais la seule réduction du texte des logs.
+
+## Mana Bridge et continuité inter-agents
+
+Mana Bridge est un adaptateur local entre la préparation métier dans ChatGPT Web et les agents de développement. Une spécification versionnée vit dans le Mini-Ledger. La clé de session dérive du chemin canonique du projet et de l’UUID de mission avec la fonction déjà adaptée d’ECC. Les observations, checkpoints et preuves de test restent dans les magasins Mana existants.
+
+Le chemin livré est Mission Markdown/JSON → import explicite → révision contrôlée par empreinte → delta → agent destinataire. Les lectures ciblées interrogent la mission, le checkpoint et Mana Graph. Le rapport associe les critères métier aux références d’exécution explicitement désignées. Les preuves techniques et l’acceptation métier ont des états distincts.
+
+| Étape | État et preuve |
+|---|---|
+| Échanges de fichiers, versionnement, delta, isolation et conflits | CLI et tests Bridge dans le dépôt |
+| Récupération Graph/Memory et rapport par mission | Commandes context et report |
+| Coût de transmission | Comparaison signée du JSON intégral et du delta en tokens o200k_base |
+| ChatGPT Web direct | Faisabilité documentée. Prochaine étape sur un workspace de test avec autorisation par projet, endpoint ou tunnel dédié et opérations de lecture sélectionnées |
+| Évaluation de la continuité | Comparer les relectures, les critères effectivement validés, les conflits et le coût complet sur des missions multi-agents réelles |
+
+Voir [guide Mana Bridge](../mana-bridge.md), [matrice des sources](INTEGRATION_MATRIX.md) et [mesures de reprise](VALIDATION_WINDOWS.md).

@@ -5,8 +5,11 @@ import type { ManaResult, ManaState } from "../../domain/types.js";
 import { withFileLock } from "../locking/file-lock.js";
 import { getManaHome } from "../storage/paths.js";
 import { redactSensitiveText } from "../redaction/value.js";
+import { revisionEvidence } from "./checkpoint.js";
+import { missionHash, type MissionDocument } from "../bridge/mission.js";
 
 interface StoredState extends ManaState {
+  readonly missions?: MissionDocument[];
   readonly emission: {
     readonly lastHash?: string;
     readonly sinceFull: number;
@@ -52,6 +55,50 @@ export class SessionStateStore {
   public async read(sessionId: string): Promise<ManaState> {
     const stored = await this.readStored(sessionId);
     return this.publicState(stored);
+  }
+
+  /** One mission per workspace-scoped ledger. General state reads exclude its specifications. */
+  public async missionHistory(sessionId: string) {
+    return (await this.readStored(sessionId)).missions ?? [];
+  }
+
+  /** Serialize spec updates with the same lock used by goals, execution facts and checkpoints. */
+  public async putMission(sessionId: string, doc: MissionDocument, expected?: string) {
+    return withFileLock(this.lockPath(sessionId), async () => {
+      const state=await this.readStored(sessionId);
+      const history=state.missions ?? [];
+      const last=history.at(-1);
+      const hash=missionHash(doc);
+      if (last && missionHash(last)===hash) return {version:last.version,hash,created:false};
+      if (last) {
+        if (last.id!==doc.id || missionHash(last)!==(expected??doc.parent) || doc.version<=last.version
+          || (!expected && doc.version!==last.version+1)) throw new Error("Mission conflict: reload the latest revision");
+      } else if (doc.version!==1 || doc.parent || expected) throw new Error("Import the initial version first");
+      if(history.length>=256) throw new Error("Mission revision limit reached");
+      await this.writeStored({...state,missions:[...history,doc],revision:state.revision+1});
+      return {version:doc.version,hash,created:true};
+    });
+  }
+
+  /** Save a deterministic snapshot of explicit facts in the existing session ledger. */
+  public async checkpoint(sessionId: string, cwd: string, files: readonly string[]) {
+    return withFileLock(this.lockPath(sessionId), async () => {
+      const current = await this.readStored(sessionId);
+      const checkpoint = {createdAt:new Date().toISOString(), goal:current.goal, lastBuild:current.lastBuild,
+        evidence:await revisionEvidence(cwd,files)};
+      await this.writeStored({...current, revision:current.revision+1, checkpoint});
+      return checkpoint;
+    });
+  }
+
+  /** Report branch, commit and selected file drift before reusing saved facts. */
+  public async resume(sessionId: string, cwd: string) {
+    const {checkpoint} = await this.readStored(sessionId);
+    if (!checkpoint) throw new Error("No checkpoint in this session");
+    const saved=checkpoint.evidence;
+    const now=await revisionEvidence(cwd,Object.keys(saved.files));
+    const changedFiles=Object.keys(saved.files).filter(file=>saved.files[file]!==now.files[file]);
+    return {checkpoint, stale:saved.branch!==now.branch || saved.commit!==now.commit || changedFiles.length>0, changedFiles};
   }
 
   /** Stores an optional human-supplied goal. No agent inference is persisted here. */
@@ -130,6 +177,8 @@ export class SessionStateStore {
       return {
         sessionId,
         goal: parsed.goal,
+        checkpoint: parsed.checkpoint,
+        missions: parsed.missions,
         changedFiles: Array.isArray(parsed.changedFiles) ? parsed.changedFiles : [],
         lastBuild: parsed.lastBuild,
         revision: typeof parsed.revision === "number" ? parsed.revision : 0,
@@ -145,7 +194,7 @@ export class SessionStateStore {
     const file = this.statePath(state.sessionId);
     await fs.mkdir(path.dirname(file), { recursive: true });
     const temp = `${file}.${process.pid}.tmp`;
-    await fs.writeFile(temp, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+    await fs.writeFile(temp, `${JSON.stringify(state, null, 2)}\n`, {encoding:"utf8",mode:0o600});
     await fs.rename(temp, file);
   }
 
@@ -153,6 +202,7 @@ export class SessionStateStore {
     return {
       sessionId: state.sessionId,
       goal: state.goal,
+      checkpoint: state.checkpoint,
       changedFiles: state.changedFiles,
       lastBuild: state.lastBuild,
       revision: state.revision,

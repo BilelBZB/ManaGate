@@ -6,6 +6,7 @@ import { isMaven, prepareMaven } from "../../strategies/maven.js";
 import { reduceGeneric } from "../../reducers/generic/reducer.js";
 import { isLiquibase, reduceLiquibase } from "../../reducers/liquibase/reducer.js";
 import { finalizeResult } from "../result/finalize.js";
+import { developerTool, reduceDeveloperTool } from "../../reducers/developer-tools.js";
 
 export interface ExecuteOptions {
   readonly sessionId: string;
@@ -49,11 +50,17 @@ export async function executeManaCommand(command: ParsedCommand, options: Execut
   });
 
   const reducerStarted = performance.now();
+  const tool = developerTool(prepared);
   const baseReduced = isMaven(prepared)
     ? await (await import("../../reducers/maven/reducer.js")).reduceMaven(execution)
-    : isLiquibase(prepared) ? await reduceLiquibase(execution) : await reduceGeneric(execution);
-  const reduced = {
+    : isLiquibase(prepared) ? await reduceLiquibase(execution)
+    : tool ? await reduceDeveloperTool(execution, tool) : await reduceGeneric(execution);
+  const reduced: ManaResult = {
     ...baseReduced,
+    observationVersion: 2,
+    processStatus: execution.timedOut ? "timed_out" : execution.signal ? "signaled" : execution.exitCode !== null ? "exited" : "unknown",
+    exitCode: execution.exitCode,
+    timedOut: execution.timedOut,
     reducerMs: Math.round((performance.now() - reducerStarted) * 10) / 10,
   };
   const result = await finalizeResult(reduced, store);

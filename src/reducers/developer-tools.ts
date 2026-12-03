@@ -1,0 +1,85 @@
+import { stripVTControlCharacters } from "node:util";
+import type { CommandExecution, ManaResult, ParsedCommand } from "../domain/types.js";
+import { countTokens } from "../core/metrics/tokenizer.js";
+import { readExecutionOutput } from "../core/process/runner.js";
+
+const kinds = new Map(Object.entries({
+  tsc: "TYPESCRIPT", ng: "ANGULAR", npm: "NPM", psql: "POSTGRESQL", docker: "DOCKER", git: "GIT",
+}));
+
+/** Match explicit binaries without rewriting arguments or dispatching a shell. */
+export function developerTool(command: ParsedCommand): string | undefined {
+  const name = command.executable.split(/[\\/]/).pop()?.toLowerCase().replace(/\.(cmd|exe|bat)$/, "");
+  return kinds.get(name ?? "");
+}
+
+// RTK src/cmds/js/tsc_cmd.rs: default, --pretty and fileless diagnostics.
+const compilerFormats = [
+  /^(.+?)\((\d+),(\d+)\):\s+(error|warning)\s+((?:TS|NG)\d+):\s+(.+)$/i,
+  /^(.+?):(\d+):(\d+)\s+-\s+(error|warning)\s+((?:TS|NG)\d+):\s+(.+)$/i,
+];
+
+/** Keep exact diagnostic IDs, compiler locations and redacted RAW line references. */
+export function compilerDiagnostics(raw: string, stream: "stdout" | "stderr") {
+  type Diagnostic = NonNullable<ManaResult["diagnostics"]>[number];
+  return stripVTControlCharacters(raw).split(/\r?\n/).flatMap<Diagnostic>((line, index) => {
+    for (const format of compilerFormats) {
+      const m = format.exec(line);
+      if (m) return [{file: m[1], line: Number(m[2]), column: Number(m[3]), id: m[5]!, stream, rawLine: index + 1}];
+    }
+    const global = /^(error|warning)\s+((?:TS|NG)\d+):\s+(.+)$/i.exec(line);
+    return global ? [{file: undefined, line: undefined, column: undefined, id: global[2]!, stream, rawLine: index + 1}] : [];
+  });
+}
+
+/** Parse git status --porcelain=v1 -z. Rename/copy records have a second raw pathname. */
+export function porcelainEntries(raw: string) {
+  const entries: {xy: string; path: string; original?: string}[] = [];
+  if (!raw) return entries;
+  const parts = raw.split("\0");
+  if (parts.pop() !== "") return undefined;
+  for (let i = 0; i < parts.length; i++) {
+    const record = parts[i]!;
+    if (!/^[ MADRCUT?!]{2} [\s\S]+$/.test(record)) return undefined;
+    const xy = record.slice(0, 2);
+    const original = /[RC]/.test(xy) ? parts[++i] : undefined;
+    if (/[RC]/.test(xy) && !original) return undefined;
+    entries.push({xy, path: record.slice(3), original});
+  }
+  return entries;
+}
+
+function compactRuns(raw: string): string {
+  const lines = raw.split(/\r?\n/);
+  const compact: string[] = [];
+  for (let start = 0; start < lines.length;) {
+    let end = start + 1;
+    while (end < lines.length && lines[end] === lines[start]) end++;
+    compact.push(end === start + 1 ? lines[start]! : lines[start] + " [repeated " + (end - start) + " times]");
+    start = end;
+  }
+  return compact.join("\n");
+}
+
+/** Fold adjacent identical output only when the encoded observation becomes smaller. */
+export async function reduceDeveloperTool(execution: CommandExecution, kind: string): Promise<ManaResult> {
+  const {stdout, stderr} = await readExecutionOutput(execution);
+  const status = execution.timedOut || execution.exitCode === null ? "UNKNOWN" : execution.exitCode ? "FAIL" : "PASS";
+  const compiler = kind === "TYPESCRIPT" || kind === "ANGULAR";
+  const diagnostics = compiler ? [...compilerDiagnostics(stdout, "stdout"), ...compilerDiagnostics(stderr, "stderr")] : undefined;
+  const porcelain = kind === "GIT" && execution.args[0] === "status" && execution.args.includes("-z")
+    && !execution.args.some(arg => arg.startsWith("--porcelain=v2"));
+  const entries = porcelain ? porcelainEntries(stdout) : undefined;
+  const framed = (out: string, err: string) => [
+    "[" + kind + "] process_status=" + status + " exit_code=" + (execution.exitCode ?? "unknown") + " timed_out=" + execution.timedOut,
+    out, err && "stderr:\n" + err, "result=" + execution.id,
+  ].filter(Boolean).join("\n");
+  const printable = porcelain ? JSON.stringify(stdout) : stdout;
+  const full = framed(printable, stderr);
+  const compact = framed(entries ? entries.map(e => JSON.stringify(e)).join("\n") : compactRuns(printable), compactRuns(stderr));
+  const [fullTokens, compactTokens, rawTokenEstimate] = await Promise.all([countTokens(full), countTokens(compact), countTokens(stdout + "\n" + stderr)]);
+  const useCompact = compactTokens < fullTokens;
+  return {kind, status, resultId: execution.id, sessionId: execution.sessionId, text: useCompact ? compact : full,
+    rawTokenEstimate, returnedTokenEstimate: useCompact ? compactTokens : fullTokens, lossy: useCompact, retrievable: true,
+    diagnostics, parseStatus: entries || diagnostics?.length ? "parsed" : "raw", gitEntries: entries };
+}
