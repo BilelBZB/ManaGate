@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import spawn from "cross-spawn";
+import {trialFingerprint} from "./attach-stock-rollout.mjs";
 import {stockPreflight} from "./stock-preflight.mjs";
 import {armEvidence} from "./arm-evidence.mjs";
 import {createHash} from "node:crypto";
@@ -48,13 +49,19 @@ for(const model of ["gpt-6.2-sol","gpt-6.2-astra"])for(const [i,order] of orders
   const evidence=path.join(trial,".mana");await fs.mkdir(evidence);
   const env={...process.env,MANA_BENCH_NATIVE:process.env.MANA_BENCH_NATIVE,MANA_BENCH_ARM:arm,MANA_BENCH_MAVEN_CACHE:seed,MANA_BENCH_CLI:path.join(project,"dist/cli/index.js"),MANA_BENCH_RTK:rtk,MANA_HOME:evidence,
     MANA_CONTEXT_ID:path.basename(trial),RTK_DB_PATH:path.join(evidence,"rtk.db"),RTK_RECALL_DB:path.join(evidence,"recall.db")};
-  const settings=Object.fromEntries(Object.entries(env).filter(([k])=>k.startsWith("MANA_")||k.startsWith("RTK_")).filter(([k])=>["MANA_BENCH_NATIVE","MANA_BENCH_ARM","MANA_BENCH_CLI","MANA_BENCH_RTK","MANA_HOME","MANA_CONTEXT_ID","RTK_DB_PATH","RTK_RECALL_DB"].includes(k)));
+  if(operational){delete env.MANA_RENDERER;delete env.MANA_MAVEN_RENDERER;}
+  if(arm==="H")env.MANA_RENDERER="native";
+  const settings=Object.fromEntries(Object.entries(env).filter(([k])=>k.startsWith("MANA_")||k.startsWith("RTK_")).filter(([k])=>["MANA_RENDERER","MANA_BENCH_NATIVE","MANA_BENCH_ARM","MANA_BENCH_CLI","MANA_BENCH_RTK","MANA_HOME","MANA_CONTEXT_ID","RTK_DB_PATH","RTK_RECALL_DB"].includes(k)));
   await fs.writeFile(path.join(evidence,"arm.json"),JSON.stringify(settings));
   const protectedFiles=[path.join(trial,".mvn/maven.config"),path.join(evidence,"arm.json")];
   const digestSettings=async()=>sha(Buffer.concat(await Promise.all(protectedFiles.map(f=>fs.readFile(f)))));
   const args=["exec","--ephemeral","-s","workspace-write","--json","-m",model,"-c",'model_reasoning_effort="low"'];
-  if(operational)args.push("--ignore-user-config");
-  if(arm==="E" || arm==="H")args.push("-c",'mcp_servers.mana.command='+JSON.stringify(process.execPath),"-c",'mcp_servers.mana.args='+JSON.stringify([env.MANA_BENCH_CLI,"mcp"]),"-c",'mcp_servers.mana.env.MANA_MCP_PROFILE="full"',"-c","mcp_servers.mana.env.MANA_HOME="+JSON.stringify(evidence));
+  if(operational && !process.argv.includes("--interactive"))args.push("--ignore-user-config");
+  if(arm==="H"){
+    const installed=path.resolve(env.MANA_BENCH_NATIVE);
+    args.push("-c","mcp_servers.mana.command="+JSON.stringify(installed),"-c",'mcp_servers.mana.args=["mcp"]',"-c",'mcp_servers.mana.env.MANA_MCP_PROFILE="full"',"-c",'mcp_servers.mana.env.MANA_RENDERER="native"',"-c","mcp_servers.mana.env.MANA_HOME="+JSON.stringify(evidence));
+  }
+  if(arm==="E")args.push("-c",'mcp_servers.mana.command='+JSON.stringify(process.execPath),"-c",'mcp_servers.mana.args='+JSON.stringify([env.MANA_BENCH_CLI,"mcp"]),"-c",'mcp_servers.mana.env.MANA_MCP_PROFILE="full"',"-c","mcp_servers.mana.env.MANA_HOME="+JSON.stringify(evidence));
   if(arm==="M" || arm==="H"){
     await fs.access(env.MANA_BENCH_NATIVE);
     if(arm==="M"){
@@ -69,14 +76,16 @@ for(const model of ["gpt-6.2-sol","gpt-6.2-astra"])for(const [i,order] of orders
   if(process.argv.includes("--interactive")){
     const options=args.slice(1).filter(x=>x!=="--ephemeral" && x!=="--json");
     console.log(JSON.stringify({trial,revision,promptSha:sha(prompt),model,arm,repeat:i+1}));
+    const startedAt=new Date().toISOString();
     const child=spawn("codex",options.concat(prompt),{cwd:trial,env,stdio:"inherit"});
     const code=await new Promise((ok,fail)=>{child.once("close",ok);child.once("error",fail);});
+    const endedAt=new Date().toISOString();
     const verify=await run(process.execPath,["benchmarks/verify-stock-extension.mjs",trial,"--share-deps"],project,env);
     const settingsIntact=await digestSettings()===settingsHash;
     const treatment=await armEvidence(arm,evidence);
     const diff=await run("git",["status","--porcelain"],trial,env);
     const changesAllowed=diff.code===0 && diff.out.trimEnd().split(/\r?\n/).filter(Boolean).every(s=>allowed.includes(s.slice(3)));
-    const row={cohort:operational?"native-alpha-1":"historic",model,effort:"low",promptSha:sha(prompt),revision,repeat:i+1,label,arm,clientExit:code,verifierExit:verify.code,settingsIntact,changesAllowed,treatment,providerTotal:null,success:code===0&&verify.code===0&&settingsIntact&&changesAllowed&&treatment.observed};
+    const row={profile:operational?profiles[label]:arm,mode:"interactive",trialSha:trialFingerprint(trial),startedAt,endedAt,wallMs:Date.parse(endedAt)-Date.parse(startedAt),cohort:operational?"native-alpha-1":"historic",model,effort:"low",promptSha:sha(prompt),revision,repeat:i+1,label,arm,clientExit:code,verifierExit:verify.code,settingsIntact,changesAllowed,treatment,providerTotal:null,success:code===0&&verify.code===0&&settingsIntact&&changesAllowed&&treatment.observed};
     const file=path.join(campaign,"results.jsonl");await fs.appendFile(file,JSON.stringify(row)+"\n");
     console.log(JSON.stringify({file,...row}));process.exitCode=row.success?0:1;break;
   }

@@ -11,7 +11,7 @@ const config=existsSync(local)?JSON.parse(readFileSync(local,"utf8")):{};
 if((config.MANA_BENCH_ARM??process.env.MANA_BENCH_ARM)==="B"){
   const directory=path.join(root,".mana","rtk-config");mkdirSync(directory,{recursive:true});process.env.CLAUDE_CONFIG_DIR=directory;
 }
-for(const key of ["MANA_BENCH_NATIVE","MANA_BENCH_ARM","MANA_BENCH_CLI","MANA_BENCH_RTK","MANA_HOME","MANA_CONTEXT_ID","RTK_DB_PATH","RTK_RECALL_DB"])if(typeof config[key]==="string")process.env[key]=config[key];
+for(const key of ["MANA_RENDERER","MANA_BENCH_NATIVE","MANA_BENCH_ARM","MANA_BENCH_CLI","MANA_BENCH_RTK","MANA_HOME","MANA_CONTEXT_ID","RTK_DB_PATH","RTK_RECALL_DB"])if(typeof config[key]==="string")process.env[key]=config[key];
 const task=process.argv[2], arm=process.env.MANA_BENCH_ARM??"A";
 if(!Object.hasOwn(tasks,task)||!["A","B","C","D","E","F","M","H"].includes(arm))throw Error("Expected spring, angular or sql and an arm A-F");
 const [tool,args,cwd]=tasks[task];

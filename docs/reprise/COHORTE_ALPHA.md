@@ -15,7 +15,15 @@ node benchmarks/adaptive-mission.mjs --operational --interactive --cell=gpt-6.2-
 
 Remplacer le modèle, la répétition et la lettre pour chaque cellule. Le banc lance le client dans la fixture assignée avec la consigne commune et le sandbox workspace-write. M active les instructions minimales du projet. H expose le profil MCP complet. Les trois contrôles métier passent par l’adaptateur identique du projet, qui sélectionne le moteur assigné. Après clôture du client, le vérificateur indépendant applique uniquement les trois fichiers proposés à une autre copie et ajoute ses tests cachés. Le résultat de vérification est écrit dans le fichier `results.jsonl` indiqué par le banc.
 
-Pour les compteurs d’une session interactive, conserver le transcript local exact de cette session et utiliser `mana benchmark transcript <fichier.jsonl>`. Associer son SHA-256 à la ligne du vérificateur correspondant au modèle, à la cellule et à la fixture. Une cellule sans compteur fournisseur ou sans traitement observé reste incomplète. Les traces brutes restent locales. Les lectures, appels, relances et récupérations font partie de l’analyse de couverture. Les tokens cachés et de raisonnement constituent des sous-ensembles des totaux fournisseur. Les estimations de sorties Mana sont mesurées à part.
+Dans cette recette, le client interactif conserve la configuration utilisateur et les approbations habituelles. Garder la même configuration et les mêmes outils de base pour toute la répétition. Le banc réserve `--ignore-user-config` au sous-programme `codex exec`, qui accepte cette option. Le profil H utilise le serveur MCP et le rendu natif du paquet installé. Distinguer les cellules interactives des cellules non interactives dans toute comparaison.
+
+Après la fermeture du client, rattacher le rollout local exact de la session au fichier de la cellule.
+
+```powershell
+node benchmarks/attach-stock-rollout.mjs <results.jsonl> <rollout.jsonl>
+```
+
+Le rattachement vérifie le projet, l’heure de démarrage, la consigne exacte, le modèle, l’effort et l’empreinte du transcript. Il crée `results.metered.jsonl` à côté du résultat initial. Ce fichier contient les compteurs fournisseur, les marqueurs de compaction et le résultat du vérificateur. Un échec métier reste inscrit avec ses compteurs. Une trace ne permettant pas de confirmer l’identité de la mission ou les compteurs laisse la cellule incomplète. Les traces brutes restent locales. Les tokens cachés et de raisonnement sont des sous-ensembles des totaux. `mana benchmark transcript <fichier.jsonl>` permet également d’inspecter les compteurs pris isolément.
 
 ## Première tentative
 
