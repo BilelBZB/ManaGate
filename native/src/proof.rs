@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 type Error = Box<dyn std::error::Error>;
 const DISK_LIMIT: usize = 64 * 1024 * 1024;
@@ -85,9 +85,15 @@ pub struct Pending {
     session: String,
 }
 impl Pending {
-    pub fn open(root: &Path, session: &str, id: &str) -> io::Result<(Self, Channel, Channel)> {
+    pub fn open(root: &Path, session: &str, id: &str, deadline: Instant) -> io::Result<(Self, Channel, Channel)> {
         let dir = directory(root, session, id);
         fs::create_dir_all(dir.parent().unwrap())?;
+        // Publish the immutable lease before the result directory becomes visible to retention.
+        let lease_dir = root.join("sessions").join(session).join("leases");
+        fs::create_dir_all(&lease_dir)?;
+        let expires = SystemTime::now() + deadline.saturating_duration_since(Instant::now()) + Duration::from_secs(2*60*60);
+        let expiry_ms = expires.duration_since(UNIX_EPOCH).map_err(io::Error::other)?.as_millis();
+        create(&lease_dir.join(format!("{id}.{expiry_ms}")))?.sync_all()?;
         let mut builder = fs::DirBuilder::new();
         #[cfg(unix)]
         {

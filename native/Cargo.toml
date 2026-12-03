@@ -1,8 +1,18 @@
 [package]
-name = "mana-representation-lab"
+name = "mana-core"
 version = "0.1.0"
 edition = "2021"
 publish = false
+
+autobins = false
+
+[[bin]]
+name = "mana"
+path = "src/main.rs"
+
+[[bin]]
+name = "mana-representation-lab"
+path = "../benchmarks/native/src/main.rs"
 
 [features]
 default = ["tiktoken"]

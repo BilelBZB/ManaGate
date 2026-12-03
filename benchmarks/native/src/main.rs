@@ -1,15 +1,8 @@
 //! Experimental representation selector. Input consists exclusively of already-redacted
 //! synthetic evidence. The deployed Mana command never loads or invokes this executable.
-mod capture;
-mod cascade;
-mod explore;
-mod filters;
-mod git_diff;
+use mana_core::{capture, cascade, filters, proof, stream};
 #[cfg(feature = "prebuilt")]
-mod indexed;
-mod lifecycle;
-mod proof;
-mod stream;
+use mana_core::indexed;
 use serde::Deserialize;
 use std::io::{self, BufRead, Write};
 

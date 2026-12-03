@@ -21,9 +21,9 @@ jobs:
           node-version: 22
       - run: npm ci && npm run build
       - name: Compile isolated experimental binaries
-        working-directory: benchmarks/native
+        working-directory: native
         run: |
-          node export-policy.mjs "$RUNNER_TEMP/policy.json"
+          node ../benchmarks/native/export-policy.mjs "$RUNNER_TEMP/policy.json"
           export MANA_LAB_POLICY="$RUNNER_TEMP/policy.json"
 
           cargo test --locked --release --no-default-features --features prebuilt
@@ -32,10 +32,10 @@ jobs:
             cp "$CARGO_TARGET_DIR/release/mana-representation-lab" "$RUNNER_TEMP/$variant"
           done
       - name: Verify native source formatting
-        working-directory: benchmarks/native
+        working-directory: native
         run: |
           cargo fmt --all
-          git diff --binary -- src > "$RUNNER_TEMP/rustfmt.patch"
+          git diff --binary -- src ../benchmarks/native/src > "$RUNNER_TEMP/rustfmt.patch"
       - uses: actions/upload-artifact@v4
         with:
           name: rustfmt
@@ -44,7 +44,7 @@ jobs:
       - name: Replay identical cases
         run: |
           mkdir -p "$RUNNER_TEMP/report"
-          cp benchmarks/native/Cargo.lock "$RUNNER_TEMP/report/"
+          cp native/Cargo.lock "$RUNNER_TEMP/report/"
           rustc --version --verbose > "$RUNNER_TEMP/report/rust-version.txt"
           du -sb "$CARGO_TARGET_DIR" > "$RUNNER_TEMP/report/target-bytes.txt"
           node benchmarks/native/compare.mjs "$RUNNER_TEMP/tiktoken" "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/native.json"
@@ -68,8 +68,17 @@ jobs:
           name: native-replay
           path: ${{ runner.temp }}/report/
           retention-days: 7
+      - name: Package and test the single installed CLI
+        run: |
+          npm pack --ignore-scripts --dry-run --json > "$RUNNER_TEMP/packlist.json"
+          node benchmarks/native/alpha-package.mjs "$CARGO_TARGET_DIR/release/mana" "$RUNNER_TEMP/packlist.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alpha-linux
+          path: ${{ runner.temp }}/private-alpha/
+          retention-days: 7
       - name: Require formatted sources
-        run: git diff --exit-code -- benchmarks/native/src
+        run: git diff --exit-code -- native/src benchmarks/native/src
   windows:
     runs-on: windows-latest
     timeout-minutes: 18
@@ -98,7 +107,7 @@ jobs:
           $env:MANA_LAB_POLICY = "$env:RUNNER_TEMP\policy.json"
           node benchmarks/native/export-policy.mjs $env:MANA_LAB_POLICY
 
-          cargo build --manifest-path benchmarks/native/Cargo.toml --release --locked --no-default-features --features prebuilt
+          cargo build --manifest-path native/Cargo.toml --release --locked --no-default-features --features prebuilt
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:MANA_COMPARE_KERNEL = "$env:CARGO_TARGET_DIR\release\mana-representation-lab.exe"
           node benchmarks/native/explore-contract.mjs $env:MANA_COMPARE_KERNEL > "$env:RUNNER_TEMP/explore.json"
@@ -108,6 +117,17 @@ jobs:
           $env:MANA_BENCH_FIXTURE_LOCATOR = "$env:RUNNER_TEMP\corpus-path.txt"
           node benchmarks/architecture.mjs 20 > "$env:RUNNER_TEMP/git-windows.json"
           exit $LASTEXITCODE
+      - name: Package and test the single installed CLI
+        shell: pwsh
+        run: |
+          npm pack --ignore-scripts --dry-run --json > "$env:RUNNER_TEMP\packlist.json"
+          node benchmarks/native/alpha-package.mjs "$env:CARGO_TARGET_DIR\release\mana.exe" "$env:RUNNER_TEMP\packlist.json"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alpha-windows
+          path: ${{ runner.temp }}/private-alpha/
+          retention-days: 7
       - name: Sample Windows CLI CPU and working set on the same corpus
         run: ./benchmarks/native/windows-resources.ps1
       - uses: actions/upload-artifact@v4
@@ -135,12 +155,19 @@ jobs:
           export MANA_LAB_POLICY="$RUNNER_TEMP/policy.json" CARGO_TARGET_DIR="$RUNNER_TEMP/native-target"
           node benchmarks/native/export-policy.mjs "$MANA_LAB_POLICY"
 
-          cargo build --manifest-path benchmarks/native/Cargo.toml --locked --release --no-default-features --features prebuilt
+          cargo build --manifest-path native/Cargo.toml --locked --release --no-default-features --features prebuilt
           bin="$CARGO_TARGET_DIR/release/mana-representation-lab"
           mkdir "$RUNNER_TEMP/report"
           node benchmarks/native/explore-contract.mjs "$bin" > "$RUNNER_TEMP/report/explore.json"
           node benchmarks/native/lifecycle-contract.mjs "$bin" > "$RUNNER_TEMP/report/lifecycle.json"
           node benchmarks/native/contract.mjs "$bin" > "$RUNNER_TEMP/report/contract.json"
+          npm pack --ignore-scripts --dry-run --json > "$RUNNER_TEMP/packlist.json"
+          node benchmarks/native/alpha-package.mjs "$CARGO_TARGET_DIR/release/mana" "$RUNNER_TEMP/packlist.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alpha-macos
+          path: ${{ runner.temp }}/private-alpha/
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: native-macos

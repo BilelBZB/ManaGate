@@ -2,7 +2,7 @@
 //! The caller uses the full encoder for Unicode and expensive pieces.
 use std::collections::HashMap;
 
-const DATA: &[u8] = include_bytes!("../../../dist/core/metrics/o200k-ranks.bin");
+const DATA: &[u8] = include_bytes!("../../dist/core/metrics/o200k-ranks.bin");
 
 fn word(pos: usize) -> usize {
     u32::from_le_bytes(DATA[pos..pos + 4].try_into().unwrap()) as usize

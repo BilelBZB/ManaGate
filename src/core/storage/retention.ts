@@ -33,12 +33,33 @@ export async function pruneManaStore(home: string, policy: RetentionPolicy): Pro
   const now = Date.now();
   const maxAgeMs = policy.maxAgeDays * 86_400_000;
   const results: StoredDirectory[] = [];
+  let leasedBytes = 0;
 
   for (const session of sessions.filter((entry) => entry.isDirectory())) {
     const resultsRoot = path.join(sessionsRoot, session.name, "results");
     const entries = await fs.readdir(resultsRoot, { withFileTypes: true }).catch(() => []);
+    // Writers create an immutable lease before making their result directory visible.
+    // Listing results first ensures a concurrently discovered result also has a visible lease.
+    const leaseDir = path.join(sessionsRoot, session.name, "leases");
+    const leases = new Set<string>();
+    const markers = await fs.readdir(leaseDir, {withFileTypes:true}).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
+    for (const marker of markers) {
+      const fields = /^([0-9A-F]{8})\.(\d{13})$/.exec(marker.name);
+      if (!marker.isFile() || !fields) continue;
+      if (Number(fields[2]) > now) leases.add(fields[1]!);
+      else await fs.unlink(path.join(leaseDir, marker.name)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+      });
+    }
     for (const entry of entries.filter((item) => item.isDirectory())) {
       const full = path.join(resultsRoot, entry.name);
+      if (leases.has(entry.name)) {
+        leasedBytes += await directorySize(full);
+        continue;
+      }
       const stat = await fs.stat(full);
       if (now - stat.mtimeMs > maxAgeMs) {
         await fs.rm(full, { recursive: true, force: true });
@@ -48,7 +69,7 @@ export async function pruneManaStore(home: string, policy: RetentionPolicy): Pro
     }
   }
 
-  let total = results.reduce((sum, item) => sum + item.sizeBytes, 0);
+  let total = results.reduce((sum, item) => sum + item.sizeBytes, leasedBytes);
   results.sort((a, b) => a.mtimeMs - b.mtimeMs);
   for (const item of results) {
     if (total <= policy.maxSizeBytes) break;

@@ -22,7 +22,7 @@ jobs:
         run: |
           export MANA_LAB_POLICY="$RUNNER_TEMP/policy.json"
           node benchmarks/native/export-policy.mjs "$MANA_LAB_POLICY"
-          cargo fetch --locked --manifest-path benchmarks/native/Cargo.toml
+          cargo fetch --locked --manifest-path native/Cargo.toml
           python3 benchmarks/native/release-profiles.py "$RUNNER_TEMP/profiles.json"
       - uses: actions/upload-artifact@v4
         with:

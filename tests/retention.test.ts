@@ -21,3 +21,17 @@ test("retention removes expired results across sessions", async () => {
   assert.equal((await fs.stat(newResult)).isDirectory(), true);
   await fs.rm(home, { recursive: true, force: true });
 });
+
+test("live native receipts survive quota and age pruning and expired receipts return to normal retention", async () => {
+  const home=await fs.mkdtemp(path.join(os.tmpdir(),"mana-leases-"));
+  const session=path.join(home,"sessions","trial"),leases=path.join(session,"leases");
+  const proof=path.join(session,"results","ABCDEF01"),expired=path.join(session,"results","ABCDEF02");
+  await Promise.all([leases,proof,expired].map(p=>fs.mkdir(p,{recursive:true})));
+  await Promise.all([proof,expired].map(p=>fs.writeFile(path.join(p,"stdout.log"),"synthetic evidence")));
+  await fs.writeFile(path.join(leases,"ABCDEF01."+(Date.now()+7200000)),"");
+  await fs.writeFile(path.join(leases,"ABCDEF02."+(Date.now()-10000)),"");
+  await pruneManaStore(home,{maxAgeDays:0,maxSizeBytes:0});
+  assert.equal(await fs.readFile(path.join(proof,"stdout.log"),"utf8"),"synthetic evidence");
+  await assert.rejects(fs.stat(expired),{code:"ENOENT"});
+  assert.equal((await fs.readdir(leases)).length,1);
+});

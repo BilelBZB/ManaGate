@@ -72,6 +72,22 @@ fn collect(
         buffer.streamed,
     ))
 }
+pub fn supports_git(args: &[String]) -> bool {
+    let [sub,extra @ ..] = args else { return false; };
+    match sub.as_str() {
+            "diff" | "status" => extra.is_empty(),
+            "log" => {
+                extra.is_empty()
+                    || matches!(extra,[n] if n.strip_prefix("--max-count=").is_some_and(|v| !v.is_empty() && v.bytes().all(|c| c.is_ascii_digit())))
+            }
+            "ls-tree" => {
+                matches!(extra,[rev] if rev == "HEAD")
+                    || matches!(extra,[opt, rev] if opt == "-r" && rev == "HEAD")
+            }
+            _ => false,
+        }
+}
+
 pub fn run(
     args: &[String],
     count: impl Fn(&str) -> usize,
@@ -83,19 +99,7 @@ pub fn run(
     let search = matches!(command.as_str(), "rg" | "grep")
         && sub == "-nH"
         && matches!(extra, [literal, sep, _, path] if literal == "-F" && sep == "--" && !path.is_empty());
-    let git = command == "git"
-        && match sub.as_str() {
-            "diff" | "status" => extra.is_empty(),
-            "log" => {
-                extra.is_empty()
-                    || matches!(extra,[n] if n.strip_prefix("--max-count=").is_some_and(|v| !v.is_empty() && v.bytes().all(|c| c.is_ascii_digit())))
-            }
-            "ls-tree" => {
-                matches!(extra,[rev] if rev == "HEAD")
-                    || matches!(extra,[opt, rev] if opt == "-r" && rev == "HEAD")
-            }
-            _ => false,
-        };
+    let git = command == "git" && supports_git(&args[2..]);
     let profile =
         if ["make", "gcc"].contains(&command.as_str()) && sub == "--version" && extra.is_empty() {
             filters::route(command, std::slice::from_ref(sub))
@@ -107,14 +111,14 @@ pub fn run(
     {
         return Err("unsupported native laboratory command".into());
     }
-    let session = proof::session()?;
+    let session = if policy == "memory" { String::new() } else { proof::session()? };
     let root = std::env::var_os("MANA_HOME");
     let id = proof::id();
+    let deadline = lifecycle::deadline()?;
     let open = || {
         root.as_ref()
-            .and_then(|r| proof::Pending::open(Path::new(r), &session, &id).ok())
+            .and_then(|r| proof::Pending::open(Path::new(r), &session, &id, deadline).ok())
     };
-    let deadline = lifecycle::deadline()?;
     let mut launch = Command::new(command);
     launch
         .args(&args[2..])

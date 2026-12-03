@@ -59,7 +59,7 @@ def main():
         config = dict(env, CARGO_PROFILE_RELEASE_LTO=lto, CARGO_PROFILE_RELEASE_CODEGEN_UNITS=units,
                       CARGO_PROFILE_RELEASE_OPT_LEVEL="3", CARGO_PROFILE_RELEASE_PANIC="unwind",
                       CARGO_INCREMENTAL="0", CARGO_TARGET_DIR=str(target))
-        build[name] = timed(["cargo","build","--manifest-path","benchmarks/native/Cargo.toml",
+        build[name] = timed(["cargo","build","--manifest-path","native/Cargo.toml",
                              "--release","--locked","--no-default-features","--features","prebuilt"],
                              ROOT,config,sys.stderr)
         binary = target/"release"/"mana-representation-lab"

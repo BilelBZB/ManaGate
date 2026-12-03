@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {pruneManaStore} from "../../dist/core/storage/retention.js";
 import {spawn,spawnSync} from "node:child_process";
 import {setTimeout as delay} from "node:timers/promises";
 import fs from "node:fs/promises";
@@ -30,6 +31,7 @@ const results=await Promise.all(probes.map(async([name,early,cancel])=>{
   const closed=new Promise((resolve,reject)=>{child.once("close",resolve);child.once("error",reject);});
   for(let i=0;i<100 && !await fs.stat(ready).catch(()=>null);i++)await delay(20);
   assert.ok(await fs.stat(ready).catch(()=>null),name+" descendant did not start: "+stderr);
+  await pruneManaStore(home,{maxAgeDays:0,maxSizeBytes:0});
   if(cancel)assert.equal(child.kill("SIGTERM"),true);
   assert.equal(await closed,cancel?130:124,name+" "+stderr);
   assert.ok(stderr.includes("SQLSTATE 42P01 token=[REDACTED]"),name+" diagnostic: "+JSON.stringify(stderr));
@@ -40,6 +42,10 @@ const results=await Promise.all(probes.map(async([name,early,cancel])=>{
 }));
 const dir=path.join(home,"sessions","LIFECYCLE","results");
 const metadata=await Promise.all((await fs.readdir(dir)).map(async id=>JSON.parse(await fs.readFile(path.join(dir,id,"metadata.json"),"utf8"))));
+for(const m of metadata){
+  const recall=spawnSync(binary,["recall",m.id,"stderr"],{env,encoding:"utf8"});
+  assert.equal(recall.status,0,recall.stderr);assert.ok(recall.stdout.includes("SQLSTATE 42P01 token=[REDACTED]"));
+}
 assert.equal(metadata.filter(m=>m.timedOut&&m.exitCode===124).length,2);
 assert.equal(metadata.filter(m=>m.cancelled&&m.exitCode===130).length,results.includes("cancel")?1:0);
 console.log(JSON.stringify({os:process.platform,probes:results,proofs:metadata.length},null,2));
