@@ -1,6 +1,7 @@
 import {timed,recordTime} from "./profile.js";
 type TokenizerModule = typeof import("gpt-tokenizer/encoding/o200k_base");
 
+const ordinaryText={disallowedSpecial:new Set<string>()};
 let tokenizerPromise: Promise<TokenizerModule> | undefined;
 
 /** Lazy-loads the relatively heavy BPE tables only after a command has completed. */
@@ -17,7 +18,13 @@ function tokenizer(): Promise<TokenizerModule> {
  * truth for the final A/B benchmark.
  */
 export async function countTokens(text: string): Promise<number> {
+  if(process.env.MANA_CONTEXT_MODE==="minimal" && !tokenizerPromise){
+    const {countIndexedTokens}=await import("./indexed-tokens.js");
+    const value=await timed("tokenizer.indexed",()=>countIndexedTokens(text));
+    if(value!==undefined)return value;
+  }
   const module = await tokenizer();
-  if(!process.env.MANA_PROFILE_FILE)return module.countTokens(text);
-  const start=performance.now(),tokens=module.countTokens(text);recordTime("tokenizer.encode",performance.now()-start);return tokens;
+  const options=text.includes("<|")?ordinaryText:undefined;
+  if(!process.env.MANA_PROFILE_FILE)return module.countTokens(text,options);
+  const start=performance.now(),tokens=module.countTokens(text,options);recordTime("tokenizer.encode",performance.now()-start);return tokens;
 }

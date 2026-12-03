@@ -1,0 +1,167 @@
+{
+  "scope": "Cold child process, identical serialized fixture texts in both modes. Worker timing includes reading stdin. Mixed corpus includes Unicode. Oversize pieces and texts exercise fallback.",
+  "rows": [
+    {
+      "corpus": "ascii",
+      "mode": "auto",
+      "inputs": 281,
+      "mismatches": 0,
+      "processWallMs": 362.6538,
+      "workerWallMs": 173.34320000000002,
+      "peakRssBytes": 104665088
+    },
+    {
+      "corpus": "ascii",
+      "mode": "minimal",
+      "inputs": 281,
+      "mismatches": 0,
+      "processWallMs": 249.11550000000005,
+      "workerWallMs": 82.84909999999999,
+      "peakRssBytes": 59969536
+    },
+    {
+      "corpus": "ascii",
+      "mode": "minimal",
+      "inputs": 281,
+      "mismatches": 0,
+      "processWallMs": 249.09349999999995,
+      "workerWallMs": 87.85420000000002,
+      "peakRssBytes": 59883520
+    },
+    {
+      "corpus": "ascii",
+      "mode": "auto",
+      "inputs": 281,
+      "mismatches": 0,
+      "processWallMs": 380.7974999999999,
+      "workerWallMs": 210.87900000000002,
+      "peakRssBytes": 104693760
+    },
+    {
+      "corpus": "ascii",
+      "mode": "auto",
+      "inputs": 281,
+      "mismatches": 0,
+      "processWallMs": 339.4954,
+      "workerWallMs": 160.8351,
+      "peakRssBytes": 104742912
+    },
+    {
+      "corpus": "ascii",
+      "mode": "minimal",
+      "inputs": 281,
+      "mismatches": 0,
+      "processWallMs": 217.13049999999998,
+      "workerWallMs": 61.726400000000005,
+      "peakRssBytes": 59772928
+    },
+    {
+      "corpus": "mixed",
+      "mode": "auto",
+      "inputs": 302,
+      "mismatches": 0,
+      "processWallMs": 342.9249,
+      "workerWallMs": 181.29819999999998,
+      "peakRssBytes": 105107456
+    },
+    {
+      "corpus": "mixed",
+      "mode": "minimal",
+      "inputs": 302,
+      "mismatches": 0,
+      "processWallMs": 272.63560000000007,
+      "workerWallMs": 104.30190000000002,
+      "peakRssBytes": 60301312
+    },
+    {
+      "corpus": "mixed",
+      "mode": "minimal",
+      "inputs": 302,
+      "mismatches": 0,
+      "processWallMs": 247.2494999999999,
+      "workerWallMs": 77.37710000000001,
+      "peakRssBytes": 61169664
+    },
+    {
+      "corpus": "mixed",
+      "mode": "auto",
+      "inputs": 302,
+      "mismatches": 0,
+      "processWallMs": 366.08060000000023,
+      "workerWallMs": 193.8513,
+      "peakRssBytes": 105590784
+    },
+    {
+      "corpus": "mixed",
+      "mode": "auto",
+      "inputs": 302,
+      "mismatches": 0,
+      "processWallMs": 363.59929999999986,
+      "workerWallMs": 194.9239,
+      "peakRssBytes": 105963520
+    },
+    {
+      "corpus": "mixed",
+      "mode": "minimal",
+      "inputs": 302,
+      "mismatches": 0,
+      "processWallMs": 230.39120000000003,
+      "workerWallMs": 88.274,
+      "peakRssBytes": 61038592
+    },
+    {
+      "corpus": "fallback",
+      "mode": "auto",
+      "inputs": 3,
+      "mismatches": 0,
+      "processWallMs": 413.6060000000002,
+      "workerWallMs": 249.3525,
+      "peakRssBytes": 102891520
+    },
+    {
+      "corpus": "fallback",
+      "mode": "minimal",
+      "inputs": 3,
+      "mismatches": 0,
+      "processWallMs": 412.6327000000001,
+      "workerWallMs": 243.85539999999997,
+      "peakRssBytes": 105963520
+    },
+    {
+      "corpus": "fallback",
+      "mode": "minimal",
+      "inputs": 3,
+      "mismatches": 0,
+      "processWallMs": 416.21450000000004,
+      "workerWallMs": 269.09520000000003,
+      "peakRssBytes": 107270144
+    },
+    {
+      "corpus": "fallback",
+      "mode": "auto",
+      "inputs": 3,
+      "mismatches": 0,
+      "processWallMs": 387.5448000000006,
+      "workerWallMs": 231.48090000000002,
+      "peakRssBytes": 102993920
+    },
+    {
+      "corpus": "fallback",
+      "mode": "auto",
+      "inputs": 3,
+      "mismatches": 0,
+      "processWallMs": 367.89559999999983,
+      "workerWallMs": 236.8242,
+      "peakRssBytes": 103452672
+    },
+    {
+      "corpus": "fallback",
+      "mode": "minimal",
+      "inputs": 3,
+      "mismatches": 0,
+      "processWallMs": 412.40430000000015,
+      "workerWallMs": 252.46910000000003,
+      "peakRssBytes": 106999808
+    }
+  ]
+}

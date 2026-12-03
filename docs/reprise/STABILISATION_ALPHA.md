@@ -31,3 +31,5 @@ Les quinze cellules restant à exécuter pour compléter l’ancienne matrice So
 `npm run check` couvre la génération déterministe du registre, le contrôle d’empreintes des fonctions de référence, la compilation stricte, les tests et les fixtures. `npm run upstream:verify` valide les snapshots utilisés. Les rapports de comparaison se trouvent dans `benchmarks/reports/alpha-*.json`. Les transcriptions locales et les archives de recherche restent hors livrables. Pour la suite, les écarts prioritaires sont la latence froide, les parseurs spécialisés de Git et les essais fournisseur appariés.
 
 Pour identifier le SHA de cette livraison sur une copie de travail, utiliser `git log -1 --format=%H -- docs/reprise/STABILISATION_ALPHA.md`. Le workflow CI du SHA publié donne séparément les résultats Windows, Linux et macOS.
+
+Au jalon suivant, 87 tests et 25 fixtures ont passé la vérification locale, dont le contrôle différentiel du compteur BPE sur le corpus RTK et des entrées ASCII et Unicode générées. L’espace libre relevé après la deuxième série est de 4 651 438 080 octets, soit 4,33 Gio. Les essais ont réutilisé les dépendances présentes et le worktree initial.

@@ -33,6 +33,9 @@ await fs.rm(path.resolve(".tmp-test"), { recursive: true, force: true });
 const compileCode = await run(process.execPath, [tsc, "-p", "tsconfig.test.json"]);
 if (compileCode !== 0) process.exit(compileCode);
 
+const indexCode=await run(process.execPath,["scripts/build-token-index.mjs",".tmp-test/src/core/metrics"]);
+if(indexCode!==0)process.exit(indexCode);
+
 const files = (await discover(path.resolve(".tmp-test/tests"))).sort();
 if (files.length === 0) {
   console.error("No compiled test files found.");

@@ -68,3 +68,11 @@ node benchmarks/stock-preflight.mjs <projet-stock-initial>
 Le banc Headroom accepte `PYTHON` pour désigner un interpréteur installé. Le test de préparation exige trois échecs métier sur les entrées initiales et consigne leurs empreintes. Lancer Maven hors ligne avec le cache préparé et sa distribution sur le PATH. Dans le protocole révisé, les trois contrôles natifs préchauffent chaque projet avant la fenêtre mesurée. Tout échec de préparation arrête la cellule avant l’appel fournisseur. Le script de campagne applique le seuil de 10 Gio à chaque cellule. Séparer cette nouvelle cohorte du pilote historique, dont le script de vérification et les conditions de préparation diffèrent.
 
 Les résultats numériques par cas sont dans `benchmarks/reports/alpha-*.json`. La recette interactive A/B/E reste dans `BENCHMARK_AF.md` et `ADAPTIVE_WINDOWS.md`.
+
+## Coût du comptage exact dans le parcours minimal
+
+Après le jalon `5c6257e`, le build dérive un index en lecture seule de 2 997 698 octets depuis les rangs o200k_base déjà installés. Le parcours minimal réutilise la segmentation Unicode de la dépendance et recherche les fusions BPE dans cet index. Un budget de travail borné déclenche le compteur complet. Les marqueurs spéciaux présents dans des logs sont comptés comme texte ordinaire. Les autres profils conservent leur chemin habituel.
+
+Sur 302 textes mixtes du corpus RTK, les comptes coïncident pour chaque texte. Sur trois processus froids par traitement, la médiane de la série est passée de 364 à 247 ms. Sur les entrées forçant le repli, les médianes sont de 388 et 413 ms. Le coût du repli reste visible dans `benchmarks/reports/alpha-tokenizer-parity.json`. La commande de reproduction est `node benchmarks/tokenizer-parity.mjs`.
+
+Sur le même scénario Git à 120 chemins reconstructibles, la nouvelle série donne Git 171 ms / 812 tokens, RTK 265 ms / 740 tokens et Mana 501 ms / 119 tokens. Le pic mémoire médian de Mana baisse de 94,2 à 58,3 Mio et le CPU échantillonné de 546,9 à 296,9 ms. Les identifiants de résultat changent entre les essais et peuvent déplacer le compte de quelques tokens. Les comparaisons portent sur trois répétitions locales et deux séries avant/après, sous charge système variable. Aucun appel fournisseur ne figure dans ces mesures. Les rapports détaillés sont `alpha-git-index.json` et `alpha-git-index-resources.json`.
