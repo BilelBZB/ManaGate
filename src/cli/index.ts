@@ -49,6 +49,7 @@ Usage:
   mana context find <query>
   mana codec decode <file>
   mana benchmark <runs.jsonl>
+  mana benchmark transcript <codex-rollout.jsonl>
   mana discover <codex|claude> <transcript>
   mana session [codex|claude transcript]
   mana recall <id> [stdout|stderr [offset [bytes]] | --grep <pattern>]
@@ -164,6 +165,10 @@ async function main(): Promise<void> {
     let fts5=false;
     try{const {DatabaseSync}=await import("node:sqlite");const db=new DatabaseSync(":memory:");try{db.exec("CREATE VIRTUAL TABLE probe USING fts5(body)");fts5=true;}finally{db.close();}}catch{}
     console.log(JSON.stringify({node:process.version,platform:process.platform,fts5,contextMode:process.env.MANA_CONTEXT_MODE??"auto",tokenizer:"o200k_base",store:new ResultStore().getHome()}));return;
+  }
+  if(subcommand==="benchmark" && rest[0]==="transcript" && rest[1]){
+    const {transcriptMetrics}=await import("../core/metrics/transcript.js");
+    console.log(JSON.stringify(await transcriptMetrics(rest[1]),null,2));return;
   }
   if(subcommand==="benchmark" && rest[0]){
     const {summarizeTrials}=await import("../core/metrics/trials.js");

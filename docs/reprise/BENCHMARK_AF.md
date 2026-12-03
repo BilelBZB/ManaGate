@@ -55,6 +55,8 @@ Dans tous les bras, donner la même consigne et les mêmes chemins relatifs. Le 
 
 Faire tourner l'ordre A–F selon un carré latin et répéter au moins trois fois par modèle, mission et variante. Attribuer un numéro de répétition partagé entre variantes. Conserver le transcript du client localement. Exporter une ligne JSON par essai et référencer son justificatif anonymisé dans le journal de recette. Employer les compteurs cumulés finaux, ou la somme de deltas de tours disjoints. Les schémas, les relectures et les appels supplémentaires sont déjà inclus dans le total fournisseur. Les tokens mis en cache sont une sous-partie de l'entrée et le raisonnement une sous-partie de la sortie. Un champ optionnel indisponible prend la valeur null.
 
+Pour une session Codex interactive sur un transcript neuf, `mana benchmark transcript <rollout.jsonl>` extrait le dernier cumul fournisseur, les tokens non cachés, les appels outils uniques, les tours achevés, la plage temporelle, le maximum d’entrée rapporté par requête et l’empreinte du fichier. Le texte des échanges et les arguments d’outils ne figurent pas dans la sortie. Le maximum d’entrée par requête reste distinct du pic interne de contexte du client. Contrôler que modèle et effort sont uniques avant d’attribuer la mesure à un bras.
+
 Champs acceptés par `mana benchmark runs.jsonl` :
 
 ~~~text

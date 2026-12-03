@@ -1,0 +1,41 @@
+{
+  "scope": "single Node process, synthetic structured observations; lifetime high-water RSS; store logical file sizes",
+  "node": "v22.21.1",
+  "platform": "win32",
+  "samples": [
+    {
+      "name": "initial",
+      "mode": "table",
+      "raw": 3363,
+      "delivered": 1804,
+      "wallMs": 215,
+      "cpuMs": 204,
+      "processPeakRssBytes": 102830080
+    },
+    {
+      "name": "repeat",
+      "mode": "unchanged",
+      "raw": 3363,
+      "delivered": 66,
+      "wallMs": 26,
+      "cpuMs": 31,
+      "processPeakRssBytes": 108847104
+    },
+    {
+      "name": "change",
+      "mode": "delta",
+      "raw": 3364,
+      "delivered": 130,
+      "wallMs": 27,
+      "cpuMs": 31,
+      "processPeakRssBytes": 112029696
+    }
+  ],
+  "reconstructed": true,
+  "ftsHits": 1,
+  "rawTokens": 10090,
+  "presentedTokens": 2000,
+  "retrievalTokens": 124,
+  "savedAfterRetrieval": 7966,
+  "storeBytes": 191767
+}
