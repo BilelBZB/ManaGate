@@ -149,7 +149,8 @@ fn drain(buf: &mut String, state: &mut State, done: bool, out: &mut impl Write) 
     }
     Ok(())
 }
-pub fn copy(mut input: impl Read, mut out: impl Write) -> io::Result<()> {
+pub fn copy(mut input: impl Read, target: impl Write) -> io::Result<()> {
+    let mut out = crate::octet::Decode::new(target);
     let mut chunk = [0; 16384];
     let mut fragment = Vec::with_capacity(chunk.len() + 4);
     let mut pending = String::new();
@@ -160,18 +161,11 @@ pub fn copy(mut input: impl Read, mut out: impl Write) -> io::Result<()> {
             break;
         }
         fragment.extend_from_slice(&chunk[..n]);
-        let good = match std::str::from_utf8(&fragment) {
-            Ok(_) => fragment.len(),
-            Err(e) if e.error_len().is_none() => e.valid_up_to(),
-            Err(_) => return Err(io::Error::other("native laboratory requires UTF-8")),
-        };
-        pending.push_str(std::str::from_utf8(&fragment[..good]).unwrap());
+        let good = crate::octet::append(&fragment, false, &mut pending);
         fragment.drain(..good);
         drain(&mut pending, &mut state, false, &mut out)?;
     }
-    if !fragment.is_empty() {
-        return Err(io::Error::other("incomplete UTF-8"));
-    }
+    crate::octet::append(&fragment, true, &mut pending);
     drain(&mut pending, &mut state, true, &mut out)?;
     out.flush()
 }
@@ -183,6 +177,12 @@ pub struct Capture<W> {
     target: W,
 }
 impl<W: Write> Capture<W> {
+    pub fn finish(mut self) -> io::Result<(String,bool)> {
+        match String::from_utf8(self.bytes) {
+            Ok(text) => Ok((text,self.streamed)),
+            Err(binary) => { self.target.write_all(binary.as_bytes())?; Ok((String::new(),true)) }
+        }
+    }
     pub fn new(target: W, limit: usize) -> Self {
         Self {
             bytes: Vec::new(),

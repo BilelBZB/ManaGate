@@ -73,5 +73,11 @@ for(const [i,[input,expected]] of streamCases.entries()){
  const p=spawnSync(binary,["redact-stream"],{input,encoding:"utf8",maxBuffer:4*1024*1024,timeout:15000});
  if(p.status!==0||p.stdout!==expected)failures.push({case:"stream-"+i,criterion:"bounded redaction, exact text"});
 }
-console.log(JSON.stringify({streamCases:streamCases.length,scope:"Independent golden bodies, exact ordinary o200k, synthetic redaction, routing and memory fallback. Maven compares redacted original streams only. Structured XML/status parity remains open.",corpusSha256:createHash("sha256").update(payload).digest("hex"),counts,maven,failures},null,2));
+const utf8=Buffer.from("A\ue000\ue100\ue0ff😀");
+const invalid=Buffer.from([0xff,0x80,0xe2,0x82]);
+const octets=Buffer.concat([utf8,invalid,Buffer.from(" token=hidden-"),invalid,Buffer.from(" &end "),utf8,invalid]);
+const redactedOctets=Buffer.concat([utf8,invalid,Buffer.from(" token=[REDACTED] &end "),utf8,invalid]);
+const probe=spawnSync(binary,["redact-stream"],{input:octets});
+if(probe.status!==0||!redactedOctets.equals(probe.stdout))failures.push({case:"mixed-octets",criterion:"invalid bytes and literal marker characters survive outside secrets"});
+console.log(JSON.stringify({mixedOctets:probe.status===0&&redactedOctets.equals(probe.stdout),streamCases:streamCases.length,scope:"Independent golden bodies, exact ordinary o200k, synthetic redaction, routing and memory fallback. Maven compares redacted original streams only. Structured XML/status parity remains open.",corpusSha256:createHash("sha256").update(payload).digest("hex"),counts,maven,failures},null,2));
 if(failures.length)process.exitCode=1;

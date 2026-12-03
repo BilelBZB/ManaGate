@@ -54,6 +54,7 @@ jobs:
         run: command -v rg || sudo apt-get install -y --no-install-recommends ripgrep
       - name: Check corruption, quota fallback, concurrency and Maven critical evidence
         run: |
+          node benchmarks/native/reducer-contract.mjs "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/reducers.json"
           node benchmarks/native/explore-contract.mjs "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/explore.json"
           node benchmarks/native/lifecycle-contract.mjs "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/lifecycle.json"
           node benchmarks/native/contract.mjs "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/contract.json"
@@ -140,7 +141,7 @@ jobs:
             ${{ runner.temp }}/lifecycle.json
           retention-days: 7
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4

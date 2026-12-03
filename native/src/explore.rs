@@ -86,3 +86,19 @@ pub fn search(raw: &str) -> Option<String> {
     }
     repeated.then_some(compact)
 }
+
+pub fn paths(raw:&str)->Option<String> {
+    let mut previous="";
+    let mut compact=String::new();
+    let mut repeated=false;
+    for line in raw.lines(){
+        if line.is_empty() || line.contains(['\0','\t','\r','"']) {return None;}
+        let pos=line.rfind(['/','\\']).map_or(0,|i|i+1);
+        let (prefix,name)=line.split_at(pos);
+        if name.is_empty(){return None;}
+        if prefix!=previous { writeln!(compact,"{}",if prefix.is_empty(){"./"}else{prefix}).ok()?;previous=prefix; }
+        else if !prefix.is_empty(){repeated=true;}
+        writeln!(compact,"{name}").ok()?;
+    }
+    repeated.then_some(compact)
+}

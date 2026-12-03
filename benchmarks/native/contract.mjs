@@ -42,16 +42,18 @@ const invalidProof=await run(["recall","FFFFFFFF","stdout"]);
 assert.notEqual(invalidProof.code,0);assert.equal(invalidProof.stdout,"");
 const refused=await capture("store",{MANA_HOME:invalid});
 assert.equal(refused.code,0);assert.equal(refused.stdout, (await run(["recall",ids[0],"stdout"])).stdout);
-for(const policy of ["memory","store"]){
+for(const policy of ["memory","store","auto"]){
   const oversized=await capture(policy,{FIXTURE_LARGE:"1",FIXTURE_EXIT:"7"});
   assert.equal(oversized.code,7);assert.equal(oversized.stdout,"plain row\n".repeat(70000));
   assert.equal(oversized.stderr,"SQLSTATE 42P01 token=[REDACTED]\n");
 }
-const oversizedId=(await fs.readdir(root)).find(id=>!ids.includes(id)&&id!=="FFFFFFFF");
-assert.ok(oversizedId);
+const largeIds=(await fs.readdir(root)).filter(id=>!ids.includes(id)&&id!=="FFFFFFFF");
+assert.equal(largeIds.length,2);
+for(const oversizedId of largeIds){
 assert.equal((await run(["recall",oversizedId,"stdout"])).stdout,"plain row\n".repeat(70000));
 assert.equal((await run(["recall",oversizedId,"stderr"])).stdout,"SQLSTATE 42P01 token=[REDACTED]\n");
 assert.equal((await run(["recall",oversizedId,"stdout"],{MANA_NATIVE_SESSION:"separate"})).stdout,"");
+}
 const auto=await capture("auto");assert.equal(auto.code,0);assert.match(auto.stdout,/result=[A-F0-9]{8}/);
 const hidden=await capture("auto",{MANA_HOME:invalid});assert.equal(hidden.code,0);assert.equal(hidden.stdout,refused.stdout);
 const cleanHome=path.join(work,"clean-proofs");
@@ -63,5 +65,5 @@ assert.equal((await fs.readdir(path.join(cleanHome,"sessions","LAB","results")))
 const isolated=await capture("auto",{MANA_NATIVE_SESSION:"mission_2",FIXTURE_EXIT:"2"});
 assert.equal(isolated.code,2);assert.equal((await fs.readdir(path.join(home,"sessions","mission_2","results"))).length,1);
 const executions=(await fs.readFile(path.join(work,"counter"),"utf8")).length;
-assert.equal(executions,12);
-console.log(JSON.stringify({selectivePersistence:true,largeExplicitProofRecovered:true,sessionIsolation:true,concurrentCaptures:ids.length,recovered:ids.length,rejectedCorruptProof:true,storageFailureDeliveredRaw:true,oversizePolicies:["memory","store"],bytesPerOversizeStdout:700000,expectedExit:7,childExecutions:executions},null,2));
+assert.equal(executions,13);
+console.log(JSON.stringify({selectivePersistence:true,largeExplicitProofRecovered:true,sessionIsolation:true,concurrentCaptures:ids.length,recovered:ids.length,rejectedCorruptProof:true,storageFailureDeliveredRaw:true,oversizePolicies:["memory","store","auto"],bytesPerOversizeStdout:700000,expectedExit:7,childExecutions:executions},null,2));

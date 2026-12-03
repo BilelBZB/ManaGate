@@ -1,8 +1,8 @@
 //! Experimental representation selector. Input consists exclusively of already-redacted
 //! synthetic evidence. The deployed Mana command never loads or invokes this executable.
-use mana_core::{capture, cascade, filters, proof, stream};
 #[cfg(feature = "prebuilt")]
 use mana_core::indexed;
+use mana_core::{capture, cascade, filters, proof, stream};
 use serde::Deserialize;
 use std::io::{self, BufRead, Write};
 
@@ -94,6 +94,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             writeln!(output)?;
             output.flush()?;
             continue;
+        }
+        if args.first().map(String::as_str)==Some("observed-body") {
+            #[derive(Deserialize)] struct Input {command:String,args:Vec<String>,stdout:String,stderr:String,exit:i32}
+            let input:Input=serde_json::from_str(&line)?;
+            let out=filters::redact(&input.stdout);
+            let body=(input.exit==0 && input.stderr.is_empty()).then(||mana_core::registry::classify(&input.command,&input.args).and_then(|route|mana_core::registry::reduce(&route,&out))).flatten();
+            serde_json::to_writer(&mut output,&body)?;writeln!(output)?;output.flush()?;continue;
         }
         if args.first().map(String::as_str) == Some("parity") {
             let row: serde_json::Value = serde_json::from_str(&line)?;
