@@ -296,7 +296,7 @@ export async function chooseDelivery(
           await offer(compact, "reference");
           if(!inventory.relevant.length && result.status==="PASS"){
             await tryRepresentation("pack:"+bucket,async()=>{
-              const packed=await timed("pack",()=>packObservations([result],budget,{}));
+              const packed=await timed("pack",()=>packObservations([result],budget,{},goal));
               if(packed.metrics.referenced.length)await offer(lead+" sha256="+anchor.raw+"\n"+packed.text,"pack");
               return (mode as DeliveryMode)==="pack";
             });

@@ -108,6 +108,15 @@ test("context chooses references and deltas, BM25 and repeated recall consume me
     const {findEvidence}=await import("../src/core/retrieval/find.js");
     const found=await findEvidence(store,sid,"unusual architecture","cli");
     assert.equal(found.searched,2);assert.equal(found.hits[0]?.result,changed.resultId);assert.equal(found.hits[0]?.allTerms,true);
+    const expiredDir=store.paths(sid,next.resultId).directory;
+    const parked=path.join(dir,"expired-test-copy");
+    await fs.rename(expiredDir,parked);
+    try {
+      const fallback=await findEvidence(store,sid,"architecture","cli");
+      assert.equal(fallback.searched,2);
+      assert.equal(fallback.expiredCopies,1);
+      assert.ok(fallback.hits.some(h=>h.result===first.resultId));
+    } finally {await fs.rename(parked,expiredDir);}
     const before = await collectSessionStats(sid, store);
     for (let i = 0; i < 2; i++)
       await grepResult(sid, changed.resultId, "unusual", 1, store, "cli");
@@ -144,4 +153,17 @@ test("context chooses references and deltas, BM25 and repeated recall consume me
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
+});
+
+test("dispersed UTF-8 edits retain shared lines, coordinates and both stream hashes",()=>{
+  const body=Array.from({length:360},(_,i)=>"Trace 🌱 "+i+" secteur en cours").join("\r\n");
+  const base={stdout:Buffer.from(body),stderr:Buffer.from("one")};
+  const next={stdout:Buffer.from(body.replace("🌱 18 ","😺 premier ").replace("🌱 312 ","⚙ dernier ")),stderr:Buffer.from("two")};
+  const patch=makeRawDelta(base,next);
+  assert.equal(patch.version,2);
+  if(patch.version!==2)throw Error("Expected multi-splice delta");
+  assert.equal(patch.stdout?.length,2);
+  assert.ok(JSON.stringify(patch).length<body.length/8);
+  assert.deepEqual(restoreRawDelta(base,patch),next);
+  assert.throws(()=>restoreRawDelta(base,{...patch,stdout:patch.stdout!.slice().reverse()}),/range/);
 });

@@ -4,7 +4,11 @@ import {z} from "zod";
 
 const digest=z.string().regex(/^[0-9a-f]{64}$/);
 const splice=z.object({at:z.number().int().nonnegative(),remove:z.number().int().nonnegative(),insert:z.string()}).strict();
-const schema=z.object({version:z.literal(1),base:digest,target:digest,stdout:splice.optional(),stderr:splice.optional()}).strict();
+const ops=z.array(splice).max(64);
+const schema=z.discriminatedUnion("version",[
+  z.object({version:z.literal(1),base:digest,target:digest,stdout:splice.optional(),stderr:splice.optional()}).strict(),
+  z.object({version:z.literal(2),base:digest,target:digest,stdout:ops.optional(),stderr:ops.optional()}).strict(),
+]);
 
 async function streams(store:ResultStore,session:string,ref:string) {
   const id=await store.resolveResultId(session,ref);

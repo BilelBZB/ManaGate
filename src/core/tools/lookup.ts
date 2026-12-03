@@ -10,8 +10,8 @@ export async function lookup(kind:"graph"|"skill"|"catalog"|"evidence",query:str
   }
   if(kind==="graph"){
     const {workspaceGraph}=await import("../graph/index.js");
-    const {queryGraph}=await import("../graph/validate.js");
-    payload=queryGraph(await workspaceGraph(root,store.getHome()),query,6);
+    const {missionGraph}=await import("../graph/map.js");
+    payload=await missionGraph(await workspaceGraph(root,store.getHome()),query,6);
   }else if(kind==="skill"){
     const {findSkills}=await import("./skills.js");
     payload=findSkills(query);

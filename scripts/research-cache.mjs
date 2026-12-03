@@ -27,6 +27,23 @@ const required = {
 const manifestPath="references/upstream/research.lock.json";
 const manifest=existsSync(manifestPath)?JSON.parse(readFileSync(manifestPath,"utf8")):{schema:1,repositories:{}};
 const api=(endpoint)=>JSON.parse(execFileSync("gh",["api",endpoint],{maxBuffer:32*1024*1024,encoding:"utf8"}));
+const verifyOnly=process.argv.includes("--verify");
+if (verifyOnly) {
+  for (const repo of Object.keys(repos)) {
+    const locked=manifest.repositories[repo];
+    if (!locked || !/^[0-9a-f]{40}$/.test(locked.revision)) throw Error("Missing revision "+repo);
+    const root=path.resolve(".mana-upstream-cache","research",repo,locked.revision);
+    for(const file of locked.files){
+      const target=path.resolve(root,file.path);
+      if(!target.startsWith(root+path.sep))throw Error("Invalid locked path");
+      const bytes=readFileSync(target);
+      const digest=createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
+      if(bytes.length!==file.size||digest!==file.sha)throw Error("Modified source: "+file.path);
+    }
+    console.log(repo,locked.revision,locked.files.length);
+  }
+  process.exit(0);
+}
 let failures=0;
 for(const [repo,pattern] of Object.entries(repos)){
   try {

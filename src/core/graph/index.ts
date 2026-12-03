@@ -7,7 +7,7 @@ import { parser as java } from "@lezer/java";
 import { withFileLock } from "../locking/file-lock.js";
 import { getManaHome } from "../storage/paths.js";
 import { parseGraph, type ManaGraph } from "./validate.js";
-import { sqlTables } from "./sql.js";
+import { sqlObjects } from "./sql.js";
 import { angularRoute, springRoute } from "./routes.js";
 
 interface Entry { hash: string; graph: ManaGraph }
@@ -26,7 +26,7 @@ export function extractFile(file: string, source: string): ManaGraph {
     return id;
   };
   if (/\.sql$/i.test(file)) {
-    for (const table of sqlTables(source)) add(table.label,table.offset,table.line,"declares_table");
+    for (const object of sqlObjects(source)) add(object.label,object.offset,object.line,object.relation);
   } else if (/\.java$/i.test(file)) {
     const starts = [0];
     for (let i=0; i<source.length; i++) if (source[i] === "\n") starts.push(i+1);
@@ -68,7 +68,7 @@ export function extractFile(file: string, source: string): ManaGraph {
       let target: ts.Node | undefined;
       let relation = "declares";
       if (ts.isClassDeclaration(node) || ts.isFunctionDeclaration(node) || ts.isInterfaceDeclaration(node)
-        || ts.isTypeAliasDeclaration(node) || ts.isMethodDeclaration(node) || ts.isEnumDeclaration(node)) target=node.name;
+        || ts.isTypeAliasDeclaration(node) || ts.isMethodDeclaration(node) || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node) || ts.isEnumDeclaration(node)) target=node.name;
       else if (ts.isImportDeclaration(node)) { target=node.moduleSpecifier; relation="imports"; }
       else if (ts.isCallExpression(node) && (ts.isIdentifier(node.expression) || ts.isPropertyAccessExpression(node.expression))) {
         target=ts.isIdentifier(node.expression) ? node.expression : node.expression.name; relation="call_site";
@@ -128,11 +128,11 @@ export async function indexWorkspace(workspace: string, home = getManaHome()) {
       if (!stat.isFile() || stat.size > 2*1024*1024) {skipped++;continue;}
       const bytes=await fs.readFile(full), hash=digest(bytes);
       const old=previous.entries[file];
-      if (old?.hash === hash && previous.extractor==="syntax-2") {next.entries[file]=old;reused++;}
+      if (old?.hash === hash && previous.extractor==="syntax-3") {next.entries[file]=old;reused++;}
       else {next.entries[file]={hash,graph:extractFile(file,bytes.toString("utf8"))};parsed++;}
     }
     const temp = index+"."+randomUUID()+".tmp";
-    next.extractor="syntax-2";
+    next.extractor="syntax-3";
     await fs.writeFile(temp,JSON.stringify(next),{flag:"wx",mode:0o600});
     await fs.rename(temp,index);
     return {parsed,reused,skipped,removed:Object.keys(previous.entries).filter(f=>!next.entries[f]).length};

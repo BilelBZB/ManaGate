@@ -2,6 +2,10 @@
 
 Point de départ privé `61084e2`. La comparaison porte sur un mécanisme et sur un corpus donné. Les révisions ci-dessous sont les préfixes des SHA complets des manifestes `references/upstream/sources.lock.json` et `research.lock.json`. Les fichiers externes sélectionnés sont vérifiés par empreinte. Les binaires RTK et Python interviennent dans les comparaisons hors produit.
 
+## Inventaire après la transition locale
+
+La [matrice actuelle des moteurs et des preuves](MOTEURS_ET_PREUVES.md) couvre les 21 dépôts épinglés, l’archive Claude Code et Gemini CLI. Les tableaux datés ci-dessous conservent les chiffres et le périmètre des campagnes historiques. La nouvelle carte de mission, la recherche par chemin de symbole, les ancres et les codecs de documents enveloppés sont décrits dans la matrice actuelle.
+
 ## Qualification depuis 57003e0
 
 Le [rapport du noyau natif et des sandboxes](NOYAU_NATIF.md) regroupe les mesures par architecture et plateforme, les décisions de migration, les révisions RTK, SQZ et Distill, et les vérifications de reconstruction. Le registre TypeScript distingue les parsers spécialisés, filtres déclaratifs, familles génériques et commandes à laisser au shell. Il alimente le routage, la couverture et `mana discover`. Les commandes composées ambiguës sont laissées au client. Les listes Git, les hunks du diff et les correspondances rg ont un traitement spécifique. Les correspondances omises portent des positions brutes récupérables par `mana recall <id> --lines stdout <début> <nombre>`. La parité Git exhaustive reste ouverte pour les sorties de fusion et les formats explicitement demandés.

@@ -18,7 +18,7 @@ const groups={
   integration:["typescript","rust","maven","processes","proofs","explore"],security:["typescript","unit","rust","parity","proofs"],
   retention:["typescript","rust","proofs","processes"],processes:["typescript","rust","processes"],
   maven:["typescript","rust","maven"],tui:["typescript","rust","rust-tests"],
-  tokenizers:["typescript","rust","tokenizers"]
+  research:["typescript","research"],tokenizers:["typescript","rust","tokenizers"]
 };
 if(profile==="--help"){console.log("node scripts/validate.mjs <"+Object.keys(groups).join("|")+"> [--samples=2..50 for benchmark]");process.exit(0);}
 if(!Object.hasOwn(groups,profile) || options.length>1 || options.some(s=>profile!=="benchmark"||!/^--samples=(?:[2-9]|[1-4]\d|50)$/.test(s)))throw Error("Unknown profile or option. See --help.");
@@ -109,6 +109,13 @@ try {
       }
       env.MANA_COMPARE_KERNEL=lab;env.MANA_BENCH_FIXTURE_LOCATOR=path.join(work,"corpus-path.txt");
       node("git-benchmark",["benchmarks/architecture.mjs",String(samples)],"git-benchmark.json");
+    },
+    research(){
+      node("bundled-snapshots",["scripts/import-upstream.mjs","--verify"]);
+      node("research-snapshots",["scripts/research-cache.mjs","--verify"]);
+      node("reference-contracts",["benchmarks/reference-contracts.mjs"],"reference-contracts.json");
+      node("mission-engines",["benchmarks/mission-engines.mjs"],"mission-engines.json");
+      node("headroom",["benchmarks/headroom-parity.mjs"],"headroom.json");
     },
     tokenizers(){diskBudget();const other=nativeArgs.with(-1,"tiktoken");run("alternate-build","cargo",["build",...other]);const alternate=path.join(work,"tiktoken"+suffix);fs.copyFileSync(lab,alternate);run("prebuilt-build","cargo",["build",...nativeArgs]);node("tokenizer-comparison",["benchmarks/native/compare.mjs",alternate,lab],"tokenizer-comparison.json");},
     package(){

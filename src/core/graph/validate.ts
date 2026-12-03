@@ -1,6 +1,8 @@
 // Port of Graphify graphify/validate.py (262459d), copyright 2026 Safi Shamsi and contributors.
 // Apache-2.0 / MIT notices retained at references/upstream/snapshots/graphify/.
 // Changes: strict duplicate/empty ID checks, bounded querying and explicit provenance.
+import { namePathMatches } from "./name-path.js";
+
 const VALID_FILE_TYPES = new Set(["code", "document", "paper", "image", "rationale", "concept"]);
 const VALID_CONFIDENCES = new Set(["EXTRACTED", "INFERRED", "AMBIGUOUS"]);
 type RecordValue = Record<string, unknown>;
@@ -49,7 +51,7 @@ export function queryGraph(graph: ManaGraph, query: string, limit = 20) {
   const term = query.trim().toLowerCase();
   if (!term) throw new Error("Graph query cannot be empty");
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Limit must be 1..100");
-  const hits = graph.nodes.filter(n => n.id.toLowerCase().includes(term) || n.label.toLowerCase().includes(term));
+  const hits = term.startsWith("symbol:") ? namePathMatches(graph,query.trim().slice(7)) : graph.nodes.filter(n => n.id.toLowerCase().includes(term) || n.label.toLowerCase().includes(term));
   const selected = hits.slice(0, limit);
   const ids = new Set(selected.map(n => n.id));
   const edges = graph.edges.filter(e => ids.has(e.source) || ids.has(e.target));

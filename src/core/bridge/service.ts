@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { deriveHookSessionId } from "../state/hook-session.js";
 import { SessionStateStore } from "../state/store.js";
 import { ResultStore } from "../storage/store.js";
-import { queryGraph } from "../graph/validate.js";
+import { missionGraph } from "../graph/map.js";
 import { applyDelta, missionDelta, missionHash, missionId, parseMission, serializeMission, transferMetrics } from "./mission.js";
 import type { CommandExecution } from "../../domain/types.js";
 
@@ -51,14 +51,14 @@ export class ManaBridge {
     const doc=await this.revision(id), session=await missionSession(this.cwd,id);
     if(!query.trim() || query.length>256) throw new Error("Supply 1..256 characters for context search");
     const {workspaceGraph}=await import("../graph/index.js");
-    const graph=await workspaceGraph(this.cwd,this.store.getHome()).then(g=>queryGraph(g,query,6))
+    const graph=await workspaceGraph(this.cwd,this.store.getHome()).then(g=>missionGraph(g,query,6))
       .catch((e:NodeJS.ErrnoException)=>{if(e.code==="ENOENT") return {status:"index_missing"};throw e;});
     const memory=await this.memory.read(session);
     const matches=Object.entries(doc.spec).flatMap(([field,values])=>
       (Array.isArray(values)?values:[values]).filter(v=>v.toLowerCase().includes(query.toLowerCase())).map(value=>({field,value})));
     const checkpoint=memory.checkpoint ? await this.memory.resume(session,this.cwd) : undefined;
     return {id,version:doc.version,matches:matches.slice(0,8),omitted:Math.max(0,matches.length-8),graph,
-      memory:{goal:memory.goal,lastBuild:memory.lastBuild,checkpointAt:checkpoint?.checkpoint.createdAt,stale:checkpoint?.stale}};
+      memory:{goal:memory.goal,lastBuild:memory.lastBuild,checkpointAt:checkpoint?.checkpoint.createdAt,stale:checkpoint?.stale,...(checkpoint?.unavailableEvidence?{unavailableEvidence:checkpoint.unavailableEvidence}:{})}};
   }
 
   async report(id:string,requested:string[],version?:number) {

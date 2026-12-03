@@ -24,13 +24,28 @@ test("client configuration activates idempotently and restores original bytes",a
     await fs.mkdir(path.join(root,".codex"));
     const prior='# existing\r\n[mcp_servers.calendar]\r\ncommand = "calendar"\r\n';
     await fs.writeFile(path.join(root,".codex/config.toml"),prior);
-    for(const client of ["claude","codex"] as const){
+    for(const client of ["claude","codex","gemini"] as const){
       await configureClient(root,client,true,"example/index.js");
       await configureClient(root,client,true,"example/index.js");
       assert.equal(await activeClient(root,client),"active");
       await configureClient(root,client,false,"example/index.js");
       assert.equal(await activeClient(root,client),"inactive");
     }
+    const guide=path.join(root,"GEMINI.md");
+    await fs.writeFile(guide,"User guide\r\n");
+    await configureClient(root,"gemini",true,"example/index.js","minimal-mcp");
+    const cfg=JSON.parse(await fs.readFile(path.join(root,".gemini/settings.json"),"utf8"));
+    assert.equal(cfg.hooks.PreCompress[0].hooks[0].command,"mana hook gemini");
+    assert.deepEqual(cfg.mcpServers.mana.env,{MANA_MCP_PROFILE:"context"});
+    assert.equal(cfg.mcpServers.mana.trust,undefined);
+    await fs.appendFile(guide,"Keep this edit\n");
+    await configureClient(root,"gemini",false,"example/index.js");
+    assert.equal(await fs.readFile(guide,"utf8"),"User guide\r\nKeep this edit\n");
+    const {instructionCost}=await import("../src/core/integration/instruction-cost.js");
+    await fs.writeFile(path.join(root,"AGENTS.md"),"User guide\nKeep this edit    \n");
+    const inventory=await instructionCost(root);
+    assert.equal(inventory.files.find(f=>f.file==="GEMINI.md")?.duplicateOf,"AGENTS.md");
+    assert.ok(!JSON.stringify(inventory).includes("Keep this edit"));
     assert.equal(await fs.readFile(path.join(root,".codex/config.toml"),"utf8"),prior);
     await assert.rejects(fs.access(path.join(root,".claude/settings.local.json")));
   }finally{if(old===undefined)delete process.env.MANA_HOME;else process.env.MANA_HOME=old;await fs.rm(root,{recursive:true,force:true});}

@@ -41,3 +41,7 @@ gh release create $tag $archive.FullName "$($archive.FullName).sha256" qualifica
 ```
 
 Conserver l’ancienne installation dans son dossier versionné. Pour revenir en arrière, repointer le PATH de la session sur ce dossier et lancer `mana doctor`. Pour annuler une modification du code publiée, créer un commit `git revert`, le qualifier localement et publier un nouveau tag. Les anciennes archives et leurs preuves restent consultables.
+
+## Comparaisons des moteurs hors ligne
+
+Après préparation du cache de recherche existant, lancer `node scripts/validate.mjs research`. Ce profil vérifie les empreintes des neuf snapshots historiques et des douze sélections de recherche, puis compare les moteurs sur les mêmes entrées. `PYTHON` peut désigner un interpréteur local. Les résultats JSON restent dans le rapport de la session.

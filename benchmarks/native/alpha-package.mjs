@@ -74,4 +74,4 @@ if(process.platform!=="win32"){
 }
 await fs.writeFile(path.join(out,"qualification.json"),JSON.stringify({platform:process.platform,arch:process.arch,
   source:sourceCommit,sha256,archiveBytes:(await fs.stat(archive)).size,nativeGitMemory:2,
-  renderSession,terminalPty:process.platform!=="win32",adaptiveRecall:true,corruptionRejected:true,warmNative:true,fallbackExecutions:1,explicitFormatFallback:true,createdEvidence:false},null,2));
+  renderSession,terminalPty:process.platform!=="win32",adaptiveRecall:true,agedRecall:true,corruptionRejected:true,warmNative:true,fallbackExecutions:1,explicitFormatFallback:true,memoryCreatedEvidence:false,storedProofVerified:true},null,2));

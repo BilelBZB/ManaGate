@@ -6,10 +6,10 @@ import {withFileLock} from "../locking/file-lock.js";
 
 import {addGuide,removeGuide} from "./minimal.js";
 export type ActivationProfile="standard"|"minimal"|"minimal-mcp";
-const guideFile=(file:string)=>file==="AGENTS.md"||file==="AGENTS.override.md";
-export type Client = "codex" | "claude";
+const guideFile=(file:string, client:Client)=>client==="gemini"?file==="GEMINI.md":client==="codex" && (file==="AGENTS.md"||file==="AGENTS.override.md");
+export type Client = "codex" | "claude" | "gemini";
 type Change = {file:string; original:string|null; installed:string};
-const files = {codex:[".codex/config.toml",".codex/hooks.json"],claude:[".mcp.json",".claude/settings.local.json"]};
+const files = {gemini:[".gemini/settings.json"],codex:[".codex/config.toml",".codex/hooks.json"],claude:[".mcp.json",".claude/settings.local.json"]};
 
 /** Keep the restore journal in Mana's private cache, outside the project. */
 function journal(root:string,client:Client) {
@@ -41,11 +41,12 @@ function install(file:string,old:string|null,client:Client,cli:string){
   }
   const doc=old===null?{}:JSON.parse(old.replace(/^\uFEFF/,""));
   if(!doc||typeof doc!=="object"||Array.isArray(doc))throw Error("Invalid client settings: "+file);
-  if(file===".mcp.json"){
+  if(file===".mcp.json" || client==="gemini"){
     const servers=doc.mcpServers??={};
     if(typeof servers!=="object"||Array.isArray(servers)||Object.hasOwn(servers,"mana"))throw Error("Existing MCP server named mana or invalid mcpServers");
-    servers.mana={command:process.execPath,args:[cli,"mcp"]};
-  }else{
+    servers.mana={command:process.execPath,args:[cli,"mcp"],...(client==="gemini"?{env:{MANA_MCP_PROFILE:"context"}}:{})};
+  }
+  if(file!==".mcp.json"){
     const hooks=doc.hooks??={};
     if(typeof hooks!=="object"||Array.isArray(hooks))throw Error("Invalid hooks");
     // Literal command resolved through the user's installed mana shim. The client owns hook trust.
@@ -56,7 +57,7 @@ function install(file:string,old:string|null,client:Client,cli:string){
       if(list.some(x=>x?.hooks?.some?.((h:{command?:string})=>h.command===command)))return;
       list.push({...matcher?{matcher}:{},hooks:[{type:"command",command}]});
     };
-    add("PreCompact");if(client==="claude")add("PostToolUse","Bash");
+    add(client==="gemini"?"PreCompress":"PreCompact");if(client==="claude")add("PostToolUse","Bash");
   }
   return JSON.stringify(doc,null,2)+"\n";
 }
@@ -65,39 +66,40 @@ export async function activeClient(cwd:string,client:Client){
   if(!raw)return "inactive";
   const changes=JSON.parse(raw) as Change[];
   for(const change of changes){
-    if(!files[client].includes(change.file) && !(client==="codex"&&guideFile(change.file)))return "changed";
+    if(!files[client].includes(change.file) && !guideFile(change.file,client))return "changed";
     const value=await read(await safeFile(root,change.file));
-    if(guideFile(change.file) && value?.includes(change.installed.slice(change.original?.length??0)))continue;
+    if(guideFile(change.file,client) && value?.includes(change.installed.slice(change.original?.length??0)))continue;
     if(value!==change.installed)return "changed";
   }
   return "active";
 }
 /** Stage the complete two-file change before editing either file. A partial write can be retried or reversed. */
 export async function configureClient(cwd:string,client:Client,enable:boolean,cli:string,profile:ActivationProfile="standard"){
-  if(client!=="codex"&&profile!=="standard")throw Error("Minimal activation requires Codex");
+  if(client==="claude"&&profile!=="standard")throw Error("Minimal activation requires Codex or Gemini");
   const root=await fs.realpath(cwd),marker=journal(root,client);
   return withFileLock(marker+".lock",async()=>{
     const raw=await read(marker);
     if(!raw&&!enable)return "inactive";
     const changes:Change[]=raw?JSON.parse(raw):[];
     if(!raw){
-      const guide=profile!=="standard" && (await read(await safeFile(root,"AGENTS.override.md")))?.trim()?"AGENTS.override.md":"AGENTS.md";
-      const paths=profile==="standard"?files[client]:profile==="minimal"?[guide]:[guide,".codex/config.toml"];
+      const config=client==="gemini"?".gemini/settings.json":".codex/config.toml";
+      const guide=client==="gemini"?"GEMINI.md":profile!=="standard" && (await read(await safeFile(root,"AGENTS.override.md")))?.trim()?"AGENTS.override.md":"AGENTS.md";
+      const paths=profile==="standard"?files[client]:profile==="minimal"?[guide]:[guide,config];
       for(const file of paths){
         const original=await read(await safeFile(root,file));
-        const installed=guideFile(file)?addGuide(original):install(file,original,client,cli)+(profile==="minimal-mcp"?"[mcp_servers.mana.env]\nMANA_MCP_PROFILE = \"context\"\n":"");
+        const installed=guideFile(file,client)?addGuide(original,client==="gemini"?"gemini":"codex"):install(file,original,client,cli)+(profile==="minimal-mcp"&&client==="codex"?"[mcp_servers.mana.env]\nMANA_MCP_PROFILE = \"context\"\n":"");
         changes.push({file,original,installed});
       }
       await save(marker,JSON.stringify(changes));
     }
-    const minimal=client==="codex" && changes.length>0 && guideFile(changes[0]!.file);
-    const expected=minimal?(changes.length===1?[changes[0]!.file]:[changes[0]!.file,".codex/config.toml"]):files[client];
+    const minimal=changes.length>0 && guideFile(changes[0]!.file,client);
+    const expected=minimal?(changes.length===1?[changes[0]!.file]:[changes[0]!.file,client==="gemini"?".gemini/settings.json":".codex/config.toml"]):files[client];
     if(changes.length!==expected.length||changes.some((c,i)=>c.file!==expected[i]))throw Error("Invalid activation journal");
     const existing=minimal?(changes.length===1?"minimal":"minimal-mcp"):"standard";
     if(enable && existing!==profile)throw Error("Deactivate the installed profile before changing profiles");
     const targetFor=(c:Change,value:string|null)=>{
-      if(minimal && guideFile(c.file)){
-        if(!enable)return removeGuide(value,c.original,c.installed);
+      if(minimal && guideFile(c.file,client)){
+        if(!enable)return removeGuide(value,c.original,c.installed,client==="gemini"?"gemini":"codex");
         if(value?.includes(c.installed.slice(c.original?.length??0)))return value;
       }
       if(value!==c.original&&value!==c.installed)throw Error("Client configuration changed: "+c.file);

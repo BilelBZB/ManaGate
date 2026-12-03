@@ -2,6 +2,8 @@ import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import { stripVTControlCharacters } from "node:util";
 
+import { GoalAnchors } from "./goal-anchors.js";
+
 const signature =
   /\b(?:ERROR|ERREUR|FATAL|WARN(?:ING)?|SQLSTATE|ORA-\d+|TS\d{3,}|NG\d{3,}|assertion|traceback|permission denied|access denied|not found|refused|cannot|invalid|failed(?![=:]0)|failure|exception|caused by)\b|\w+(?:Exception|Error)\b|\.(?:java|ts):\[?\d+/i;
 
@@ -13,13 +15,8 @@ export async function scanSignals(
   limit = 24,
   onCritical?: (line:string,stream:"stdout"|"stderr",lineNo:number)=>void,
 ) {
-  const terms =
-    goal
-      .toLowerCase()
-      .match(/[\p{L}\d_]{4,}/gu)
-      ?.slice(0, 12) ?? [];
-  const signals: string[] = [],
-    relevant: string[] = [];
+  const anchors = new GoalAnchors(goal);
+  const signals: string[] = [];
   let total = 0,
     chars = 0,
     clipped = 0;
@@ -50,11 +47,8 @@ export async function scanSignals(
           }
           total++;
           continuation = critical ? 1 : 0;
-        } else if (
-          relevant.length < 3 &&
-          terms.some((word) => clean.toLowerCase().includes(word))
-        ) {
-          relevant.push(stream + ":" + lineNo + " " + clean.slice(0, 320));
+        } else {
+          anchors.add(clean, lineNo);
         }
       }
     } finally {
@@ -64,7 +58,7 @@ export async function scanSignals(
   return {
     total,
     signals,
-    relevant,
+    relevant: anchors.render(),
     clipped,
     nextOffset:
       offset + signals.length < total ? offset + signals.length : null,

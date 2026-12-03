@@ -36,6 +36,9 @@ export async function verifyInstallation(exe,work){
   const gain=command(["gain"],scoped);assert.equal(gain.status,0,gain.stderr);
   const stats=JSON.parse(gain.stdout);assert.equal(stats.reducedResults,1);assert.ok(stats.rawTokens>stats.returnedTokens);
   assert.equal(stats.retrievalCount,1);
+  const aged=command(["recall",id,"--preview","stdout","30"],scoped);
+  assert.equal(aged.status,0,aged.stderr);assert.ok(aged.stdout.includes("mana recall "+id+" stdout"),aged.stdout);
+  const metered=JSON.parse(command(["gain"],scoped).stdout);assert.equal(metered.retrievalCount,2);
   const warm=command(["reduce","--","git","status"],{...scoped,NODE_OPTIONS:"--mana-native-path-check"});assert.equal(warm.status,0,warm.stderr);
   execFileSync(git,["-c","user.name=Mana","-c","user.email=fixture@example.invalid","commit","--allow-empty","-qm","fixture"],{cwd:repo,env:scoped});
   const saved=command(["state","checkpoint"],scoped);assert.equal(saved.status,0,saved.stderr);

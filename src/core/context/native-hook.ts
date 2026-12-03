@@ -12,8 +12,8 @@ const event = z.object({
   session_id: z.string().min(1),
   hook_event_name: z.string(),
   tool_name: z.string().optional(),
-  tool_input: z.unknown(),
-  tool_response: z.unknown(),
+  tool_input: z.unknown().optional(),
+  tool_response: z.unknown().optional(),
   duration_ms: z.number().int().min(0).optional(),
 });
 const shell = z

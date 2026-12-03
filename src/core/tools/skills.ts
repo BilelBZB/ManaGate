@@ -10,8 +10,16 @@ const profiles = [
 
 /** Return metadata only, without executing any upstream instructions. */
 export function findSkills(query:string) {
-  const terms=query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  return profiles.filter(p=>terms.every(t=>(p.id+" "+p.tags).includes(t))).map(({id,tags})=>({id,tags}));
+  const meta=profiles.map(({id,tags})=>({id,tags}));
+  if (!query.trim()) return meta;
+  const terms=[...new Set(query.toLowerCase().match(/[\p{L}\d]+/gu)??[])];
+  const scores=new Map(meta.map(p=>[p,0]));
+  for (const term of terms) {
+    const matched=meta.filter(p=>(p.id+" "+p.tags).split(/[ -]/).some(word=>word===term || term.length>=4 && word.startsWith(term)));
+    const weight=Math.log1p(meta.length/(matched.length||1));
+    for (const p of matched) scores.set(p,scores.get(p)!+weight);
+  }
+  return meta.filter(p=>scores.get(p)!>0).sort((a,b)=>scores.get(b)!-scores.get(a)!);
 }
 
 /** Read one reviewed profile by exact identifier from the bundled snapshots. */

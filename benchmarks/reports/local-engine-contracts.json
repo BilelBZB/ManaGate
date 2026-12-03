@@ -1,0 +1,451 @@
+{
+  "schema": 1,
+  "platform": "Windows x64",
+  "node": "v22.21.1",
+  "scope": "Local component and command benchmarks. No provider session.",
+  "mission": {
+    "scope": "Local observations, o200k_base. Map includes filenames and line anchors. Slimtoken comparison covers the original _try_json body only, before storage and envelope. Latencies are single in-process observations, including first use where applicable.",
+    "encoding": "o200k_base",
+    "sourceRevision": "90c1fa43fd51964d08c77326089130e69be75dfb",
+    "sourceDigests": [
+      "fa6907bcc3477501e7fd893abd3f37f1821f4f9a0c92bb950db5441f9c2f1443",
+      "3442d75dd45f04a4be4626ded1b2b680b9973877641aee96ed1373a58f8de7f9",
+      "3599c3d6fa8ed858813e1b0968d009acba31045c2763297d0910fb0f2468aae4",
+      "493181ac3814b4b13816b327f0b8a13cb4e66ef268ccc4f1470088ef5a18a886"
+    ],
+    "maps": [
+      {
+        "query": "compute reserved availability",
+        "target": "src/main/java/bench/StockController.java",
+        "literalHits": 0,
+        "literalMs": 0.42,
+        "rank": 1,
+        "mapMs": 254.34,
+        "tokens": 63
+      },
+      {
+        "query": "render stock label",
+        "target": "ui/stock.component.ts",
+        "literalHits": 0,
+        "literalMs": 0.07,
+        "rank": 1,
+        "mapMs": 0.71,
+        "tokens": 59
+      },
+      {
+        "query": "query stock view",
+        "target": "availability.sql",
+        "literalHits": 0,
+        "literalMs": 0.04,
+        "rank": 1,
+        "mapMs": 0.5,
+        "tokens": 60
+      }
+    ],
+    "codecs": [
+      {
+        "name": "array",
+        "sha256": "51e7aa5870f63ee5bbcaab51a7de25d9170ec9edc90eb517cf0da91663d2cda4",
+        "rawTokens": 2289,
+        "tokens": 1184,
+        "mode": "mana.table.v1",
+        "ms": 3.39,
+        "slimtokenBody": 2289,
+        "slimtokenReturnedBody": false
+      },
+      {
+        "name": "envelope",
+        "sha256": "de21a92f816d2ec0e72789ff31f1a639c48a0bd65da6631b6c0dc431ec96fc5f",
+        "rawTokens": 2302,
+        "tokens": 1219,
+        "mode": "mana.table.v3",
+        "ms": 1.66,
+        "slimtokenBody": 2302,
+        "slimtokenReturnedBody": false
+      },
+      {
+        "name": "keyed",
+        "sha256": "03939c208dde6dda7fcbfe300510ea7af8a98bc613b0fc8a0e29a1658e97bf0a",
+        "rawTokens": 2672,
+        "tokens": 1590,
+        "mode": "mana.table.v3",
+        "ms": 2.12,
+        "slimtokenBody": 2672,
+        "slimtokenReturnedBody": false
+      },
+      {
+        "name": "pretty",
+        "sha256": "6f9cedb4ce6f678f184be5fb995e94e1b3093137e051947ab8d8619a08b08d34",
+        "rawTokens": 3753,
+        "tokens": 1233,
+        "mode": "mana.table.v4",
+        "ms": 5.96,
+        "slimtokenBody": 2550,
+        "slimtokenReturnedBody": true
+      }
+    ],
+    "anchor": {
+      "firstThree": {
+        "tokens": 23,
+        "lateFact": false,
+        "earlierFact": false
+      },
+      "ranked": {
+        "tokens": 24,
+        "lateFact": true,
+        "earlierFact": true
+      },
+      "ms": 1.36
+    },
+    "delta": {
+      "operations": 2,
+      "fullTokens": 1399,
+      "patchTokens": 113,
+      "verified": true
+    }
+  },
+  "symbolsAndPages": {
+    "scope": "Serena matcher with supplied AST hierarchy. Context Compress truncateToBytes with empty marker versus Mana file pages at identical offsets. Mana may prefer a complete line.",
+    "serena": "46f5dca7a0847be965bee988b4efa3ca14cedb3b",
+    "names": [
+      {
+        "pattern": "label",
+        "lines": [
+          2,
+          3,
+          4,
+          6
+        ]
+      },
+      {
+        "pattern": "label[0]",
+        "lines": [
+          2
+        ]
+      },
+      {
+        "pattern": "label[1]",
+        "lines": [
+          3
+        ]
+      },
+      {
+        "pattern": "label[3]",
+        "lines": []
+      },
+      {
+        "pattern": "Parcel",
+        "lines": [
+          1
+        ]
+      },
+      {
+        "pattern": "Other/label",
+        "lines": [
+          6
+        ]
+      },
+      {
+        "pattern": "/Other/label[0]",
+        "lines": []
+      },
+      {
+        "pattern": "Parcel/label[2]",
+        "lines": [
+          4
+        ]
+      },
+      {
+        "pattern": "/Parcel/label",
+        "lines": [
+          2,
+          3,
+          4
+        ]
+      },
+      {
+        "pattern": "/label",
+        "lines": []
+      },
+      {
+        "pattern": "parcel/label",
+        "lines": []
+      },
+      {
+        "pattern": "/Parcel/label[9]",
+        "lines": []
+      }
+    ],
+    "contextCompress": "59fae35a7b383876a34f84090f6da978e230795a",
+    "pages": [
+      {
+        "text": 0,
+        "bytes": 4,
+        "pages": 72,
+        "samePrefix": 72,
+        "reconstructs": true
+      },
+      {
+        "text": 0,
+        "bytes": 5,
+        "pages": 48,
+        "samePrefix": 48,
+        "reconstructs": true
+      },
+      {
+        "text": 0,
+        "bytes": 7,
+        "pages": 37,
+        "samePrefix": 37,
+        "reconstructs": true
+      },
+      {
+        "text": 0,
+        "bytes": 13,
+        "pages": 20,
+        "samePrefix": 20,
+        "reconstructs": true
+      },
+      {
+        "text": 0,
+        "bytes": 16,
+        "pages": 16,
+        "samePrefix": 16,
+        "reconstructs": true
+      },
+      {
+        "text": 0,
+        "bytes": 63,
+        "pages": 4,
+        "samePrefix": 4,
+        "reconstructs": true
+      },
+      {
+        "text": 1,
+        "bytes": 4,
+        "pages": 55,
+        "samePrefix": 55,
+        "reconstructs": true
+      },
+      {
+        "text": 1,
+        "bytes": 5,
+        "pages": 54,
+        "samePrefix": 45,
+        "reconstructs": true
+      },
+      {
+        "text": 1,
+        "bytes": 7,
+        "pages": 36,
+        "samePrefix": 36,
+        "reconstructs": true
+      },
+      {
+        "text": 1,
+        "bytes": 13,
+        "pages": 27,
+        "samePrefix": 1,
+        "reconstructs": true
+      },
+      {
+        "text": 1,
+        "bytes": 16,
+        "pages": 14,
+        "samePrefix": 9,
+        "reconstructs": true
+      },
+      {
+        "text": 1,
+        "bytes": 63,
+        "pages": 4,
+        "samePrefix": 3,
+        "reconstructs": true
+      },
+      {
+        "text": 2,
+        "bytes": 4,
+        "pages": 1,
+        "samePrefix": 1,
+        "reconstructs": true
+      },
+      {
+        "text": 2,
+        "bytes": 5,
+        "pages": 1,
+        "samePrefix": 1,
+        "reconstructs": true
+      },
+      {
+        "text": 2,
+        "bytes": 7,
+        "pages": 1,
+        "samePrefix": 1,
+        "reconstructs": true
+      },
+      {
+        "text": 2,
+        "bytes": 13,
+        "pages": 1,
+        "samePrefix": 1,
+        "reconstructs": true
+      },
+      {
+        "text": 2,
+        "bytes": 16,
+        "pages": 1,
+        "samePrefix": 1,
+        "reconstructs": true
+      },
+      {
+        "text": 2,
+        "bytes": 63,
+        "pages": 1,
+        "samePrefix": 1,
+        "reconstructs": true
+      }
+    ]
+  },
+  "stock": {
+    "fixture": "sha256:c1c8aadb427380a1a331daea0fc81948e02e78eb30ef492a0a3003c9f993694b",
+    "scope": "warm local output from deliberately failing gate; no model; one sample per cell",
+    "environment": {
+      "node": "v22.21.1",
+      "platform": "win32"
+    },
+    "rows": [
+      {
+        "task": "spring",
+        "arm": "A",
+        "criticalPreserved": true,
+        "exit": 1,
+        "diagnostic": true,
+        "expectedValue": true,
+        "tokens": 1810,
+        "ms": 15917
+      },
+      {
+        "task": "spring",
+        "arm": "B",
+        "criticalPreserved": true,
+        "exit": 1,
+        "diagnostic": true,
+        "expectedValue": true,
+        "tokens": 723,
+        "ms": 16882
+      },
+      {
+        "task": "spring",
+        "arm": "C",
+        "criticalPreserved": true,
+        "exit": 1,
+        "diagnostic": true,
+        "expectedValue": true,
+        "tokens": 811,
+        "ms": 16231
+      },
+      {
+        "task": "spring",
+        "arm": "D",
+        "criticalPreserved": true,
+        "exit": 1,
+        "diagnostic": true,
+        "expectedValue": true,
+        "tokens": 237,
+        "ms": 15517
+      },
+      {
+        "task": "angular",
+        "arm": "A",
+        "criticalPreserved": true,
+        "exit": 1,
+        "diagnostic": true,
+        "expectedValue": true,
+        "tokens": 221,
+        "ms": 5442
+      },
+      {
+        "task": "angular",
+        "arm": "B",
+        "criticalPreserved": true,
+        "exit": 1,
+        "diagnostic": true,
+        "expectedValue": true,
+        "tokens": 205,
+        "ms": 5369
+      },
+      {
+        "task": "angular",
+        "arm": "C",
+        "criticalPreserved": true,
+        "exit": 1,
+        "diagnostic": true,
+        "expectedValue": true,
+        "tokens": 244,
+        "ms": 6928
+      },
+      {
+        "task": "angular",
+        "arm": "D",
+        "criticalPreserved": true,
+        "exit": 1,
+        "diagnostic": true,
+        "expectedValue": true,
+        "tokens": 221,
+        "ms": 4524
+      },
+      {
+        "task": "sql",
+        "arm": "A",
+        "criticalPreserved": true,
+        "exit": 1,
+        "diagnostic": true,
+        "expectedValue": true,
+        "tokens": 594,
+        "ms": 2905
+      },
+      {
+        "task": "sql",
+        "arm": "B",
+        "criticalPreserved": true,
+        "exit": 1,
+        "diagnostic": true,
+        "expectedValue": true,
+        "tokens": 594,
+        "ms": 3030
+      },
+      {
+        "task": "sql",
+        "arm": "C",
+        "criticalPreserved": true,
+        "exit": 1,
+        "diagnostic": true,
+        "expectedValue": true,
+        "tokens": 609,
+        "ms": 3402
+      },
+      {
+        "task": "sql",
+        "arm": "D",
+        "criticalPreserved": true,
+        "exit": 1,
+        "diagnostic": true,
+        "expectedValue": true,
+        "tokens": 594,
+        "ms": 3758
+      }
+    ]
+  },
+  "gemini": {
+    "version": "0.67.0",
+    "command": "mcp list",
+    "detected": true,
+    "connected": false,
+    "disabledByFolderTrust": true
+  },
+  "preflight": {
+    "spring": true,
+    "angular": true,
+    "sql": true
+  }
+}

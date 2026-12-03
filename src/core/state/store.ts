@@ -86,11 +86,16 @@ export class SessionStateStore {
   /** Recent unique evidence handles for retrieval; hashes and mission contents stay in the ledger. */
   public async recentEvidence(sessionId:string){
     const state=await this.readStored(sessionId);
-    const hashes=new Set<string>();
-    return (state.observations??[]).flatMap(anchor=>{
-      if(hashes.has(anchor.raw))return [];
-      hashes.add(anchor.raw);return [anchor.id];
-    });
+    const entries=[...(state.observations??[]).map(a=>({id:a.id,hash:a.raw,at:a.at})),
+      ...(state.checkpoint?.native?.receipts??[]).map(r=>({id:r.id,hash:r.sha256,at:Date.parse(r.finishedAt)}))];
+    entries.sort((a,b)=>b.at-a.at);
+    const groups=new Map<string,string[]>(),seen=new Set<string>();
+    for (const e of entries) {
+      if(seen.has(e.id))continue;
+      seen.add(e.id);
+      const ids=groups.get(e.hash)??[];ids.push(e.id);groups.set(e.hash,ids);
+    }
+    return [...groups.values()];
   }
 
   /** Commit the canonical result before exposing its handle to another concurrent command. */
@@ -137,7 +142,7 @@ export class SessionStateStore {
     const consumer=consumerKey();
     return withFileLock(this.lockPath(sessionId),async()=>{
       const state=await this.readStored(sessionId);
-      const {choices,text,metrics}=await packObservations(results,budget,state.presentationConsumer===consumer?state.presentations??{}:{});
+      const {choices,text,metrics}=await packObservations(results,budget,state.presentationConsumer===consumer?state.presentations??{}:{},state.goal);
       await this.writeStored({...state,presentationConsumer:consumer,presentations:choices});
       return {text,metrics};
     });
@@ -191,7 +196,8 @@ export class SessionStateStore {
     const now=await revisionEvidence(cwd,Object.keys(saved.files));
     const changedFiles=Object.keys(saved.files).filter(file=>saved.files[file]!==now.files[file]);
     const receipts=await verifyReceipts(this.home,sessionId,checkpoint.native?.receipts??[]);
-    return {checkpoint,receipts, stale:saved.branch!==now.branch || saved.commit!==now.commit || changedFiles.length>0, changedFiles};
+    const unavailableEvidence=receipts.filter(r=>!r.available).map(r=>r.id);
+    return {checkpoint,receipts,...(unavailableEvidence.length?{unavailableEvidence}:{}), stale:saved.branch!==now.branch || saved.commit!==now.commit || changedFiles.length>0, changedFiles};
   }
 
   /** Stores an optional human-supplied goal. No agent inference is persisted here. */

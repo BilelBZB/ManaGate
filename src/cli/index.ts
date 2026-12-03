@@ -47,9 +47,9 @@ Usage:
   mana result around <id|last> <pattern> [lines]
   mana debug raw <id|last> [max-lines]
   mana stats | gain
-  mana activate codex --minimal [--mcp]
-  mana activate <codex|claude> | deactivate <codex|claude>
-  mana doctor | mcp
+  mana activate <codex|gemini> --minimal [--mcp]
+  mana activate <codex|claude|gemini> | deactivate <codex|claude|gemini>
+  mana doctor [--context] | mcp
   mana hook <codex|claude|gemini>
   mana context search <id> <query>
   mana context find <query>
@@ -58,7 +58,7 @@ Usage:
   mana benchmark transcript <codex-rollout.jsonl>
   mana discover <codex|claude> <transcript>
   mana session [codex|claude transcript]
-  mana recall <id> [stdout|stderr [offset [bytes]] | --grep <pattern> | --lines <stream> <start> <count>]
+  mana recall <id> [stdout|stderr [offset [bytes]] | --preview <stream> <age-in-turns> | --grep <pattern> | --lines <stream> <start> <count>]
   mana result report <id> [report-number [byte-offset]]
   mana result diagnostics <id> [offset]
   mana result delta <base> <target>
@@ -80,6 +80,7 @@ Usage:
   mana session hook                  # JSON on stdin; prints a scoped session ID
   mana graph validate <graph.json>
   mana graph index
+  mana graph map "<mission>" [token-budget]
   mana graph impact <typescript-file> <line> <column>
   mana graph search <query> [limit]
   mana graph query <graph.json> <query> [limit]
@@ -135,6 +136,12 @@ async function main(): Promise<void> {
   if (subcommand === "graph") {
     const {parseGraph,queryGraph}=await import("../core/graph/validate.js");
     const [operation, file, query, limit] = rest;
+    if (operation === "map" && file) {
+      const { workspaceGraph } = await import("../core/graph/index.js");
+      const { repoMap } = await import("../core/graph/map.js");
+      await emitContext(await repoMap(await workspaceGraph(cwd), file, Number(query ?? 256)), "graph", cwd);
+      return;
+    }
     if(operation==="impact" && file && query && limit){
       const {symbolImpact}=await import("../core/graph/impact.js");
       await emitContext(JSON.stringify(await symbolImpact(cwd,file,Number(query),Number(limit)))+"\n","graph",cwd);return;
@@ -181,13 +188,17 @@ async function main(): Promise<void> {
   if(subcommand==="activate"||subcommand==="deactivate"){
     const client=rest[0],flags=rest.slice(1);
     const minimal=flags.includes("--minimal");
-    if((client!=="codex"&&client!=="claude")||flags.length && (subcommand!=="activate"||client!=="codex"||!minimal||flags.some(f=>!["--minimal","--mcp"].includes(f))||new Set(flags).size!==flags.length))usage();
+    if((client!=="codex"&&client!=="claude"&&client!=="gemini")||flags.length && (subcommand!=="activate"||client==="claude"||!minimal||flags.some(f=>!["--minimal","--mcp"].includes(f))||new Set(flags).size!==flags.length))usage();
     const {configureClient}=await import("../core/integration/activate.js");
     console.log(JSON.stringify({client,state:await configureClient(cwd,client,subcommand==="activate",fileURLToPath(import.meta.url),minimal?(flags.includes("--mcp")?"minimal-mcp":"minimal"):"standard")}));return;
   }
+  if(subcommand==="doctor" && rest[0]==="--context"){
+    const {instructionCost}=await import("../core/integration/instruction-cost.js");
+    console.log(JSON.stringify(await instructionCost(cwd)));return;
+  }
   if(subcommand==="doctor"){
     const {activeClient}=await import("../core/integration/activate.js");
-    const clients={codex:await activeClient(cwd,"codex"),claude:await activeClient(cwd,"claude")};
+    const clients={codex:await activeClient(cwd,"codex"),claude:await activeClient(cwd,"claude"),gemini:await activeClient(cwd,"gemini")};
     let fts5=false;
     try{const {DatabaseSync}=await import("node:sqlite");const db=new DatabaseSync(":memory:");try{db.exec("CREATE VIRTUAL TABLE probe USING fts5(body)");fts5=true;}finally{db.close();}}catch{}
     console.log(JSON.stringify({node:process.version,platform:process.platform,fts5,clients,contextMode:process.env.MANA_CONTEXT_MODE??"auto",tokenizer:"o200k_base",store:new ResultStore().getHome()}));return;
@@ -230,7 +241,11 @@ async function main(): Promise<void> {
   if (subcommand === "recall") {
     const [id, stream="stdout", offset="0", budget="8192"]=rest;
     if(!id) usage();
-    if(stream==="--grep" && rest[2]) console.log(await grepResult(sessionId,id,rest[2],200,store,"cli"));
+    if(stream==="--preview" && (offset==="stdout"||offset==="stderr") && rest.length===4){
+      const {previewEvidence}=await import("../core/retrieval/preview.js");
+      process.stdout.write(await previewEvidence(store,sessionId,id,offset,Number(budget)));
+    }
+    else if(stream==="--grep" && rest[2]) console.log(await grepResult(sessionId,id,rest[2],200,store,"cli"));
     else if(stream==="--lines" && (offset==="stdout"||offset==="stderr") && rest.length===5){
       const {readLineWindow}=await import("../core/retrieval/lines.js");
       console.log(JSON.stringify(await readLineWindow(store,sessionId,id,offset,Number(budget),Number(rest[4]))));

@@ -31,3 +31,19 @@ test("Claude budget selection persists largest-first replacement, frozen prefixe
     await assert.rejects(restarted.pack("TEST",[{...large,text:"changed"}],128),/evidence changed/);
   } finally {await fs.rm(home,{recursive:true,force:true});}
 });
+
+test("a mission pack preserves relevant observations first and reverts a stale reference when recall is unavailable",async()=>{
+  const {packObservations}=await import("../src/core/context/pack.js");
+  const important=result("AAAA2222","invoice settlement ".repeat(110));
+  const noise=result("BBBB3333","cache ping ".repeat(90));
+  const inputs=[important,noise];
+  const all=await packObservations(inputs,2048,{},"settlement");
+  assert.equal(all.metrics.evaluatedCandidates,0);
+  const budget=all.metrics.returnedTokens-80;
+  const reduced=await packObservations(inputs,budget,{},"settlement");
+  assert.deepEqual(reduced.metrics.referenced,[noise.resultId]);
+  const missing=await packObservations([important,{...noise,retrievable:false}],budget,reduced.choices,"settlement");
+  assert.ok(missing.text.includes(noise.text));
+  assert.deepEqual(missing.metrics.referenced,[]);
+  assert.ok(missing.metrics.overBudgetTokens>0);
+});

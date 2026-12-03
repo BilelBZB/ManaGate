@@ -1,0 +1,31 @@
+// Read Gemini's project MCP registry in an isolated synthetic workspace. No prompt or provider call.
+import fs from "node:fs/promises";
+import path from "node:path";
+import {spawnSync} from "node:child_process";
+import assert from "node:assert/strict";
+import {configureClient} from "../dist/core/integration/activate.js";
+const packageRoot=process.argv[2];
+if(!packageRoot)throw Error("Supply the local @google/gemini-cli package directory");
+const pkg=JSON.parse(await fs.readFile(path.join(packageRoot,"package.json"),"utf8"));
+if(pkg.name!=="@google/gemini-cli")throw Error("Expected @google/gemini-cli");
+const cli=path.resolve(packageRoot,pkg.bin.gemini);
+await fs.mkdir(".tmp-dist",{recursive:true});
+const root=await fs.mkdtemp(path.resolve(".tmp-dist/gemini-settings-"));
+const home=path.join(root,"client"), project=path.join(root,"project");
+await fs.mkdir(home);await fs.mkdir(project);
+const git=spawnSync("git",["init","--quiet",project],{encoding:"utf8"});
+assert.equal(git.status,0,git.stderr);
+
+process.env.MANA_HOME=path.join(root,"mana-home");
+const mana=path.resolve("dist/cli/index.js");
+await configureClient(project,"gemini",true,mana,"minimal-mcp");
+const env={...process.env,GEMINI_CLI_HOME:home,GEMINI_TELEMETRY_ENABLED:"false",NO_COLOR:"1",CI:"1"};
+const child=spawnSync(process.execPath,[cli,"mcp","list"],{cwd:project,env,encoding:"utf8",timeout:45000,windowsHide:true});
+const output=(child.stdout??"")+"\n"+(child.stderr??"");
+if (process.env.MANA_GEMINI_DIAGNOSTIC==="1") console.error(output.slice(-1200));
+const manaLine=output.split(/\r?\n/).find(line=>/^\s*[^\w\s]?\s*mana:\s/.test(line)) ?? "";
+const seen=Boolean(manaLine);
+const connected=/\bConnected\b/i.test(manaLine);
+await configureClient(project,"gemini",false,mana);
+console.log(JSON.stringify({version:pkg.version,command:"mcp list",exitCode:child.status,detected:seen,connected,disabledByFolderTrust:/folder is untrusted/i.test(output)&&/disabled/i.test(manaLine),isolated:true,providerCalls:0,error:child.error?.code??null}));
+assert.equal(child.status,0,child.stderr?.slice(-500));assert.ok(seen,"Client did not report the project-local Mana server: "+output.slice(-800));
