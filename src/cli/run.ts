@@ -1,0 +1,32 @@
+import type {ParsedCommand} from "../domain/types.js";
+import {EvidenceUnavailable,storageDenied} from "../core/process/evidence-error.js";
+import {resolveSessionId} from "../core/state/session.js";
+import {classifyCommand} from "../core/security/classifier.js";
+import {recordTime} from "../core/metrics/profile.js";
+
+export async function runCli(command:ParsedCommand,reduce:boolean,memory:boolean){
+  if(reduce)process.env.MANA_CONTEXT_MODE="minimal";
+  if(classifyCommand(command)==="DESTRUCTIVE")console.error("[MANA WARNING] destructive command: CLI execution is explicit and remains the user's responsibility.");
+  async function stream(){
+    const {runInMemory}=await import("../core/process/runner.js");
+    process.exitCode=await runInMemory(command);
+  }
+  if(memory)return stream();
+  let sessionId:string;
+  try{sessionId=await resolveSessionId(command.cwd);}
+  catch(error){if(reduce&&storageDenied(error))return stream();throw error;}
+  const start=performance.now();
+  const {executeManaCommand}=await import("../core/execution/execute.js");
+  recordTime("esm.execution",performance.now()-start);
+  try{
+    const outcome=await executeManaCommand(command,{sessionId,source:"cli",allowPassthrough:true});
+    const result=outcome.result;
+    if(result?.rawStreams){process.stdout.write(result.rawStreams.stdout);process.stderr.write(result.rawStreams.stderr);}
+    else if(result)console.log(result.text);
+    if(outcome.passthrough&&!reduce)console.error("[MANA passthrough] interactive/streaming command was not reduced.");
+    process.exitCode=outcome.exitCode??1;
+  }catch(error){
+    if(reduce && error instanceof EvidenceUnavailable)return stream();
+    throw error;
+  }
+}

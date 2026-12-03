@@ -54,8 +54,8 @@ export function classifyInvocation(command:unknown){
   if(typeof command!=="string")return;
   let text=command.trim();
   // Codex exec JSON contains a displayed PowerShell wrapper. Remove only its exact framing.
-  const wrapper=/^(?:"[^"]*(?:powershell|pwsh)\.exe"|[^\s"]*(?:powershell|pwsh)(?:\.exe)?)\s+-(?:NoProfile\s+-)?Command\s+"([^"]*)"$/i.exec(text);
-  if(wrapper)text=wrapper[1]!;
+  const wrapper=/^(?:"[^"]*(?:powershell|pwsh)\.exe"|[^\s"]*(?:powershell|pwsh)(?:\.exe)?)\s+-(?:NoProfile\s+-)?Command\s+(?:"([^"]*)"|\x27([^\x27]*)\x27)$/i.exec(text);
+  if(wrapper)text=wrapper[1]??wrapper[2]!;
   if(!text || /[;&|<>$\x60\r\n()^%!*?{}\[\]#~]/.test(text))return;
   const tokens=text.match(/"[^"]*"|'[^']*'|[^\s'"]+/g);
   if(!tokens || tokens.join(" ")!==text.replace(/\s+/g," ").trim())return;

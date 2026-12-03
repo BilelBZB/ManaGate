@@ -1,9 +1,10 @@
 import path from "node:path";
 import {createRequire} from "node:module";
 import { execFile,spawn } from "node:child_process";
+import {beforeSpawn} from "./evidence-error.js";
 import {recordTime} from "../metrics/profile.js";
-import { createWriteStream, promises as fs } from "node:fs";
-import { finished } from "node:stream/promises";
+import { promises as fs } from "node:fs";
+import {pipeline, finished } from "node:stream/promises";
 import type { CommandExecution, ExecutionSource, ParsedCommand } from "../../domain/types.js";
 import { createShortId } from "../storage/ids.js";
 import { ResultStore } from "../storage/store.js";
@@ -45,7 +46,7 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
       resultPaths = await store.create(options.sessionId, resultId);
       break;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") beforeSpawn(error);
     }
   }
   if (!resultPaths) throw new Error("Unable to allocate a unique Mana result ID after 10 attempts.");
@@ -54,6 +55,8 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
   const startedAt = new Date();
   const startedMs = performance.now();
 
+  const stdoutHandle=await fs.open(resultPaths.stdout,"wx",0o600).catch(beforeSpawn);
+  const stderrHandle=await fs.open(resultPaths.stderr,"wx",0o600).catch(async error=>{await stdoutHandle.close();return beforeSpawn(error);});
   const child = launcher(command,options.source)(command.executable, [...command.args], {
     cwd: command.cwd,
     env: normalized.env,
@@ -62,13 +65,15 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
     windowsHide: true,
   });
 
-  const stdoutFile = createWriteStream(resultPaths.stdout, { encoding: "utf8" });
-  const stderrFile = createWriteStream(resultPaths.stderr, { encoding: "utf8" });
+  const stdoutFile=stdoutHandle.createWriteStream(),stderrFile=stderrHandle.createWriteStream();
+  const writes=Promise.allSettled([finished(stdoutFile),finished(stderrFile)]);
   const stdoutRedactor = new StreamingRedactor();
   const stderrRedactor = new StreamingRedactor();
 
   child.stdout.pipe(stdoutRedactor).pipe(stdoutFile);
   child.stderr.pipe(stderrRedactor).pipe(stderrFile);
+  stdoutFile.once("error",()=>stdoutRedactor.resume());
+  stderrFile.once("error",()=>stderrRedactor.resume());
 
   let timedOut = false,treeKillFailed=false;
   let escalationTimer: NodeJS.Timeout | undefined;
@@ -110,7 +115,7 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
     stderrRedactor.end(`${spawnError.name}: ${spawnError.message}\n`);
     stdoutRedactor.end();
   }
-  await Promise.all([finished(stdoutFile), finished(stderrFile)]);
+  for(const written of await writes)if(written.status==="rejected")throw written.reason;
 
   const execution: CommandExecution = {
     id: resultId,
@@ -150,7 +155,7 @@ export async function runPassthroughCommand(command: ParsedCommand, options: Run
       resultPaths = await store.create(options.sessionId, resultId);
       break;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") beforeSpawn(error);
     }
   }
   if (!resultPaths) throw new Error("Unable to allocate a unique Mana result ID after 10 attempts.");
@@ -206,4 +211,12 @@ export async function readExecutionOutput(execution: CommandExecution): Promise<
     fs.readFile(execution.stderrPath, "utf8"),
   ]);
   return { stdout, stderr };
+}
+
+/** Without a durable proof only the redacted original streams are deliverable. Never relaunch the child. */
+export async function runInMemory(command:ParsedCommand,stdout=process.stdout as NodeJS.WritableStream,stderr=process.stderr as NodeJS.WritableStream){
+  const child=launcher(command,"cli")(command.executable,[...command.args],{cwd:command.cwd,env:process.env,stdio:["inherit","pipe","pipe"],shell:false,windowsHide:true});
+  const completion=new Promise<number>((resolve,reject)=>{child.once("error",reject);child.once("close",code=>resolve(code??1));});
+  const [code]=await Promise.all([completion,pipeline(child.stdout!,new StreamingRedactor(),stdout,{end:false}),pipeline(child.stderr!,new StreamingRedactor(),stderr,{end:false})]);
+  return code;
 }

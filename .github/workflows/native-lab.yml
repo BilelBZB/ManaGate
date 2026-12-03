@@ -23,7 +23,9 @@ jobs:
       - name: Compile isolated experimental binaries
         working-directory: benchmarks/native
         run: |
-          if [ ! -f Cargo.lock ]; then cargo generate-lockfile; fi
+          node export-policy.mjs "$RUNNER_TEMP/policy.json"
+          export MANA_LAB_POLICY="$RUNNER_TEMP/policy.json"
+          cargo update --workspace
           for variant in tiktoken prebuilt; do
             cargo build --locked --release --no-default-features --features "$variant"
             cp "$CARGO_TARGET_DIR/release/mana-representation-lab" "$RUNNER_TEMP/$variant"
@@ -35,7 +37,12 @@ jobs:
           rustc --version --verbose > "$RUNNER_TEMP/report/rust-version.txt"
           du -sb "$CARGO_TARGET_DIR" > "$RUNNER_TEMP/report/target-bytes.txt"
           node benchmarks/native/compare.mjs "$RUNNER_TEMP/tiktoken" "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/native.json"
+      - name: Compare original RTK, tokenizer, Maven and redaction corpora
+        run: node benchmarks/native/parity.mjs "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/parity.json"
+      - name: Time complete Git calls with the same Mana proof store
+        run: MANA_COMPARE_KERNEL="$RUNNER_TEMP/prebuilt" node benchmarks/architecture.mjs 20 > "$RUNNER_TEMP/report/git.json"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: native-replay
           path: ${{ runner.temp }}/report/

@@ -10,23 +10,26 @@ const SENSITIVE_VALUE_FLAGS = new Set([
   "--client-secret",
 ]);
 
+export const credentialRules:{pattern:RegExp;replacement:string;requires?:string}[]=[
+  {pattern:/AKIA[0-9A-Z]{16}/g,replacement:"[REDACTED]"},
+  {pattern:/\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g,replacement:"[REDACTED]"},
+  {pattern:/\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}\b/g,replacement:"[REDACTED]"},
+  {pattern:/\bBearer\s+[A-Za-z0-9._~+/=-]{16,}\b/gi,replacement:"Bearer [REDACTED]"},
+  {pattern:/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,replacement:"[REDACTED]"},
+  {pattern:/((?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)[=:]\s*)[^\s&]+/gi,replacement:"$1[REDACTED]"},
+  {pattern:/([a-z][a-z0-9+.-]*:\/\/[^:\s/]+:)[^@\s/]+@/gi,replacement:"$1[REDACTED]@",requires:"://"},
+  {pattern:/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g,replacement:"[REDACTED PRIVATE KEY]",requires:"-----BEGIN"},
+];
+
 /**
  * Redacts common credentials from a complete in-memory value such as a command
  * argument or a short metadata field.
  */
 export function redactSensitiveText(value: string): string {
-  return value
-    .replace(/AKIA[0-9A-Z]{16}/g, "[REDACTED]")
-    .replace(/\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g, "[REDACTED]")
-    .replace(/\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}\b/g, "[REDACTED]")
-    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{16,}\b/gi, "Bearer [REDACTED]")
-    .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED]")
-    .replace(/((?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)[=:]\s*)[^\s&]+/gi, "$1[REDACTED]")
-    .replace(/([a-z][a-z0-9+.-]*:\/\/[^:\s/]+:)[^@\s/]+@/gi, "$1[REDACTED]@")
-    .replace(
-      /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g,
-      "[REDACTED PRIVATE KEY]",
-    );
+  for(const {pattern,replacement,requires} of credentialRules){
+    if(!requires||value.includes(requires))value=value.replace(pattern,replacement);
+  }
+  return value;
 }
 
 /**

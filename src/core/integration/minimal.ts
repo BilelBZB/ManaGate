@@ -1,6 +1,6 @@
 export const minimalGuide=[
   "<!-- mana:codex-minimal -->",
-  "Use `mana reduce --` for standalone git status/diff/log, rg -n, Maven tests and npm tests. Use `mana recall <id> --grep <text>` for omitted evidence. Run other commands, pipelines and explicit output formats natively. Keep normal approvals.",
+  "Use `mana reduce --` for standalone git status/diff/log, rg -n, Maven tests and npm tests. Use `mana recall <id> --grep <text>` for omitted evidence. Run other commands, pipelines and explicit output formats natively. Use --memory before -- in read-only sessions. Keep normal approvals.",
   "<!-- /mana:codex-minimal -->",
 ].join("\n");
 
@@ -17,7 +17,8 @@ export function removeGuide(current:string|null,original:string|null,installed:s
     if(current?.includes("<!-- /mana:codex-minimal -->"))throw Error("Mana instructions were edited");
     return current;
   }
-  const block=minimalGuide.replaceAll("\n",installed.includes("\r\n")?"\r\n":"\n");
+  const block=installed.match(/<!-- mana:codex-minimal -->[\s\S]*?<!-- \/mana:codex-minimal -->/)?.[0];
+  if(!block)throw Error("Invalid activation journal");
   const start=current.indexOf(block);
   if(start<0||current.indexOf("<!-- mana:codex-minimal -->",start+1)!==-1)throw Error("Mana instructions were edited");
   const suffix=installed.slice(original?.length??0);

@@ -9,7 +9,6 @@ import type {ManaResult} from "../domain/types.js";
 import type { CoverageProvider } from "../core/coverage/analyzer.js";
 import { aroundResult, boundedRaw, grepResult } from "../core/retrieval/read.js";
 import { readResultPage } from "../core/retrieval/page.js";
-import { classifyCommand } from "../core/security/classifier.js";
 import { resolveSessionId } from "../core/state/session.js";
 import { SessionStateStore } from "../core/state/store.js";
 import { ResultStore } from "../core/storage/store.js";
@@ -38,7 +37,7 @@ function usage(): never {
 
 Usage:
   mana run -- <command> [args...]
-  mana reduce -- <command> [args...]
+  mana reduce [--memory] -- <command> [args...]
   mana session policy
   mana observe <capture.json>
   mana context pack <token-budget> <result-id...>
@@ -204,6 +203,15 @@ async function main(): Promise<void> {
   if(subcommand==="session" && rest[0]==="policy"){
     const {sessionPolicy}=await import("../core/context/session-policy.js");console.log(JSON.stringify(await sessionPolicy(cwd)));return;
   }
+  if(subcommand==="run"||subcommand==="reduce"){
+    const separator=rest.indexOf("--");
+    const flags=separator<0?[]:rest.slice(0,separator);
+    if(flags.some(f=>f!=="--memory"))usage();
+    const [executable,...args]=separator<0?rest:rest.slice(separator+1);
+    if(!executable)usage();
+    const {runCli}=await import("./run.js");
+    return runCli({executable,args,cwd},subcommand==="reduce",flags.includes("--memory")||process.env.MANA_STORAGE==="memory");
+  }
   const sessionId = await resolveSessionId(cwd);
   const store = new ResultStore();
   const stateStore = new SessionStateStore(store.getHome());
@@ -260,34 +268,6 @@ async function main(): Promise<void> {
     const result=await observe(JSON.parse(rest[0]==="-"?await stdinText(16*1024*1024):await readLocalText(rest[0]!,16*1024*1024)),cwd,sessionId,store);
     emitObservation(result);
     process.exitCode=result.exitCode??1;
-    return;
-  }
-
-  if (subcommand === "run" || subcommand==="reduce") {
-    if(subcommand==="reduce")process.env.MANA_CONTEXT_MODE="minimal";
-    const separator = rest.indexOf("--");
-    const commandParts = separator >= 0 ? rest.slice(separator + 1) : rest;
-    const executable = commandParts[0];
-    if (!executable) usage();
-
-    const command = { executable, args: commandParts.slice(1), cwd };
-    const securityClass = classifyCommand(command);
-    if (securityClass === "DESTRUCTIVE") {
-      console.error("[MANA WARNING] destructive command: CLI execution is explicit and remains the user's responsibility.");
-    }
-
-    const start=performance.now();
-    const {executeManaCommand}=await import("../core/execution/execute.js");
-    recordTime("esm.execution",performance.now()-start);
-    const outcome = await executeManaCommand(command, {
-      sessionId,
-      source: "cli",
-      store,
-      allowPassthrough: true,
-    });
-    if (outcome.result) emitObservation(outcome.result);
-    if (outcome.passthrough && subcommand!=="reduce") console.error("[MANA passthrough] interactive/streaming command was not reduced.");
-    process.exitCode = outcome.exitCode ?? 1;
     return;
   }
 

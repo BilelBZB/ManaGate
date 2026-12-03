@@ -17,9 +17,12 @@ export class StreamingRedactor extends Transform {
   private readonly decoder = new StringDecoder("utf8");
   private buffer = "";
   private insidePrivateKey = false;
+  private oversized?: "label"|"value"|"bearer"|"credential"|"uriPassword";
+  private readonly maxWindow:number;
 
   public constructor(private readonly overlapChars = 65_536) {
     super();
+    this.maxWindow=Math.max(4096,2*overlapChars);
     if (overlapChars < 128) {
       throw new Error("StreamingRedactor overlapChars must be at least 128.");
     }
@@ -27,8 +30,8 @@ export class StreamingRedactor extends Transform {
 
   public override _transform(chunk: Buffer | string, _encoding: BufferEncoding, callback: TransformCallback): void {
     try {
-      this.buffer += typeof chunk === "string" ? chunk : this.decoder.write(chunk);
-      this.drain(false);
+      const text=typeof chunk==="string"?chunk:this.decoder.write(chunk);
+      for(let i=0;i<text.length;i+=16384){this.buffer+=text.slice(i,i+16384);this.drain(false);}
       callback();
     } catch (error) {
       callback(error as Error);
@@ -52,6 +55,7 @@ export class StreamingRedactor extends Transform {
   }
   private drainBuffer(flush: boolean): void {
     while (true) {
+      if(this.oversized && !this.finishField())return;
       if (this.insidePrivateKey) {
         const endMatch = PRIVATE_KEY_END.exec(this.buffer);
         if (!endMatch) {
@@ -85,11 +89,52 @@ export class StreamingRedactor extends Transform {
       if (this.buffer.length <= this.overlapChars) return;
       // Emit complete lines only. Splitting a token at the overlap boundary
       // lets each half appear benign when the redaction expressions run.
-      const emitLength = this.buffer.lastIndexOf("\n", this.buffer.length - this.overlapChars) + 1;
-      if (emitLength === 0) return;
-      this.push(redactSensitiveText(this.buffer.slice(0, emitLength)));
-      this.buffer = this.buffer.slice(emitLength);
+      const edge=this.buffer.length-this.overlapChars;
+      let cut=this.buffer.lastIndexOf("\n",edge)+1;
+      if(!cut && this.buffer.length<=this.maxWindow)return;
+      if(!cut){
+        const spaces=/\s+/g;let match:RegExpExecArray|null;
+        while((match=spaces.exec(this.buffer)) && match.index<edge)cut=Math.min(edge,match.index+match[0].length);
+      }
+      if(cut){
+        const prefix=this.buffer.slice(0,cut);
+        const pending=/(?:\bBearer\s+|(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)[=:]\s*)$/i.exec(prefix);
+        if(pending){
+          this.push(redactSensitiveText(prefix.slice(0,pending.index))+pending[0]);
+          this.oversized=pending[0].toLowerCase().startsWith("bearer")?"bearer":"label";
+        }else this.push(redactSensitiveText(prefix));
+        this.buffer=this.buffer.slice(cut);continue;
+      }
+      // An unbroken field can exceed the window. Stream plain bytes and mask only credential-shaped fields.
+      const marker=/AKIA[0-9A-Z]{16}|(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)[=:]|\b(?:gh[pousr]_[A-Za-z0-9_]{20}|sk-(?:ant-)?[A-Za-z0-9_-]{20}|eyJ[A-Za-z0-9_-]{10})|:\/\//i.exec(this.buffer);
+      if(marker && marker.index<edge){
+        this.push(redactSensitiveText(this.buffer.slice(0,marker.index)));
+        const value=marker[0];
+        if(/^AKIA[0-9A-Z]{16}$/.test(value)){this.push("[REDACTED]");}
+        else if(value==="://"){this.push("://[REDACTED]");this.oversized="uriPassword";}
+        else if(/[=:]$/.test(value)){this.push(value);this.oversized="label";}
+        else {this.push("[REDACTED]");this.oversized="credential";}
+        this.buffer=this.buffer.slice(marker.index+value.length);continue;
+      }
+      let safe=edge-Math.min(64,edge-1);
+      if(/[\uD800-\uDBFF]/.test(this.buffer[safe-1]??""))safe--;
+      this.push(redactSensitiveText(this.buffer.slice(0,safe)));this.buffer=this.buffer.slice(safe);
       return;
     }
+  }
+  /** Consume the remainder without retaining an arbitrarily large field or publishing a partial secret. */
+  private finishField(){
+    if(this.oversized==="label"||this.oversized==="bearer"){
+      const spaces=/^\s*/.exec(this.buffer)![0];
+      if(spaces){this.push(spaces);this.buffer=this.buffer.slice(spaces.length);}
+      if(!this.buffer)return false;
+      if(this.oversized==="label" && this.buffer.startsWith("&")){this.oversized=undefined;return true;}
+      this.push("[REDACTED]");this.oversized=this.oversized==="label"?"value":"credential";
+    }
+    const delimiter=this.oversized==="value"?/[\s&]/:this.oversized==="uriPassword"?/[@/\s]/:/[^a-zA-Z0-9._~+\/=\-]/;
+    const at=this.buffer.search(delimiter);
+    if(at<0){this.buffer="";return false;}
+    this.buffer=this.buffer.slice(at);
+    this.oversized=undefined;return true;
   }
 }
