@@ -1,0 +1,2 @@
+kind: postgresql
+args: ["-x", "-c", "select inventory"]

@@ -33,3 +33,9 @@ Les quinze cellules restant à exécuter pour compléter l’ancienne matrice So
 Pour identifier le SHA de cette livraison sur une copie de travail, utiliser `git log -1 --format=%H -- docs/reprise/STABILISATION_ALPHA.md`. Le workflow CI du SHA publié donne séparément les résultats Windows, Linux et macOS.
 
 Au jalon suivant, 87 tests et 25 fixtures ont passé la vérification locale, dont le contrôle différentiel du compteur BPE sur le corpus RTK et des entrées ASCII et Unicode générées. L’espace libre relevé après la deuxième série est de 4 651 438 080 octets, soit 4,33 Gio. Les essais ont réutilisé les dépendances présentes et le worktree initial.
+
+Le jalon des audits et filtres est publié au SHA `5c6257e` avec 86 tests et 25 fixtures. Le compteur exact est publié au SHA `298ba13` avec 87 tests et 25 fixtures. Les jobs Windows, Linux et macOS ont réussi pour ces deux commits. [CI des audits](https://github.com/BilelBZB/ManaGate/actions/runs/47100739601) · [CI du compteur](https://github.com/BilelBZB/ManaGate/actions/runs/47103720586)
+
+Le parseur PostgreSQL ajoute deux fixtures de routage et un test de conservation des identifiants. Les preuves synthétiques du comparatif sont agrégées dans le dépôt. Les huit entrées n’utilisent ni données métier ni base de production.
+
+Vérification finale du jalon PostgreSQL sur Windows : 88 tests réussis, 27 fixtures à 100 % de rappel sur les éléments exigés et 9 manifestes de snapshots vérifiés. À ce relevé, C: dispose de 4 687 740 928 octets libres (4,37 Gio). Le plan local de conservation et les caches restent en place.

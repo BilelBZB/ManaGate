@@ -1,0 +1,5 @@
+ product_id  | quantity      | location
+-------------+---------------+----------------
+ sku-004     |             7 | WH-02
+ sku-019     |             0 | WH-09
+(2 rows)

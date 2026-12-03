@@ -1,0 +1,7 @@
+-[ RECORD 1 ]------------------
+product_id | sku-004
+location   | WH-02
+-[ RECORD 2 ]------------------
+product_id | sku-019
+location   | WH-09
+(2 rows)

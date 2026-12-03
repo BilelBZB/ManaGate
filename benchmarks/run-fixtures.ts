@@ -7,7 +7,7 @@ import {XMLParser} from "fast-xml-parser";
 import type { CommandExecution } from "../src/domain/types.js";
 import { reduceMaven } from "../src/reducers/maven/reducer.js";
 import { reduceLiquibase } from "../src/reducers/liquibase/reducer.js";
-import { reduceDeveloperTool } from "../src/reducers/developer-tools.js";
+import { developerTool, reduceDeveloperTool } from "../src/reducers/developer-tools.js";
 
 interface CriticalFixture {
   must_include?: string[];
@@ -135,8 +135,8 @@ async function runFixture(sourceDir: string, config: FixtureConfig): Promise<{ r
     id: "BENCH01",
     sessionId: "SBENCH",
     source: "internal",
-    executable: config.kind === "maven" ? "mvn" : config.kind,
-    args: config.args ?? ["-B", "test"],
+    executable: ({maven:"mvn",angular:"ng",typescript:"tsc",postgresql:"psql"} as Record<string,string>)[config.kind]??config.kind,
+    args: config.args ?? (config.kind==="maven"?["-B", "test"]:[]),
     cwd: workspace,
     exitCode: Number.parseInt(exitCodeText.trim(), 10),
     signal: null,
@@ -151,9 +151,11 @@ async function runFixture(sourceDir: string, config: FixtureConfig): Promise<{ r
   };
 
   const reducerStarted = performance.now();
+  const tool=developerTool(execution);
+  if(!tool && config.kind!=="maven" && config.kind!=="liquibase")throw Error("No reducer registered for "+execution.executable);
   const result = config.kind === "maven" ? await reduceMaven(execution)
     : config.kind === "liquibase" ? await reduceLiquibase(execution)
-    : await reduceDeveloperTool(execution, config.kind.toUpperCase());
+    : await reduceDeveloperTool(execution, tool!);
   const reducerMs = Math.round((performance.now() - reducerStarted) * 10) / 10;
   const evidence = `${stdout}\n${stderr}\n${await collectWorkspaceEvidence(workspace)}`;
   await fs.rm(tempRoot, { recursive: true, force: true });
