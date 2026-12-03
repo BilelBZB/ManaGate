@@ -1,0 +1,74 @@
+{
+  "cohort": "native-alpha-1",
+  "model": "gpt-6.2-sol",
+  "readiness": {
+    "ready": true,
+    "rows": [
+      {
+        "task": "spring",
+        "exit": 1,
+        "expectedFailure": true,
+        "evidenceSha256": "62b691325141879bae6db35c309ffb4801d8eb9d6e3199d8e3de0b969c681409"
+      },
+      {
+        "task": "angular",
+        "exit": 1,
+        "expectedFailure": true,
+        "evidenceSha256": "1c89fa090205c198f9690f107686a3bdbb3768634215c0eabdca41e42ea89a05"
+      },
+      {
+        "task": "sql",
+        "exit": 1,
+        "expectedFailure": true,
+        "evidenceSha256": "6655451903f192e5d6974ad308f65428d9ab4579f74077f5dab2503f6a1bae2a"
+      }
+    ]
+  },
+  "attempt": {
+    "profile": "native",
+    "cohort": "native-alpha-1",
+    "label": "N",
+    "coverage": {
+      "shell": 0,
+      "mcp": 0,
+      "edits": 0,
+      "failedShell": 0,
+      "failedMcp": 0,
+      "repeatedCommandStrings": 0,
+      "shellCategories": {},
+      "localOutputTokens": {}
+    },
+    "providerTotal": 38226,
+    "revision": "3a7e8210d7eed62a9daac71b5f9ab18dce96e30a",
+    "promptSha": "9894fe3324472407891da43375b45ab4483ab2c5962f7ef08f61374a0c5fd329",
+    "arm": "A",
+    "repeat": 1,
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "wallMs": 11726,
+    "turns": 1,
+    "usage": [
+      {
+        "input_tokens": 38076,
+        "cached_input_tokens": 32768,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 150,
+        "reasoning_output_tokens": 0
+      }
+    ],
+    "calls": 0,
+    "failedCalls": 0,
+    "traceSha": "c10d380fa997f8a810d869870546dfeac1f76f2ae3dabf793af2ce15de0bbeb7",
+    "clientExit": 0,
+    "verifierExit": 1,
+    "changesAllowed": true,
+    "settingsIntact": true,
+    "treatment": {
+      "observed": true
+    },
+    "observed": true,
+    "clientReportedBlock": true,
+    "success": false,
+    "exclusion": "Client reported policy block on all three checks and read-only workspace. Independent verifier failed. No measured treatment comparison."
+  }
+}

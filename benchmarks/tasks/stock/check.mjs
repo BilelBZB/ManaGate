@@ -11,9 +11,9 @@ const config=existsSync(local)?JSON.parse(readFileSync(local,"utf8")):{};
 if((config.MANA_BENCH_ARM??process.env.MANA_BENCH_ARM)==="B"){
   const directory=path.join(root,".mana","rtk-config");mkdirSync(directory,{recursive:true});process.env.CLAUDE_CONFIG_DIR=directory;
 }
-for(const key of ["MANA_BENCH_ARM","MANA_BENCH_CLI","MANA_BENCH_RTK","MANA_HOME","MANA_CONTEXT_ID","RTK_DB_PATH","RTK_RECALL_DB"])if(typeof config[key]==="string")process.env[key]=config[key];
+for(const key of ["MANA_BENCH_NATIVE","MANA_BENCH_ARM","MANA_BENCH_CLI","MANA_BENCH_RTK","MANA_HOME","MANA_CONTEXT_ID","RTK_DB_PATH","RTK_RECALL_DB"])if(typeof config[key]==="string")process.env[key]=config[key];
 const task=process.argv[2], arm=process.env.MANA_BENCH_ARM??"A";
-if(!Object.hasOwn(tasks,task)||!["A","B","C","D","E","F"].includes(arm))throw Error("Expected spring, angular or sql and an arm A-F");
+if(!Object.hasOwn(tasks,task)||!["A","B","C","D","E","F","M","H"].includes(arm))throw Error("Expected spring, angular or sql and an arm A-F");
 const [tool,args,cwd]=tasks[task];
 const env={...process.env,MANA_CONTEXT_MODE:arm==="C"?"reduce":"auto"};
 let bin=tool,argv=args;
@@ -23,11 +23,14 @@ if(arm==="B"){
   // RTK's raw proxy is used only for the unregistered Node SQL acceptance runner.
   argv=task==="sql"?["proxy",tool,...args]:[tool,...args];
 
+}else if(arm==="M"||arm==="H"){
+  if(!process.env.MANA_BENCH_NATIVE)throw Error("Installed Mana launcher required");
+  bin=process.env.MANA_BENCH_NATIVE;argv=[arm==="M"?"reduce":"run","--",tool,...args];
 }else if(process.platform==="win32" && (tool==="mvn"||tool==="npm")){
   // Only the two literal command lines above reach cmd.exe.
   bin=process.env.ComSpec??"cmd.exe";argv=["/d","/c",tool+".cmd",...args];
 }
-const capture=arm!=="A" && arm!=="B";
+const capture=!["A","B","M","H"].includes(arm);
 if(capture && !process.env.MANA_BENCH_CLI)throw Error("Set MANA_BENCH_CLI to dist/cli/index.js");
 const startedAt=new Date().toISOString();
 const r=spawnSync(bin,argv,{cwd,env,stdio:capture?"pipe":"inherit",encoding:"utf8",maxBuffer:12*1024*1024,windowsHide:true});
