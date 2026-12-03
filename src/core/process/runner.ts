@@ -24,6 +24,36 @@ function launcher(command:ParsedCommand,source:ExecutionSource="cli"):typeof spa
   return spawn;
 }
 
+function processTimeout(child:import("node:child_process").ChildProcess,timeoutMs?:number,killGraceMs=5000){
+  let timedOut = false,treeKillFailed=false;
+  let escalationTimer: NodeJS.Timeout | undefined;
+  const timeout = timeoutMs
+    ? setTimeout(() => {
+        timedOut = true;
+        if(process.platform==="win32" && child.pid && child.exitCode===null && !child.signalCode){
+          // Kill the owned tree before its root vanishes. Use the OS binary and argument vector.
+          const binary=path.join(process.env.SystemRoot??"C:\\Windows","System32","taskkill.exe");
+          execFile(binary,["/PID",String(child.pid),"/T","/F"],{windowsHide:true,timeout:5000},error=>{
+            if(error && child.exitCode===null && !child.signalCode){treeKillFailed=true;child.kill("SIGKILL");}
+          });
+          return;
+        }
+        child.kill("SIGTERM");
+        escalationTimer = setTimeout(() => {
+          if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+        }, killGraceMs);
+        escalationTimer.unref();
+      }, timeoutMs)
+    : undefined;
+  timeout?.unref();
+
+  return ()=>{
+    if(timeout)clearTimeout(timeout);
+    if(escalationTimer)clearTimeout(escalationTimer);
+    return {timedOut,treeKillFailed};
+  };
+}
+
 export interface RunOptions {
   readonly sessionId: string;
   readonly source?: ExecutionSource;
@@ -78,27 +108,7 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
   stdoutFile.once("error",()=>stdoutRedactor.resume());
   stderrFile.once("error",()=>stderrRedactor.resume());
 
-  let timedOut = false,treeKillFailed=false;
-  let escalationTimer: NodeJS.Timeout | undefined;
-  const timeout = options.timeoutMs
-    ? setTimeout(() => {
-        timedOut = true;
-        if(process.platform==="win32" && child.pid && child.exitCode===null && !child.signalCode){
-          // Kill the owned tree before its root vanishes. Use the OS binary and argument vector.
-          const binary=path.join(process.env.SystemRoot??"C:\\Windows","System32","taskkill.exe");
-          execFile(binary,["/PID",String(child.pid),"/T","/F"],{windowsHide:true,timeout:5000},error=>{
-            if(error && child.exitCode===null && !child.signalCode){treeKillFailed=true;child.kill("SIGKILL");}
-          });
-          return;
-        }
-        child.kill("SIGTERM");
-        escalationTimer = setTimeout(() => {
-          if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-        }, options.killGraceMs ?? 5_000);
-        escalationTimer.unref();
-      }, options.timeoutMs)
-    : undefined;
-  timeout?.unref();
+  const stopTimer=processTimeout(child,options.timeoutMs,options.killGraceMs);
 
   let spawnError: Error | undefined;
   const completion = await new Promise<{ exitCode: number | null; signal: NodeJS.Signals | null }>((resolve) => {
@@ -110,8 +120,7 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
   });
 
   recordTime("child.spawnToClose",performance.now()-startedMs);
-  if (timeout) clearTimeout(timeout);
-  if (escalationTimer) clearTimeout(escalationTimer);
+  const {timedOut,treeKillFailed}=stopTimer();
 
   // If spawn failed there may be no data, but the streams still need to close cleanly.
   if (spawnError) {
@@ -226,9 +235,13 @@ export async function readExecutionOutput(execution: CommandExecution): Promise<
 }
 
 /** Without a durable proof only the redacted original streams are deliverable. Never relaunch the child. */
-export async function runInMemory(command:ParsedCommand,stdout=process.stdout as NodeJS.WritableStream,stderr=process.stderr as NodeJS.WritableStream){
+export async function runInMemory(command:ParsedCommand,stdout=process.stdout as NodeJS.WritableStream,stderr=process.stderr as NodeJS.WritableStream,timeoutMs=30*60*1000){
   const child=launcher(command,"cli")(command.executable,[...command.args],{cwd:command.cwd,env:process.env,stdio:["inherit","pipe","pipe"],shell:false,windowsHide:true});
   const completion=new Promise<number>((resolve,reject)=>{child.once("error",reject);child.once("close",code=>resolve(code??1));});
-  const [code]=await Promise.all([completion,pipeline(child.stdout!,new StreamingRedactor(),stdout,{end:false}),pipeline(child.stderr!,new StreamingRedactor(),stderr,{end:false})]);
-  return code;
+  const policy=classifyCommand(command);
+  const stopTimer=processTimeout(child,policy==="INTERACTIVE"||policy==="STREAMING"?undefined:timeoutMs);
+  try{
+    const [code]=await Promise.all([completion,pipeline(child.stdout!,new StreamingRedactor(),stdout,{end:false}),pipeline(child.stderr!,new StreamingRedactor(),stderr,{end:false})]);
+    return code;
+  }finally{stopTimer();}
 }

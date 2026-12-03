@@ -11,6 +11,7 @@ import {UnpublishedExecution} from "../src/core/process/evidence-error.js";
 import {StreamingRedactor} from "../src/core/redaction/stream-redactor.js";
 import {Readable,Writable} from "node:stream";
 import {pipeline} from "node:stream/promises";
+import {runInMemory} from "../src/core/process/runner.js";
 import {CaptureSink} from "../src/core/process/capture-sink.js";
 
 test("explicit memory and denied allocation preserve streams/exit without a result or second execution",async()=>{
@@ -21,7 +22,7 @@ test("explicit memory and denied allocation preserve streams/exit without a resu
   const child=path.join(root,"once.cjs");
   await fs.writeFile(child,"require('fs').appendFileSync('counter','X');process.stdout.write('preuve é\\n');process.stderr.write('token=synthetic-secret\\n');process.exitCode=7");
   for(const flags of [["--memory"],[]]){
-    const r=spawnSync(process.execPath,[cli,"reduce",...flags,"--",process.execPath,child],{cwd:root,env:{...process.env,MANA_HOME:path.join(file,"blocked")},encoding:"utf8"});
+    const r=spawnSync(process.execPath,[cli,"reduce",...flags,"--",process.execPath,child],{cwd:root,env:{...process.env,MANA_HOME:path.join(file,"blocked"),MANA_PROFILE_FILE:path.join(root,"unexpected-profile")},encoding:"utf8"});
     assert.equal(r.status,7,r.stderr);assert.equal(r.stdout,"preuve é\n");assert.equal(r.stderr,"token=[REDACTED]\n");
   }
   assert.equal(await fs.readFile(path.join(root,"counter"),"utf8"),"XX");
@@ -60,4 +61,10 @@ test("a partial disk write replays the verified length exactly once and then str
     await pipeline(Readable.from([Buffer.from("préfix"),Buffer.from("e final")]),sink);
     assert.equal(sink.streamed,true);assert.equal(Buffer.concat(chunks).toString(),"préfixe final");
   }finally{await file.close();}
+});
+
+test("memory execution uses the same finite command deadline",async()=>{
+  const sink=()=>new Writable({write(_chunk,_encoding,done){done();}});
+  const result=await runInMemory({executable:process.execPath,args:["-e","setInterval(()=>{},1000)"],cwd:process.cwd()},sink(),sink(),350);
+  assert.notEqual(result,0);
 });

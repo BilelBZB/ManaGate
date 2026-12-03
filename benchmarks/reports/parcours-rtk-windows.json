@@ -1,0 +1,2925 @@
+{
+  "platform": "win32",
+  "node": "v22.23.5",
+  "fixtureHashes": {
+    "status": "675d99a89fc64d7ee355b61ab85597cfc6a0e47e09788dffd29924ede5a89d0b",
+    "diff": "634fa8870b7e4c341992336b4c894786a2ca42fa8105bdcc6404df4f1b4c51b7"
+  },
+  "groups": {
+    "native-git.status": {
+      "n": 20,
+      "p50Ms": 39.82469999999921,
+      "p95Ms": 42.031600000000026,
+      "medianTokens": 281,
+      "verified": 0
+    },
+    "native-git.diff": {
+      "n": 20,
+      "p50Ms": 38.11460000000079,
+      "p95Ms": 47.988499999999476,
+      "medianTokens": 178,
+      "verified": 0
+    },
+    "rust-cli.status": {
+      "n": 20,
+      "p50Ms": 93.64300000000003,
+      "p95Ms": 110.43830000000162,
+      "medianTokens": 125,
+      "verified": 20
+    },
+    "rust-cli.diff": {
+      "n": 20,
+      "p50Ms": 93.99669999999969,
+      "p95Ms": 109.92949999999837,
+      "medianTokens": 147,
+      "verified": 20
+    },
+    "rust-warm.status": {
+      "n": 20,
+      "p50Ms": 31.08060000000114,
+      "p95Ms": 39.74529999999868,
+      "medianTokens": 148,
+      "verified": 20
+    },
+    "rust-warm.diff": {
+      "n": 20,
+      "p50Ms": 29.441800000000512,
+      "p95Ms": 35.33679999999731,
+      "medianTokens": 167,
+      "verified": 20
+    },
+    "cli.status": {
+      "n": 20,
+      "p50Ms": 217.2893999999942,
+      "p95Ms": 231.84389999999985,
+      "medianTokens": 125,
+      "verified": 20
+    },
+    "cli.diff": {
+      "n": 20,
+      "p50Ms": 221.93799999999828,
+      "p95Ms": 262.6911,
+      "medianTokens": 147,
+      "verified": 20
+    },
+    "hybrid-cli.status": {
+      "n": 20,
+      "p50Ms": 265.1818000000003,
+      "p95Ms": 279.46710000000166,
+      "medianTokens": 125,
+      "verified": 20
+    },
+    "hybrid-cli.diff": {
+      "n": 20,
+      "p50Ms": 273.13690000000133,
+      "p95Ms": 281.96250000000146,
+      "medianTokens": 147,
+      "verified": 20
+    },
+    "mcp.status": {
+      "n": 20,
+      "p50Ms": 55.0083999999988,
+      "p95Ms": 62.91369999999915,
+      "medianTokens": 148,
+      "verified": 20
+    },
+    "mcp.diff": {
+      "n": 20,
+      "p50Ms": 53.64839999999822,
+      "p95Ms": 66.95719999999983,
+      "medianTokens": 166,
+      "verified": 20
+    },
+    "hybrid-mcp.status": {
+      "n": 20,
+      "p50Ms": 53.54479999999967,
+      "p95Ms": 64.07110000000102,
+      "medianTokens": 148,
+      "verified": 20
+    },
+    "hybrid-mcp.diff": {
+      "n": 20,
+      "p50Ms": 54.02299999999741,
+      "p95Ms": 63.10350000000108,
+      "medianTokens": 166,
+      "verified": 20
+    },
+    "rtk.status": {
+      "n": 20,
+      "p50Ms": 93.93379999999888,
+      "p95Ms": 103.56979999999749,
+      "medianTokens": 207,
+      "verified": 0
+    },
+    "rtk.diff": {
+      "n": 20,
+      "p50Ms": 90.70709999999963,
+      "p95Ms": 103.43119999999908,
+      "medianTokens": 88,
+      "verified": 0
+    }
+  },
+  "rows": [
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 42.031600000000026,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 116.08560000000011,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 94.49170000000004,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 247.1148999999998,
+      "tokens": 126,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 262.6804000000002,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 111.2810999999997,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 162.1527000000001,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 103.33519999999999,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 42.33060000000023,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 97.26470000000018,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 30.77520000000004,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 221.47350000000006,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 266.86529999999993,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 66.95719999999983,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 58.97420000000011,
+      "tokens": 168,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 92.30099999999993,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 93.64300000000003,
+      "tokens": 124,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 31.538499999999658,
+      "tokens": 150,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 224.3766000000005,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 259.9215000000004,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 57.84690000000046,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 56.045900000000074,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 108.69329999999991,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 40.53619999999955,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 93.86200000000008,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 29.69459999999981,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 229.83590000000004,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 258.28529999999955,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 56.333700000000135,
+      "tokens": 165,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 56.15029999999933,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 101.81820000000062,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 36.63940000000002,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 30.38209999999981,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 215.45240000000013,
+      "tokens": 124,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 265.1818000000003,
+      "tokens": 126,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 54.41710000000057,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 52.477100000000064,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 90.41750000000047,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 39.56949999999961,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 93.40610000000015,
+      "tokens": 124,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 34.622699999999895,
+      "tokens": 168,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 215.8792000000003,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 278.78909999999996,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 56.02440000000024,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 55.19660000000022,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 92.54779999999937,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 38.772799999999734,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 93.28610000000026,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 224.07680000000073,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 255.02670000000035,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 62.91369999999915,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 58.188500000000204,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 92.91510000000017,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 39.93420000000151,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 91.41599999999926,
+      "tokens": 124,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 30.646200000001045,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 262.6911,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 279.97500000000036,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 78.76600000000144,
+      "tokens": 165,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 71.60930000000008,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 90.72409999999945,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 37.56240000000071,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 94.44930000000022,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 28.613999999999578,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 259.1998999999996,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 56.955299999999625,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 55.92649999999958,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 91.53960000000006,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 43.31890000000021,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 101.11869999999908,
+      "tokens": 123,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 30.984700000000885,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 215.09710000000086,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 273.13690000000133,
+      "tokens": 146,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 52.89049999999952,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 51.64890000000014,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 87.14400000000023,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 36.57709999999861,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 92.47350000000006,
+      "tokens": 146,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 28.504300000000512,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 214.17170000000078,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 55.75849999999991,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 56.940999999998894,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 100.6293999999998,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 39.53390000000036,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 91.96870000000126,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 31.74539999999979,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 224.72400000000016,
+      "tokens": 123,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 337.28169999999955,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 64.7422000000006,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 63.10350000000108,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 132.06670000000122,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 47.988499999999476,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 133.91489999999976,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 35.85009999999966,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 278.65879999999925,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 367.89420000000064,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 55.71689999999944,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 93.34439999999995,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 39.82469999999921,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 104.72289999999884,
+      "tokens": 123,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 31.286599999999453,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 209.88030000000072,
+      "tokens": 126,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 270.5061000000005,
+      "tokens": 124,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 52.40719999999965,
+      "tokens": 150,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 50.71740000000136,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 87.21109999999862,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 38.16519999999946,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 90.91749999999956,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 30.836699999999837,
+      "tokens": 165,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 213.8722999999991,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 281.96250000000146,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 52.74979999999778,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 93.82010000000082,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 40.63849999999729,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 93.24589999999807,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 30.519499999998516,
+      "tokens": 150,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 231.84389999999985,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 254.96600000000035,
+      "tokens": 126,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 53.66779999999926,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 64.07110000000102,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 89.54169999999795,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 37.45249999999942,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 94.95349999999962,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 29.212400000000343,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 228.03809999999794,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 259.1287000000011,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 55.47030000000086,
+      "tokens": 165,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 59.125,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 39.80459999999948,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 92.84859999999753,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 30.91450000000259,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 215.29100000000108,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 265.76200000000244,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 53.122699999999895,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 52.058499999999185,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 95.37059999999838,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 37.998200000001816,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 108.76450000000114,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 28.3112000000001,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 213.61549999999988,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 263.122800000001,
+      "tokens": 150,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 53.30110000000059,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 51.20959999999832,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 87.83100000000195,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 99.46600000000035,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 32.27510000000257,
+      "tokens": 151,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 213.95679999999993,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 279.46710000000166,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 55.50169999999707,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 52.557700000001205,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 95.78150000000096,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 40.13080000000264,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 94.42659999999887,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 32.945299999999406,
+      "tokens": 165,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 221.83989999999903,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 274.1211000000003,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 52.28830000000016,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 50.54029999999693,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 90.17130000000179,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 38.79149999999936,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 31.34019999999873,
+      "tokens": 150,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 227.93650000000343,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 260.1789000000026,
+      "tokens": 128,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 52.775000000001455,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 51.17439999999988,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 102.11979999999676,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 38.97950000000128,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 91.51819999999861,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 28.95730000000185,
+      "tokens": 165,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 236.35800000000017,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 270.96759999999995,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 53.64839999999822,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 55.84270000000106,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 101.5106999999989,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 40.425900000002,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 93.99669999999969,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 216.66249999999854,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 273.83889999999883,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 54.19419999999809,
+      "tokens": 150,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 52.08559999999852,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 93.42829999999958,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 39.60009999999966,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 110.43830000000162,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 30.862700000001496,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 221.93799999999828,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 275.4277000000002,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 53.595900000000256,
+      "tokens": 165,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 51.58429999999862,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 89.11369999999806,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 39.00770000000193,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 93.42239999999947,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 29.770000000000437,
+      "tokens": 165,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 258.7273000000023,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 55.06040000000212,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 61.675100000000384,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 93.97370000000228,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 39.04349999999977,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 94.42820000000211,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 30.493399999999383,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 226.97160000000076,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 273.8839000000007,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 55.93800000000192,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 54.02299999999741,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 103.43119999999908,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 38.58289999999761,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 96.08659999999873,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 29.817299999998795,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 233.03940000000148,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 55.480100000000675,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 54.235200000002806,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 94.30370000000039,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 40.693099999996775,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 93.65729999999894,
+      "tokens": 123,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 39.74529999999868,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 214.58729999999923,
+      "tokens": 126,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 277.6123000000007,
+      "tokens": 126,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 54.17000000000189,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 52.761099999999715,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 89.76749999999811,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 38.11460000000079,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 94.25330000000031,
+      "tokens": 146,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 29.035400000000664,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 218.49389999999767,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 276.3176999999996,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 53.54479999999967,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 93.7548999999999,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 41.787899999999354,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 93.40179999999964,
+      "tokens": 123,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 31.477300000002288,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 230.4992999999995,
+      "tokens": 126,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 252.56039999999848,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 53.29179999999906,
+      "tokens": 150,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 51.48099999999977,
+      "tokens": 168,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 100.3443000000043,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 37.665500000002794,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 92.52799999999843,
+      "tokens": 146,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 28.617700000002515,
+      "tokens": 168,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 233.15020000000368,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 259.2853000000032,
+      "tokens": 146,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 53.095000000001164,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 103.56979999999749,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 39.89470000000438,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 94.59440000000177,
+      "tokens": 127,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 31.08060000000114,
+      "tokens": 150,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 213.14020000000164,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 269.0783999999985,
+      "tokens": 126,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 54.4661999999953,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 52.867000000005646,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 90.70709999999963,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 48.83729999999923,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 109.92949999999837,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 29.579699999994773,
+      "tokens": 168,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 222.1603000000032,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 263.7127999999939,
+      "tokens": 146,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 52.313499999996566,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 52.93260000000009,
+      "tokens": 168,
+      "reconstructed": true
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 39.96190000000206,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 95.51180000000022,
+      "tokens": 126,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 32.04950000000099,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 217.2893999999942,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 271.51690000000235,
+      "tokens": 124,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 55.47679999999673,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 52.34549999999581,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 92.81199999999808,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 38.60080000000016,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 92.69580000000133,
+      "tokens": 146,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 35.33679999999731,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 219.9438999999984,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 277.6777000000002,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 53.546699999998964,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 51.547200000000885,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 89.05869999999413,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 92.76590000000579,
+      "tokens": 124,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 30.64259999999922,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 224.02460000000428,
+      "tokens": 126,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 257.11820000000444,
+      "tokens": 127,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 55.0083999999988,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 63.54290000000037,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 93.93379999999888,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 39.79099999999744,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 92.57279999999446,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 29.441800000000512,
+      "tokens": 168,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 228.31839999999647,
+      "tokens": 146,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 266.0755999999965,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 58.31029999999737,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 58.864699999998265,
+      "tokens": 168,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 92.66440000000148,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 37.87890000000334,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 31.27180000000226,
+      "tokens": 150,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 211.6394999999975,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 271.41249999999854,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 56.122699999999895,
+      "tokens": 149,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 52.0708999999988,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 94.02749999999651,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 38.40810000000056,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 108.24029999999766,
+      "tokens": 126,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 29.304299999996147,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 216.0457000000024,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 276.4737000000023,
+      "tokens": 146,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 54.83890000000247,
+      "tokens": 167,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 54.72570000000269,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 89.79389999999694,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 38.053399999997055,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 92.59480000000622,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "status",
+      "ms": 220.42990000000282,
+      "tokens": 124,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "status",
+      "ms": 270.6529999999984,
+      "tokens": 125,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "status",
+      "ms": 54.878499999998894,
+      "tokens": 150,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "status",
+      "ms": 51.744800000000396,
+      "tokens": 148,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "status",
+      "ms": 90.91960000000108,
+      "tokens": 207,
+      "exposesSyntheticProbe": false
+    },
+    {
+      "arm": "native-git",
+      "task": "status",
+      "ms": 38.75510000000213,
+      "tokens": 281
+    },
+    {
+      "arm": "rust-cli",
+      "task": "status",
+      "ms": 91.95669999999518,
+      "tokens": 124,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "status",
+      "ms": 30.402099999999336,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "cli",
+      "task": "diff",
+      "ms": 230.91969999999856,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-cli",
+      "task": "diff",
+      "ms": 261.4690000000046,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "mcp",
+      "task": "diff",
+      "ms": 52.287600000003295,
+      "tokens": 165,
+      "reconstructed": true
+    },
+    {
+      "arm": "hybrid-mcp",
+      "task": "diff",
+      "ms": 61.43939999999566,
+      "tokens": 166,
+      "reconstructed": true
+    },
+    {
+      "arm": "rtk",
+      "task": "diff",
+      "ms": 91.03689999999915,
+      "tokens": 88,
+      "critical": true,
+      "exposesSyntheticProbe": true
+    },
+    {
+      "arm": "native-git",
+      "task": "diff",
+      "ms": 36.95850000000064,
+      "tokens": 178
+    },
+    {
+      "arm": "rust-cli",
+      "task": "diff",
+      "ms": 94.87540000000445,
+      "tokens": 147,
+      "reconstructed": true
+    },
+    {
+      "arm": "rust-warm",
+      "task": "diff",
+      "ms": 28.80240000000049,
+      "tokens": 168,
+      "reconstructed": true
+    }
+  ],
+  "resources": {
+    "scope": "Per-process Windows high-water working set and CPU observed every 2 ms. Descendants excluded. Sampled lower bounds.",
+    "rows": [
+      {
+        "arm": "git",
+        "task": "status",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 6602752
+      },
+      {
+        "arm": "rtk",
+        "task": "status",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 12439552
+      },
+      {
+        "arm": "typescript",
+        "task": "status",
+        "sampledCpuMs": 250,
+        "peakWorkingSetBytes": 50040832
+      },
+      {
+        "arm": "rust",
+        "task": "status",
+        "sampledCpuMs": 93.75,
+        "peakWorkingSetBytes": 67203072
+      },
+      {
+        "arm": "git",
+        "task": "diff",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 6602752
+      },
+      {
+        "arm": "rtk",
+        "task": "diff",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 10649600
+      },
+      {
+        "arm": "typescript",
+        "task": "diff",
+        "sampledCpuMs": 250,
+        "peakWorkingSetBytes": 49545216
+      },
+      {
+        "arm": "rust",
+        "task": "diff",
+        "sampledCpuMs": 93.75,
+        "peakWorkingSetBytes": 62201856
+      },
+      {
+        "arm": "rtk",
+        "task": "status",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 11075584
+      },
+      {
+        "arm": "typescript",
+        "task": "status",
+        "sampledCpuMs": 203.125,
+        "peakWorkingSetBytes": 50438144
+      },
+      {
+        "arm": "rust",
+        "task": "status",
+        "sampledCpuMs": 62.5,
+        "peakWorkingSetBytes": 69967872
+      },
+      {
+        "arm": "git",
+        "task": "status",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 6598656
+      },
+      {
+        "arm": "rtk",
+        "task": "diff",
+        "sampledCpuMs": 31.25,
+        "peakWorkingSetBytes": 10633216
+      },
+      {
+        "arm": "typescript",
+        "task": "diff",
+        "sampledCpuMs": 234.375,
+        "peakWorkingSetBytes": 49463296
+      },
+      {
+        "arm": "rust",
+        "task": "diff",
+        "sampledCpuMs": 109.375,
+        "peakWorkingSetBytes": 65355776
+      },
+      {
+        "arm": "git",
+        "task": "diff",
+        "sampledCpuMs": 0,
+        "peakWorkingSetBytes": 6602752
+      },
+      {
+        "arm": "typescript",
+        "task": "status",
+        "sampledCpuMs": 234.375,
+        "peakWorkingSetBytes": 49577984
+      },
+      {
+        "arm": "rust",
+        "task": "status",
+        "sampledCpuMs": 78.125,
+        "peakWorkingSetBytes": 68476928
+      },
+      {
+        "arm": "git",
+        "task": "status",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 6623232
+      },
+      {
+        "arm": "rtk",
+        "task": "status",
+        "sampledCpuMs": 31.25,
+        "peakWorkingSetBytes": 10620928
+      },
+      {
+        "arm": "typescript",
+        "task": "diff",
+        "sampledCpuMs": 234.375,
+        "peakWorkingSetBytes": 49364992
+      },
+      {
+        "arm": "rust",
+        "task": "diff",
+        "sampledCpuMs": 62.5,
+        "peakWorkingSetBytes": 74588160
+      },
+      {
+        "arm": "git",
+        "task": "diff",
+        "sampledCpuMs": 0,
+        "peakWorkingSetBytes": 6606848
+      },
+      {
+        "arm": "rtk",
+        "task": "diff",
+        "sampledCpuMs": 31.25,
+        "peakWorkingSetBytes": 10641408
+      },
+      {
+        "arm": "rust",
+        "task": "status",
+        "sampledCpuMs": 62.5,
+        "peakWorkingSetBytes": 58122240
+      },
+      {
+        "arm": "git",
+        "task": "status",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 6598656
+      },
+      {
+        "arm": "rtk",
+        "task": "status",
+        "sampledCpuMs": 31.25,
+        "peakWorkingSetBytes": 10641408
+      },
+      {
+        "arm": "typescript",
+        "task": "status",
+        "sampledCpuMs": 203.125,
+        "peakWorkingSetBytes": 48971776
+      },
+      {
+        "arm": "rust",
+        "task": "diff",
+        "sampledCpuMs": 93.75,
+        "peakWorkingSetBytes": 72749056
+      },
+      {
+        "arm": "git",
+        "task": "diff",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 6598656
+      },
+      {
+        "arm": "rtk",
+        "task": "diff",
+        "sampledCpuMs": 31.25,
+        "peakWorkingSetBytes": 12804096
+      },
+      {
+        "arm": "typescript",
+        "task": "diff",
+        "sampledCpuMs": 296.875,
+        "peakWorkingSetBytes": 49209344
+      },
+      {
+        "arm": "git",
+        "task": "status",
+        "sampledCpuMs": 0,
+        "peakWorkingSetBytes": 6615040
+      },
+      {
+        "arm": "rtk",
+        "task": "status",
+        "sampledCpuMs": 31.25,
+        "peakWorkingSetBytes": 10670080
+      },
+      {
+        "arm": "typescript",
+        "task": "status",
+        "sampledCpuMs": 281.25,
+        "peakWorkingSetBytes": 49111040
+      },
+      {
+        "arm": "rust",
+        "task": "status",
+        "sampledCpuMs": 78.125,
+        "peakWorkingSetBytes": 71483392
+      },
+      {
+        "arm": "git",
+        "task": "diff",
+        "sampledCpuMs": 0,
+        "peakWorkingSetBytes": 6606848
+      },
+      {
+        "arm": "rtk",
+        "task": "diff",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 10616832
+      },
+      {
+        "arm": "typescript",
+        "task": "diff",
+        "sampledCpuMs": 250,
+        "peakWorkingSetBytes": 49156096
+      },
+      {
+        "arm": "rust",
+        "task": "diff",
+        "sampledCpuMs": 78.125,
+        "peakWorkingSetBytes": 74088448
+      },
+      {
+        "arm": "rtk",
+        "task": "status",
+        "sampledCpuMs": 46.875,
+        "peakWorkingSetBytes": 10620928
+      },
+      {
+        "arm": "typescript",
+        "task": "status",
+        "sampledCpuMs": 218.75,
+        "peakWorkingSetBytes": 49119232
+      },
+      {
+        "arm": "rust",
+        "task": "status",
+        "sampledCpuMs": 62.5,
+        "peakWorkingSetBytes": 74219520
+      },
+      {
+        "arm": "git",
+        "task": "status",
+        "sampledCpuMs": 31.25,
+        "peakWorkingSetBytes": 6721536
+      },
+      {
+        "arm": "rtk",
+        "task": "diff",
+        "sampledCpuMs": 31.25,
+        "peakWorkingSetBytes": 11747328
+      },
+      {
+        "arm": "typescript",
+        "task": "diff",
+        "sampledCpuMs": 234.375,
+        "peakWorkingSetBytes": 49504256
+      },
+      {
+        "arm": "rust",
+        "task": "diff",
+        "sampledCpuMs": 109.375,
+        "peakWorkingSetBytes": 73781248
+      },
+      {
+        "arm": "git",
+        "task": "diff",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 6602752
+      },
+      {
+        "arm": "typescript",
+        "task": "status",
+        "sampledCpuMs": 234.375,
+        "peakWorkingSetBytes": 48836608
+      },
+      {
+        "arm": "rust",
+        "task": "status",
+        "sampledCpuMs": 62.5,
+        "peakWorkingSetBytes": 73777152
+      },
+      {
+        "arm": "git",
+        "task": "status",
+        "sampledCpuMs": 0,
+        "peakWorkingSetBytes": 6602752
+      },
+      {
+        "arm": "rtk",
+        "task": "status",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 10633216
+      },
+      {
+        "arm": "typescript",
+        "task": "diff",
+        "sampledCpuMs": 234.375,
+        "peakWorkingSetBytes": 49332224
+      },
+      {
+        "arm": "rust",
+        "task": "diff",
+        "sampledCpuMs": 78.125,
+        "peakWorkingSetBytes": 74522624
+      },
+      {
+        "arm": "git",
+        "task": "diff",
+        "sampledCpuMs": 0,
+        "peakWorkingSetBytes": 6606848
+      },
+      {
+        "arm": "rtk",
+        "task": "diff",
+        "sampledCpuMs": 31.25,
+        "peakWorkingSetBytes": 10665984
+      },
+      {
+        "arm": "rust",
+        "task": "status",
+        "sampledCpuMs": 78.125,
+        "peakWorkingSetBytes": 73486336
+      },
+      {
+        "arm": "git",
+        "task": "status",
+        "sampledCpuMs": 0,
+        "peakWorkingSetBytes": 6598656
+      },
+      {
+        "arm": "rtk",
+        "task": "status",
+        "sampledCpuMs": 31.25,
+        "peakWorkingSetBytes": 10620928
+      },
+      {
+        "arm": "typescript",
+        "task": "status",
+        "sampledCpuMs": 203.125,
+        "peakWorkingSetBytes": 48971776
+      },
+      {
+        "arm": "rust",
+        "task": "diff",
+        "sampledCpuMs": 93.75,
+        "peakWorkingSetBytes": 57991168
+      },
+      {
+        "arm": "git",
+        "task": "diff",
+        "sampledCpuMs": 0,
+        "peakWorkingSetBytes": 6582272
+      },
+      {
+        "arm": "rtk",
+        "task": "diff",
+        "sampledCpuMs": 31.25,
+        "peakWorkingSetBytes": 10625024
+      },
+      {
+        "arm": "typescript",
+        "task": "diff",
+        "sampledCpuMs": 218.75,
+        "peakWorkingSetBytes": 49537024
+      },
+      {
+        "arm": "git",
+        "task": "status",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 6602752
+      },
+      {
+        "arm": "rtk",
+        "task": "status",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 10633216
+      },
+      {
+        "arm": "typescript",
+        "task": "status",
+        "sampledCpuMs": 203.125,
+        "peakWorkingSetBytes": 48967680
+      },
+      {
+        "arm": "rust",
+        "task": "status",
+        "sampledCpuMs": 62.5,
+        "peakWorkingSetBytes": 70987776
+      },
+      {
+        "arm": "git",
+        "task": "diff",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 6602752
+      },
+      {
+        "arm": "rtk",
+        "task": "diff",
+        "sampledCpuMs": 31.25,
+        "peakWorkingSetBytes": 10584064
+      },
+      {
+        "arm": "typescript",
+        "task": "diff",
+        "sampledCpuMs": 218.75,
+        "peakWorkingSetBytes": 49463296
+      },
+      {
+        "arm": "rust",
+        "task": "diff",
+        "sampledCpuMs": 78.125,
+        "peakWorkingSetBytes": 74567680
+      },
+      {
+        "arm": "rtk",
+        "task": "status",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 10616832
+      },
+      {
+        "arm": "typescript",
+        "task": "status",
+        "sampledCpuMs": 187.5,
+        "peakWorkingSetBytes": 48959488
+      },
+      {
+        "arm": "rust",
+        "task": "status",
+        "sampledCpuMs": 46.875,
+        "peakWorkingSetBytes": 51429376
+      },
+      {
+        "arm": "git",
+        "task": "status",
+        "sampledCpuMs": 0,
+        "peakWorkingSetBytes": 6602752
+      },
+      {
+        "arm": "rtk",
+        "task": "diff",
+        "sampledCpuMs": 46.875,
+        "peakWorkingSetBytes": 12701696
+      },
+      {
+        "arm": "typescript",
+        "task": "diff",
+        "sampledCpuMs": 281.25,
+        "peakWorkingSetBytes": 49479680
+      },
+      {
+        "arm": "rust",
+        "task": "diff",
+        "sampledCpuMs": 62.5,
+        "peakWorkingSetBytes": 74588160
+      },
+      {
+        "arm": "git",
+        "task": "diff",
+        "sampledCpuMs": 0,
+        "peakWorkingSetBytes": 6602752
+      },
+      {
+        "arm": "typescript",
+        "task": "status",
+        "sampledCpuMs": 218.75,
+        "peakWorkingSetBytes": 49152000
+      },
+      {
+        "arm": "rust",
+        "task": "status",
+        "sampledCpuMs": 46.875,
+        "peakWorkingSetBytes": 52117504
+      },
+      {
+        "arm": "git",
+        "task": "status",
+        "sampledCpuMs": 0,
+        "peakWorkingSetBytes": 6598656
+      },
+      {
+        "arm": "rtk",
+        "task": "status",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 10620928
+      },
+      {
+        "arm": "typescript",
+        "task": "diff",
+        "sampledCpuMs": 265.625,
+        "peakWorkingSetBytes": 49074176
+      },
+      {
+        "arm": "rust",
+        "task": "diff",
+        "sampledCpuMs": 62.5,
+        "peakWorkingSetBytes": 74219520
+      },
+      {
+        "arm": "git",
+        "task": "diff",
+        "sampledCpuMs": 0,
+        "peakWorkingSetBytes": 6606848
+      },
+      {
+        "arm": "rtk",
+        "task": "diff",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 10608640
+      },
+      {
+        "arm": "rust",
+        "task": "status",
+        "sampledCpuMs": 62.5,
+        "peakWorkingSetBytes": 72429568
+      },
+      {
+        "arm": "git",
+        "task": "status",
+        "sampledCpuMs": 0,
+        "peakWorkingSetBytes": 6602752
+      },
+      {
+        "arm": "rtk",
+        "task": "status",
+        "sampledCpuMs": 31.25,
+        "peakWorkingSetBytes": 12906496
+      },
+      {
+        "arm": "typescript",
+        "task": "status",
+        "sampledCpuMs": 203.125,
+        "peakWorkingSetBytes": 48828416
+      },
+      {
+        "arm": "rust",
+        "task": "diff",
+        "sampledCpuMs": 78.125,
+        "peakWorkingSetBytes": 73728000
+      },
+      {
+        "arm": "git",
+        "task": "diff",
+        "sampledCpuMs": 0,
+        "peakWorkingSetBytes": 6606848
+      },
+      {
+        "arm": "rtk",
+        "task": "diff",
+        "sampledCpuMs": 15.625,
+        "peakWorkingSetBytes": 10645504
+      },
+      {
+        "arm": "typescript",
+        "task": "diff",
+        "sampledCpuMs": 250,
+        "peakWorkingSetBytes": 48881664
+      }
+    ]
+  }
+}

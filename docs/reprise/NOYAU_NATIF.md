@@ -24,6 +24,21 @@ Sur Windows, les médianes de sortie pour status sont de 281 tokens pour Git dir
 
 Résultats détaillés et exécution des deux plateformes. [Windows](../../benchmarks/reports/parcours-final-git-windows.json) · [Linux](../../benchmarks/reports/parcours-final-git-linux.json) · [CI du laboratoire](https://github.com/BilelBZB/ManaGate/actions/runs/47120386210)
 
+## Contrôle RTK v0.49.0
+
+Une seconde cohorte alterne RTK, Git et les architectures Mana sur le même corpus. Le laboratoire vérifie le SHA-256 du binaire de référence avant de l’utiliser. Les chiffres ci-dessous sont les médianes de 20 répétitions. La mesure des tokens inclut le texte effectivement retourné.
+
+| Plateforme et commande | Git direct | RTK | CLI Mana TS | CLI Mana Rust | Tokens RTK / Rust |
+|---|---:|---:|---:|---:|---:|
+| Windows status | 40 ms | 94 ms | 217 ms | 94 ms | 207 / 125 |
+| Windows diff | 38 ms | 91 ms | 222 ms | 94 ms | 88 / 147 |
+| Linux status | 5 ms | 13 ms | 121 ms | 69 ms | 207 / 125 |
+| Linux diff | 5 ms | 13 ms | 127 ms | 69 ms | 88 / 147 |
+
+Le témoin RTK et Mana ont tous deux montré SQLSTATE 40001 sur le diff. RTK a également affiché la valeur synthétique placée à côté du diagnostic. Mana l’a expurgée et a conservé la preuve expurgée. La compression plus forte du diff RTK et son avance en latence Linux restent deux écarts à étudier en gardant cette protection.
+
+Sous Windows, 12 échantillons par commande et par bras mesurent le processus parent toutes les 2 ms. Sur status, le CPU médian échantillonné vaut 62,5 ms pour Rust, 203,1 ms pour TypeScript et 15,6 ms pour RTK. Les pics médians de working set atteignent respectivement 66,7, 46,7 et 10,1 Mio. Sur diff, les valeurs sont 78,1, 234,4 et 31,3 ms de CPU, et 70,4, 47,1 et 10,1 Mio de working set. La résolution du compteur CPU et l’exclusion des descendants limitent la précision. [Contrôle Windows et ressources](../../benchmarks/reports/parcours-rtk-windows.json) · [Contrôle Linux](../../benchmarks/reports/parcours-rtk-linux.json) · [Exécution de référence](https://github.com/BilelBZB/ManaGate/actions/runs/47123516380)
+
 ## Composants qualifiés
 
 | Mécanisme | Origine et adaptation | Preuve et limite |
@@ -49,7 +64,7 @@ Les séries Windows locales successives ont aussi montré une régression appare
 
 Le profil projet s’active avec `mana activate codex --minimal`. Le bloc géré contient 83 tokens o200k_base dans le projet synthétique. Le flag `--mcp` ajoute le profil MCP de contexte. `mana deactivate codex` retire le bloc en conservant les ajouts utilisateur extérieurs. Le client garde le contrôle du shell, des autorisations et du sandbox.
 
-`mana reduce --memory -- git status` rend stdout et stderr expurgés sur leurs canaux d’origine avec le code du processus. `MANA_STORAGE=memory` active la même politique pour un processus. L’adaptateur mémoire utilise les flux et la contre-pression. Une écriture de stockage refusée avant le démarrage active ce parcours automatiquement pour `mana reduce`. Une perte de quota en cours de capture déclenche la restitution du préfixe confirmé puis du flux courant. Un refus lors de la publication des métadonnées restitue les deux flux capturés. Dans ces cas, l’agent reçoit le résultat directement. Les permissions appliquées au processus enfant restent celles du client.
+`mana reduce --memory -- git status` rend stdout et stderr expurgés sur leurs canaux d’origine avec le code du processus. `MANA_STORAGE=memory` active la même politique pour un processus. L’adaptateur mémoire utilise les flux et la contre-pression. Une écriture de stockage refusée avant le démarrage active ce parcours automatiquement pour `mana reduce`. Une perte de quota en cours de capture déclenche la restitution du préfixe confirmé puis du flux courant. Un refus lors de la publication des métadonnées restitue les deux flux capturés. Dans ces cas, l’agent reçoit le résultat directement. La politique mémoire désactive aussi le fichier de profiling hérité. Une commande finie conserve son délai de terminaison et les permissions appliquées par le client.
 
 Sur trois contrôles Sol distincts, l’agent a correctement identifié la branche, le fichier modifié et la valeur métier. Les deux appels Mana ont abouti pour chaque contrôle. Le contrôle lecture seule a créé zéro preuve. En workspace-write, l’agent a également choisi le mode mémoire pour la consigne de consultation seule. Le contrôle exigeant de garder les deux preuves les a effectivement retrouvées dans le cache du projet. Les traces source sont conservées localement. Les rapports publiés contiennent les compteurs fournisseur, les résultats et les empreintes des traces. Ces contrôles fonctionnels ne mesurent pas une économie globale de mission. [Lecture seule](../../benchmarks/reports/parcours-sandbox-read-only.json) · [Workspace-write](../../benchmarks/reports/parcours-sandbox-workspace.json) · [Contrôle de persistance](../../benchmarks/reports/parcours-sandbox-retention.json)
 
@@ -57,4 +72,4 @@ Sur trois contrôles Sol distincts, l’agent a correctement identifié la branc
 
 Pour le premier lot candidat, conserver le format des preuves, le lecteur de pages et une seule commande installée. Les seuils de sortie doivent permettre le retour aux flux expurgés en cas de perte du stockage. La promotion du chemin Git demande encore les tests de terminaison de l’arbre des processus, la rétention concurrente, la compatibilité des métadonnées avec tous les consommateurs, les sorties Git explicitement formatées et la qualification des paquets natifs. L’indexation Angular et le reducer Maven structuré conservent leur implémentation TypeScript.
 
-Le laboratoire est volontairement hors du paquet npm. Le workflow manuel compile sur les runners disposant d’une toolchain et d’au moins 10 Gio libres. Les dépendances npm et les sources de recherche existantes sont réutilisées sur le poste. Le premier relevé disque indiquait 4,43 Gio libres et un relevé ultérieur 46,1 Gio. L’inventaire local couvre 126 emplacements et comporte 16 erreurs de lecture. Le plan nominatif reste dans le dossier local ignoré. Aucun cache, worktree ou jeu de preuves utilisateur n’a été supprimé.
+Le laboratoire est volontairement hors du paquet npm. Le workflow manuel compile sur les runners disposant d’une toolchain et d’au moins 10 Gio libres. Les dépendances npm et les sources de recherche existantes sont réutilisées sur le poste. Le premier relevé disque indiquait 4,43 Gio libres et des relevés ultérieurs 46,1 puis 47,5 Gio. L’inventaire local couvre 126 emplacements et comporte 16 erreurs de lecture. Le plan nominatif reste dans le dossier local ignoré. Aucun cache, worktree ou jeu de preuves utilisateur n’a été supprimé.
