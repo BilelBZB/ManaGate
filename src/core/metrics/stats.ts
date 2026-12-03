@@ -85,7 +85,7 @@ export async function collectSessionStats(sessionId: string, store = new ResultS
         const tokens = event.tokens ?? 0;
         if (event.tokens === undefined) unmeasuredEvents++;
         if (event.operation === "schema") {schemaTokens += tokens; continue;}
-        if (event.operation === "state" || event.operation === "pack") {contextTokens += tokens; continue;}
+        if (["state","pack","skill","catalog","graph","bridge"].includes(event.operation??"")) {contextTokens += tokens; continue;}
         retrievalCount++;
         retrievalTokens += tokens;
         if (event.source === "mcp") mcpRetrievalCount += 1;

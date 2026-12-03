@@ -28,6 +28,16 @@
           "path": "tests/test_azure_foundry_claude_compression.py",
           "sha": "850d7e68c88f9daae3ebeaa4a65a8230b2061be1",
           "size": 5606
+        },
+        {
+          "path": "LICENSE",
+          "sha": "6ee2620b190c4340d3f18e4ccc5ee111847b1ee3",
+          "size": 10770
+        },
+        {
+          "path": "NOTICE",
+          "sha": "15ed267577045495d3075219950e7fbc97a48149",
+          "size": 1602
         }
       ]
     },
@@ -158,6 +168,11 @@
           "path": "tests/0002-store.test.mjs",
           "sha": "d0ed79c878f9fc343aa088179d9c928777166fd1",
           "size": 66042
+        },
+        {
+          "path": "src/core/store/fts.ts",
+          "sha": "2e00e8da8d776d7db7fa0d66ab5d513676e13ed1",
+          "size": 45980
         }
       ]
     },
@@ -263,6 +278,16 @@
           "path": "packages/toon/test/decode-security.test.ts",
           "sha": "834d97ed8f0d1cb17a66ba99281dd348ca3a1431",
           "size": 1012
+        },
+        {
+          "path": "packages/toon/src/encode/tabular.ts",
+          "sha": "95ef6b23debe3ab76a65c137e750984e8981fe64",
+          "size": 2603
+        },
+        {
+          "path": "packages/toon/src/encode/normalize.ts",
+          "sha": "7f5bee33c46b54cc3675bace054c12ae526cda98",
+          "size": 4600
         }
       ]
     },
@@ -328,6 +353,21 @@
           "path": "tests/test_token_guard.py",
           "sha": "e29d75cdc44691c1b6fd2dfe842fff5ed3e3b748",
           "size": 2794
+        },
+        {
+          "path": "src/slimtoken/tool_result_compress.py",
+          "sha": "9e9aeaf521d2435cce9eef36740c3db8724f27aa",
+          "size": 8516
+        },
+        {
+          "path": "src/slimtoken/context_prune.py",
+          "sha": "6db152ecd3f2997ad506d920b521cb16d35ea724",
+          "size": 11379
+        },
+        {
+          "path": "src/slimtoken/token_budget.py",
+          "sha": "6fd83d18cb03f08d4d36c4acb751c71426cdb340",
+          "size": 3595
         }
       ]
     }

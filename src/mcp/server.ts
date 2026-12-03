@@ -17,7 +17,9 @@ function textResult(result: ManaMcpTextResult): { content: Array<{ type: "text";
   };
 }
 
-server.tool(
+const profile=process.env.MANA_MCP_PROFILE??"developer";
+if(!["developer","context","full"].includes(profile))throw Error("Unknown MANA_MCP_PROFILE");
+if(profile!=="context")server.tool(
   "mana_run",
   "Run an allow-listed finite developer-tool command through Mana Gate. Destructive/unknown commands are refused and must use the coding agent's normal sandboxed shell path.",
   {
@@ -28,7 +30,11 @@ server.tool(
   async (input) => textResult(await service.run(input)),
 );
 
-server.tool(
+if(profile!=="developer")server.tool("mana_lookup","Search one project index. Returns bounded matches with sources.",{
+  kind:z.enum(["graph","skill","catalog","evidence"]),query:z.string().min(1).max(256),resultId:z.string().max(128).optional(),
+},async({kind,query,resultId})=>textResult(await service.lookup(kind,query,resultId)));
+
+if(profile!=="context")server.tool(
   "mana_result_grep",
   "Search a previously stored Mana result using an exact literal pattern. Prefer this over requesting full raw output.",
   {
@@ -38,7 +44,7 @@ server.tool(
   async ({ resultId, pattern }) => textResult(await service.grep(resultId, pattern)),
 );
 
-server.tool(
+if(profile!=="context")server.tool(
   "mana_result_around",
   "Return a bounded context window around the first exact literal match in a stored Mana result.",
   {
@@ -49,7 +55,7 @@ server.tool(
   async ({ resultId, pattern, lines }) => textResult(await service.around(resultId, pattern, lines)),
 );
 
-server.tool(
+if(profile!=="context")server.tool(
   "mana_state",
   "Read Mana's deterministic session state (goal if explicitly provided, latest build status and other verified facts).",
   {},

@@ -3,7 +3,7 @@ import { createInterface } from "node:readline";
 import { stripVTControlCharacters } from "node:util";
 
 const signature =
-  /\b(?:ERROR|ERREUR|FATAL|WARN(?:ING)?|SQLSTATE|ORA-\d+|TS\d{3,}|NG\d{3,}|assertion|traceback|failed(?![=:]0)|failure|exception|caused by)\b|\w+(?:Exception|Error)\b|\.(?:java|ts):\[?\d+/i;
+  /\b(?:ERROR|ERREUR|FATAL|WARN(?:ING)?|SQLSTATE|ORA-\d+|TS\d{3,}|NG\d{3,}|assertion|traceback|permission denied|access denied|not found|refused|cannot|invalid|failed(?![=:]0)|failure|exception|caused by)\b|\w+(?:Exception|Error)\b|\.(?:java|ts):\[?\d+/i;
 
 /** Select redacted RAW lines with original stream/line provenance. Include stderr and diagnostic continuations. */
 export async function scanSignals(

@@ -20,7 +20,7 @@ const shell = z
   .object({
     stdout: z.string(),
     stderr: z.literal(""),
-    isImage: z.literal(false),
+    isImage: z.literal(false).optional(),
     interrupted: z.literal(false),
     exitCode: z.number().int().optional(),
   })

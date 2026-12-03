@@ -38,7 +38,10 @@ export async function resolveSessionId(
     const {missionSession}=await import("../bridge/service.js");
     return missionSession(cwd,process.env.MANA_MISSION_ID);
   }
-  if (process.env.MANA_SESSION_ID) return validateExplicitSessionId(process.env.MANA_SESSION_ID);
+  if (process.env.MANA_SESSION_ID) {
+    const {namedSession}=await import("./named-session.js");
+    return namedSession(cwd,home,process.env.MANA_SESSION_ID);
+  }
   const hookId = resolveHookSessionId(hookInput);
   if (hookId) return deriveHookSessionId(cwd, hookId);
 

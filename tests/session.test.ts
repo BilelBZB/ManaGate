@@ -39,3 +39,16 @@ test("expired workspace session rotates while preserving workspace isolation", a
     await fs.rm(workspace, { recursive: true, force: true });
   }
 });
+
+
+test("named sessions are isolated and a proven legacy observation remains accessible",async()=>{
+  const {namedSession}=await import("../src/core/state/named-session.js");
+  const home=await fs.mkdtemp(path.join(os.tmpdir(),"mana-named-"));
+  try{
+    const a=path.join(home,"a"),b=path.join(home,"b");await Promise.all([fs.mkdir(a),fs.mkdir(b)]);
+    assert.notEqual(await namedSession(a,home,"shared"),await namedSession(b,home,"shared"));
+    const legacy=path.join(home,"sessions","shared","results","AAAA");await fs.mkdir(legacy,{recursive:true});
+    await fs.writeFile(path.join(legacy,"metadata.json"),JSON.stringify({cwd:a}));
+    assert.equal(await namedSession(a,home,"shared"),"shared");assert.notEqual(await namedSession(b,home,"shared"),"shared");
+  }finally{await fs.rm(home,{recursive:true,force:true});}
+});

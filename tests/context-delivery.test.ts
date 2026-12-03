@@ -103,6 +103,9 @@ test("context chooses references and deltas, BM25 and repeated recall consume me
     assert.equal(changed.delivery?.mode, "delta");
     const hits = await searchEvidence(store, sid, changed.resultId, "unusual");
     assert.equal(hits.hits[0]?.line, 231);
+    const {findEvidence}=await import("../src/core/retrieval/find.js");
+    const found=await findEvidence(store,sid,"unusual architecture","cli");
+    assert.equal(found.searched,2);assert.equal(found.hits[0]?.result,changed.resultId);assert.equal(found.hits[0]?.allTerms,true);
     const before = await collectSessionStats(sid, store);
     for (let i = 0; i < 2; i++)
       await grepResult(sid, changed.resultId, "unusual", 1, store, "cli");
@@ -130,6 +133,8 @@ test("context chooses references and deltas, BM25 and repeated recall consume me
         exitCode: 0,
       },
     };
+    const noExit=await nativeHook("claude",{...event,tool_response:{stdout:raw,stderr:"",interrupted:false}},dir,store);
+    assert.match(JSON.stringify(noExit),/UNKNOWN/);
     assert.deepEqual(await nativeHook("codex", event, dir, store), {});
     assert.ok(
       "hookSpecificOutput" in (await nativeHook("claude", event, dir, store)),

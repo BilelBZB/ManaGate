@@ -68,6 +68,16 @@ export class SessionStateStore {
     return (await this.readStored(sessionId)).missions ?? [];
   }
 
+  /** Recent unique evidence handles for retrieval; hashes and mission contents stay in the ledger. */
+  public async recentEvidence(sessionId:string){
+    const state=await this.readStored(sessionId);
+    const hashes=new Set<string>();
+    return (state.observations??[]).flatMap(anchor=>{
+      if(hashes.has(anchor.raw))return [];
+      hashes.add(anchor.raw);return [anchor.id];
+    });
+  }
+
   /** Commit the canonical result before exposing its handle to another concurrent command. */
   public async deliver(result:ManaResult,execution:CommandExecution,store:ResultStore) {
     const {makeAnchor,chooseDelivery}=await import("../context/delivery.js");

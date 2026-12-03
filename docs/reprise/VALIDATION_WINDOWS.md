@@ -26,3 +26,12 @@ Modèle réellement accepté `gpt-6.2-sol`, effort `low`, CLI Codex 0.172.0. C u
 - Pour rejouer le socle d’origine, utiliser le bundle conservé ou le commit `0c8e04d` dans un espace isolé. Les nouveaux champs du registre sont facultatifs. Conserver le registre avant toute utilisation d’une ancienne version susceptible de le réécrire.
 
 La protection distante de main a renvoyé HTTP 403 pour ce dépôt privé avec le forfait GitHub du compte. Tous les pushes de reprise sont en avance rapide.
+
+
+## Jalon du 3 décembre — contexte, mesures et exécution native
+
+Depuis la racine du dépôt, `npm ci` puis `npm run build` produisent la CLI. `node dist/cli/index.js doctor` inspecte le runtime. `node dist/cli/index.js mcp` lance le serveur stdio. Le jeu de dépendances du benchmark stock se prépare séparément de l’installation de Mana. L’index FTS utilise le SQLite de Node. Aucune configuration globale de hook n’a été installée.
+
+La suite Windows compte 70 tests réussis, un ignoré et zéro échec. Les 18 fixtures ont conservé tous leurs diagnostics annotés. Contrôle positif de la mission de développement avec reprise : huit tests MockMvc, compilation Angular, assertions de disponibilité et de réservation Angular et SQL réussis dans une copie indépendante. Ces témoins sont des correctifs déterministes. Leur succès ne mesure pas celui d’un agent.
+
+Le dépôt de produit utilise le worktree initial. Les dépôts de tâches synthétiques sont sous .tmp-dist. Relevé du disque : 12,59 Gio libres sur C:, 116,4 Mio dans le cache de recherche, 15,1 Mio sous .tmp-dist hors cibles de jonction, 74,7 Mio pour les tâches de benchmark et leurs dépendances, 105,0 Mio dans les dépendances racine. Les archives de Téléchargements et le répertoire C:/tmp ont été préservés pendant ce jalon. Pour désactiver la dernière configuration, retirer les entrées de projet ajoutées pour la recette et reprendre la distribution précédente avec un registre sauvegardé. Le jalon précédent publié est f40ca4c.

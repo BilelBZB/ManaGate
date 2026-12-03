@@ -167,9 +167,12 @@ export async function chooseDelivery(
         known.add(key);
         if(!result.text.includes(key))missing.push(stream+":"+n+" "+line);
       });
+      // A client may supply a completed text result without a numeric exit code.
+      // Its reference keeps UNKNOWN explicit and both redacted streams remain retrievable.
+      const clientStatusUnknown=result.status==="UNKNOWN" && execution.captureOrigin==="client" && execution.exitCode===null && !execution.timedOut && !execution.signal;
       const critical =
         inventory.total > 0 ||
-        result.status !== "PASS" ||
+        (result.status !== "PASS" && !clientStatusUnknown) ||
         !!result.diagnostics?.length;
       // Never replace a first failure with a preview. Include missing critical samples and a cursor when needed.
       if (critical) {
@@ -201,7 +204,7 @@ export async function chooseDelivery(
           result.kind !== "LIQUIBASE"
         ) {
           const [old, now] = await Promise.all([
-            deltaInput(oldPaths!),
+            deltaInput(oldPaths!).catch((e:NodeJS.ErrnoException)=>{if(e.code==="ENOENT")return undefined;throw e;}),
             deltaInput(paths),
           ]);
           if (old && now) {

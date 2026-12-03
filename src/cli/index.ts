@@ -16,6 +16,13 @@ import { resolveSessionId } from "../core/state/session.js";
 import { SessionStateStore } from "../core/state/store.js";
 import { ResultStore } from "../core/storage/store.js";
 
+async function emitContext(text:string,kind:"graph"|"skill"|"catalog"|"bridge",cwd:string,missionId?:string){
+  const store=new ResultStore();
+  const session=missionId?await (await import("../core/bridge/service.js")).missionSession(cwd,missionId):await resolveSessionId(cwd,store.getHome());
+  await store.recordRetrieval(session,"",kind,"cli",text);
+  process.stdout.write(text);
+}
+
 async function stdinText(maxBytes:number):Promise<string>{
   process.stdin.setEncoding("utf8");
   let input="",size=0;
@@ -39,6 +46,7 @@ Usage:
   mana doctor | mcp
   mana hook <codex|claude|gemini>
   mana context search <id> <query>
+  mana context find <query>
   mana codec decode <file>
   mana benchmark <runs.jsonl>
   mana discover <codex|claude> <transcript>
@@ -82,21 +90,21 @@ async function main(): Promise<void> {
     if (!id) usage();
     if (operation === "import") console.log(JSON.stringify(await bridge.import(decodeTransfer(await readLocalText(id,256*1024)))));
     else if (operation === "export" && (arg==="md" || arg==="json")) {
-      process.stdout.write(serializeMission(await bridge.revision(id,version===undefined?undefined:Number(version)),arg));
+      await emitContext(serializeMission(await bridge.revision(id,version===undefined?undefined:Number(version)),arg),"bridge",cwd,id);
     } else if (operation === "diff" && arg) {
       const {payload,metrics}=await bridge.diff(id,Number(arg),version===undefined?undefined:Number(version));
-      process.stdout.write(payload);
+      await emitContext(payload,"bridge",cwd,id);
       console.error(JSON.stringify(metrics));
-    } else if (operation === "context" && arg) console.log(JSON.stringify(await bridge.context(id,rest.slice(2).join(" "))));
-    else if (operation === "report") console.log(JSON.stringify(await bridge.report(id,rest.slice(2))));
+    } else if (operation === "context" && arg) await emitContext(JSON.stringify(await bridge.context(id,rest.slice(2).join(" ")))+"\n","bridge",cwd,id);
+    else if (operation === "report") await emitContext(JSON.stringify(await bridge.report(id,rest.slice(2)))+"\n","bridge",cwd,id);
     else if (operation === "verify" && arg) console.log(JSON.stringify(await bridge.verify(id,JSON.parse(await readLocalText(arg,256*1024)))));
     else usage();
     return;
   }
   if (subcommand === "skills") {
     const {findSkills,readSkill} = await import("../core/tools/skills.js");
-    if (rest[0] === "search") console.log(JSON.stringify(findSkills(rest.slice(1).join(" "))));
-    else if (rest[0] === "show" && rest[1]) process.stdout.write(await readSkill(rest[1]));
+    if (rest[0] === "search") await emitContext(JSON.stringify(findSkills(rest.slice(1).join(" ")))+"\n","skill",cwd);
+    else if (rest[0] === "show" && rest[1]) await emitContext(await readSkill(rest[1]),"skill",cwd);
     else usage();
     return;
   }
@@ -117,7 +125,7 @@ async function main(): Promise<void> {
     if (operation === "index" || operation === "search") {
       const { indexWorkspace, workspaceGraph } = await import("../core/graph/index.js");
       if (operation === "index") console.log(JSON.stringify(await indexWorkspace(cwd)));
-      else if (file) console.log(JSON.stringify(queryGraph(await workspaceGraph(cwd),file,Number(query ?? 20))));
+      else if (file) await emitContext(JSON.stringify(queryGraph(await workspaceGraph(cwd),file,Number(query ?? 20)))+"\n","graph",cwd);
       else usage();
       return;
     }
@@ -126,7 +134,7 @@ async function main(): Promise<void> {
     if (operation === "validate") console.log(JSON.stringify({status:"VALID", nodes:graph.nodes.length, edges:graph.edges.length}));
     else {
       if (!query) usage();
-      console.log(JSON.stringify(queryGraph(graph, query, limit === undefined ? 20 : Number(limit))));
+      await emitContext(JSON.stringify(queryGraph(graph, query, limit === undefined ? 20 : Number(limit)))+"\n","graph",cwd);
     }
     return;
   }
@@ -137,7 +145,7 @@ async function main(): Promise<void> {
     const file = path.resolve(catalogPath ?? process.env.MANA_API_CATALOG ?? defaultCatalog);
     const catalog = parseCatalog(await readLocalText(file));
     if (!catalog.entries.length) throw new Error("No API metadata parsed; check the catalog format and source");
-    console.log(JSON.stringify(searchCatalog(catalog,query,limit === undefined ? 10 : Number(limit))));
+    await emitContext(JSON.stringify(searchCatalog(catalog,query,limit === undefined ? 10 : Number(limit)))+"\n","catalog",cwd);
     return;
   }
   if(subcommand==="codec" && rest[0]==="decode" && rest[1]){
@@ -183,6 +191,10 @@ async function main(): Promise<void> {
     else if(stream==="stdout" || stream==="stderr") console.log(JSON.stringify(await readResultPage(sessionId,id,stream,Number(offset),Number(budget),store)));
     else usage();
     return;
+  }
+  if(subcommand==="context" && rest[0]==="find" && rest[1]){
+    const {findEvidence}=await import("../core/retrieval/find.js");
+    console.log(JSON.stringify(await findEvidence(store,sessionId,rest.slice(1).join(" "),"cli")));return;
   }
   if(subcommand==="context" && rest[0]==="search" && rest[1] && rest[2]){
     const {searchEvidence}=await import("../core/retrieval/search.js");

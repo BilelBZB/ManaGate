@@ -17,6 +17,10 @@ const repos = {
   "greyok00/slimtoken": /(?:compress|token|filter|optim)/i,
 };
 const required = {
+  "headroomlabs-ai/headroom":["LICENSE","NOTICE"],
+  "mksglu/context-mode":["src/core/store/fts.ts"],
+  "toon-format/toon":["packages/toon/src/encode/tabular.ts","packages/toon/src/encode/normalize.ts"],
+  "greyok00/slimtoken":["src/slimtoken/tool_result_compress.py","src/slimtoken/context_prune.py","src/slimtoken/token_budget.py"],
   "ojuschugh1/sqz":["sqz_engine/src/json_projection.rs","sqz_engine/src/cascade_compressor.rs","sqz/tests/quality_bench.rs"],
   "OpenHands/software-agent-sdk":["openhands-sdk/openhands/sdk/context/condenser/pipeline_condenser.py","tests/sdk/context/condenser/test_rolling_condenser.py"],
 };

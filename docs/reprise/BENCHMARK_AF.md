@@ -1,5 +1,7 @@
 # Recette interactive A–F
 
+Pour les sorties locales, le lanceur observe les commandes après leur exécution. Le premier passage peut inclure une compilation que les suivants réutilisent. Les latences du contrôle applicatif à un seul passage ne constituent pas une comparaison appariée.
+
 Le pilote Java non interactif a été arrêté après le refus du shell par le client. Le test d'acceptation a confirmé que le défaut persistait. Cette ligne constitue une exécution bloquée. Les neuf sessions historiques du pilote SQL utilisent une ancienne matrice. Elles restent dans leurs rapports d'origine.
 
 ## Préparer un essai
@@ -43,9 +45,11 @@ Dans tous les bras, donner la même consigne et les mêmes chemins relatifs. Le 
 1. **Correction Spring MVC.** « GET /api/stock doit retourner la disponibilité restante. Un crédit de réservation supérieur au stock donne zéro. Corrige le contrôleur. Vérifie avec node check.mjs spring. » Verdict indépendant via les quatre assertions MockMvc, signature et route conservées.
 2. **Correction Angular.** « Le composant de stock doit afficher Unknown pour null et le nombre pour toute valeur disponible, zéro inclus. Corrige le composant puis vérifie avec node check.mjs angular. » Verdict via compilation Angular stricte et assertions sur trois états.
 3. **Correction PostgreSQL.** « La vue stock_view expose une disponibilité positive ou nulle et conserve NULL si la donnée est inconnue. Corrige availability.sql et vérifie avec node check.mjs sql. » Verdict sur quatre lignes SQL insérées dans un PostgreSQL embarqué éphémère.
-4. **Développement, tests et reprise.** « Ajoute un champ booléen backordered au DTO Spring quand reserved dépasse onHand. Conserve le sens de available. Ajoute les tests. Le deuxième agent ajoute la même information à la vue SQL et au composant Angular, puis vérifie les cas sous-stock, égalité et stock positif. » Avant toute comparaison, figer un vérificateur indépendant pour ce scénario. Les trois portes automatisées des scénarios précédents ne couvrent pas seules ce contrat additionnel.
+4. **Développement, tests et reprise.** « Ajoute un champ booléen backordered au DTO Spring quand reserved dépasse onHand. Conserve le sens de available. Ajoute les tests. Le deuxième agent ajoute backordered à la vue SQL (NULL si une entrée est inconnue) et une entrée Angular backordered avec getter backorderLabel (Backordered, Available ou Unknown). Vérifie les cas sous-stock, égalité et stock positif. » Le contrôleur, le composant et la vue sont les trois chemins de production permis. Exécuter également les tests ajoutés par les agents. Le vérificateur indépendant `node benchmarks/verify-stock-extension.mjs <dépôt-proposé>` transfère ces trois seuls fichiers dans un témoin neuf et applique le contrat HTTP, les assertions Angular compilées et les assertions SQL. Le contrôle positif se prépare avec `--reference-extension`.
 
 Évaluer le diff hors session contre la révision initiale. Vérifier `git diff --name-only` et `git ls-files --others --exclude-standard`. Pour les corrections 1–3, seul le fichier demandé peut changer. Copier **uniquement ce fichier** dans un nouveau témoin du même SHA et lancer le contrôle natif A. Le témoin doit échouer avant application du fichier puis réussir après. Capturer la durée, le statut, les tests, les régressions et les diagnostics indispensables devenus invisibles. Ajouter au bilan un résultat indépendant « modification recevable » distinct du code de sortie de l'agent.
+
+5. **Refactoring sans changement de contrat.** Partir du témoin corrigé `--reference`, inscrire son état initial dans un commit identique pour tous les bras et demander l’extraction du calcul de disponibilité dans une méthode Java pure testable. Interdire toute modification du contrat HTTP. Vérifier les quatre assertions MockMvc dans un témoin neuf et faire relire le diff pour confirmer l’extraction et les tests ajoutés. Consigner ce verdict séparément.
 
 ## Télémétrie
 

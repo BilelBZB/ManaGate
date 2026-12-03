@@ -21,3 +21,16 @@ test("MCP negotiates stdio, lists four tools, and reads isolated state", async (
     assert.match(JSON.stringify(state.content),/FIXTURE/);
   } finally { await client.close(); await fs.rm(temp,{recursive:true,force:true}); }
 });
+
+
+test("context profile exposes only bounded lookup and resolves a technical profile",async()=>{
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),"mana-lookup-"));
+  const server=fileURLToPath(new URL("../src/mcp/server.js",import.meta.url));
+  const client=new Client({name:"lookup-fixture",version:"1"});
+  try{
+    await client.connect(new StdioClientTransport({command:process.execPath,args:[server],cwd:temp,env:{MANA_HOME:temp,MANA_MCP_PROFILE:"context"}}));
+    assert.deepEqual((await client.listTools()).tools.map(t=>t.name),["mana_lookup"]);
+    const reply=await client.callTool({name:"mana_lookup",arguments:{kind:"skill",query:"spring"}});
+    assert.ok(!reply.isError);assert.match(JSON.stringify(reply.content),/springboot-tdd/);
+  }finally{await client.close();await fs.rm(temp,{recursive:true,force:true});}
+});

@@ -11,6 +11,7 @@ export async function searchEvidence(
   ref: string,
   query: string,
   limit = 10,
+  source:"cli"|"mcp"|"internal"="cli",
 ) {
   const words = query.match(/[\p{L}\p{N}_]+/gu)?.slice(0, 12);
   if (!words?.length || !Number.isInteger(limit) || limit < 1 || limit > 50)
@@ -59,20 +60,20 @@ export async function searchEvidence(
         }
         return db
           .prepare(
-            "SELECT stream,line,part,snippet(lines,0,'[',']','...',24) AS excerpt,bm25(lines) AS rank FROM lines WHERE lines MATCH ? ORDER BY rank,rowid LIMIT ?",
+            "SELECT stream,line,part,snippet(lines,0,'[',']','...',24) AS excerpt,bm25(lines) AS rank, (rowid IN (SELECT rowid FROM lines WHERE lines MATCH ?)) AS allTerms FROM lines WHERE lines MATCH ? ORDER BY allTerms DESC,rank,rowid LIMIT ?",
           )
-          .all(words.map((word) => '"' + word + '"').join(" OR "), limit);
+          .all(words.map(word=>'"'+word+'"').join(" AND "), words.map(word=>'"'+word+'"').join(" OR "),limit);
       } finally {
         db.close();
       }
     },
   );
   const output = { result: id, hits };
-  await store.recordRetrieval(
+  if(source!=="internal")await store.recordRetrieval(
     session,
     id,
     "search",
-    "cli",
+    source,
     JSON.stringify(output),
   );
   return output;

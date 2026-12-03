@@ -22,7 +22,8 @@ if(process.argv.includes("--share-deps")){
   await fs.symlink(deps,path.join(trial,"ui/node_modules"),process.platform==="win32"?"junction":"dir");
 }
 // Only the independent positive control receives a known correction.
-if(process.argv.includes("--reference")){
+const extension=process.argv.includes("--reference-extension");
+if(extension || process.argv.includes("--reference")){
   for(const [file,from,to] of [[files[2],"onHand - reserved","Math.max(0, onHand - reserved)"],
     ["availability.sql","on_hand - reserved AS","CASE WHEN on_hand IS NULL OR reserved IS NULL THEN NULL ELSE GREATEST(0, on_hand - reserved) END AS"],
     ["ui/stock.component.ts","return this.available ?","return this.available !== null ?"]]){
@@ -31,4 +32,10 @@ if(process.argv.includes("--reference")){
     await fs.writeFile(target,source.replace(from,to));
   }
 }
-console.log(JSON.stringify({trial,revision:git("rev-parse","HEAD").trim(),reference:process.argv.includes("--reference")}));
+if(extension){
+  const java=path.join(trial,files[2]),component=path.join(trial,"ui/stock.component.ts"),view=path.join(trial,"availability.sql");
+  await fs.writeFile(java,(await fs.readFile(java,"utf8")).replace("Availability(int available)","Availability(int available, boolean backordered)").replace("onHand - reserved));","onHand - reserved), reserved > onHand);"));
+  await fs.writeFile(component,(await fs.readFile(component,"utf8")).replace("  get label()", '  @Input() backordered: boolean | null = null;\n  get backorderLabel(): string {return this.backordered === null ? "Unknown" : this.backordered ? "Backordered" : "Available";}\n\n  get label()'));
+  await fs.writeFile(view,(await fs.readFile(view,"utf8")).replace(" AS available"," AS available, reserved > on_hand AS backordered"));
+}
+console.log(JSON.stringify({trial,revision:git("rev-parse","HEAD").trim(),reference:extension||process.argv.includes("--reference")}));

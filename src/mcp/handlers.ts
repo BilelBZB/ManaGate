@@ -75,7 +75,7 @@ export class ManaMcpService {
         if (!real || !isPathWithinRoot(root,real)) return this.error("MANA_REFUSED_OUTSIDE_ROOT: search path");
       }
     }
-    const sessionId = await resolveSessionId(parsed.cwd, this.store.getHome());
+    const sessionId = await resolveSessionId(this.root, this.store.getHome());
     this.activeSessionId = sessionId;
     const outcome = await executeManaCommand(parsed, {
       sessionId,
@@ -114,6 +114,11 @@ export class ManaMcpService {
     const text = JSON.stringify(state);
     await this.store.recordRetrieval(sessionId, "", "state", "mcp", text);
     return { text };
+  }
+
+  public async lookup(kind:"graph"|"skill"|"catalog"|"evidence",query:string,ref?:string):Promise<ManaMcpTextResult> {
+    const {lookup}=await import("../core/tools/lookup.js");
+    return {text:await lookup(kind,query,this.root,await this.sessionId(),this.store,ref)};
   }
 
   public async recordSchemas(tools: unknown) {

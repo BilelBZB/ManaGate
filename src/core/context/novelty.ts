@@ -1,3 +1,5 @@
+// Adapted for Mana Gate from Headroom (Copyright 2025 Headroom Contributors).
+// See references/upstream/notices/headroom for the original license and notice.
 /** Headroom adaptive_sizer.find_knee, adapted to a bounded sample of consecutive log lines. */
 export function noveltyPreview(text: string, maxChars: number) {
   const sample = text.slice(0, maxChars),

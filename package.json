@@ -31,6 +31,7 @@
   "dependencies": {
     "@lezer/java": "1.2.1",
     "@modelcontextprotocol/sdk": "^1.17.0",
+    "cross-spawn": "7.1.2",
     "fast-xml-parser": "^5.2.5",
     "gpt-tokenizer": "^3.0.1",
     "typescript": "5.9.3",
@@ -47,6 +48,7 @@
     "README.md",
     "docs",
     "references/internal/claude-code/provenance.json",
+    "references/upstream/notices/**",
     "references/upstream/snapshots/public-apis/README.md",
     "references/upstream/snapshots/ecc/skills/**/SKILL.md",
     "references/upstream/snapshots/anthropic-skills/skills/webapp-testing/SKILL.md",

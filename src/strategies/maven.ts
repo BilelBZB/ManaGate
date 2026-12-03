@@ -3,7 +3,7 @@ import type { ParsedCommand } from "../domain/types.js";
 
 /** True when the executable is a Maven binary/wrapper. */
 export function isMaven(command: ParsedCommand): boolean {
-  return ["mvn", "mvnw", "mvnw.cmd"].includes(path.basename(command.executable).toLowerCase());
+  return ["mvn", "mvn.cmd", "mvn.bat", "mvnw", "mvnw.cmd", "mvnw.bat"].includes(path.basename(command.executable).toLowerCase());
 }
 
 /** Adds Maven batch mode only when it is not already supplied. */

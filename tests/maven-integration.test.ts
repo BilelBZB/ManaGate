@@ -23,12 +23,17 @@ async function createFakeMavenWrapper(workspace: string): Promise<string> {
       "`<testsuite name=\\\"com.example.EndToEndTest\\\" tests=\\\"2\\\" failures=\\\"0\\\" errors=\\\"0\\\" skipped=\\\"0\\\"><testcase classname=\\\"com.example.EndToEndTest\\\" name=\\\"one\\\"/><testcase classname=\\\"com.example.EndToEndTest\\\" name=\\\"two\\\"/></testsuite>`" + `);\n` +
     `for (let i = 0; i < 400; i++) console.log(\"[INFO] verbose build line \" + i);\n` +
     `console.log(\"[INFO] BUILD SUCCESS\");\n`;
+  if(process.platform==="win32") {
+    await fs.writeFile(path.join(workspace,"fixture.cjs"),script);
+    await fs.writeFile(wrapper+".cmd",`@"${process.execPath}" "%~dp0fixture.cjs" %*\r\n`);
+    return wrapper+".cmd";
+  }
   await fs.writeFile(wrapper, script, { mode: 0o755 });
   await fs.chmod(wrapper, 0o755);
   return wrapper;
 }
 
-test("executeManaCommand performs Maven strategy, runner, fresh Surefire reduction and state update", { skip: process.platform === "win32" }, async () => {
+test("executeManaCommand performs Maven strategy, runner, fresh Surefire reduction and state update", async () => {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "mana-maven-e2e-home-"));
   const workspace = await fs.mkdtemp(path.join(os.tmpdir(), "mana-maven-e2e-work-"));
   const store = new ResultStore(home);

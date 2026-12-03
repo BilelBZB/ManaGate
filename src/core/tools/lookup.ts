@@ -1,0 +1,27 @@
+import type {ResultStore} from "../storage/store.js";
+
+/** Only import the selected index. Every result stays within the server's configured project and session. */
+export async function lookup(kind:"graph"|"skill"|"catalog"|"evidence",query:string,root:string,session:string,store:ResultStore,ref?:string) {
+  let payload:unknown;
+  if(kind==="evidence"){
+    if(!ref){const {findEvidence}=await import("../retrieval/find.js");return JSON.stringify(await findEvidence(store,session,query,"mcp"));}
+    const {searchEvidence}=await import("../retrieval/search.js");
+    return JSON.stringify(await searchEvidence(store,session,ref,query,6,"mcp"));
+  }
+  if(kind==="graph"){
+    const {workspaceGraph}=await import("../graph/index.js");
+    const {queryGraph}=await import("../graph/validate.js");
+    payload=queryGraph(await workspaceGraph(root,store.getHome()),query,6);
+  }else if(kind==="skill"){
+    const {findSkills}=await import("./skills.js");
+    payload=findSkills(query);
+  }else{
+    const {parseCatalog,searchCatalog}=await import("./catalog.js");
+    const {readFile}=await import("node:fs/promises");
+    const file=new URL("../../../references/upstream/snapshots/public-apis/README.md",import.meta.url);
+    payload=searchCatalog(parseCatalog(await readFile(file,"utf8")),query,6);
+  }
+  const text=JSON.stringify(payload);
+  await store.recordRetrieval(session,"",kind,"mcp",text);
+  return text;
+}

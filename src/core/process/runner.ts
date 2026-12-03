@@ -1,3 +1,5 @@
+import path from "node:path";
+import {createRequire} from "node:module";
 import { spawn } from "node:child_process";
 import { createWriteStream, promises as fs } from "node:fs";
 import { finished } from "node:stream/promises";
@@ -8,6 +10,16 @@ import { normalizeEnvironment } from "../environment/normalize.js";
 import { classifyCommand } from "../security/classifier.js";
 import { StreamingRedactor } from "../redaction/stream-redactor.js";
 import { redactCommandArgs } from "../redaction/value.js";
+
+const requireModule=createRequire(import.meta.url);
+/** Resolve Windows developer shims only for explicit CLI execution. MCP continues to use native argv spawning. */
+function launcher(command:ParsedCommand,source:ExecutionSource="cli"):typeof spawn {
+  const shim=/^(?:mvnw?|npm|npx|tsc|ng|gradlew?|liquibase)(?:\.cmd|\.bat)?$/i;
+  if(process.platform==="win32" && source==="cli" && shim.test(path.basename(command.executable))) {
+    return requireModule("cross-spawn").spawn as typeof spawn;
+  }
+  return spawn;
+}
 
 export interface RunOptions {
   readonly sessionId: string;
@@ -40,11 +52,12 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
   const startedAt = new Date();
   const startedMs = performance.now();
 
-  const child = spawn(command.executable, [...command.args], {
+  const child = launcher(command,options.source)(command.executable, [...command.args], {
     cwd: command.cwd,
     env: normalized.env,
     stdio: ["ignore", "pipe", "pipe"],
     shell: false,
+    windowsHide: true,
   });
 
   const stdoutFile = createWriteStream(resultPaths.stdout, { encoding: "utf8" });
@@ -134,11 +147,12 @@ export async function runPassthroughCommand(command: ParsedCommand, options: Run
   const startedAt = new Date();
   const startedMs = performance.now();
 
-  const child = spawn(command.executable, [...command.args], {
+  const child = launcher(command,options.source)(command.executable, [...command.args], {
     cwd: command.cwd,
     env: normalized.env,
     stdio: "inherit",
     shell: false,
+    windowsHide: true,
   });
 
   const completion = await new Promise<{ exitCode: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
