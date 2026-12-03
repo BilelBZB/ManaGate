@@ -9,9 +9,11 @@ export function compactDiff(raw:string){
     else if(line.startsWith("diff ")||line.startsWith("@@@"))inHunk=false;
     else if(inHunk&&line.startsWith(" ")){
       let end=i+1;
-      while(end<lines.length&&lines[end]!.startsWith(" "))end++;
+      if(!critical.test(line)){
+        while(end<lines.length && lines[end]!.startsWith(" ") && !critical.test(lines[end]!))end++;
+      }
       const n=end-i;
-      if(n>3&&!lines.slice(i,end).some(s=>critical.test(s))){
+      if(n>3){
         out.push(line,"[context "+(n-2)+" lines old "+(old+1)+" new "+(next+1)+"; raw "+(i+2)+".."+(end-1)+"]",lines[end-1]!);
         changed=true;
       }else for(let j=i;j<end;j++)out.push(lines[j]!);

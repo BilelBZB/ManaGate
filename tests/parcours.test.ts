@@ -74,3 +74,13 @@ test("targeted line retrieval has bounded payloads and recoverable UTF-8 byte cu
   const third=await readLineWindow(store,"TEST","ABCD","stdout",3,1);
   assert.equal(third.nextByte,14+16384);assert.ok(!third.text.includes("\uFFFD"));
 });
+
+test("a diagnostic inside a hunk preserves its neighbors and both numbered ranges",()=>{
+  const lines=Array.from({length:15},(_,i)=>i===7?" SQLSTATE 40001 invoice":" context "+i);
+  const raw=["@@ -10,16 +20,16 @@",...lines,"-old","+new"].join("\n");
+  const text=gitExploration("diff",raw)!;
+  assert.match(text,/context 6\n SQLSTATE 40001 invoice\n context 8/);
+  assert.match(text,/old 11 new 21; raw 3\.\.7/);
+  assert.match(text,/old 19 new 29; raw 11\.\.15/);
+  assert.ok(text.endsWith("-old\n+new"));
+});

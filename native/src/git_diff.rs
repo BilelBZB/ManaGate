@@ -50,9 +50,10 @@ pub fn compact(raw: &str, critical: &regex::Regex) -> Option<String> {
                 let n = lines[i..]
                     .iter()
                     .take(cap)
-                    .take_while(|l| l.starts_with(' '))
-                    .count();
-                if n > 3 && !lines[i..i + n].iter().any(|l| critical.is_match(l)) {
+                    .take_while(|l| l.starts_with(' ') && !critical.is_match(l))
+                    .count()
+                    .max(1); // A diagnostic is a one-line span and always stays visible.
+                if n > 3 {
                     output.push(Cow::Borrowed(line));
                     output.push(Cow::Owned(format!(
                         "[context {} lines old {} new {}; raw {}..{}]",
@@ -95,6 +96,16 @@ mod tests {
             "@@ -20,4 +8,4 @@ fn billing\n a\n b\n c\n d\n outside\n signature\n context\n tail";
         let result = compact(raw, &regex::Regex::new("SQLSTATE").unwrap()).unwrap();
         assert_eq!(result,"@@ -20,4 +8,4 @@ fn billing\n a\n[context 2 lines old 21 new 9; raw 3..4]\n d\n outside\n signature\n context\n tail");
+    }
+    #[test]
+    fn folds_on_both_sides_of_a_critical_line() {
+        let raw =
+            "@@ -10,11 +20,11 @@\n a\n b\n c\n d\n SQLSTATE 40001\n u\n v\n w\n x\n y\n-old\n+new";
+        let compacted = compact(raw, &regex::Regex::new("SQLSTATE").unwrap()).unwrap();
+        assert!(compacted.contains(" d\n SQLSTATE 40001\n u"));
+        assert!(compacted.contains("old 11 new 21; raw 3..4"));
+        assert!(compacted.contains("old 16 new 26; raw 8..10"));
+        assert!(compacted.ends_with("-old\n+new"));
     }
     #[test]
     fn preserves_critical_context_combined_markers_and_overflowing_headers() {

@@ -17,7 +17,7 @@ diff --git a/Invoice Ledger.java b/Invoice Ledger.java
    // billing stage detail 11
    // billing stage detail 12
    // billing stage detail 13
-   // billing stage detail 14
+   // SQLSTATE 40001 retry for invoice
    // billing stage detail 15
    // billing stage detail 16
    // billing stage detail 17
