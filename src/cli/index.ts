@@ -51,7 +51,7 @@ Usage:
   mana activate <codex|claude|gemini> | deactivate <codex|claude|gemini>
   mana doctor [--context] | mcp
   mana hook <codex|claude|gemini>
-  mana context search <id> <query>
+  mana context search <id> [--passages] <query>
   mana context find <query>
   mana codec decode <file>
   mana benchmark <runs.jsonl>
@@ -260,7 +260,8 @@ async function main(): Promise<void> {
   }
   if(subcommand==="context" && rest[0]==="search" && rest[1] && rest[2]){
     const {searchEvidence}=await import("../core/retrieval/search.js");
-    console.log(JSON.stringify(await searchEvidence(store,sessionId,rest[1],rest.slice(2).join(" "))));return;
+    const passages=rest[2]==="--passages";
+    console.log(JSON.stringify(await searchEvidence(store,sessionId,rest[1],rest.slice(passages?3:2).join(" "),10,"cli",passages?"passage":"line")));return;
   }
   if(subcommand==="context" && rest[0]==="pack") {
     const refs=rest.slice(2);

@@ -113,6 +113,7 @@ try {
     research(){
       node("bundled-snapshots",["scripts/import-upstream.mjs","--verify"]);
       node("research-snapshots",["scripts/research-cache.mjs","--verify"]);
+      node("retrieval-heldout",["benchmarks/retrieval-heldout.mjs"],"retrieval-heldout.json");
       node("reference-contracts",["benchmarks/reference-contracts.mjs"],"reference-contracts.json");
       node("mission-engines",["benchmarks/mission-engines.mjs"],"mission-engines.json");
       node("headroom",["benchmarks/headroom-parity.mjs"],"headroom.json");

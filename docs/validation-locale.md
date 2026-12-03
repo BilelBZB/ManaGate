@@ -45,3 +45,5 @@ Conserver l’ancienne installation dans son dossier versionné. Pour revenir en
 ## Comparaisons des moteurs hors ligne
 
 Après préparation du cache de recherche existant, lancer `node scripts/validate.mjs research`. Ce profil vérifie les empreintes des neuf snapshots historiques et des douze sélections de recherche, puis compare les moteurs sur les mêmes entrées. `PYTHON` peut désigner un interpréteur local. Les résultats JSON restent dans le rapport de la session.
+
+Le profil `research` compare aussi Context Mode à la recherche Mana sur les mêmes 50 questions. Il lance trois serveurs MCP locaux successifs et conserve les compteurs par appel dans `retrieval-heldout.json`. En utilisation courante, `mana context search <id> "texte"` retourne les lignes et `mana context search <id> --passages "texte"` ajoute leur voisinage. Pour choisir le comportement de `mana_lookup`, définir `MANA_RETRIEVAL_MODE` dans l’environnement du serveur MCP puis le relancer. Les valeurs sont `line` (par défaut), `passage` et `auto` (expérimental).

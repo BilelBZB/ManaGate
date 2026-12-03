@@ -13,6 +13,7 @@ export async function searchEvidence(
   query: string,
   limit = 10,
   source:"cli"|"mcp"|"internal"="cli",
+  mode:"line"|"passage"|"auto"="line",
 ) {
   const words = query.match(/[\p{L}\p{N}_]+/gu)?.slice(0, 12);
   if (!words?.length || !Number.isInteger(limit) || limit < 1 || limit > 50)
@@ -61,6 +62,12 @@ export async function searchEvidence(
           db.exec("COMMIT");recordTime("sqlite.index",performance.now()-indexStart);
         }
         const queryStart=performance.now();
+        const narrative=mode==="auto" && /^(?:how|what|why|where|which|when|comment|pourquoi|quel(?:le)?s?|où)(?=\s|[?!]|$)/iu.test(query.trim());
+        if(mode==="passage" || narrative){
+          const {searchPassages}=await import("./passages.js");
+          const passages=searchPassages(db,words,narrative?Math.min(limit,3):limit);
+          recordTime("sqlite.query",performance.now()-queryStart);return passages;
+        }
         const rows=db
           .prepare(
             "SELECT stream,line,part,snippet(lines,0,'[',']','...',24) AS excerpt,bm25(lines) AS rank, (rowid IN (SELECT rowid FROM lines WHERE lines MATCH ?)) AS allTerms FROM lines WHERE lines MATCH ? ORDER BY allTerms DESC,rank,rowid LIMIT ?",

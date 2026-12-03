@@ -19,7 +19,7 @@ Cette matrice couvre les 9 dépôts du manifeste historique, les 12 dépôts du 
 | Aider `5dc9490b` | `RepoMap.get_ranked_tags`, personnalisation, PageRank pondéré et coupe au budget | `graph/map.ts`, CLI map, lookup et Bridge | Trois requêtes de développement sur le projet stock. Les liens inter-fichiers viennent des extracteurs Mana. La parité avec le Repo Map complet d’Aider et le bénéfice sur une mission fournisseur restent à mesurer. |
 | ECC `4adeee67` | Identité de session, précompaction, profils Spring et PostgreSQL | `state/hook-session.ts`, ledger, checkpoints, `tools/skills.ts` | Reprise après changement Git et restitution des faits testées. Recherche de compétences par termes de mission pondérés. Le corps d’un skill est chargé sur demande. |
 | Context Compress `59fae35a` | `truncateToBytes`, budget de blocs et compression pendant le flux | `retrieval/page.ts`, pack sous budget, `native/src/stream.rs` | 393 pages, 18 configurations sur les mêmes octets. Les 18 reconstructions sont exactes et 352 préfixes coïncident avec la coupe UTF-8 amont. Les autres pages préfèrent une fin de ligne. Budgets d’enveloppes successifs et premier bloc surdimensionné à comparer sur une même API. |
-| Context Mode `fed86019` | FTS5, BM25, fusion du rang lexical et de la récence, recherche étagée | `retrieval/search.ts`, `find.ts` et ledger existant | Recherche des preuves par session. Les extraits répétés partagent les places disponibles, les copies encore disponibles servent de repli après expiration. Le rappel sur le corpus indépendant complet de l’amont reste à mesurer. |
+| Context Mode `fed86019` | FTS5, BM25, fusion du rang lexical et de la récence, recherche étagée | `retrieval/search.ts`, `find.ts` et ledger existant | Recherche des preuves par session. Les extraits répétés partagent les places disponibles, les copies encore disponibles servent de repli après expiration. Sur les 50 questions publiées par l’amont, 34 réponses attendues apparaissent dans les cinq premiers résultats par ligne, 45 en passages et 49 avec Context Mode. Les passages et la correction orthographique bornée utilisent le même index. La parité du classement reste ouverte. |
 | OpenHands `b9b1aa1e` | `PipelineCondenser.condense`, arrêt sur événement, reprise du contexte | `state/store.ts`, `checkpoint.ts`, `context/pack.ts` et hooks | Le pack privilégie les observations de la mission, conserve le préfixe et rétablit le texte lorsque le rappel devient indisponible. Le chemin sous budget court-circuite les candidats. Checkpoints, générations et invalidation des présentations testés. La sémantique complète de rejeu d’événements d’OpenHands reste partielle. |
 | TOON `604e4999` | `extractTabularFields`, `extractKeyedTabularFields`, cellules imbriquées | `context/codec.ts`, `nested-table.ts`, `json-layout.ts` | Tables simples/imbriquées, dictionnaires d’identifiants, tableaux enveloppés et indentation régulière. Décodage byte-identique vérifié pour chaque candidat proposé. Les formats Mana sont versionnés indépendamment du format TOON. |
 | MCP Compressor `225a6121` | `startLocalToolBridge`, sélection du schéma selon le besoin | `src/mcp/server.ts`, `context/session-policy.ts`, lookup | Profils de schémas validés sur transport stdio. Le pont d’exécution générique ferait doublon avec les permissions du client. Bénéfice marginal fournisseur ouvert. |
@@ -43,6 +43,7 @@ mana graph map "corriger la disponibilité du stock" 128
 mana graph search "symbol:/StockController/availability"
 mana doctor --context
 mana recall <id> --preview stdout 20
+mana context search <id> --passages "cause de la réservation"
 mana activate gemini --minimal
 mana deactivate gemini
 ```
@@ -64,3 +65,16 @@ Les trois échecs métier du projet stock ont été reproduits hors ligne avec l
 | SQL/PostgreSQL embarqué | 594 | 594 | 609 | 594 |
 
 La carte classe le bon fichier en tête sur trois requêtes du corpus stock avec 59 à 63 tokens. Les deux ancres pertinentes tardives coûtent 24 tokens, contre 23 pour les trois premières lignes du contrôle. Le delta vérifié de deux modifications éloignées coûte 113 tokens contre 1 399 pour le flux complet. Sur le document indenté, la représentation réversible coûte 1 233 tokens, le réducteur de corps Slimtoken 2 550 et le brut 3 753. Chaque entrée, résultat et périmètre de comptage figure dans le [rapport local](../../benchmarks/reports/local-engine-contracts.json).
+
+## Recherche dans une preuve connue
+
+Les 50 questions et les 10 sources proviennent du corpus figé de Context Mode. Chaque moteur reçoit les mêmes documents expurgés et l’identifiant de la source. La réponse doit apparaître dans un extrait affiché. La comparaison directe exécute le découpage, l’indexation et la recherche du code amont épinglé. Les mesures de ce corpus ont servi à ajuster les passages. Une confirmation sur des missions inédites reste nécessaire.
+
+| Mode | Réponses dans les cinq premiers résultats | Rang réciproque moyen à dix | Tokens des objets de résultat, limite de dix | Tokens des échanges MCP Mana, limite de six |
+|---|---:|---:|---:|---:|
+| Context Mode | 49/50 | 0,845 | 68 374 | Hors mesure |
+| Mana par ligne, réglage par défaut | 34/50 | 0,573 | 19 496 | 17 792 |
+| Mana par passages | 45/50 | 0,764 | 34 986 | 29 836 |
+| Mana automatique, expérimental | 36/50 | 0,622 | 17 794 | 17 797 |
+
+Le mode automatique fournit jusqu’à trois passages pour les questions reconnues. Les mots techniques contenant des chiffres ou un souligné gardent leur orthographe. La mesure MCP inclut une découverte de schéma à 146 tokens et 50 appels sur le transport stdio, après négociation. Les résultats par requête et les périmètres figurent dans le [rapport reproductible](../../benchmarks/reports/local-retrieval-heldout.json).

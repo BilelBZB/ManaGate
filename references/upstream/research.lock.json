@@ -173,6 +173,116 @@
           "path": "src/core/store/fts.ts",
           "sha": "2e00e8da8d776d7db7fa0d66ab5d513676e13ed1",
           "size": 45980
+        },
+        {
+          "path": "e2e/fixtures/search/heldout.json",
+          "sha": "dc73c59ef6926e546ea0da3cb3526fa20d5ca544",
+          "size": 10587
+        },
+        {
+          "path": "bench/fixtures/data/context7-nextjs-docs.md",
+          "sha": "1fbd50fbda40e31bc79375f0cdefabeb32b692e9",
+          "size": 6658
+        },
+        {
+          "path": "bench/fixtures/data/context7-react-docs.md",
+          "sha": "0d6d5da7db1e4b82e9e5347ba4b4b54243f408b5",
+          "size": 6075
+        },
+        {
+          "path": "bench/fixtures/data/context7-supabase-edge.md",
+          "sha": "a220a213228e709774fe510c498a3d362daf858a",
+          "size": 3988
+        },
+        {
+          "path": "bench/fixtures/data/context7-tailwind-docs.md",
+          "sha": "6f6b227fb65934d799356e20f5d12fce48250786",
+          "size": 4102
+        },
+        {
+          "path": "bench/fixtures/data/launch-plan.md",
+          "sha": "58d3d495dd14ff3afc026991c82f04687df1e5be",
+          "size": 11323
+        },
+        {
+          "path": "bench/fixtures/data/mcp-tools.json",
+          "sha": "aa80b6b6bbc7d4048cbbefa32e581b496f73e8cc",
+          "size": 17362
+        },
+        {
+          "path": "bench/fixtures/data/skills/anti-patterns.md",
+          "sha": "89315da9ab34184c87b99732aebc1c3404f0b2f9",
+          "size": 10368
+        },
+        {
+          "path": "bench/fixtures/data/skills/patterns-javascript.md",
+          "sha": "f97bb7033f2a7970f8fb1d5f4503b68024ffd58d",
+          "size": 9598
+        },
+        {
+          "path": "bench/fixtures/data/skills/patterns-python.md",
+          "sha": "d5a209e7cf69935bb85a2158afde35d300c15c41",
+          "size": 9282
+        },
+        {
+          "path": "bench/fixtures/data/skills/patterns-shell.md",
+          "sha": "afb92298f32f7cb7785d9acc904a46d74b2800c4",
+          "size": 6814
+        },
+        {
+          "path": "bench/fixtures/data/skills/skill-main.md",
+          "sha": "4560f954b31f461c5d3fca9566178a50a6995f0a",
+          "size": 16683
+        },
+        {
+          "path": "docs/architecture/PRD.md",
+          "sha": "c10869c62b47334976d57b69ac7d703ed7b16eba",
+          "size": 37728
+        },
+        {
+          "path": "docs/architecture/modules/02-store.md",
+          "sha": "20b8a18fabd989756dd3366341b4bdc57ab59a34",
+          "size": 31678
+        },
+        {
+          "path": "src/core/contracts/constants.ts",
+          "sha": "f2c17d4b79978b907dfc55fc4fc4ba55f3f69b65",
+          "size": 104430
+        },
+        {
+          "path": "src/core/contracts/errors.ts",
+          "sha": "eb6b8c876b0da4d39e70bc1cc1722897555f366b",
+          "size": 4047
+        },
+        {
+          "path": "src/core/index/chunk.ts",
+          "sha": "4bef7058582a3f989cb8790da1fa037992d11790",
+          "size": 15442
+        },
+        {
+          "path": "src/core/store/db.ts",
+          "sha": "ef4f2f78c0414150224c6720c561b19ffe020385",
+          "size": 10427
+        },
+        {
+          "path": "src/core/store/schema.ts",
+          "sha": "a93261b44c3844430695716f14551639c85c71df",
+          "size": 8061
+        },
+        {
+          "path": "src/core/store/snippet.ts",
+          "sha": "ec45ef36e818bb4a65b175a654bb90767754a416",
+          "size": 12874
+        },
+        {
+          "path": "src/core/store/words.ts",
+          "sha": "a0fe98ee89fe1d1726ef3388177414ff2634768f",
+          "size": 15991
+        },
+        {
+          "path": "src/core/store/open-read.ts",
+          "sha": "facc3d112df2865790a7c4fed994b74003b333aa",
+          "size": 1001
         }
       ]
     },
