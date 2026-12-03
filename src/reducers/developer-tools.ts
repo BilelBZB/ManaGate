@@ -63,9 +63,17 @@ function compactRuns(raw: string): string {
 }
 
 /** Fold adjacent identical output only when the encoded observation becomes smaller. */
-export async function reduceDeveloperTool(execution: CommandExecution, kind: string, route:Route=commandRoute(execution)): Promise<ManaResult> {
+export async function reduceDeveloperTool(execution: CommandExecution, kind: string, route:Route=commandRoute(execution),qualificationBinary?:string): Promise<ManaResult> {
   const {stdout, stderr} = await readExecutionOutput(execution);
   const status = execution.timedOut || execution.exitCode === null ? "UNKNOWN" : execution.exitCode ? "FAIL" : "PASS";
+  if((qualificationBinary||process.env.MANA_RENDERER==="native") && !route.profile && ["NPM","ANGULAR","TYPESCRIPT","POSTGRESQL"].includes(kind)){
+    const {renderObservation}=await import("./native-render.js");
+    const table=!execution.args.some(arg=>/^--(?:csv|html|no-align|tuples-only|field-separator|pset)|^-[a-zA-Z]*[AHtFPRz0]/.test(arg));
+    const input=JSON.stringify({kind,id:execution.id,stdout,stderr,exit:execution.exitCode,timedOut:execution.timedOut,table});
+    const r=await renderObservation("dev-render",input,qualificationBinary,execution.source==="mcp").catch(error=>{if(qualificationBinary)throw error;return null;});
+    if(r && r.status===status && typeof r.text==="string" && r.text.endsWith("result="+execution.id) && Number.isSafeInteger(r.rawTokens) && Number.isSafeInteger(r.sentTokens))return {kind,status,sessionId:execution.sessionId,resultId:execution.id,text:r.text,rawTokenEstimate:r.rawTokens,returnedTokenEstimate:r.sentTokens,lossy:r.lossy,retrievable:true,diagnostics:r.diagnostics,parseStatus:r.parseStatus};
+    if(qualificationBinary)throw Error("Invalid native developer observation");
+  }
   const compiler = kind === "TYPESCRIPT" || kind === "ANGULAR";
   const diagnostics = compiler ? [...compilerDiagnostics(stdout, "stdout"), ...compilerDiagnostics(stderr, "stderr")] : undefined;
   const porcelain = kind === "GIT" && execution.args[0] === "status" && execution.args.includes("-z")

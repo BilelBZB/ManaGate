@@ -143,3 +143,11 @@ Overview, Projects & Agents, Live Sessions, Token Analytics, Context & Memory et
 Token Analytics présente les tokens locaux des sorties conservées et les coûts locaux de récupération. Benchmark Lab affiche le pilote fournisseur historique identifié comme tel. Pour ouvrir un relevé de cohorte, définir `MANA_BENCH_REPORT` sur son fichier local `results.jsonl`. Une lecture incomplète du stockage est signalée à l’écran. Aucun transcript brut n’est nécessaire. Le terminal lit les données dans son propre processus. Les actions de configuration explicites appellent brièvement le gestionnaire commun livré dans l’archive.
 
 Pour le rendu expérimental de Maven et Liquibase sous PowerShell, exécuter `$env:MANA_MAVEN_RENDERER = "native"`, puis `mana run -- mvn -B verify`. La suppression de cette variable rétablit le rendu TypeScript. Les rapports XML frais, la rétention et les checkpoints utilisent le stockage commun.
+
+## Rendu natif des observations
+
+Dans PowerShell, `$env:MANA_RENDERER = "native"` active le rendu qualifié pour Maven, Liquibase, npm, TypeScript, Angular et PostgreSQL. Sous Linux ou macOS, utiliser `export MANA_RENDERER=native`. Le moteur normal exécute la commande et collecte ses preuves une fois. Le rendu peut ensuite utiliser Rust dans la même installation. Les anciennes commandes avec `MANA_MAVEN_RENDERER` restent disponibles pour Maven et Liquibase. Pour revenir au réglage par défaut sous PowerShell, exécuter `Remove-Item Env:MANA_RENDERER`. Sous Unix, utiliser `unset MANA_RENDERER`.
+
+En mode MCP, le processus Rust de rendu démarre à la première observation compatible et se termine après cinq secondes sans activité. Son protocole privé accepte uniquement des observations bornées à 8 Mio. Il ne contient aucun lancement de commande ni accès au stockage. Une erreur de transport ou un rendu concurrent peut réutiliser le chemin TypeScript sur la même capture. La CLI ponctuelle utilise le même moteur de rendu en une invocation.
+
+Le checkpoint conserve jusqu’à huit reçus natifs récents sur 256 entrées examinées, avec indication d’inventaire partiel. `mana state resume` vérifie les empreintes des deux flux et signale les reçus indisponibles ou altérés. Leur présence dans le checkpoint ne présume aucune connaissance du modèle.

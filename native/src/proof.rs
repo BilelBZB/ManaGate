@@ -124,7 +124,7 @@ impl Pending {
             stderr,
         ))
     }
-    pub fn commit(
+    pub(crate) fn commit(
         self,
         out: Channel,
         err: Channel,
@@ -133,7 +133,7 @@ impl Pending {
         command: &str,
         args: &[String],
         started: time::OffsetDateTime,
-        candidate: Option<&(String, usize, usize)>,
+        candidate: Option<&crate::capture::Selection>,
     ) -> Result<(), Error> {
         use time::format_description::well_known::Rfc3339;
         let stdout_hash = out.finish()?;
@@ -151,8 +151,14 @@ impl Pending {
                 }
             })
             .collect::<Vec<_>>();
-        if let Some((text, raw, sent)) = candidate {
-            let reduced = json!({"nativeSchema":1,"resultId":self.id,"sessionId":self.session,"kind":command.to_uppercase(),"status":"PASS","text":text,"rawTokenEstimate":raw,"returnedTokenEstimate":sent,"lossy":true,"retrievable":true});
+        if let Some(selected) = candidate {
+            let reduced = json!({
+                "nativeSchema":1,"resultId":self.id,"sessionId":self.session,"kind":command.to_uppercase(),
+                "status":"PASS","text":selected.text,"rawTokenEstimate":selected.raw,"returnedTokenEstimate":selected.sent,
+                "delivery":{"mode":"full","rawSha256":digest,"budget":selected.raw,"tokens":selected.sent,
+                    "headerTokens":selected.envelope,"fullTokens":selected.sent},
+                "lossy":true,"retrievable":true
+            });
             let mut f = create(&self.dir.join("reduced.pending"))?;
             serde_json::to_writer(&mut f, &reduced)?;
             f.sync_all()?;

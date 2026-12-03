@@ -2,10 +2,7 @@
 use crate::{filters, tokens};
 use regex::{RegexBuilder, RegexSet};
 use serde::Deserialize;
-use std::{
-    io::{self, Read},
-    sync::LazyLock,
-};
+use std::sync::LazyLock;
 
 static NOISE: LazyLock<RegexSet> = LazyLock::new(|| {
     RegexSet::new(&filters::POLICY.liquibase.noise).expect("compiled Liquibase rules")
@@ -25,16 +22,10 @@ struct Input {
     exit: Option<i32>,
     timed_out: bool,
 }
-pub fn observation() -> Result<(), Box<dyn std::error::Error>> {
-    let mut bytes = Vec::new();
-    io::stdin()
-        .lock()
-        .take(8 * 1024 * 1024 + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() > 8 * 1024 * 1024 {
-        return Err("Liquibase observation exceeds budget".into());
-    }
-    let input: Input = serde_json::from_slice(&bytes)?;
+pub(crate) fn from_bytes(bytes: &[u8]) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    let mut input: Input = serde_json::from_slice(bytes)?;
+    input.stdout = filters::redact(&input.stdout);
+    input.stderr = filters::redact(&input.stderr);
     let status = if input.timed_out || input.exit.is_none() {
         "UNKNOWN"
     } else if input.exit != Some(0) {
@@ -90,9 +81,7 @@ pub fn observation() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         (raw, raw_cost)
     };
-    serde_json::to_writer(
-        io::stdout().lock(),
-        &serde_json::json!({"status":status,"text":text,"lossy":lossy,"sentTokens":sent,"rawTokens":tokens(&format!("{}\n{}",input.stdout,input.stderr))}),
-    )?;
-    Ok(())
+    Ok(
+        serde_json::json!({"status":status,"text":text,"lossy":lossy,"sentTokens":sent,"rawTokens":tokens(&format!("{}\n{}",input.stdout,input.stderr))}),
+    )
 }

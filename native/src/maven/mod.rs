@@ -3,11 +3,7 @@ mod lanes;
 use lanes::{detect_phase, MvnPhase};
 use regex::Regex;
 use serde::Deserialize;
-use std::{
-    collections::HashSet,
-    io::{self, Read, Write},
-    sync::LazyLock,
-};
+use std::{collections::HashSet, sync::LazyLock};
 
 #[derive(Deserialize)]
 struct Counts {
@@ -247,17 +243,8 @@ fn render(input: Input) -> serde_json::Value {
     lines.retain(|l| !l.is_empty());
     serde_json::json!({"status":status,"facts":facts,"text":crate::filters::redact(&lines.join("\n")),"uncertain":tests!="PASS"})
 }
-pub fn observation() -> Result<(), Box<dyn std::error::Error>> {
-    const LIMIT: u64 = 8 * 1024 * 1024;
-    let mut bytes = Vec::new();
-    io::stdin().lock().take(LIMIT + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > LIMIT {
-        return Err("Maven projection exceeds native budget".into());
-    }
-    let mut out = io::stdout().lock();
-    serde_json::to_writer(&mut out, &render(serde_json::from_slice(&bytes)?))?;
-    out.flush()?;
-    Ok(())
+pub(crate) fn from_bytes(data: &[u8]) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    Ok(render(serde_json::from_slice(data)?))
 }
 #[cfg(test)]
 mod tests {

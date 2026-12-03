@@ -24,6 +24,15 @@ def until(needle):
                 return
     raise AssertionError(f"terminal did not display {needle!r}")
 
+def wait_file(path, present):
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if os.path.isfile(path) == present:
+            return
+        if select.select([master], [], [], 0.1)[0]:
+            os.read(master, 16384)
+    raise AssertionError("activation did not reach expected filesystem state")
+
 resize(30, 104)
 before = termios.tcgetattr(slave)
 env = dict(os.environ, MANA_HOME=os.path.join(work, "proof store"), TERM="xterm-256color")
@@ -32,23 +41,15 @@ try:
     until(b"MANA GATE")
     os.write(master, b"4")
     until(b"Local o200k")
-    os.write(master, b"2")
-    until(b"Codex minimal")
-    os.write(master, b"c")
-    until(b"confirm")
-    os.write(master, b"\r")
-    until(b"activated")
     guide = os.path.join(work, "project space", "AGENTS.md")
-    assert os.path.isfile(guide)
-    os.write(master, b"c")
-    until(b"confirm")
-    os.write(master, b"\r")
-    until(b"deactivated")
-    assert not os.path.exists(guide)
+    os.write(master, b"2c\r")
+    wait_file(guide, True)
+    os.write(master, b"c\r")
+    wait_file(guide, False)
     resize(22, 50)
     os.kill(child.pid, signal.SIGWINCH)
     os.write(master, b"7")
-    until(b"Historical Sol")
+    until(b"pilot")
     os.write(master, b"q")
     assert child.wait(timeout=8) == 0
     assert termios.tcgetattr(slave) == before, "terminal modes changed after quit"

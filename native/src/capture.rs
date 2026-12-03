@@ -51,6 +51,13 @@ pub struct Observation {
 }
 use crate::reservation::{Overflow, Reservation};
 
+pub(crate) struct Selection {
+    pub text: String,
+    pub raw: usize,
+    pub sent: usize,
+    pub envelope: usize,
+}
+
 fn collect(
     input: impl Read,
     target: impl Write,
@@ -231,7 +238,12 @@ pub fn run_scoped(
             );
             let raw = count(&out);
             let sent = count(&packed);
-            (sent < raw).then_some((packed, raw, sent))
+            (sent < raw).then(|| Selection {
+                text: packed,
+                raw,
+                sent,
+                envelope: sent.saturating_sub(count(&body)),
+            })
         });
     if policy == "auto"
         && (candidate.is_some()
@@ -261,7 +273,10 @@ pub fn run_scoped(
         }
     }
     Ok(Observation {
-        stdout: candidate.filter(|_| committed).map(|p| p.0).unwrap_or(out),
+        stdout: candidate
+            .filter(|_| committed)
+            .map(|p| p.text)
+            .unwrap_or(out),
         stderr: err,
         exit: code,
     })

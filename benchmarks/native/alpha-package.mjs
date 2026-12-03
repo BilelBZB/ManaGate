@@ -1,3 +1,4 @@
+import {qualifyRenderSession} from "./renderer-session.mjs";
 import {verifyInstallation} from "./alpha-install-contract.mjs";
 // Assemble a private platform alpha from the existing npm installation on a hosted runner.
 import fs from "node:fs/promises";
@@ -62,7 +63,8 @@ const fresh=path.join(work,"unpacked alpha package");await fs.mkdir(fresh);
 execFileSync("tar",["-xzf",archive,"-C",fresh]);
 const installed=path.join(fresh,"mana",launcher);
 await verifyInstallation(installed,work);
+const renderSession=await qualifyRenderSession(installed);
 if(process.platform!=="win32")execFileSync("python3",["benchmarks/native/dashboard-pty.py",installed,work],{stdio:"inherit"});
 await fs.writeFile(path.join(out,"qualification.json"),JSON.stringify({platform:process.platform,arch:process.arch,
   source:process.env.GITHUB_SHA,archiveBytes:(await fs.stat(archive)).size,nativeGitMemory:2,
-  terminalPty:process.platform!=="win32",adaptiveRecall:true,corruptionRejected:true,warmNative:true,fallbackExecutions:1,explicitFormatFallback:true,createdEvidence:false},null,2));
+  renderSession,terminalPty:process.platform!=="win32",adaptiveRecall:true,corruptionRejected:true,warmNative:true,fallbackExecutions:1,explicitFormatFallback:true,createdEvidence:false},null,2));

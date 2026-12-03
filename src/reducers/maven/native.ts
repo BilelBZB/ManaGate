@@ -9,7 +9,7 @@ export async function renderNative(execution:CommandExecution,stdout:string,stde
   const input=JSON.stringify({id:execution.id,args:execution.args,daemon:/\bmvnd(?:\.cmd|\.exe)?$/i.test(execution.executable),
     stdout,stderr,exitCode:execution.exitCode,timedOut:execution.timedOut,signal:execution.signal,treeKillFailed:!!execution.treeKillFailed,
     evidence:{...summary,reports:index.length}});
-  const result=await renderObservation("maven-render",input,binary);
+  const result=await renderObservation("maven-render",input,binary,execution.source==="mcp");
   if(!["PASS","FAIL","UNKNOWN"].includes(result.status)||typeof result.text!=="string"||typeof result.facts!=="string"||
     typeof result.uncertain!=="boolean"||!result.text.endsWith("result="+execution.id))throw Error("Invalid native Maven observation");
   return result as {text:string;facts:string;status:ResultStatus;uncertain:boolean};

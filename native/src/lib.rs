@@ -1,5 +1,6 @@
 pub mod capture;
 pub mod cascade;
+mod developer;
 mod explore;
 pub mod filters;
 mod git_diff;
@@ -12,6 +13,7 @@ mod octet;
 mod postgres;
 pub mod proof;
 pub mod registry;
+pub mod renderer;
 mod reservation;
 pub mod stream;
 

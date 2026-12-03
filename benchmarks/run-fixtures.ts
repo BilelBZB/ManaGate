@@ -155,7 +155,7 @@ export async function runFixture(sourceDir: string, config: FixtureConfig, quali
   if(!tool && config.kind!=="maven" && config.kind!=="liquibase")throw Error("No reducer registered for "+execution.executable);
   const result = config.kind === "maven" ? await reduceMaven(execution,undefined,qualificationBinary)
     : config.kind === "liquibase" ? await reduceLiquibase(execution,qualificationBinary)
-    : await reduceDeveloperTool(execution, tool!);
+    : await reduceDeveloperTool(execution, tool!,undefined,qualificationBinary);
   const reducerMs = Math.round((performance.now() - reducerStarted) * 10) / 10;
   const evidence = `${stdout}\n${stderr}\n${await collectWorkspaceEvidence(workspace)}`;
   await fs.rm(tempRoot, { recursive: true, force: true });

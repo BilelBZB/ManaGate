@@ -28,7 +28,7 @@ export async function reduceMaven(execution:CommandExecution,before?:Awaited<Ret
   const evidence=await collectReports(execution,before);
   const {stdout,stderr}=await readExecutionOutput(execution);
   const raw=stdout+(stdout&&stderr&&!stdout.endsWith("\n")?"\n":"")+stderr;
-  if(qualificationBinary || process.env.MANA_MAVEN_RENDERER==="native"){
+  if(qualificationBinary || (process.env.MANA_RENDERER??process.env.MANA_MAVEN_RENDERER)==="native"){
     const {renderNative}=await import("./native.js");
     const native=await renderNative(execution,stdout,stderr,evidence,qualificationBinary).catch(error=>{if(qualificationBinary)throw error;return null;});
     if(native){
