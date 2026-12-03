@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="réservation" tests="3" errors="1" failures="0" skipped="1">
+  <properties><property name="unrelated" value="private-fixture-property"/></properties>
+  <testcase classname="com.example.RéservationIT" name="réserve">
+    <error type="SQLException" message="A &amp; B: token=sample-test-value"><![CDATA[SQLSTATE 42P01
+at reservation.lookup(Stock.java:42)]]></error>
+  </testcase>
+  <testcase name="ignored"><skipped/></testcase>
+  <testcase name="ping"/>
+  <system-out>private-fixture-stream</system-out>
+</testsuite>

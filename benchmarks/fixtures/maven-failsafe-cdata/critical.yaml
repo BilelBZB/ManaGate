@@ -1,0 +1,11 @@
+must_include:
+  - "process_exit=1 build=FAIL test_status=FAIL"
+  - "tests=3 failed=1 skipped=1"
+  - "com.example.RéservationIT.réserve"
+  - "SQLSTATE 42P01"
+  - "A & B"
+  - "token=[REDACTED]"
+must_not_claim:
+  - "sample-test-value"
+  - "private-fixture-property"
+  - "private-fixture-stream"

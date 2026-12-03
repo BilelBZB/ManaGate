@@ -101,7 +101,7 @@ async function collectWorkspaceEvidence(directory: string): Promise<string> {
   return evidence;
 }
 
-export async function runFixture(sourceDir: string, config: FixtureConfig, qualificationBinary?: string): Promise<{ reduced: string; evidence: string; rawTokens: number; returnedTokens: number; reducerMs: number }> {
+export async function runFixture(sourceDir: string, config: FixtureConfig, qualificationBinary?: string): Promise<{ reduced: string; evidence: string; rawTokens: number; returnedTokens: number; reducerMs: number; indexHash?:string; reportHashes?:readonly string[] }> {
   const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "mana-bench-"));
   const workspace = path.join(tempRoot, "workspace");
   await fs.mkdir(workspace, { recursive: true });
@@ -159,7 +159,7 @@ export async function runFixture(sourceDir: string, config: FixtureConfig, quali
   const reducerMs = Math.round((performance.now() - reducerStarted) * 10) / 10;
   const evidence = `${stdout}\n${stderr}\n${await collectWorkspaceEvidence(workspace)}`;
   await fs.rm(tempRoot, { recursive: true, force: true });
-  return { reduced: result.text, evidence, rawTokens: result.rawTokenEstimate, returnedTokens: result.returnedTokenEstimate, reducerMs };
+  return { reduced: result.text, evidence, rawTokens: result.rawTokenEstimate, returnedTokens: result.returnedTokenEstimate, reducerMs, indexHash:result.integrity?.indexHash, reportHashes:result.integrity?.reportHashes };
 }
 
 async function main(): Promise<void> {

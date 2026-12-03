@@ -4,6 +4,7 @@ const LIMIT: usize = 8 * 1024 * 1024;
 type Error = Box<dyn std::error::Error>;
 fn render(op: &str, data: &[u8]) -> Result<serde_json::Value, Error> {
     match op {
+        "maven-xml" => crate::maven::xml::from_bytes(data),
         "maven-render" => crate::maven::from_bytes(data),
         "dev-render" => crate::developer::from_bytes(data),
         "liquibase-render" => crate::liquibase::from_bytes(data),

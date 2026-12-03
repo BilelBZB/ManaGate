@@ -1,0 +1,20 @@
+{
+  "platform": "win32",
+  "scope": "Offline installed CLI business-failure control, synthetic stock mission, fresh Surefire report",
+  "command": "mana run -- mvn -B test",
+  "exit": 1,
+  "build": "FAIL",
+  "tests": 4,
+  "failures": 1,
+  "source": "target/surefire-reports/TEST-bench.StockControllerTest.xml",
+  "xmlSha256": "bbe7c3fb13cf23af291de8dbba055977f9f22084ddb50700dcfc54f3bce11f27",
+  "archiveSha256": "b1b20fdb0fcb8503bbb541d89a00c9a7877ddb6512759e4a6d5c7f8e7b05ad41",
+  "indexSha256": "3afb1b9d18416844e299f69c52b1f36168395ddcfab4a14eb08a6a2d8922603d",
+  "archiveBytes": 3966,
+  "independentChecks": [
+    "retrieved index digest",
+    "retrieved redacted projection digest",
+    "source XML digest",
+    "business assertion expected 0 observed -3"
+  ]
+}

@@ -13,7 +13,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if internal == "internal"
             && matches!(
                 op.as_str(),
-                "render-stream" | "maven-render" | "liquibase-render" | "dev-render"
+                "render-stream" | "maven-xml" | "maven-render" | "liquibase-render" | "dev-render"
             )
         {
             return mana_core::renderer::run(op);

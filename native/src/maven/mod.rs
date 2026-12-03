@@ -1,5 +1,6 @@
 //! Native Maven rendering consumes the already-frozen, redacted Surefire/Failsafe projection.
 mod lanes;
+pub(crate) mod xml;
 use lanes::{detect_phase, MvnPhase};
 use regex::Regex;
 use serde::Deserialize;

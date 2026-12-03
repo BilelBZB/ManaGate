@@ -60,11 +60,34 @@ function suite(node:unknown):Suite{
   const partial=cases.length!==tests || cases.some(c=>!c.id) || counts.reduce((n,c)=>n+c.value,0)>tests || counts.some(c=>c.conflict || (c.missing && cases.length<tests));
   return {tests,failures:counts[0]!.value,errors:counts[1]!.value,skipped:counts[2]!.value,cases,partial};
 }
+class NativeQualificationError extends Error {}
+
+async function projectReport(xml:string, execution:CommandExecution, binary?:string):Promise<Suite[]> {
+  if(binary || (process.env.MANA_RENDERER??process.env.MANA_MAVEN_RENDERER)==="native"){
+    const {renderObservation}=await import("../native-render.js");
+    const result=await renderObservation("maven-xml",JSON.stringify(xml),binary,execution.source==="mcp").catch(error=>{
+      if(binary)throw new NativeQualificationError(String(error));
+      return null;
+    });
+    if(result?.unusable)throw Error("unusable XML");
+    if(result){
+      // Preserve the serialized field order of existing report receipts and their hashes.
+      return (result.suites as Suite[]).map(({tests,failures,errors,skipped,cases,partial})=>({
+        tests,failures,errors,skipped,
+        cases:cases.map(({id,outcome,type,message,detail})=>({id:clean(id),outcome,type:clean(type),message:clean(message),detail:clean(detail)})),partial,
+      }));
+    }
+  }
+  if(XMLValidator.validate(xml)!==true)throw Error("unusable XML");
+  const root=parser.parse(xml);
+  return list(root.testsuite??root.testsuites?.testsuite).map(suite);
+}
+
 export function causeLines(detail:string){
   return detail.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).filter((s,i)=>(i===0||/^(?:Caused by:|Suppressed:|Causé par\s*:)|\b(?:SQLSTATE|ORA-\d+)/i.test(s)));
 }
 /** Archive a redacted projection. System properties, arbitrary XML attributes and embedded process output stay out of agent-facing storage. */
-export async function collectReports(execution:CommandExecution,before?:Awaited<ReturnType<typeof reportFiles>>){
+export async function collectReports(execution:CommandExecution,before?:Awaited<ReturnType<typeof reportFiles>>,binary?:string){
   const index:{number:number;source:string;state:string;xmlSha256?:string;sha256?:string}[]=[];
   const total={tests:0,failures:0,errors:0,skipped:0};
   const failed:TestCase[]=[];let stale=0,invalid=0,valid=0,partial=0;
@@ -80,10 +103,10 @@ export async function collectReports(execution:CommandExecution,before?:Awaited<
       const actual=await fs.realpath(file);
       if(path.relative(path.join(await fs.realpath(execution.cwd),path.relative(execution.cwd,file)),actual)!=="")throw Error("linked");
       const bytes=await fs.readFile(file);xmlSha256=createHash("sha256").update(bytes).digest("hex");
-      const xml=bytes.toString("utf8");if(mark(await fs.lstat(file)).stamp!==m.stamp||/<!DOCTYPE/i.test(xml)||XMLValidator.validate(xml)!==true)throw Error("unusable");
-      const root=parser.parse(xml);suites=list(root.testsuite??root.testsuites?.testsuite).map(suite);
+      const xml=bytes.toString("utf8");if(mark(await fs.lstat(file)).stamp!==m.stamp||/<!DOCTYPE/i.test(xml))throw Error("unusable");
+      suites=await projectReport(xml,execution,binary);
       if(!suites.length)throw Error("no test suite");
-    }catch{invalid++;index.push({number,source,state:"unusable",xmlSha256});continue;}
+    }catch(error){if(error instanceof NativeQualificationError)throw error;invalid++;index.push({number,source,state:"unusable",xmlSha256});continue;}
     const data=JSON.stringify({source,xmlSha256,suites})+"\n",sha256=createHash("sha256").update(data).digest("hex");
     await fs.mkdir(archive,{recursive:true});
     await fs.writeFile(path.join(archive,number+".json"),data,{mode:0o600});

@@ -1,0 +1,3 @@
+kind: maven
+reports: fresh
+args: ["-B", "verify"]
