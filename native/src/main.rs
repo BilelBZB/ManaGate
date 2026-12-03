@@ -3,47 +3,57 @@ use std::ffi::OsString;
 use std::io::{self, Write};
 use std::process::Command;
 
+mod project;
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let text: Option<Vec<String>> = args.iter().map(|s| s.to_str().map(str::to_owned)).collect();
-    if let Some(text) = text {
-        let git = match text.as_slice() {
-            [reduce, memory, dash, cmd, tail @ ..]
-                if reduce == "reduce" && memory == "--memory" && dash == "--" && cmd == "git" =>
+    let package = std::env::current_exe()?;
+    #[cfg(unix)]
+    let package = package.canonicalize()?;
+    let package = package.parent().ok_or("installation has no parent")?;
+    if let Some(text) = text.as_deref() {
+        let parsed = match text {
+            [op, dash, command, argv @ ..] if op == "reduce" && dash == "--" => Some((
+                std::env::var("MANA_STORAGE").as_deref() == Ok("memory"),
+                command,
+                argv,
+            )),
+            [op, flag, dash, command, argv @ ..]
+                if op == "reduce" && flag == "--memory" && dash == "--" =>
             {
-                Some(tail)
-            }
-            [reduce, dash, cmd, tail @ ..]
-                if reduce == "reduce"
-                    && dash == "--"
-                    && cmd == "git"
-                    && std::env::var("MANA_STORAGE").as_deref() == Ok("memory") =>
-            {
-                Some(tail)
+                Some((true, command, argv))
             }
             _ => None,
         };
-        if let Some(git) = git.filter(|v| mana_core::registry::git(v).is_some()) {
-            let mut request = vec!["memory".to_owned(), "git".to_owned()];
-            request.extend_from_slice(git);
-            let result = mana_core::capture::run(
-                &request,
-                |_| unreachable!("memory identity never needs BPE"),
-                true,
-            )?;
-            io::stdout().write_all(result.stdout.as_bytes())?;
-            io::stderr().write_all(result.stderr.as_bytes())?;
-            std::process::exit(result.exit);
+        if let Some((memory, command, argv)) = parsed {
+            if let Some(route) = mana_core::registry::classify(command, argv) {
+                if !(cfg!(windows) && matches!(route, mana_core::registry::Route::Build)) {
+                    let scope = if memory {
+                        None
+                    } else {
+                        project::scope(package)?
+                    };
+                    let mut request = vec![
+                        if scope.is_some() { "auto" } else { "memory" }.to_owned(),
+                        command.clone(),
+                    ];
+                    request.extend_from_slice(argv);
+                    let result = mana_core::capture::run_scoped(
+                        &request,
+                        mana_core::tokens,
+                        true,
+                        scope.as_ref().map(|s| s.home.as_path()),
+                        scope.as_ref().map_or("", |s| &s.session),
+                    )?;
+                    io::stdout().write_all(result.stdout.as_bytes())?;
+                    io::stderr().write_all(result.stderr.as_bytes())?;
+                    std::process::exit(result.exit);
+                }
+            }
         }
     }
-    let package = std::env::current_exe()?;
-    // Windows canonicalize introduces a verbatim drive prefix rejected by Node's entry resolver.
-    #[cfg(unix)]
-    let package = package.canonicalize()?;
-    let entry = package
-        .parent()
-        .ok_or("installation has no parent")?
-        .join("dist/cli/index.js");
+    let entry = package.join("dist/cli/index.js");
     if !entry.is_file() {
         return Err("missing Mana TypeScript entry in the installed package".into());
     }

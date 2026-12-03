@@ -77,6 +77,22 @@ pub fn run(
     count: impl Fn(&str) -> usize,
     cli: bool,
 ) -> Result<Observation, Error> {
+    let session = if args.first().is_some_and(|p| p != "memory") {
+        proof::session()?
+    } else {
+        String::new()
+    };
+    let home = std::env::var_os("MANA_HOME");
+    run_scoped(args, count, cli, home.as_deref().map(Path::new), &session)
+}
+pub fn run_scoped(
+    args: &[String],
+    count: impl Fn(&str) -> usize,
+    cli: bool,
+    root: Option<&Path>,
+    session: &str,
+) -> Result<Observation, Error> {
+    let started = time::OffsetDateTime::now_utc();
     let [policy, command, argv @ ..] = args else {
         return Err("expected capture mode, executable and arguments".into());
     };
@@ -88,15 +104,9 @@ pub fn run(
     if matches!(route, registry::Route::Build) {
         return Err("Windows development shims require the TypeScript launcher".into());
     }
-    let session = if policy == "memory" {
-        String::new()
-    } else {
-        proof::session()?
-    };
-    let root = std::env::var_os("MANA_HOME");
     let id = proof::id();
     let deadline = lifecycle::deadline()?;
-    let reservation = Reservation::new(root.as_deref().map(Path::new), &session, &id, deadline);
+    let reservation = Reservation::new(root, session, &id, deadline);
     let mut launch = Command::new(command);
     launch
         .args(&args[2..])
@@ -170,7 +180,16 @@ pub fn run(
     }
     let mut committed = match (reservation.ticket(), left, right) {
         (Some(t), Some(a), Some(b)) => t
-            .commit(a, b, code, completion.interrupted, command, &args[2..])
+            .commit(
+                a,
+                b,
+                code,
+                completion.interrupted,
+                command,
+                argv,
+                started,
+                None,
+            )
             .is_ok(),
         _ => false,
     };
@@ -191,13 +210,23 @@ pub fn run(
         && (policy != "store" || committed);
     let body = can_reduce.then(|| registry::reduce(&route, &out)).flatten();
     // Exact comparison includes the actual receipt. Avoid BPE entirely for identical/passthrough bodies.
-    let candidate = body.filter(|s| s != &out).and_then(|body| {
-        let family = command.to_uppercase();
-        let packed = format!(
-            "[{family}] process_status=PASS exit_code=0 timed_out=false\n{body}\nresult={id}\n"
-        );
-        (count(&packed) < count(&out)).then_some(packed)
-    });
+    let candidate = body
+        .filter(|s| {
+            s != &out
+                && out
+                    .lines()
+                    .filter(|l| registry::CRITICAL.is_match(l))
+                    .all(|l| s.contains(l))
+        })
+        .and_then(|body| {
+            let family = command.to_uppercase();
+            let packed = format!(
+                "[{family}] process_status=PASS exit_code=0 timed_out=false\n{body}\nresult={id}\n"
+            );
+            let raw = count(&out);
+            let sent = count(&packed);
+            (sent < raw).then_some((packed, raw, sent))
+        });
     if policy == "auto"
         && (candidate.is_some()
             || code != 0
@@ -212,12 +241,21 @@ pub fn run(
             a.record(out.as_bytes());
             b.record(err.as_bytes());
             committed = t
-                .commit(a, b, code, completion.interrupted, command, &args[2..])
+                .commit(
+                    a,
+                    b,
+                    code,
+                    completion.interrupted,
+                    command,
+                    argv,
+                    started,
+                    candidate.as_ref(),
+                )
                 .is_ok();
         }
     }
     Ok(Observation {
-        stdout: candidate.filter(|_| committed).unwrap_or(out),
+        stdout: candidate.filter(|_| committed).map(|p| p.0).unwrap_or(out),
         stderr: err,
         exit: code,
     })

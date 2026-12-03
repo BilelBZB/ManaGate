@@ -1,5 +1,6 @@
 import {recordTime,timed} from "../metrics/profile.js";
-import { promises as fs } from "node:fs";
+import {createHash} from "node:crypto";
+import {createReadStream, promises as fs } from "node:fs";
 import { countTokens } from "../metrics/tokenizer.js";
 import path from "node:path";
 import type { CommandExecution, ManaResult } from "../../domain/types.js";
@@ -167,6 +168,21 @@ export class ResultStore {
 
   /** Touches the result directory so size eviction behaves approximately like LRU. */
   public async touchResult(sessionId: string, resultId: string): Promise<void> {
+    const paths=this.paths(sessionId,resultId);
+    const metadata=await fs.readFile(paths.metadata,"utf8").catch((e:NodeJS.ErrnoException)=>{if(e.code==="ENOENT")return "";throw e;});
+    if(metadata){
+      const m=JSON.parse(metadata);
+      if(m.nativeSchema===1){
+        if(m.id!==resultId||m.sessionId!==sessionId)throw Error("Native evidence scope mismatch");
+        const hashes=[];
+        for(const channel of ["stdout","stderr"] as const){
+          const hash=createHash("sha256");let size=0;
+          for await(const chunk of createReadStream(paths[channel])){size+=chunk.length;if(size>64*1024*1024)throw Error("Native evidence exceeds limit");hash.update(chunk);}
+          const digest=hash.digest("hex");if(digest!==m.streamHashes?.[channel])throw Error("Native evidence integrity mismatch");hashes.push(digest);
+        }
+        if(createHash("sha256").update(hashes.join(":")).digest("hex")!==m.rawSha256)throw Error("Native evidence pair mismatch");
+      }
+    }
     const now = new Date();
     await fs.utimes(this.paths(sessionId, resultId).directory, now, now).catch(() => undefined);
   }

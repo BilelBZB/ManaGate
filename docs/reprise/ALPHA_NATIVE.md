@@ -110,3 +110,17 @@ Les distributions de latence, les comptes de tokens, les paramètres de compilat
 | 4 | Concevoir l’interface terminal native Ratatui/Crossterm à partir des besoins observés en usage réel. | Prototype futur sur enregistrements synthétiques, lecture des contrats partagés pour sessions, gains, diagnostics et preuves. Tester redimensionnement, clavier, accessibilité et retour propre au terminal sur les trois systèmes. |
 
 La promotion de Maven/Liquibase, la campagne fournisseur et le développement du terminal sont réservés au prochain chantier. Le pilote historique Sol à une répétition demeure la seule comparaison globale citée pour Mana complet.
+
+## Parcours adaptatif installé
+
+Avec les archives contenant le nouveau lanceur, `mana reduce -- git status` sélectionne la sortie la moins coûteuse entre le texte expurgé et le résumé avec reçu. La même sélection couvre les formes qualifiées de Git, rg, grep, cat, psql et des filtres déclaratifs. Les commandes de build Windows restent gérées par le lanceur TypeScript. `mana reduce --memory -- git diff` traite les flux en mémoire.
+
+```sh
+mana reduce -- git log --max-count=30
+mana reduce -- rg -nH -F -- StockController src/main/java/bench/StockController.java
+mana recall <ID> stdout 0 4096
+mana gain --history
+mana state checkpoint
+```
+
+Le premier appel avec stockage utilise le résolveur de session et la rétention communs. Les appels ordinaires suivants réutilisent le pointeur du projet. Les missions et sessions nommées passent par le résolveur partagé. La lecture vérifie les empreintes des deux flux natifs. Le compteur local porte sur les observations conservées. Les passages directs sans preuve ne fournissent aucune télémétrie fournisseur.

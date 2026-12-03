@@ -104,6 +104,7 @@ impl Pending {
             .map_err(io::Error::other)?
             .as_millis();
         create(&lease_dir.join(format!("{id}.{expiry_ms}")))?.sync_all()?;
+        #[allow(unused_mut)]
         let mut builder = fs::DirBuilder::new();
         #[cfg(unix)]
         {
@@ -131,8 +132,14 @@ impl Pending {
         interrupted: Option<i32>,
         command: &str,
         args: &[String],
+        started: time::OffsetDateTime,
+        candidate: Option<&(String, usize, usize)>,
     ) -> Result<(), Error> {
-        let digest = combine(&out.finish()?, &err.finish()?);
+        use time::format_description::well_known::Rfc3339;
+        let stdout_hash = out.finish()?;
+        let stderr_hash = err.finish()?;
+        let digest = combine(&stdout_hash, &stderr_hash);
+        let finished = time::OffsetDateTime::now_utc();
         let args = args
             .iter()
             .enumerate()
@@ -144,7 +151,27 @@ impl Pending {
                 }
             })
             .collect::<Vec<_>>();
-        let meta = json!({"timedOut":interrupted==Some(124),"cancelled":interrupted==Some(130),"id":self.id,"sessionId":self.session,"executable":command,"args":args,"exitCode":code,"rawSha256":digest});
+        if let Some((text, raw, sent)) = candidate {
+            let reduced = json!({"nativeSchema":1,"resultId":self.id,"sessionId":self.session,"kind":command.to_uppercase(),"status":"PASS","text":text,"rawTokenEstimate":raw,"returnedTokenEstimate":sent,"lossy":true,"retrievable":true});
+            let mut f = create(&self.dir.join("reduced.pending"))?;
+            serde_json::to_writer(&mut f, &reduced)?;
+            f.sync_all()?;
+            drop(f);
+            fs::rename(
+                self.dir.join("reduced.pending"),
+                self.dir.join("reduced.json"),
+            )?;
+        }
+        let meta = json!({
+            "nativeSchema":1, "source":"cli", "id":self.id, "sessionId":self.session,
+            "cwd":std::env::current_dir()?, "executable":command, "args":args,
+            "startedAt":started.format(&Rfc3339)?, "finishedAt":finished.format(&Rfc3339)?,
+            "durationMs":(finished-started).whole_milliseconds().max(0) as u64,
+            "stdoutPath":self.dir.join("stdout.log"), "stderrPath":self.dir.join("stderr.log"),
+            "streamHashes":{"stdout":stdout_hash,"stderr":stderr_hash}, "rawSha256":digest,
+            "securityClass":"NORMAL", "normalizedEnvironment":{}, "signal":null, "exitCode":code,
+            "timedOut":interrupted==Some(124), "cancelled":interrupted==Some(130)
+        });
         let stage = self.dir.join("metadata.pending");
         let mut file = create(&stage)?;
         serde_json::to_writer(&mut file, &meta)?;

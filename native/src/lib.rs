@@ -12,3 +12,17 @@ pub mod proof;
 pub mod registry;
 mod reservation;
 pub mod stream;
+
+/// Exact ordinary-token count for the installed o200k_base policy.
+pub fn tokens(text: &str) -> usize {
+    #[cfg(feature = "prebuilt")]
+    {
+        indexed::count(text).unwrap_or_else(|| bpe_openai::o200k_base().count(text))
+    }
+    #[cfg(not(feature = "prebuilt"))]
+    {
+        static ENCODER: std::sync::LazyLock<tiktoken_rs::CoreBPE> =
+            std::sync::LazyLock::new(|| tiktoken_rs::o200k_base().expect("embedded encoder"));
+        ENCODER.encode_ordinary(text).len()
+    }
+}

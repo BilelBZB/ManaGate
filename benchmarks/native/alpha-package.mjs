@@ -1,10 +1,10 @@
+import {verifyInstallation} from "./alpha-install-contract.mjs";
 // Assemble a private platform alpha from the existing npm installation on a hosted runner.
 import fs from "node:fs/promises";
 import path from "node:path";
 import {createHash} from "node:crypto";
 import {createReadStream} from "node:fs";
-import {execFileSync,spawnSync} from "node:child_process";
-import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
 const [binary,packlist]=process.argv.slice(2);
 if(!process.env.RUNNER_TEMP || !process.env.GITHUB_ACTIONS)throw Error("Use the ephemeral packaging runner");
 const root=process.cwd(),work=await fs.mkdtemp(path.join(process.env.RUNNER_TEMP,"mana-package-"));
@@ -60,26 +60,7 @@ await fs.writeFile(archive+".sha256",digest.digest("hex")+"  "+path.basename(arc
 // Verify from the extracted archive away from the build installation, including the TS fallback.
 const fresh=path.join(work,"unpacked alpha package");await fs.mkdir(fresh);
 execFileSync("tar",["-xzf",archive,"-C",fresh]);
-const exe=path.join(fresh,"mana",launcher),repo=path.join(work,"project space");
-await fs.mkdir(repo);execFileSync("git",["init","-q"],{cwd:repo});
-const git=process.platform==="win32"?execFileSync("where.exe",["git.exe"],{encoding:"utf8"}).split(/\r?\n/)[0]:execFileSync("which",["git"],{encoding:"utf8"}).trim();
-const env={...process.env,MANA_HOME:path.join(work,"should-not-exist"),MANA_STORAGE:"memory",
-  MANA_NATIVE_SESSION:"invalid/by/design",GIT_CONFIG_GLOBAL:path.join(work,"empty"),GIT_CONFIG_NOSYSTEM:"1",LC_ALL:"C"};
-const command=(args,custom)=>spawnSync(exe,args,{cwd:repo,env:custom,encoding:"utf8",timeout:25000});
-const raw=execFileSync(git,["status"],{cwd:repo,env,encoding:"utf8"});
-// A selected memory capture ignores store configuration. Advanced calls still use the packaged CLI.
-for(const flags of [[],["--memory"]]){
-  const r=command(["reduce",...flags,"--","git","status"],{...env,NODE_OPTIONS:"--mana-native-path-check"});
-  assert.equal(r.status,0,r.stderr);assert.equal(r.stdout,raw);
-}
-const count=path.join(repo,"counter");
-const r=command(["reduce","--memory","--",process.execPath,"-e",
-  "require('node:fs').appendFileSync(process.argv[1],'x');process.stdout.write('token=synthetic-fixture');process.exitCode=9",count],env);
-assert.equal(r.status,9,r.stderr);assert.equal(r.stdout,"token=[REDACTED]");
-assert.equal(await fs.readFile(count,"utf8"),"x");
-const version=command(["reduce","--memory","--","git","--version"],env);
-assert.equal(version.status,0,version.stderr);assert.match(version.stdout,/^git version /);
-assert.equal(await fs.stat(env.MANA_HOME).catch(()=>null),null);
+await verifyInstallation(path.join(fresh,"mana",launcher),work);
 await fs.writeFile(path.join(out,"qualification.json"),JSON.stringify({platform:process.platform,arch:process.arch,
   source:process.env.GITHUB_SHA,archiveBytes:(await fs.stat(archive)).size,nativeGitMemory:2,
-  fallbackExecutions:1,explicitFormatFallback:true,createdEvidence:false},null,2));
+  adaptiveRecall:true,corruptionRejected:true,warmNative:true,fallbackExecutions:1,explicitFormatFallback:true,createdEvidence:false},null,2));

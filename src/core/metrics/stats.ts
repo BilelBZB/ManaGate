@@ -49,18 +49,21 @@ export async function collectSessionStats(sessionId: string, store = new ResultS
 
   for (const entry of entries.filter((item) => item.isDirectory())) {
     const paths = store.paths(sessionId, entry.name);
+    let committed=false;
     try {
       const execution = JSON.parse(await fs.readFile(paths.metadata, "utf8")) as CommandExecution;
+      committed=true;
       executions += 1;
-      durationMs += execution.durationMs;
+      durationMs += execution.durationMs ?? 0;
       if (execution.source === "mcp") mcpExecutions += 1;
       if (execution.source === "cli") cliExecutions += 1;
     } catch {
-      // Incomplete/expired metadata is ignored.
+      // Historical reduced-only rows still contribute local token measurements.
     }
 
     try {
-      const result = JSON.parse(await fs.readFile(paths.reduced, "utf8")) as ManaResult;
+      const result = JSON.parse(await fs.readFile(paths.reduced, "utf8")) as ManaResult & {nativeSchema?:number};
+      if(result.nativeSchema===1 && !committed)continue;
       const delivered=result.delivery?.tokens ?? result.returnedTokenEstimate;
       const row=byReducer[result.kind]??={observations:0,raw:0,delivered:0};
       row.observations++; row.raw+=result.rawTokenEstimate; row.delivered+=delivered;

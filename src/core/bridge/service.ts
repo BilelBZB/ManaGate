@@ -89,7 +89,7 @@ export class ManaBridge {
     if (!input || typeof input!=="object") throw new Error("Invalid report");
     const r=input as {id?:unknown;version?:number;evidence?:{result:string}[]};
     if (r.id!==id || !Number.isSafeInteger(r.version) || !Array.isArray(r.evidence) || r.evidence.length>12
-      || r.evidence.some(e=>!e || typeof e.result!=="string" || !/^[A-Z2-9]{8}$/.test(e.result))) throw new Error("Invalid report references");
+      || r.evidence.some(e=>!e || typeof e.result!=="string" || !/^(?:[A-Z2-9]{8}|[A-F0-9]{8})$/.test(e.result))) throw new Error("Invalid report references");
     const expected=await this.report(id,r.evidence.map(e=>e.result),r.version);
     if (!isDeepStrictEqual(expected,input)) throw new Error("Report does not match local evidence");
     return {id,version:r.version,verifiedEvidence:r.evidence.length,specSha256:expected.specSha256};
