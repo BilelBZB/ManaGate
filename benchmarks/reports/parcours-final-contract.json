@@ -1,0 +1,13 @@
+{
+  "concurrentCaptures": 6,
+  "recovered": 6,
+  "rejectedCorruptProof": true,
+  "storageFailureDeliveredRaw": true,
+  "oversizePolicies": [
+    "memory",
+    "store"
+  ],
+  "bytesPerOversizeStdout": 700000,
+  "expectedExit": 7,
+  "childExecutions": 9
+}

@@ -1,0 +1,156 @@
+{
+  "scope": "Same YAML assertions and complete evidence for both representations. Rust tested on its fallback streams, including criteria requiring structured XML or test status.",
+  "total": 13,
+  "passedTS": 13,
+  "passedNative": 0,
+  "rows": [
+    {
+      "name": "audit-distinct-diagnostics",
+      "passedTS": true,
+      "nativeStreamEquivalent": false,
+      "nativeCriticalRecall": 0.5,
+      "nativeGaps": [
+        "missing critical evidence: diagnostics_total=52",
+        "critical evidence recall 50.0% < 99%"
+      ]
+    },
+    {
+      "name": "audit-many-tests",
+      "passedTS": true,
+      "nativeStreamEquivalent": false,
+      "nativeCriticalRecall": 0,
+      "nativeGaps": [
+        "missing critical evidence: tests=25 failed=25 skipped=0",
+        "missing critical evidence: stock.StockTest.case01",
+        "missing critical evidence: stock.StockTest.case25",
+        "missing critical evidence: test_details_omitted=15",
+        "missing critical evidence: mana result report",
+        "critical evidence recall 0.0% < 99%"
+      ]
+    },
+    {
+      "name": "audit-no-report",
+      "passedTS": true,
+      "nativeStreamEquivalent": false,
+      "nativeCriticalRecall": 0,
+      "nativeGaps": [
+        "missing critical evidence: process_exit=0",
+        "missing critical evidence: build=PASS",
+        "missing critical evidence: test_status=UNVERIFIED",
+        "critical evidence recall 0.0% < 99%"
+      ]
+    },
+    {
+      "name": "audit-spring-causes",
+      "passedTS": true,
+      "nativeStreamEquivalent": false,
+      "nativeCriticalRecall": 0,
+      "nativeGaps": [
+        "missing critical evidence: BeanCreationException: creation",
+        "missing critical evidence: Caused by: liquibase.exception.MigrationFailedException",
+        "missing critical evidence: Caused by: org.postgresql.util.PSQLException: SQLSTATE 23505",
+        "missing critical evidence: StockService.java:77",
+        "critical evidence recall 0.0% < 99%"
+      ]
+    },
+    {
+      "name": "maven-failure-01",
+      "passedTS": true,
+      "nativeStreamEquivalent": false,
+      "nativeCriticalRecall": 0.5,
+      "nativeGaps": [
+        "missing critical evidence: org.opentest4j.AssertionFailedError",
+        "missing critical evidence: tests=1 failed=1 skipped=0",
+        "critical evidence recall 50.0% < 99%"
+      ]
+    },
+    {
+      "name": "maven-french-compile-failure-01",
+      "passedTS": true,
+      "nativeStreamEquivalent": false,
+      "nativeCriticalRecall": 0.5,
+      "nativeGaps": [
+        "missing critical evidence: FAIL",
+        "missing critical evidence: structured_reports=none_fresh",
+        "critical evidence recall 50.0% < 99%"
+      ]
+    },
+    {
+      "name": "maven-malformed-report-failure-01",
+      "passedTS": true,
+      "nativeStreamEquivalent": false,
+      "nativeCriticalRecall": 0.75,
+      "nativeGaps": [
+        "missing critical evidence: structured_reports=none_fresh",
+        "critical evidence recall 75.0% < 99%"
+      ]
+    },
+    {
+      "name": "maven-multimodule-failure-01",
+      "passedTS": true,
+      "nativeStreamEquivalent": false,
+      "nativeCriticalRecall": 0.25,
+      "nativeGaps": [
+        "missing critical evidence: tests=5 failed=1 skipped=0",
+        "missing critical evidence: com.example.ModuleBTest.fails",
+        "missing critical evidence: ModuleBTest.java:77",
+        "critical evidence recall 25.0% < 99%"
+      ]
+    },
+    {
+      "name": "maven-stale-report-compile-failure-01",
+      "passedTS": true,
+      "nativeStreamEquivalent": false,
+      "nativeCriticalRecall": 0.75,
+      "nativeGaps": [
+        "missing critical evidence: structured_reports=none_fresh",
+        "critical evidence recall 75.0% < 99%"
+      ]
+    },
+    {
+      "name": "maven-success-01",
+      "passedTS": true,
+      "nativeStreamEquivalent": false,
+      "nativeCriticalRecall": 0,
+      "nativeGaps": [
+        "missing critical evidence: PASS",
+        "missing critical evidence: tests=2 failed=0 skipped=0",
+        "critical evidence recall 0.0% < 99%"
+      ]
+    },
+    {
+      "name": "maven-success-verbose-01",
+      "passedTS": true,
+      "nativeStreamEquivalent": false,
+      "nativeCriticalRecall": 0,
+      "nativeGaps": [
+        "missing critical evidence: PASS",
+        "missing critical evidence: tests=642 failed=0 skipped=3",
+        "critical evidence recall 0.0% < 99%"
+      ]
+    },
+    {
+      "name": "maven-timeout-01",
+      "passedTS": true,
+      "nativeStreamEquivalent": false,
+      "nativeCriticalRecall": 0,
+      "nativeGaps": [
+        "missing critical evidence: UNKNOWN",
+        "missing critical evidence: timed_out=true",
+        "missing critical evidence: structured_reports=none_fresh",
+        "missing critical regex: /^result=BENCH01$/",
+        "critical evidence recall 0.0% < 99%"
+      ]
+    },
+    {
+      "name": "maven-verbose-compile-failure-01",
+      "passedTS": true,
+      "nativeStreamEquivalent": false,
+      "nativeCriticalRecall": 0.8,
+      "nativeGaps": [
+        "missing critical evidence: structured_reports=none_fresh",
+        "critical evidence recall 80.0% < 99%"
+      ]
+    }
+  ]
+}

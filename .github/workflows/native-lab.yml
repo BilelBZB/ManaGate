@@ -45,6 +45,8 @@ jobs:
         run: |
           node benchmarks/native/contract.mjs "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/contract.json"
           node --import tsx benchmarks/native/maven-parity.ts "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/maven-parity.json"
+      - name: Stage verified RTK control outside the product
+        run: node benchmarks/native/reference.mjs
       - name: Time complete Git calls with the same Mana proof store
         run: MANA_COMPARE_KERNEL="$RUNNER_TEMP/prebuilt" node benchmarks/architecture.mjs 20 > "$RUNNER_TEMP/report/git.json"
       - uses: actions/upload-artifact@v4
@@ -73,6 +75,8 @@ jobs:
           "CARGO_TARGET_DIR=$env:RUNNER_TEMP\native-target" >> $env:GITHUB_ENV
       - run: npm ci
       - run: npm run build
+      - name: Stage verified RTK control outside the product
+        run: node benchmarks/native/reference.mjs
       - name: Measure protected Windows command paths
         shell: pwsh
         run: |
@@ -81,10 +85,15 @@ jobs:
           cargo build --manifest-path benchmarks/native/Cargo.toml --release --locked --no-default-features --features prebuilt
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:MANA_COMPARE_KERNEL = "$env:CARGO_TARGET_DIR\release\mana-representation-lab.exe"
+          $env:MANA_BENCH_FIXTURE_LOCATOR = "$env:RUNNER_TEMP\corpus-path.txt"
           node benchmarks/architecture.mjs 20 > "$env:RUNNER_TEMP/git-windows.json"
           exit $LASTEXITCODE
+      - name: Sample Windows CLI CPU and working set on the same corpus
+        run: ./benchmarks/native/windows-resources.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: native-windows
-          path: ${{ runner.temp }}/git-windows.json
+          path: |
+            ${{ runner.temp }}/git-windows.json
+            ${{ runner.temp }}/resources-windows.json
           retention-days: 7

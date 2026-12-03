@@ -1,0 +1,23 @@
+// Optional lab control. Download only the platform artifact recorded for the RTK v0.49.0 release.
+import fs from "node:fs/promises";
+import path from "node:path";
+import {createHash} from "node:crypto";
+import {execFileSync} from "node:child_process";
+const windows=process.platform==="win32";
+if(!process.env.RUNNER_TEMP || !process.env.GITHUB_ENV || !["win32","linux"].includes(process.platform))throw Error("Expected an ephemeral benchmark runner");
+const [archive,expected]=windows?["rtk-x86_64-pc-windows-msvc.zip","cb971046598f0e8bd51f6c27780fcdd2c39a4c459a811bd95b0d77ba8c0d7c9f"]:["rtk-x86_64-unknown-linux-musl.tar.gz","7278231dfd7e6a730a4ab7f847b195bcf02289c2d57622b0dab75a6411100c8f"];
+const dir=await fs.mkdtemp(path.join(process.env.RUNNER_TEMP,"rtk-control-"));
+const url="https://github.com/rtk-ai/rtk/releases/download/v0.49.0/"+archive;
+const response=await fetch(url,{signal:AbortSignal.timeout(60000)});
+if(!response.ok)throw Error("RTK release fetch "+response.status);
+const bytes=Buffer.from(await response.arrayBuffer());
+if(createHash("sha256").update(bytes).digest("hex")!==expected)throw Error("RTK archive digest mismatch");
+const file=path.join(dir,archive);await fs.writeFile(file,bytes);
+const entries=execFileSync("tar",["-tf",file],{encoding:"utf8"}).split(/\r?\n/);
+const member=entries.find(x=>/^(?:\.\/)?(?:[A-Za-z0-9_-]+\/)*rtk(?:\.exe)?$/.test(x));
+if(!member)throw Error("RTK binary missing");
+execFileSync("tar",["-xf",file,"-C",dir,member]);
+const binary=path.join(dir,member);
+const version=execFileSync(binary,["--version"],{encoding:"utf8"});
+if(!/\b0\.49\.0\b/.test(version))throw Error("Unexpected RTK release");
+await fs.appendFile(process.env.GITHUB_ENV,"MANA_COMPARE_RTK="+binary+"\n");

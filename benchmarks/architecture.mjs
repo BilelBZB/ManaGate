@@ -16,10 +16,11 @@ await fs.mkdir(path.join(project,".tmp-dist"),{recursive:true});
 const root=await fs.mkdtemp(path.join(project,".tmp-dist","arch-")),repo=path.join(root,"corpus");
 const kernel=process.env.MANA_COMPARE_KERNEL;
 const arms=kernel?["native-git","rust-cli","rust-warm","cli","hybrid-cli","mcp","hybrid-mcp"]:["cli","mcp"];
+if(kernel&&process.env.MANA_COMPARE_RTK)arms.push("rtk");
 const count=Number(process.argv[2]??20);
 if(!Number.isInteger(count)||count<2||count>50)throw Error("Choose 2..50 samples");
 await fs.mkdir(repo);
-const env={...process.env,MANA_HOME:path.join(root,"proofs"),MANA_SESSION_ID:"ARCH",MANA_CONTEXT_ID:"ARCH",MANA_CONTEXT_MODE:"minimal",MANA_PROFILE_FILE:path.join(root,"timings.jsonl"),MANA_BENCH_SAMPLE:path.join(root,"process.jsonl"),LC_ALL:"C",NO_COLOR:"1",TERM:"dumb",GIT_CONFIG_GLOBAL:path.join(root,"empty"),GIT_CONFIG_NOSYSTEM:"1"};
+const env={...process.env,MANA_HOME:path.join(root,"proofs"),MANA_SESSION_ID:"ARCH",MANA_CONTEXT_ID:"ARCH",MANA_CONTEXT_MODE:"minimal",RTK_DB_PATH:path.join(root,"history.db"),RTK_RECALL_DB:path.join(root,"recall.db"),CLAUDE_CONFIG_DIR:path.join(root,"rtk-config"),MANA_PROFILE_FILE:path.join(root,"timings.jsonl"),MANA_BENCH_SAMPLE:path.join(root,"process.jsonl"),LC_ALL:"C",NO_COLOR:"1",TERM:"dumb",GIT_CONFIG_GLOBAL:path.join(root,"empty"),GIT_CONFIG_NOSYSTEM:"1"};
 function run(bin,args){const r=spawnSync(bin,args,{cwd:repo,env,encoding:"utf8",windowsHide:true,timeout:30000});if(r.status!==0)throw Error(bin+" failed "+(r.error?.message??r.stderr));return r.stdout;}
 run("git",["init","-b","main"]);
 run("git",["config","status.showUntrackedFiles","all"]);
@@ -49,6 +50,10 @@ async function measure(arm,task,operation){
  const before=new Set(await proofs());
  const start=performance.now(),text=await operation(),ms=performance.now()-start;
  const current=(await proofs()).filter(id=>!before.has(id));
+ if(arm==="rtk"){
+   if(current.length)throw Error("Reference modified Mana evidence");
+   rows.push({arm,task,ms,tokens:await countTokens(text),critical:task==="diff"?text.includes("SQLSTATE 40001"):undefined,exposesSyntheticProbe:text.includes("synthetic-redaction-probe")});return;
+ }
  if(arm==="native-git"){
    if(current.length||text!==raw[task])throw Error("Native control changed");
    rows.push({arm,task,ms,tokens:await countTokens(text)});return;
@@ -88,6 +93,10 @@ try{
   for(let j=0;j<arms.length;j++){
    const arm=arms[(i+j)%arms.length];
    await measure(arm,task,async()=>{
+    if(arm==="rtk"){
+      const p=spawnSync(process.env.MANA_COMPARE_RTK,["git",...cmd],{cwd:repo,env,encoding:"utf8",timeout:30000,windowsHide:true});
+      if(p.status!==0)throw Error(p.error?.message??"RTK control failed");return p.stdout+(p.stdout&&p.stderr&&!p.stdout.endsWith("\n")?"\n":"")+p.stderr;
+    }
     if(arm==="native-git")return run("git",cmd);
     if(arm==="rust-warm"){
       server.stdin.write(JSON.stringify(["store","git",...cmd])+"\n");
@@ -109,6 +118,7 @@ try{
   }
  }
 }finally{for(const client of Object.values(clients))await client.close();if(server){server.stdin.end();await closed;}}
+if(process.env.MANA_BENCH_FIXTURE_LOCATOR)await fs.writeFile(process.env.MANA_BENCH_FIXTURE_LOCATOR,repo,"utf8");
 const nativeCounts=kernel?(await fs.readFile(kernelEnv.MANA_LAB_COUNTER,"utf8")).trim().split(/\s+/).map(Number):[];
 if(kernel && nativeCounts.filter(v=>v>0).length<2*count)throw Error("Missing native calls");
 const timings=await jsonlines(env.MANA_PROFILE_FILE);
