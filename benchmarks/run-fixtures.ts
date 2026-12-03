@@ -17,7 +17,8 @@ interface CriticalFixture {
 }
 
 interface FixtureConfig {
-  kind: "maven" | "liquibase" | "typescript" | "angular" | "npm" | "docker" | "postgresql" | "git";
+  kind: "maven" | "liquibase" | "typescript" | "angular" | "npm" | "docker" | "postgresql" | "git" | "make";
+  args?: string[];
   reports?: "fresh" | "stale" | "none";
   timed_out?: boolean;
 }
@@ -128,7 +129,7 @@ async function runFixture(sourceDir: string, config: FixtureConfig): Promise<{ r
     sessionId: "SBENCH",
     source: "internal",
     executable: config.kind === "maven" ? "mvn" : config.kind,
-    args: ["-B", "test"],
+    args: config.args ?? ["-B", "test"],
     cwd: workspace,
     exitCode: Number.parseInt(exitCodeText.trim(), 10),
     signal: null,

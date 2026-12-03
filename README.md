@@ -238,3 +238,7 @@ Publication privée prévue : `node scripts/publish-private.mjs` (simulation), p
 ## Développement V2 et Mana Bridge
 
 Commencer avec [la mission Markdown d’exemple](docs/bridge-example.md) et [le guide de transfert entre ChatGPT Web, Codex et Claude Code](docs/mana-bridge.md). La [matrice des composants](docs/reprise/INTEGRATION_MATRIX.md) décrit les adaptations réellement raccordées. Les [mesures et commandes de reprise](docs/reprise/VALIDATION_WINDOWS.md) précisent le périmètre des résultats.
+
+### Optimisation du contexte et mesures
+
+[Commandes Mana, moteur de contexte, hooks et preuves](docs/reprise/CONTEXT_2026-12-03.md) · [Recette interactive Java/Spring, Angular et PostgreSQL A–F](docs/reprise/BENCHMARK_AF.md)

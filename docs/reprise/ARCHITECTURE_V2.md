@@ -81,3 +81,7 @@ Le chemin livré est Mission Markdown/JSON → import explicite → révision co
 | Évaluation de la continuité | Comparer les relectures, les critères effectivement validés, les conflits et le coût complet sur des missions multi-agents réelles |
 
 Voir [guide Mana Bridge](../mana-bridge.md), [matrice des sources](INTEGRATION_MATRIX.md) et [mesures de reprise](VALIDATION_WINDOWS.md).
+
+## Moteur de contexte et architecture étendue
+
+Le [jalon Context, Reduce, Codec et Metrics](CONTEXT_2026-12-03.md) décrit le pipeline publié, ses limites et le rôle des douze sources de recherche supplémentaires. La [recette A–F](BENCHMARK_AF.md) remplace la matrice du pilote pour les comparaisons futures. Le ledger, les chemins RAW, les réducteurs et les coûts sont partagés entre les modules. Le Codec est une étape interne de ce pipeline.

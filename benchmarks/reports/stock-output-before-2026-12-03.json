@@ -1,0 +1,118 @@
+{
+  "fixture": "e9226d6fe7f0232067088a6b651c4e35e28a16f0",
+  "scope": "warm local output from deliberately failing gate; no model; one sample per cell",
+  "environment": {
+    "node": "v22.21.1",
+    "platform": "win32"
+  },
+  "rows": [
+    {
+      "task": "spring",
+      "arm": "A",
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 1865,
+      "ms": 6538
+    },
+    {
+      "task": "spring",
+      "arm": "B",
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 723,
+      "ms": 5776
+    },
+    {
+      "task": "spring",
+      "arm": "C",
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 411,
+      "ms": 6780
+    },
+    {
+      "task": "spring",
+      "arm": "D",
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 2229,
+      "ms": 9522
+    },
+    {
+      "task": "angular",
+      "arm": "A",
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 225,
+      "ms": 4425
+    },
+    {
+      "task": "angular",
+      "arm": "B",
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 209,
+      "ms": 4228
+    },
+    {
+      "task": "angular",
+      "arm": "C",
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 250,
+      "ms": 4551
+    },
+    {
+      "task": "angular",
+      "arm": "D",
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 250,
+      "ms": 4621
+    },
+    {
+      "task": "sql",
+      "arm": "A",
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 598,
+      "ms": 3590
+    },
+    {
+      "task": "sql",
+      "arm": "B",
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 598,
+      "ms": 3650
+    },
+    {
+      "task": "sql",
+      "arm": "C",
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 613,
+      "ms": 3534
+    },
+    {
+      "task": "sql",
+      "arm": "D",
+      "exit": 1,
+      "diagnostic": true,
+      "expectedValue": true,
+      "tokens": 614,
+      "ms": 3342
+    }
+  ]
+}

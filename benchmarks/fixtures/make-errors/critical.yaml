@@ -1,0 +1,5 @@
+must_include:
+  - 'foo.c:10:5'
+  - "use of undeclared identifier 'foo'"
+must_not_claim:
+  - 'make: ok'

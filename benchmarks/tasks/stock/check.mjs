@@ -1,0 +1,32 @@
+// Benchmark-only adapter. Every arm receives the same fixed checks inside the client's shell.
+import {spawnSync} from "node:child_process";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+const root=fileURLToPath(new URL(".",import.meta.url));
+const tasks={spring:["mvn",["-B","test"],root],angular:["npm",["test"],path.join(root,"ui")],sql:[process.execPath,["sql-acceptance.mjs"],path.join(root,"ui")]};
+const task=process.argv[2], arm=process.env.MANA_BENCH_ARM??"A";
+if(!Object.hasOwn(tasks,task)||!["A","B","C","D","E","F"].includes(arm))throw Error("Expected spring, angular or sql and an arm A-F");
+const [tool,args,cwd]=tasks[task];
+const env={...process.env,MANA_CONTEXT_MODE:arm==="C"?"reduce":"auto"};
+let bin=tool,argv=args;
+if(arm==="B"){
+  if(!process.env.MANA_BENCH_RTK)throw Error("Set MANA_BENCH_RTK to the portable RTK binary");
+  bin=process.env.MANA_BENCH_RTK;
+  // RTK's raw proxy is used only for the unregistered Node SQL acceptance runner.
+  argv=task==="sql"?["proxy",tool,...args]:[tool,...args];
+
+}else if(process.platform==="win32" && (tool==="mvn"||tool==="npm")){
+  // Only the two literal command lines above reach cmd.exe.
+  bin=process.env.ComSpec??"cmd.exe";argv=["/d","/c",tool+".cmd",...args];
+}
+const capture=arm!=="A" && arm!=="B";
+if(capture && !process.env.MANA_BENCH_CLI)throw Error("Set MANA_BENCH_CLI to dist/cli/index.js");
+const startedAt=new Date().toISOString();
+const r=spawnSync(bin,argv,{cwd,env,stdio:capture?"pipe":"inherit",encoding:"utf8",maxBuffer:12*1024*1024,windowsHide:true});
+if(capture && !r.error){
+  const input=JSON.stringify({executable:tool,args,stdout:r.stdout??"",stderr:r.stderr??"",exitCode:r.status,signal:r.signal,timedOut:false,startedAt,finishedAt:new Date().toISOString()});
+  const o=spawnSync(process.execPath,[process.env.MANA_BENCH_CLI,"observe","-"],{cwd,env,input,stdio:["pipe","inherit","inherit"],windowsHide:true});
+  if(o.error || o.status!==(r.status??1))throw Error("Observation adapter failed");
+}
+if(r.error)console.error(r.error.message);
+process.exitCode=r.status??1;

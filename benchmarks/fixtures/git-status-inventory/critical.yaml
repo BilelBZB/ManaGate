@@ -1,0 +1,4 @@
+must_include:
+  - 'Invoice.java'
+  - 'generated-000.sql'
+  - 'generated-004.sql'

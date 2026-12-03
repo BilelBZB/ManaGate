@@ -1,0 +1,97 @@
+{
+  "version": "rtk 0.49.0",
+  "command": [
+    "git",
+    "status",
+    "--untracked-files=all"
+  ],
+  "tokenizer": "o200k_base",
+  "scope": "completed command output; three repetitions of unchanged status",
+  "rows": [
+    {
+      "arm": "native",
+      "ms": 229,
+      "stdoutTokens": 812,
+      "stderrTokens": 0,
+      "modifiedPath": true,
+      "lastUntracked": true,
+      "visibleUntracked": 120
+    },
+    {
+      "arm": "rtk",
+      "ms": 492,
+      "stdoutTokens": 740,
+      "stderrTokens": 0,
+      "modifiedPath": true,
+      "lastUntracked": true,
+      "visibleUntracked": 120
+    },
+    {
+      "arm": "mana",
+      "ms": 1379,
+      "stdoutTokens": 132,
+      "stderrTokens": 0,
+      "modifiedPath": false,
+      "lastUntracked": false,
+      "visibleUntracked": 0
+    },
+    {
+      "arm": "rtk",
+      "ms": 626,
+      "stdoutTokens": 740,
+      "stderrTokens": 0,
+      "modifiedPath": true,
+      "lastUntracked": true,
+      "visibleUntracked": 120
+    },
+    {
+      "arm": "mana",
+      "ms": 1589,
+      "stdoutTokens": 58,
+      "stderrTokens": 0,
+      "modifiedPath": false,
+      "lastUntracked": false,
+      "visibleUntracked": 0
+    },
+    {
+      "arm": "native",
+      "ms": 358,
+      "stdoutTokens": 812,
+      "stderrTokens": 0,
+      "modifiedPath": true,
+      "lastUntracked": true,
+      "visibleUntracked": 120
+    },
+    {
+      "arm": "mana",
+      "ms": 1444,
+      "stdoutTokens": 58,
+      "stderrTokens": 0,
+      "modifiedPath": false,
+      "lastUntracked": false,
+      "visibleUntracked": 0
+    },
+    {
+      "arm": "native",
+      "ms": 358,
+      "stdoutTokens": 812,
+      "stderrTokens": 0,
+      "modifiedPath": true,
+      "lastUntracked": true,
+      "visibleUntracked": 120
+    },
+    {
+      "arm": "rtk",
+      "ms": 445,
+      "stdoutTokens": 740,
+      "stderrTokens": 0,
+      "modifiedPath": true,
+      "lastUntracked": true,
+      "visibleUntracked": 120
+    }
+  ],
+  "targetedRecall": {
+    "tokens": 6,
+    "lastUntracked": true
+  }
+}
