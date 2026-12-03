@@ -5,7 +5,7 @@ import { SessionStateStore } from "../state/store.js";
 import { ResultStore } from "../storage/store.js";
 import { observe } from "../execution/observe.js";
 import { countTokens } from "../metrics/tokenizer.js";
-import { developerTool } from "../../reducers/developer-tools.js";
+import { commandRoute } from "../execution/registry.js";
 
 const event = z.object({
   cwd: z.string(),
@@ -69,7 +69,7 @@ export async function nativeHook(
   // Commands with shell syntax cannot be confidently attributed to one filter.
   if (!/^[a-zA-Z0-9_./:= +@,-]+$/.test(request.data.command)) return keep("compound-shell");
   const [executable, ...args] = request.data.command.trim().split(/\s+/);
-  if (!executable || !developerTool({ executable, args, cwd: root })) return keep("unregistered-command");
+  if (!executable || commandRoute({executable,args,cwd:root}).mode==="native") return keep("unregistered-command");
   const ended = Date.now();
   const observation = await observe(
     {

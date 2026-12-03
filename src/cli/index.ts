@@ -3,13 +3,10 @@ import { promises as fs } from "node:fs";
 import process from "node:process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseGraph, queryGraph } from "../core/graph/validate.js";
-import { parseCatalog, searchCatalog } from "../core/tools/catalog.js";
 import { readLocalText } from "../core/tools/read-local.js";
 import {recordTime} from "../core/metrics/profile.js";
 import type {ManaResult} from "../domain/types.js";
 import type { CoverageProvider } from "../core/coverage/analyzer.js";
-import { collectSessionStats } from "../core/metrics/stats.js";
 import { aroundResult, boundedRaw, grepResult } from "../core/retrieval/read.js";
 import { readResultPage } from "../core/retrieval/page.js";
 import { classifyCommand } from "../core/security/classifier.js";
@@ -51,6 +48,7 @@ Usage:
   mana result around <id|last> <pattern> [lines]
   mana debug raw <id|last> [max-lines]
   mana stats | gain
+  mana activate codex --minimal [--mcp]
   mana activate <codex|claude> | deactivate <codex|claude>
   mana doctor | mcp
   mana hook <codex|claude|gemini>
@@ -61,7 +59,7 @@ Usage:
   mana benchmark transcript <codex-rollout.jsonl>
   mana discover <codex|claude> <transcript>
   mana session [codex|claude transcript]
-  mana recall <id> [stdout|stderr [offset [bytes]] | --grep <pattern>]
+  mana recall <id> [stdout|stderr [offset [bytes]] | --grep <pattern> | --lines <stream> <start> <count>]
   mana result report <id> [report-number [byte-offset]]
   mana result diagnostics <id> [offset]
   mana result delta <base> <target>
@@ -93,6 +91,7 @@ Usage:
 
 async function main(): Promise<void> {
   recordTime("cli.ready",performance.now());
+  if(process.env.MANA_BENCH_IMPORT_START)recordTime("esm.cli",performance.now()-Number(process.env.MANA_BENCH_IMPORT_START));
   const [subcommand, ...rest] = process.argv.slice(2);
   const cwd = process.cwd();
   if(subcommand==="mcp"){await import("../mcp/server.js");return;}
@@ -135,6 +134,7 @@ async function main(): Promise<void> {
     return;
   }
   if (subcommand === "graph") {
+    const {parseGraph,queryGraph}=await import("../core/graph/validate.js");
     const [operation, file, query, limit] = rest;
     if(operation==="impact" && file && query && limit){
       const {symbolImpact}=await import("../core/graph/impact.js");
@@ -157,6 +157,7 @@ async function main(): Promise<void> {
     return;
   }
   if (subcommand === "tools" && rest[0] === "search") {
+    const {parseCatalog,searchCatalog}=await import("../core/tools/catalog.js");
     const [, query, catalogPath, limit] = rest;
     if (!query) usage();
     const defaultCatalog = fileURLToPath(new URL("../../references/upstream/snapshots/public-apis/README.md", import.meta.url));
@@ -179,9 +180,11 @@ async function main(): Promise<void> {
     return;
   }
   if(subcommand==="activate"||subcommand==="deactivate"){
-    const client=rest[0];if(rest.length!==1 || (client!=="codex"&&client!=="claude"))usage();
+    const client=rest[0],flags=rest.slice(1);
+    const minimal=flags.includes("--minimal");
+    if((client!=="codex"&&client!=="claude")||flags.length && (subcommand!=="activate"||client!=="codex"||!minimal||flags.some(f=>!["--minimal","--mcp"].includes(f))||new Set(flags).size!==flags.length))usage();
     const {configureClient}=await import("../core/integration/activate.js");
-    console.log(JSON.stringify({client,state:await configureClient(cwd,client,subcommand==="activate",fileURLToPath(import.meta.url))}));return;
+    console.log(JSON.stringify({client,state:await configureClient(cwd,client,subcommand==="activate",fileURLToPath(import.meta.url),minimal?(flags.includes("--mcp")?"minimal-mcp":"minimal"):"standard")}));return;
   }
   if(subcommand==="doctor"){
     const {activeClient}=await import("../core/integration/activate.js");
@@ -206,7 +209,7 @@ async function main(): Promise<void> {
   const stateStore = new SessionStateStore(store.getHome());
   if (subcommand === "gain" || subcommand === "session" && rest.length === 0) {
     if(subcommand==="gain" && rest.some(arg=>arg!=="--history")) usage();
-    const stats=await collectSessionStats(sessionId,store,rest.includes("--history"));
+    const stats=await (await import("../core/metrics/stats.js")).collectSessionStats(sessionId,store,rest.includes("--history"));
     const report=subcommand==="session"?{state:await stateStore.read(sessionId),stats}:stats;
     console.log(JSON.stringify(report,null,2));
     return;
@@ -220,6 +223,10 @@ async function main(): Promise<void> {
     const [id, stream="stdout", offset="0", budget="8192"]=rest;
     if(!id) usage();
     if(stream==="--grep" && rest[2]) console.log(await grepResult(sessionId,id,rest[2],200,store,"cli"));
+    else if(stream==="--lines" && (offset==="stdout"||offset==="stderr") && rest.length===5){
+      const {readLineWindow}=await import("../core/retrieval/lines.js");
+      console.log(JSON.stringify(await readLineWindow(store,sessionId,id,offset,Number(budget),Number(rest[4]))));
+    }
     else if(stream==="stdout" || stream==="stderr") console.log(JSON.stringify(await readResultPage(sessionId,id,stream,Number(offset),Number(budget),store)));
     else usage();
     return;
@@ -269,7 +276,9 @@ async function main(): Promise<void> {
       console.error("[MANA WARNING] destructive command: CLI execution is explicit and remains the user's responsibility.");
     }
 
+    const start=performance.now();
     const {executeManaCommand}=await import("../core/execution/execute.js");
+    recordTime("esm.execution",performance.now()-start);
     const outcome = await executeManaCommand(command, {
       sessionId,
       source: "cli",
@@ -277,7 +286,7 @@ async function main(): Promise<void> {
       allowPassthrough: true,
     });
     if (outcome.result) emitObservation(outcome.result);
-    if (outcome.passthrough) console.error("[MANA passthrough] interactive/streaming command was not reduced.");
+    if (outcome.passthrough && subcommand!=="reduce") console.error("[MANA passthrough] interactive/streaming command was not reduced.");
     process.exitCode = outcome.exitCode ?? 1;
     return;
   }
@@ -379,7 +388,7 @@ async function main(): Promise<void> {
   }
 
   if (subcommand === "stats") {
-    const stats = await collectSessionStats(sessionId, store);
+    const stats = await (await import("../core/metrics/stats.js")).collectSessionStats(sessionId, store);
     console.log([
       `[MANA STATS] session=${stats.sessionId}`,
       `executions=${stats.executions} mcp=${stats.mcpExecutions} cli=${stats.cliExecutions}`,

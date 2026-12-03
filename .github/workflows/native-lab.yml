@@ -1,0 +1,42 @@
+name: Native kernel laboratory
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the existing toolchain and scratch budget
+        run: |
+          rustc --version
+          cargo --version
+          test "$(df --output=avail -B1 "$RUNNER_TEMP" | tail -1)" -ge 10737418240
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/native-target" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm run build
+      - name: Compile isolated experimental binaries
+        working-directory: benchmarks/native
+        run: |
+          if [ ! -f Cargo.lock ]; then cargo generate-lockfile; fi
+          for variant in tiktoken prebuilt; do
+            cargo build --locked --release --no-default-features --features "$variant"
+            cp "$CARGO_TARGET_DIR/release/mana-representation-lab" "$RUNNER_TEMP/$variant"
+          done
+      - name: Replay identical cases
+        run: |
+          mkdir -p "$RUNNER_TEMP/report"
+          cp benchmarks/native/Cargo.lock "$RUNNER_TEMP/report/"
+          rustc --version --verbose > "$RUNNER_TEMP/report/rust-version.txt"
+          du -sb "$CARGO_TARGET_DIR" > "$RUNNER_TEMP/report/target-bytes.txt"
+          node benchmarks/native/compare.mjs "$RUNNER_TEMP/tiktoken" "$RUNNER_TEMP/prebuilt" > "$RUNNER_TEMP/report/native.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-replay
+          path: ${{ runner.temp }}/report/
+          retention-days: 7

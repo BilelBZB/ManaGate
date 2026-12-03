@@ -1,5 +1,6 @@
 import { Transform, type TransformCallback } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
+import {recordTime} from "../metrics/profile.js";
 import { redactSensitiveText } from "./value.js";
 
 const PRIVATE_KEY_BEGIN = /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/;
@@ -45,7 +46,11 @@ export class StreamingRedactor extends Transform {
   }
 
   /** Emits all currently safe data while retaining enough overlap for split secrets. */
-  private drain(flush: boolean): void {
+  private drain(flush:boolean){
+    if(!process.env.MANA_PROFILE_FILE)return this.drainBuffer(flush);
+    const start=performance.now();try{return this.drainBuffer(flush);}finally{recordTime("redaction",performance.now()-start);}
+  }
+  private drainBuffer(flush: boolean): void {
     while (true) {
       if (this.insidePrivateKey) {
         const endMatch = PRIVATE_KEY_END.exec(this.buffer);

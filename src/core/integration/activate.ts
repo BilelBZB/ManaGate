@@ -4,6 +4,9 @@ import {createHash,randomUUID} from "node:crypto";
 import {getManaHome} from "../storage/paths.js";
 import {withFileLock} from "../locking/file-lock.js";
 
+import {addGuide,removeGuide} from "./minimal.js";
+export type ActivationProfile="standard"|"minimal"|"minimal-mcp";
+const guideFile=(file:string)=>file==="AGENTS.md"||file==="AGENTS.override.md";
 export type Client = "codex" | "claude";
 type Change = {file:string; original:string|null; installed:string};
 const files = {codex:[".codex/config.toml",".codex/hooks.json"],claude:[".mcp.json",".claude/settings.local.json"]};
@@ -62,34 +65,52 @@ export async function activeClient(cwd:string,client:Client){
   if(!raw)return "inactive";
   const changes=JSON.parse(raw) as Change[];
   for(const change of changes){
-    if(!files[client].includes(change.file)||await read(await safeFile(root,change.file))!==change.installed)return "changed";
+    if(!files[client].includes(change.file) && !(client==="codex"&&guideFile(change.file)))return "changed";
+    const value=await read(await safeFile(root,change.file));
+    if(guideFile(change.file) && value?.includes(change.installed.slice(change.original?.length??0)))continue;
+    if(value!==change.installed)return "changed";
   }
   return "active";
 }
 /** Stage the complete two-file change before editing either file. A partial write can be retried or reversed. */
-export async function configureClient(cwd:string,client:Client,enable:boolean,cli:string){
+export async function configureClient(cwd:string,client:Client,enable:boolean,cli:string,profile:ActivationProfile="standard"){
+  if(client!=="codex"&&profile!=="standard")throw Error("Minimal activation requires Codex");
   const root=await fs.realpath(cwd),marker=journal(root,client);
   return withFileLock(marker+".lock",async()=>{
     const raw=await read(marker);
     if(!raw&&!enable)return "inactive";
     const changes:Change[]=raw?JSON.parse(raw):[];
     if(!raw){
-      for(const file of files[client]){
+      const guide=profile!=="standard" && (await read(await safeFile(root,"AGENTS.override.md")))?.trim()?"AGENTS.override.md":"AGENTS.md";
+      const paths=profile==="standard"?files[client]:profile==="minimal"?[guide]:[guide,".codex/config.toml"];
+      for(const file of paths){
         const original=await read(await safeFile(root,file));
-        changes.push({file,original,installed:install(file,original,client,cli)});
+        const installed=guideFile(file)?addGuide(original):install(file,original,client,cli)+(profile==="minimal-mcp"?"[mcp_servers.mana.env]\nMANA_MCP_PROFILE = \"context\"\n":"");
+        changes.push({file,original,installed});
       }
       await save(marker,JSON.stringify(changes));
     }
-    if(changes.length!==files[client].length||changes.some((c,i)=>c.file!==files[client][i]))throw Error("Invalid activation journal");
+    const minimal=client==="codex" && changes.length>0 && guideFile(changes[0]!.file);
+    const expected=minimal?(changes.length===1?[changes[0]!.file]:[changes[0]!.file,".codex/config.toml"]):files[client];
+    if(changes.length!==expected.length||changes.some((c,i)=>c.file!==expected[i]))throw Error("Invalid activation journal");
+    const existing=minimal?(changes.length===1?"minimal":"minimal-mcp"):"standard";
+    if(enable && existing!==profile)throw Error("Deactivate the installed profile before changing profiles");
+    const targetFor=(c:Change,value:string|null)=>{
+      if(minimal && guideFile(c.file)){
+        if(!enable)return removeGuide(value,c.original,c.installed);
+        if(value?.includes(c.installed.slice(c.original?.length??0)))return value;
+      }
+      if(value!==c.original&&value!==c.installed)throw Error("Client configuration changed: "+c.file);
+      return enable?c.installed:c.original;
+    };
     // Do not overwrite any user edits made after activation; leave the journal available for recovery.
     for(const c of changes){
       const value=await read(await safeFile(root,c.file));
-      if(value!==c.original&&value!==c.installed)throw Error("Client configuration changed: "+c.file);
+      targetFor(c,value);
     }
     for(const c of changes){
       const file=await safeFile(root,c.file),value=await read(file);
-      if(value!==c.original&&value!==c.installed)throw Error("Client configuration changed: "+c.file);
-      const target=enable?c.installed:c.original;if(value!==target)await save(file,target);
+      const target=targetFor(c,value);if(value!==target)await save(file,target);
     }
     if(!enable)await fs.unlink(marker);
     return enable?"active":"inactive";

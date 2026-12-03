@@ -1,32 +1,66 @@
 import {stripVTControlCharacters} from "node:util";
-import {profiles} from "./filter-data.js";
+import {commands,profiles} from "./filter-data.js";
+import {recordTime} from "../core/metrics/profile.js";
 
 export type Profile=keyof typeof profiles;
-function regex(pattern:string){
-  // The Spring rule has a scoped ASCII case modifier in Rust regex.
-  return new RegExp(pattern.replace("(?i:spring)","[sS][pP][rR][iI][nN][gG]"));
+type Replacement={pattern:string;replacement:string};
+interface Spec {
+  command:string;strip:readonly string[];keep:readonly string[];ansi:boolean;stderr:boolean;
+  head:number;tail:number;max:number;width:number;empty:string;
+  matches:readonly {pattern:string;unless?:string;message:string}[];replace:readonly Replacement[];
 }
-const compiled=Object.entries(profiles).map(([name,spec])=>({
-  ...spec,name:name as Profile,command:regex(spec.command),strip:spec.strip.map(regex),keep:spec.keep.map(regex),
-  matches:spec.matches.map(rule=>({re:regex(rule.pattern),unless:"unless" in rule?regex(rule.unless):undefined,message:rule.message})),
-}));
-const byName=new Map(compiled.map(f=>[f.name,f]));
+function regex(pattern:string,flags=""){
+  return new RegExp(pattern.replace("(?i:spring)","[sS][pP][rR][iI][nN][gG]").replaceAll("(?P<","(?<"),flags);
+}
+export function compileFilter(spec:Spec){
+  const start=performance.now();
+  const result={...spec,strip:spec.strip.map(s=>regex(s)),keep:spec.keep.map(s=>regex(s)),
+    matches:spec.matches.map(r=>({re:regex(r.pattern),unless:r.unless?regex(r.unless):undefined,message:r.message})),
+    replace:spec.replace.map(r=>({re:regex(r.pattern,"g"),replacement:r.replacement}))};
+  recordTime("profiles.compile",performance.now()-start);return result;
+}
+const compiled=new Map<Profile,ReturnType<typeof compileFilter>>();
+const patterns=new Map<Profile,RegExp>();
+function definition(name:Profile){
+  let p=compiled.get(name);
+  if(!p){p=compileFilter(profiles[name]);compiled.set(name,p);}return p;
+}
 export function filterProfile(executable:string,args:readonly string[]):Profile|undefined{
   const cmd=executable.split(/[\\/]/).at(-1)?.toLowerCase().replace(/\.(cmd|exe|bat)$/,"");
-  if(!cmd)return;
-  const command=[cmd,...args].join(" ");
-  const name=cmd==="g++"?"gcc":compiled.find(f=>f.command.test(command))?.name;
-  if(!name)return;
-  const enabled=process.env.MANA_FILTERS;
-  if(enabled&&!enabled.split(",").some(s=>s.trim()===name))return;
-  return name;
+  if(!cmd || !Object.hasOwn(commands,cmd))return;
+  const command=[cmd,...args].join(" "),enabled=process.env.MANA_FILTERS;
+  for(const name of commands[cmd]!){
+    if(enabled && !enabled.split(",").some(s=>s.trim()===name))continue;
+    let re=patterns.get(name);
+    if(!re){const start=performance.now();re=regex(profiles[name].command);patterns.set(name,re);recordTime("profiles.routeRegex",performance.now()-start);}
+    if(cmd==="g++"||re.test(command))return name;
+  }
+}
+function substitute(line:string,rule:{re:RegExp;replacement:string}){
+  return line.replace(rule.re,(...args:unknown[])=>{
+    const groups=typeof args.at(-1)==="object"?args.at(-1) as Record<string,string>:undefined;
+    const values=args.slice(0,groups?-3:-2);
+    return rule.replacement.replace(/\$\$|\$\{([A-Za-z0-9_]+)\}|\$([A-Za-z0-9_]+)/g,(literal,a,b)=>{
+      const key=a??b;if(!key)return literal==="\x24\x24"?"$":literal;
+      return String((/^\d+$/.test(key)?values[Number(key)]:groups?.[key])??"");
+    });
+  });
+}
+export function filterStreams(stdout:string,stderr:string,name:Profile,success:boolean){
+  if(!success)return {stdout,stderr};
+  if(!definition(name).stderr)return {stdout:filterStdout(stdout,name),stderr};
+  const merged=stdout+(stdout&&stderr&&!stdout.endsWith("\n")?"\n":"")+stderr;
+  return {stdout:filterStdout(merged,name),stderr:""};
 }
 /** Execute the declarative RTK stages on captured text. This registry cannot launch a command. */
 export function filteredBody(raw:string,name:Profile):string{
-  const p=byName.get(name);
+  return applyFilter(raw,definition(name));
+}
+export function applyFilter(raw:string,p:ReturnType<typeof compileFilter>){
   if(!p)throw Error("Unknown filter profile");
   let lines=(p.ansi?stripVTControlCharacters(raw):raw).split(/\r?\n/);
   if(lines.at(-1)==="")lines.pop();
+  if(p.replace.length)lines=lines.map(line=>p.replace.reduce(substitute,line));
   if(p.matches.length){
     const text=lines.join("\n");
     for(const rule of p.matches)if(rule.re.test(text)&&!rule.unless?.test(text))return rule.message;

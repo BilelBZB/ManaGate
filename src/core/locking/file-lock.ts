@@ -1,4 +1,5 @@
 import { promises as fs } from "node:fs";
+import {recordTime} from "../metrics/profile.js";
 import path from "node:path";
 
 export interface FileLockOptions {
@@ -61,6 +62,7 @@ export async function withFileLock<T>(
   const timeoutMs = options.timeoutMs ?? 5_000;
   const retryMs = options.retryMs ?? 25;
   const staleMs = options.staleMs ?? 30_000;
+  const started=performance.now();
   const deadline = Date.now() + timeoutMs;
   await fs.mkdir(path.dirname(lockPath), { recursive: true });
 
@@ -69,6 +71,7 @@ export async function withFileLock<T>(
       const handle = await fs.open(lockPath, "wx");
       try {
         await handle.writeFile(`${process.pid}\n`, "utf8");
+        recordTime("lock.acquire",performance.now()-started);
         return await operation();
       } finally {
         await handle.close().catch(() => undefined);

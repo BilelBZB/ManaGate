@@ -1,20 +1,17 @@
 import {compactPsql} from "./psql.js";
 import {foldTreeListing} from "./git-tree.js";
 import {compactGitStatus} from "./git-status.js";
-import { filterProfile, filterStdout } from "./filter-pipeline.js";
+import {commandRoute,type Route} from "../core/execution/registry.js";
+import {gitExploration} from "./git-explore.js";
+import {groupMatches,groupPaths} from "./exploration.js";
+import { filterStreams } from "./filter-pipeline.js";
 import { stripVTControlCharacters } from "node:util";
 import type { CommandExecution, ManaResult, ParsedCommand } from "../domain/types.js";
 import { countTokens } from "../core/metrics/tokenizer.js";
 import { readExecutionOutput } from "../core/process/runner.js";
 
-const kinds = new Map(Object.entries({
-  tsc: "TYPESCRIPT", ng: "ANGULAR", npm: "NPM", psql: "POSTGRESQL", docker: "DOCKER", git: "GIT",
-}));
-
-/** Match explicit binaries without rewriting arguments or dispatching a shell. */
-export function developerTool(command: ParsedCommand): string | undefined {
-  const name = command.executable.split(/[\\/]/).pop()?.toLowerCase().replace(/\.(cmd|exe|bat)$/, "");
-  return kinds.get(name ?? "") ?? filterProfile(command.executable,command.args)?.toUpperCase();
+export function developerTool(command:ParsedCommand):string|undefined {
+  const route=commandRoute(command);return route.recognized?route.family:undefined;
 }
 
 // RTK src/cmds/js/tsc_cmd.rs: default, --pretty and fileless diagnostics.
@@ -66,7 +63,7 @@ function compactRuns(raw: string): string {
 }
 
 /** Fold adjacent identical output only when the encoded observation becomes smaller. */
-export async function reduceDeveloperTool(execution: CommandExecution, kind: string): Promise<ManaResult> {
+export async function reduceDeveloperTool(execution: CommandExecution, kind: string, route:Route=commandRoute(execution)): Promise<ManaResult> {
   const {stdout, stderr} = await readExecutionOutput(execution);
   const status = execution.timedOut || execution.exitCode === null ? "UNKNOWN" : execution.exitCode ? "FAIL" : "PASS";
   const compiler = kind === "TYPESCRIPT" || kind === "ANGULAR";
@@ -80,12 +77,14 @@ export async function reduceDeveloperTool(execution: CommandExecution, kind: str
   ].filter(Boolean).join("\n");
   const printable = porcelain ? JSON.stringify(stdout) : stdout;
   const full = framed(printable, stderr);
-  const profile = filterProfile(execution.executable,execution.args);
-  const gitStatus=kind==="GIT" && execution.args[0]==="status" && status==="PASS" ? compactGitStatus(stdout) : undefined;
-  const tree=kind==="GIT" && execution.args[0]==="ls-tree" && status==="PASS" && !stderr ? foldTreeListing(execution.args.slice(1),stdout):undefined;
+  const profile=route.profile;
+  const gitStatus=kind==="GIT" && route.args[0]==="status" && status==="PASS" ? compactGitStatus(stdout) : undefined;
+  const tree=kind==="GIT" && route.args[0]==="ls-tree" && status==="PASS" && !stderr ? foldTreeListing(route.args.slice(1),stdout):undefined;
   const psql=kind==="POSTGRESQL" && status==="PASS" && !stderr && !execution.args.some(arg=>/^--(?:csv|html|no-align|tuples-only|field-separator|pset)|^-[a-zA-Z]*[AHtFPRz0]/.test(arg))?compactPsql(stdout):undefined;
-  const filtered = psql ?? tree ?? gitStatus ?? (profile && status === "PASS" && !stderr.trim() ? filterStdout(printable,profile) : printable);
-  const compact = framed(entries ? entries.map(e => JSON.stringify(e)).join("\n") : compactRuns(filtered), compactRuns(stderr));
+  const streams=profile?filterStreams(printable,stderr,profile,status==="PASS"):{stdout:printable,stderr};
+  const extra=status==="PASS"&&route.mode==="specialized"?(kind==="GIT"?gitExploration(route.args[0]??"",stdout):route.reason==="matches"?groupMatches(stdout):["paths","find-listing","ls-format"].includes(route.reason)?groupPaths(stdout):undefined):undefined;
+  const filtered = psql ?? tree ?? gitStatus ?? extra ?? streams.stdout;
+  const compact = framed(entries ? entries.map(e => JSON.stringify(e)).join("\n") : profile && status!=="PASS" ? printable : compactRuns(filtered), streams.stderr);
   const fullCost=countTokens(full);
   const [fullTokens, compactTokens, rawTokenEstimate] = await Promise.all([fullCost, full===compact?fullCost:countTokens(compact), countTokens(stdout + (stdout && stderr && !stdout.endsWith("\n") ? "\n" : "") + stderr)]);
   const useCompact = compactTokens < fullTokens;

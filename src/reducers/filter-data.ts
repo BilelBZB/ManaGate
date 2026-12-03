@@ -1,6 +1,7 @@
 // Generated from the pinned RTK TOML profiles by scripts/compile-filter-profiles.mjs.
 export const profiles = {
   "ansible-playbook": {
+    "replace": [],
     "command": "^ansible-playbook\\b",
     "strip": [
       "^\\s*$",
@@ -18,6 +19,7 @@ export const profiles = {
     "matches": []
   },
   "basedpyright": {
+    "replace": [],
     "command": "^basedpyright\\b",
     "strip": [
       "^\\s*$",
@@ -37,6 +39,7 @@ export const profiles = {
     "matches": []
   },
   "biome": {
+    "replace": [],
     "command": "^biome\\b",
     "strip": [
       "^\\s*$",
@@ -56,6 +59,7 @@ export const profiles = {
     "matches": []
   },
   "brew-install": {
+    "replace": [],
     "command": "^brew\\s+(install|upgrade)\\b",
     "strip": [
       "^\\s*$",
@@ -81,6 +85,7 @@ export const profiles = {
     ]
   },
   "bundle-install": {
+    "replace": [],
     "command": "^bundle\\s+(install|update)\\b",
     "strip": [
       "^Using ",
@@ -108,6 +113,7 @@ export const profiles = {
     ]
   },
   "composer-install": {
+    "replace": [],
     "command": "^composer\\s+(install|update|require)\\b",
     "strip": [
       "^\\s*$",
@@ -132,6 +138,7 @@ export const profiles = {
     ]
   },
   "df": {
+    "replace": [],
     "command": "^df(\\s|$)",
     "strip": [],
     "keep": [],
@@ -145,6 +152,7 @@ export const profiles = {
     "matches": []
   },
   "dotnet-build": {
+    "replace": [],
     "command": "^dotnet\\s+build\\b",
     "strip": [
       "^\\s*$",
@@ -168,6 +176,7 @@ export const profiles = {
     ]
   },
   "du": {
+    "replace": [],
     "command": "^du\\b",
     "strip": [
       "^\\s*$"
@@ -183,6 +192,7 @@ export const profiles = {
     "matches": []
   },
   "fail2ban-client": {
+    "replace": [],
     "command": "^fail2ban-client\\b",
     "strip": [
       "^\\s*$"
@@ -198,6 +208,7 @@ export const profiles = {
     "matches": []
   },
   "gcc": {
+    "replace": [],
     "command": "^g(cc|\\+\\+)\\b",
     "strip": [
       "^\\s*$",
@@ -218,6 +229,7 @@ export const profiles = {
     "matches": []
   },
   "gcloud": {
+    "replace": [],
     "command": "^gcloud\\b",
     "strip": [
       "^\\s*$"
@@ -233,6 +245,7 @@ export const profiles = {
     "matches": []
   },
   "hadolint": {
+    "replace": [],
     "command": "^hadolint\\b",
     "strip": [
       "^\\s*$"
@@ -248,6 +261,7 @@ export const profiles = {
     "matches": []
   },
   "helm": {
+    "replace": [],
     "command": "^helm\\b",
     "strip": [
       "^\\s*$",
@@ -264,6 +278,7 @@ export const profiles = {
     "matches": []
   },
   "iptables": {
+    "replace": [],
     "command": "^iptables\\b",
     "strip": [
       "^\\s*$",
@@ -281,6 +296,7 @@ export const profiles = {
     "matches": []
   },
   "jira": {
+    "replace": [],
     "command": "^jira\\b",
     "strip": [
       "^\\s*$",
@@ -297,6 +313,7 @@ export const profiles = {
     "matches": []
   },
   "jj": {
+    "replace": [],
     "command": "^jj\\s+log(\\s.*)?$",
     "strip": [
       "^\\s*$",
@@ -314,6 +331,7 @@ export const profiles = {
     "matches": []
   },
   "jq": {
+    "replace": [],
     "command": "^jq\\b",
     "strip": [
       "^\\s*$"
@@ -329,6 +347,7 @@ export const profiles = {
     "matches": []
   },
   "just": {
+    "replace": [],
     "command": "^just\\b",
     "strip": [
       "^\\s*$",
@@ -346,6 +365,7 @@ export const profiles = {
     "matches": []
   },
   "liquibase": {
+    "replace": [],
     "command": "^liquibase(?:\\s|$)",
     "strip": [
       "^\\s*$",
@@ -372,6 +392,7 @@ export const profiles = {
     "matches": []
   },
   "make": {
+    "replace": [],
     "command": "^make\\b",
     "strip": [
       "^make\\[\\d+\\]:",
@@ -389,6 +410,7 @@ export const profiles = {
     "matches": []
   },
   "markdownlint": {
+    "replace": [],
     "command": "^markdownlint\\b",
     "strip": [
       "^\\s*$"
@@ -404,6 +426,7 @@ export const profiles = {
     "matches": []
   },
   "mise": {
+    "replace": [],
     "command": "^mise\\s+(run|exec|install|upgrade)\\b",
     "strip": [
       "^\\s*$",
@@ -424,6 +447,7 @@ export const profiles = {
     "matches": []
   },
   "mix-compile": {
+    "replace": [],
     "command": "^mix\\s+compile(\\s|$)",
     "strip": [
       "^Compiling \\d+ file",
@@ -441,6 +465,7 @@ export const profiles = {
     "matches": []
   },
   "mix-format": {
+    "replace": [],
     "command": "^mix\\s+format(\\s|$)",
     "strip": [],
     "keep": [],
@@ -454,6 +479,7 @@ export const profiles = {
     "matches": []
   },
   "nx": {
+    "replace": [],
     "command": "^(pnpm\\s+)?nx\\b",
     "strip": [
       "^\\s*$",
@@ -475,6 +501,7 @@ export const profiles = {
     "matches": []
   },
   "ollama": {
+    "replace": [],
     "command": "^ollama\\s+run\\b",
     "strip": [
       "^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏\\s]*$",
@@ -491,6 +518,7 @@ export const profiles = {
     "matches": []
   },
   "oxlint": {
+    "replace": [],
     "command": "^oxlint\\b",
     "strip": [
       "^\\s*$",
@@ -508,6 +536,7 @@ export const profiles = {
     "matches": []
   },
   "ping": {
+    "replace": [],
     "command": "^ping\\b",
     "strip": [
       "^PING ",
@@ -527,6 +556,7 @@ export const profiles = {
     "matches": []
   },
   "pio-run": {
+    "replace": [],
     "command": "^pio\\s+run(\\s|$|[;|&()<>])",
     "strip": [
       "^\\s*$",
@@ -550,6 +580,7 @@ export const profiles = {
     "matches": []
   },
   "poetry-install": {
+    "replace": [],
     "command": "^poetry\\s+(install|lock|update)\\b",
     "strip": [
       "^\\s*$",
@@ -574,6 +605,7 @@ export const profiles = {
     ]
   },
   "pre-commit": {
+    "replace": [],
     "command": "^pre-commit\\b",
     "strip": [
       "^\\[INFO\\] Installing environment",
@@ -592,6 +624,7 @@ export const profiles = {
     "matches": []
   },
   "ps": {
+    "replace": [],
     "command": "^ps(\\s|$)",
     "strip": [],
     "keep": [],
@@ -605,6 +638,7 @@ export const profiles = {
     "matches": []
   },
   "pulumi-destroy": {
+    "replace": [],
     "command": "^pulumi\\s+destroy(\\s|$)",
     "strip": [
       "^\\s*$",
@@ -640,6 +674,7 @@ export const profiles = {
     "matches": []
   },
   "pulumi-preview": {
+    "replace": [],
     "command": "^pulumi\\s+preview(\\s|$)",
     "strip": [
       "^\\s*$",
@@ -674,6 +709,7 @@ export const profiles = {
     "matches": []
   },
   "pulumi-refresh": {
+    "replace": [],
     "command": "^pulumi\\s+refresh(\\s|$)",
     "strip": [
       "^\\s*$",
@@ -708,6 +744,7 @@ export const profiles = {
     "matches": []
   },
   "pulumi-stack": {
+    "replace": [],
     "command": "^pulumi\\s+stack(\\s+(ls|output|history|select|init|rm|rename|tag|unselect|change-secrets-provider)\\b|\\s*$)",
     "strip": [
       "^\\s*$",
@@ -733,6 +770,7 @@ export const profiles = {
     ]
   },
   "pulumi-up": {
+    "replace": [],
     "command": "^pulumi\\s+up(\\s|$)",
     "strip": [
       "^\\s*$",
@@ -767,6 +805,7 @@ export const profiles = {
     "matches": []
   },
   "quarto-render": {
+    "replace": [],
     "command": "^quarto\\s+render(\\s|$|[;|&()<>])",
     "strip": [
       "^\\s*$",
@@ -794,6 +833,7 @@ export const profiles = {
     ]
   },
   "rsync": {
+    "replace": [],
     "command": "^rsync\\b",
     "strip": [
       "^\\s*$",
@@ -817,6 +857,7 @@ export const profiles = {
     ]
   },
   "shellcheck": {
+    "replace": [],
     "command": "^shellcheck\\b",
     "strip": [
       "^\\s*$"
@@ -832,6 +873,7 @@ export const profiles = {
     "matches": []
   },
   "shopify-theme": {
+    "replace": [],
     "command": "^shopify\\s+theme\\s+(push|pull)(\\s|$|[;|&()<>])",
     "strip": [
       "^\\s*$",
@@ -849,6 +891,7 @@ export const profiles = {
     "matches": []
   },
   "skopeo": {
+    "replace": [],
     "command": "^skopeo\\b",
     "strip": [
       "^\\s*$",
@@ -869,6 +912,7 @@ export const profiles = {
     "matches": []
   },
   "sops": {
+    "replace": [],
     "command": "^sops\\b",
     "strip": [
       "^\\s*$"
@@ -884,6 +928,7 @@ export const profiles = {
     "matches": []
   },
   "spring-boot": {
+    "replace": [],
     "command": "^(mvn\\s+spring-boot:run|java\\s+-jar\\s+(?:\\S*[/\\\\])?[^/\\\\\\s]*(?i:spring)[^/\\\\\\s]*\\.jar|gradle\\s+.*bootRun)",
     "strip": [],
     "keep": [
@@ -909,6 +954,7 @@ export const profiles = {
     "matches": []
   },
   "ssh": {
+    "replace": [],
     "command": "^ssh(?:\\s|$)",
     "strip": [
       "^\\s*$",
@@ -930,6 +976,7 @@ export const profiles = {
     "matches": []
   },
   "stat": {
+    "replace": [],
     "command": "^stat\\b",
     "strip": [
       "^\\s*$",
@@ -947,6 +994,7 @@ export const profiles = {
     "matches": []
   },
   "swift-build": {
+    "replace": [],
     "command": "^swift\\s+build\\b",
     "strip": [
       "^\\s*$",
@@ -970,6 +1018,7 @@ export const profiles = {
     ]
   },
   "systemctl-status": {
+    "replace": [],
     "command": "^systemctl\\s+status\\b",
     "strip": [
       "^\\s*$"
@@ -985,6 +1034,7 @@ export const profiles = {
     "matches": []
   },
   "task": {
+    "replace": [],
     "command": "^task\\b",
     "strip": [
       "^\\s*$",
@@ -1002,6 +1052,7 @@ export const profiles = {
     "matches": []
   },
   "terraform-plan": {
+    "replace": [],
     "command": "^terraform\\s+plan(\\s|$|[;|&()<>])",
     "strip": [
       "^Refreshing state",
@@ -1021,6 +1072,7 @@ export const profiles = {
     "matches": []
   },
   "tofu-fmt": {
+    "replace": [],
     "command": "^tofu\\s+fmt(\\s|$)",
     "strip": [],
     "keep": [],
@@ -1034,6 +1086,7 @@ export const profiles = {
     "matches": []
   },
   "tofu-init": {
+    "replace": [],
     "command": "^tofu\\s+init(\\s|$)",
     "strip": [
       "^- Downloading",
@@ -1055,6 +1108,7 @@ export const profiles = {
     "matches": []
   },
   "tofu-plan": {
+    "replace": [],
     "command": "^tofu\\s+plan(\\s|$)",
     "strip": [
       "^Refreshing state",
@@ -1074,6 +1128,7 @@ export const profiles = {
     "matches": []
   },
   "tofu-validate": {
+    "replace": [],
     "command": "^tofu\\s+validate(\\s|$)",
     "strip": [],
     "keep": [],
@@ -1092,6 +1147,7 @@ export const profiles = {
     ]
   },
   "trunk-build": {
+    "replace": [],
     "command": "^trunk\\s+build(\\s|$|[;|&()<>])",
     "strip": [
       "^\\s*$",
@@ -1112,6 +1168,7 @@ export const profiles = {
     "matches": []
   },
   "turbo": {
+    "replace": [],
     "command": "^turbo\\b",
     "strip": [
       "^\\s*$",
@@ -1132,6 +1189,7 @@ export const profiles = {
     "matches": []
   },
   "ty": {
+    "replace": [],
     "command": "^ty\\b",
     "strip": [
       "^\\s*$",
@@ -1149,6 +1207,7 @@ export const profiles = {
     "matches": []
   },
   "uv-sync": {
+    "replace": [],
     "command": "^uv\\s+(sync|pip\\s+install)\\b",
     "strip": [
       "^\\s*$",
@@ -1172,6 +1231,7 @@ export const profiles = {
     ]
   },
   "xcodebuild": {
+    "replace": [],
     "command": "^xcodebuild\\b",
     "strip": [
       "^\\s*$",
@@ -1217,6 +1277,7 @@ export const profiles = {
     "matches": []
   },
   "yadm": {
+    "replace": [],
     "command": "^yadm\\b",
     "strip": [
       "^\\s*$",
@@ -1234,6 +1295,7 @@ export const profiles = {
     "matches": []
   },
   "yamllint": {
+    "replace": [],
     "command": "^yamllint\\b",
     "strip": [
       "^\\s*$"
@@ -1249,3 +1311,4 @@ export const profiles = {
     "matches": []
   }
 } as const;
+export const commands:Record<string,readonly (keyof typeof profiles)[]>= {"ansible-playbook":["ansible-playbook"],"basedpyright":["basedpyright"],"biome":["biome"],"brew":["brew-install"],"bundle":["bundle-install"],"composer":["composer-install"],"df":["df"],"dotnet":["dotnet-build"],"du":["du"],"fail2ban-client":["fail2ban-client"],"gcc":["gcc"],"g++":["gcc"],"gcloud":["gcloud"],"hadolint":["hadolint"],"helm":["helm"],"iptables":["iptables"],"jira":["jira"],"jj":["jj"],"jq":["jq"],"just":["just"],"liquibase":["liquibase"],"make":["make"],"markdownlint":["markdownlint"],"mise":["mise"],"mix":["mix-compile","mix-format"],"nx":["nx"],"pnpm":["nx"],"ollama":["ollama"],"oxlint":["oxlint"],"ping":["ping"],"pio":["pio-run"],"poetry":["poetry-install"],"pre-commit":["pre-commit"],"ps":["ps"],"pulumi":["pulumi-destroy","pulumi-preview","pulumi-refresh","pulumi-stack","pulumi-up"],"quarto":["quarto-render"],"rsync":["rsync"],"shellcheck":["shellcheck"],"shopify":["shopify-theme"],"skopeo":["skopeo"],"sops":["sops"],"mvn":["spring-boot"],"java":["spring-boot"],"gradle":["spring-boot"],"ssh":["ssh"],"stat":["stat"],"swift":["swift-build"],"systemctl":["systemctl-status"],"task":["task"],"terraform":["terraform-plan"],"tofu":["tofu-fmt","tofu-init","tofu-plan","tofu-validate"],"trunk":["trunk-build"],"turbo":["turbo"],"ty":["ty"],"uv":["uv-sync"],"xcodebuild":["xcodebuild"],"yadm":["yadm"],"yamllint":["yamllint"]};

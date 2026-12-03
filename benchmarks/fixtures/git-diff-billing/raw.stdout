@@ -1,0 +1,40 @@
+diff --git a/Invoice Ledger.java b/Invoice Ledger.java
+--- a/Invoice Ledger.java
++++ b/Invoice Ledger.java
+@@ -1,32 +1,32 @@
+ class Ledger {
+   // billing stage detail 0
+   // billing stage detail 1
+   // billing stage detail 2
+   // billing stage detail 3
+   // billing stage detail 4
+   // billing stage detail 5
+   // billing stage detail 6
+   // billing stage detail 7
+   // billing stage detail 8
+   // billing stage detail 9
+   // billing stage detail 10
+   // billing stage detail 11
+   // billing stage detail 12
+   // billing stage detail 13
+   // billing stage detail 14
+   // billing stage detail 15
+   // billing stage detail 16
+   // billing stage detail 17
+   // billing stage detail 18
+   // billing stage detail 19
+   // billing stage detail 20
+   // billing stage detail 21
+   // billing stage detail 22
+   // billing stage detail 23
+   // billing stage detail 24
+   // billing stage detail 25
+   // billing stage detail 26
+   // billing stage detail 27
+   // billing stage detail 28
+-  check(old);
++  check(invoice);
+ }
+
+diff --git a/logo.bin b/logo.bin
+Binary files a/logo.bin and b/logo.bin differ

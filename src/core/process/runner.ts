@@ -1,6 +1,7 @@
 import path from "node:path";
 import {createRequire} from "node:module";
 import { execFile,spawn } from "node:child_process";
+import {recordTime} from "../metrics/profile.js";
 import { createWriteStream, promises as fs } from "node:fs";
 import { finished } from "node:stream/promises";
 import type { CommandExecution, ExecutionSource, ParsedCommand } from "../../domain/types.js";
@@ -14,7 +15,7 @@ import { redactCommandArgs } from "../redaction/value.js";
 const requireModule=createRequire(import.meta.url);
 /** Resolve Windows developer shims only for explicit CLI execution. MCP continues to use native argv spawning. */
 function launcher(command:ParsedCommand,source:ExecutionSource="cli"):typeof spawn {
-  const shim=/^(?:mvnw?|npm|npx|tsc|ng|gradlew?|liquibase)(?:\.cmd|\.bat)?$/i;
+  const shim=/^(?:mvn[wd]?|npm|npx|tsc|ng|gradlew?|liquibase)(?:\.cmd|\.bat)?$/i;
   if(process.platform==="win32" && source==="cli" && shim.test(path.basename(command.executable))) {
     return requireModule("cross-spawn").spawn as typeof spawn;
   }
@@ -26,6 +27,7 @@ export interface RunOptions {
   readonly source?: ExecutionSource;
   readonly timeoutMs?: number;
   readonly killGraceMs?: number;
+  readonly preserveEnvironment?:boolean;
   readonly store?: ResultStore;
 }
 
@@ -47,7 +49,7 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
     }
   }
   if (!resultPaths) throw new Error("Unable to allocate a unique Mana result ID after 10 attempts.");
-  const normalized = normalizeEnvironment(command);
+  const normalized = options.preserveEnvironment?{env:process.env,applied:{}}:normalizeEnvironment(command);
   const securityClass = classifyCommand(command);
   const startedAt = new Date();
   const startedMs = performance.now();
@@ -99,6 +101,7 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
     child.once("close", (exitCode, signal) => resolve({ exitCode, signal }));
   });
 
+  recordTime("child.spawnToClose",performance.now()-startedMs);
   if (timeout) clearTimeout(timeout);
   if (escalationTimer) clearTimeout(escalationTimer);
 
@@ -151,7 +154,7 @@ export async function runPassthroughCommand(command: ParsedCommand, options: Run
     }
   }
   if (!resultPaths) throw new Error("Unable to allocate a unique Mana result ID after 10 attempts.");
-  const normalized = normalizeEnvironment(command);
+  const normalized = options.preserveEnvironment?{env:process.env,applied:{}}:normalizeEnvironment(command);
   const startedAt = new Date();
   const startedMs = performance.now();
 
