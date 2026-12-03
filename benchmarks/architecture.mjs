@@ -46,17 +46,26 @@ async function proofs(){
 }
 const jsonlines=async file=>(await fs.readFile(file,"utf8")).trim().split(/\r?\n/).map(x=>JSON.parse(x));
 const rows=[];
+function cold(argv,environment){
+ const wrapped=kernel && process.platform==="linux" ? ["/usr/bin/time","-o",path.join(root,"usage"),"-f","%U %S %M","--",...argv] : argv;
+ const result=spawnSync(wrapped[0],wrapped.slice(1),{cwd:repo,env:environment,encoding:"utf8",timeout:30000,windowsHide:true});
+ if(result.status!==0)throw Error(result.error?.message??result.stderr);
+ return result;
+}
 async function measure(arm,task,operation){
  const before=new Set(await proofs());
  const start=performance.now(),text=await operation(),ms=performance.now()-start;
+ const timedCold = kernel && process.platform==="linux" && (arm.endsWith("cli") || arm==="rtk" || arm==="native-git");
+ const resource = timedCold ? (await fs.readFile(path.join(root,"usage"),"utf8")).trim().split(" ").map(Number) : null;
+ const usage = resource ? {treeCpuMs:(resource[0]+resource[1])*1000,peakRssKiB:resource[2]} : {};
  const current=(await proofs()).filter(id=>!before.has(id));
  if(arm==="rtk"){
    if(current.length)throw Error("Reference modified Mana evidence");
-   rows.push({arm,task,ms,tokens:await countTokens(text),critical:task==="diff"?text.includes("SQLSTATE 40001"):undefined,exposesSyntheticProbe:text.includes("synthetic-redaction-probe")});return;
+   rows.push({arm,task,ms,...usage,tokens:await countTokens(text),critical:task==="diff"?text.includes("SQLSTATE 40001"):undefined,exposesSyntheticProbe:text.includes("synthetic-redaction-probe")});return;
  }
  if(arm==="native-git"){
    if(current.length||text!==raw[task])throw Error("Native control changed");
-   rows.push({arm,task,ms,tokens:await countTokens(text)});return;
+   rows.push({arm,task,ms,...usage,tokens:await countTokens(text)});return;
  }
  if(current.length!==1)throw Error(arm+" expected one retained proof");
  const dir=current[0],streams=await Promise.all(["stdout.log","stderr.log"].map(f=>fs.readFile(path.join(dir,f),"utf8")));
@@ -72,8 +81,7 @@ async function measure(arm,task,operation){
  if(kernel && (text.includes("synthetic-redaction-probe") || task==="diff" && !text.includes("SQLSTATE 40001")))throw Error("Diagnostic or redaction mismatch");
  if(!valid)throw Error("Evidence mismatch for "+arm+" "+task);
  const p=!kernel&&arm==="cli"?(await jsonlines(env.MANA_BENCH_SAMPLE)).at(-1):undefined;
- const resource=kernel && process.platform==="linux" && arm.endsWith("cli")?(await fs.readFile(path.join(root,"usage"),"utf8")).trim().split(" ").map(Number):null;
- rows.push({arm,task,ms,tokens:await countTokens(text),reconstructed:valid,...p,...resource?{treeCpuMs:(resource[0]+resource[1])*1000,peakRssKiB:resource[2]}:{}});
+ rows.push({arm,task,ms,tokens:await countTokens(text),reconstructed:valid,...p,...usage});
 }
 const args=kernel?[cli]:["--import",pathToFileURL(path.join(project,"benchmarks/architecture-preload.mjs")).href,cli];
 const kernelEnv={...env,MANA_LAB_CLI:cli,MANA_LAB_PRELOAD:pathToFileURL(path.join(project,"benchmarks/native/registered-kernel.mjs")).href,MANA_LAB_COUNTER:path.join(root,"counts")};
@@ -94,10 +102,9 @@ try{
    const arm=arms[(i+j)%arms.length];
    await measure(arm,task,async()=>{
     if(arm==="rtk"){
-      const p=spawnSync(process.env.MANA_COMPARE_RTK,["git",...cmd],{cwd:repo,env,encoding:"utf8",timeout:30000,windowsHide:true});
-      if(p.status!==0)throw Error(p.error?.message??"RTK control failed");return p.stdout+(p.stdout&&p.stderr&&!p.stdout.endsWith("\n")?"\n":"")+p.stderr;
+      const p=cold([process.env.MANA_COMPARE_RTK,"git",...cmd],env);return p.stdout+(p.stdout&&p.stderr&&!p.stdout.endsWith("\n")?"\n":"")+p.stderr;
     }
-    if(arm==="native-git")return run("git",cmd);
+    if(arm==="native-git")return cold(["git",...cmd],env).stdout;
     if(arm==="rust-warm"){
       server.stdin.write(JSON.stringify(["store","git",...cmd])+"\n");
       const reply=await replies.next();if(reply.done)throw Error("Native batch closed");
@@ -108,9 +115,7 @@ try{
      const invoke=arm==="rust-cli"?[kernel,"capture","store"]:arm==="hybrid-cli"?[kernel,"cli"]:[process.execPath,...args];
      if(arm==="rust-cli")invoke.push("git",...cmd);else invoke.push("reduce","--","git",...cmd);
      if(!kernel)return run(invoke[0],invoke.slice(1));
-     const wrapped=process.platform==="linux"?["/usr/bin/time","-o",path.join(root,"usage"),"-f","%U %S %M","--",...invoke]:invoke;
-     const r=spawnSync(wrapped[0],wrapped.slice(1),{cwd:repo,env:kernelEnv,encoding:"utf8",timeout:30000});
-     if(r.status!==0)throw Error(r.error?.message??r.stderr);return r.stdout;
+     return cold(invoke,kernelEnv).stdout;
     }
     const r=await clients[arm].callTool({name:"mana_run",arguments:{command:"git",args:cmd}});
     if(r.isError)throw Error("MCP refused the benchmark command");return JSON.stringify(r.content);
@@ -128,4 +133,4 @@ for(const arm of arms)for(const task of Object.keys(commands)){
  const g=rows.filter(r=>r.arm===arm&&r.task===task);if(!g.length)continue;
  groups[arm+"."+task]={n:g.length,p50Ms:q(g.map(r=>r.ms),.5),p95Ms:q(g.map(r=>r.ms),.95),medianTokens:q(g.map(r=>r.tokens),.5),verified:g.filter(r=>r.reconstructed).length};
 }
-console.log(JSON.stringify({os:process.platform,node:process.version,scope:"Cold CLI and existing persistent MCP on identical synthetic input. Includes actual envelopes. Times are nested; MCP startup reported separately. Process CPU/RSS exclude child Git.",connection,nativeCounts,fixtureHashes:Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,sha(v)])),groups,rows,profiles:timings.map(({pid,...p})=>p),serverProcess:kernel?undefined:(await jsonlines(env.MANA_BENCH_SAMPLE)).at(-1)},null,2));
+console.log(JSON.stringify({os:process.platform,node:process.version,scope:"Cold CLI and existing persistent MCP on identical synthetic input. Includes actual envelopes. Times are nested; MCP startup reported separately. All cold Linux arms use the same time wrapper. Its CPU includes waited children and RSS is a high-water mark. Windows resources are sampled separately.",connection,nativeCounts,fixtureHashes:Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,sha(v)])),groups,rows,profiles:timings.map(({pid,...p})=>p),serverProcess:kernel?undefined:(await jsonlines(env.MANA_BENCH_SAMPLE)).at(-1)},null,2));

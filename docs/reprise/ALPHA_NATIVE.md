@@ -39,7 +39,7 @@ mana.exe gain
 set -eu
 mana_repo=BilelBZB/ManaGate
 mana_tag=$(gh release list --repo "$mana_repo" --limit 80 --json tagName,isDraft --jq '[.[] | select(.isDraft == false and (.tagName | startswith("native-alpha-")))][0].tagName')
-test -n "$mana_tag" && test "$mana_tag" != null
+case "$mana_tag" in native-alpha-*) ;; *) exit 1 ;; esac
 test "$(uname -m)" = x86_64
 case "$(uname -s)" in
   Linux) mana_asset=mana-alpha-linux-x64.tar.gz ;;
@@ -96,7 +96,7 @@ export MANA_HOME="$mana_scratch/proofs" MANA_NATIVE_SESSION=DEMO
 "$CARGO_TARGET_DIR/release/mana-representation-lab" recall XXXXXXXX stdout
 ```
 
-`memory` restitue les flux expurgés, `auto` conserve les résultats réduits, en échec, signalés ou dépassant la limite de capture en mémoire, et `store` demande la conservation explicite. Une référence n’est émise qu’après publication des deux flux et des métadonnées. Le lecteur natif vérifie les empreintes des deux flux avant d’en restituer un. Le plafond de stockage natif est de 64 Mio par flux. Au-delà ou sur refus d’écriture, la CLI restitue l’observation expurgée. Un appel de laboratoire doit utiliser un stockage temporaire isolé par projet et une session explicite.
+`memory` restitue les flux expurgés, `auto` conserve les résultats réduits, en échec, signalés ou dépassant la limite de capture en mémoire, et `store` demande la conservation explicite. Une référence n’est émise qu’après publication des deux flux et des métadonnées. Le lecteur natif vérifie les empreintes des deux flux avant d’en restituer un. Le bail de rétention couvre le délai de la commande et deux heures supplémentaires. La rétention peut temporairement dépasser son budget lorsque toutes les preuves restantes ont un bail actif. Le plafond de stockage natif est de 64 Mio par flux. Au-delà ou sur refus d’écriture, la CLI restitue l’observation expurgée. Un appel de laboratoire doit utiliser un stockage temporaire isolé par projet et une session explicite.
 
 ## Prochain chantier proposé
 

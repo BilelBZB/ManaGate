@@ -1,0 +1,284 @@
+{
+  "commit": "ad1dee2",
+  "run": "https://github.com/BilelBZB/ManaGate/actions/runs/47183357349",
+  "scope": "One hosted Linux runner, unique build targets, shared registry, unwind. Cargo dependencies fetched before timed builds. Full-build repetitions per profile: one. Cold means a new process with a warm OS file cache. wait4 includes reaped descendants; recall and exact provider-independent token verification outside timing.",
+  "rawSha256": "450bd2c648cb5e9d347df519ec3d0fe271c3be05559df22d4af04580c511bfed",
+  "build": {
+    "default": {
+      "ms": 71850.832067,
+      "cpuMs": 96527.261,
+      "rssKiB": 743072,
+      "bytes": 38461760,
+      "lto": "false",
+      "codegenUnits": 16
+    },
+    "units1": {
+      "ms": 52728.447318,
+      "cpuMs": 82569.92700000001,
+      "rssKiB": 464944,
+      "bytes": 38045960,
+      "lto": "false",
+      "codegenUnits": 1
+    },
+    "thin": {
+      "ms": 72668.015576,
+      "cpuMs": 119063.16799999999,
+      "rssKiB": 1116612,
+      "bytes": 38038840,
+      "lto": "thin",
+      "codegenUnits": 1
+    },
+    "full": {
+      "ms": 70233.451968,
+      "cpuMs": 112788.33899999999,
+      "rssKiB": 1114408,
+      "bytes": 37898376,
+      "lto": "fat",
+      "codegenUnits": 1
+    }
+  },
+  "summary": [
+    {
+      "profile": "default",
+      "tokenizer": "indexed",
+      "policy": "store",
+      "command": "status",
+      "p50": 5.125,
+      "p95": 6.323,
+      "cpuP50": 4.96,
+      "rssP50": 20052,
+      "tokensP50": 74
+    },
+    {
+      "profile": "units1",
+      "tokenizer": "indexed",
+      "policy": "store",
+      "command": "status",
+      "p50": 4.982,
+      "p95": 6.289,
+      "cpuP50": 4.869,
+      "rssP50": 20052,
+      "tokensP50": 74
+    },
+    {
+      "profile": "thin",
+      "tokenizer": "indexed",
+      "policy": "store",
+      "command": "status",
+      "p50": 5.083,
+      "p95": 6.05,
+      "cpuP50": 4.809,
+      "rssP50": 20052,
+      "tokensP50": 74
+    },
+    {
+      "profile": "full",
+      "tokenizer": "indexed",
+      "policy": "store",
+      "command": "status",
+      "p50": 5.113,
+      "p95": 6.204,
+      "cpuP50": 4.854,
+      "rssP50": 20052,
+      "tokensP50": 74
+    },
+    {
+      "profile": "default",
+      "tokenizer": "fullBpe",
+      "policy": "store",
+      "command": "status",
+      "p50": 49.931,
+      "p95": 51.615,
+      "cpuP50": 49.684,
+      "rssP50": 71744,
+      "tokensP50": 73
+    },
+    {
+      "profile": "units1",
+      "tokenizer": "fullBpe",
+      "policy": "store",
+      "command": "status",
+      "p50": 49.61,
+      "p95": 65.592,
+      "cpuP50": 48.824,
+      "rssP50": 71620,
+      "tokensP50": 74
+    },
+    {
+      "profile": "thin",
+      "tokenizer": "fullBpe",
+      "policy": "store",
+      "command": "status",
+      "p50": 49.55,
+      "p95": 54.291,
+      "cpuP50": 49.242,
+      "rssP50": 71500,
+      "tokensP50": 74
+    },
+    {
+      "profile": "full",
+      "tokenizer": "fullBpe",
+      "policy": "store",
+      "command": "status",
+      "p50": 48.926,
+      "p95": 51.42,
+      "cpuP50": 48.712,
+      "rssP50": 71544,
+      "tokensP50": 74
+    },
+    {
+      "profile": "default",
+      "tokenizer": "indexed",
+      "policy": "auto",
+      "command": "status",
+      "p50": 5.839,
+      "p95": 39.36,
+      "cpuP50": 5.306,
+      "rssP50": 20052,
+      "tokensP50": 73
+    },
+    {
+      "profile": "units1",
+      "tokenizer": "indexed",
+      "policy": "auto",
+      "command": "status",
+      "p50": 5.422,
+      "p95": 15.609,
+      "cpuP50": 4.916,
+      "rssP50": 20052,
+      "tokensP50": 74
+    },
+    {
+      "profile": "thin",
+      "tokenizer": "indexed",
+      "policy": "auto",
+      "command": "status",
+      "p50": 5.247,
+      "p95": 5.646,
+      "cpuP50": 4.856,
+      "rssP50": 20052,
+      "tokensP50": 74
+    },
+    {
+      "profile": "full",
+      "tokenizer": "indexed",
+      "policy": "auto",
+      "command": "status",
+      "p50": 5.353,
+      "p95": 6.253,
+      "cpuP50": 4.84,
+      "rssP50": 20052,
+      "tokensP50": 73
+    },
+    {
+      "profile": "default",
+      "tokenizer": "indexed",
+      "policy": "auto",
+      "command": "diff",
+      "p50": 2.803,
+      "p95": 2.909,
+      "cpuP50": 2.959,
+      "rssP50": 20052,
+      "tokensP50": 0
+    },
+    {
+      "profile": "units1",
+      "tokenizer": "indexed",
+      "policy": "auto",
+      "command": "diff",
+      "p50": 2.737,
+      "p95": 2.814,
+      "cpuP50": 2.882,
+      "rssP50": 20052,
+      "tokensP50": 0
+    },
+    {
+      "profile": "thin",
+      "tokenizer": "indexed",
+      "policy": "auto",
+      "command": "diff",
+      "p50": 2.724,
+      "p95": 2.756,
+      "cpuP50": 2.867,
+      "rssP50": 20052,
+      "tokensP50": 0
+    },
+    {
+      "profile": "full",
+      "tokenizer": "indexed",
+      "policy": "auto",
+      "command": "diff",
+      "p50": 2.706,
+      "p95": 2.799,
+      "cpuP50": 2.861,
+      "rssP50": 20052,
+      "tokensP50": 0
+    },
+    {
+      "profile": "default",
+      "tokenizer": "indexed",
+      "policy": "store",
+      "command": "diff",
+      "p50": 4.85,
+      "p95": 5.194,
+      "cpuP50": 4.605,
+      "rssP50": 20052,
+      "tokensP50": 0
+    },
+    {
+      "profile": "units1",
+      "tokenizer": "indexed",
+      "policy": "store",
+      "command": "diff",
+      "p50": 4.777,
+      "p95": 5.022,
+      "cpuP50": 4.547,
+      "rssP50": 20052,
+      "tokensP50": 0
+    },
+    {
+      "profile": "thin",
+      "tokenizer": "indexed",
+      "policy": "store",
+      "command": "diff",
+      "p50": 4.651,
+      "p95": 5.361,
+      "cpuP50": 4.484,
+      "rssP50": 20052,
+      "tokensP50": 0
+    },
+    {
+      "profile": "full",
+      "tokenizer": "indexed",
+      "policy": "store",
+      "command": "diff",
+      "p50": 4.704,
+      "p95": 6.702,
+      "cpuP50": 4.51,
+      "rssP50": 20052,
+      "tokensP50": 0
+    }
+  ],
+  "warm": [
+    {
+      "profile": "default",
+      "p50": 2.512,
+      "p95": 6.658
+    },
+    {
+      "profile": "units1",
+      "p50": 2.62,
+      "p95": 3.471
+    },
+    {
+      "profile": "thin",
+      "p50": 2.548,
+      "p95": 3.699
+    },
+    {
+      "profile": "full",
+      "p50": 2.577,
+      "p95": 5.572
+    }
+  ]
+}

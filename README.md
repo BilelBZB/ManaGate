@@ -6,6 +6,8 @@ Mana Gate is a local **developer-tool intelligence layer for AI coding agents**.
 
 Instead of pushing thousands of lines of build/test/search output into Codex or Claude, Mana executes the developer tool, stores redacted evidence locally, extracts reliable structured information and returns a compact result with a short retrieval handle.
 
+The private platform alpha includes the native Git memory path and the TypeScript CLI and MCP server. [Installation, supported commands and roadmap](docs/reprise/ALPHA_NATIVE.md)
+
 ## Current v0.1 scope
 
 Implemented foundation:
