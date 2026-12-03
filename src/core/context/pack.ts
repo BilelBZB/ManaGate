@@ -18,7 +18,7 @@ export async function packObservations(results:ManaResult[],budget:number,histor
     const full="["+id+"]\n"+r.text;
     const visible=prior?.replacement??full;
     choices[id]=prior??{hash};
-    const critical=r.status!=="PASS" || r.diagnostics?.length || /\b(?:error|erreur|fatal|exception|warning|warn|sqlstate|failed(?![=:]0)|failure)\b/i.test(r.text);
+    const critical=r.integrity!==undefined || r.status!=="PASS" || r.diagnostics?.length || /\b(?:error|erreur|fatal|exception|warning|warn|sqlstate|failed(?![=:]0)|failure)\b/i.test(r.text);
     if(prior||critical)return {id,full,visible,saving:0,compact:""};
     const compact="["+id+" "+r.status+"]\n"+excerpt(r.text,180)+"\n[full: mana result show "+id+"]";
     const [a,b]=await Promise.all([countTokens(full),countTokens(compact)]);

@@ -1,0 +1,2 @@
+must_include: ["changeset 019","SQLSTATE 23505","duplicate stock"]
+must_not_claim: []

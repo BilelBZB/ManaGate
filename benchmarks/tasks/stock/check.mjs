@@ -1,13 +1,16 @@
 // Benchmark-only adapter. Every arm receives the same fixed checks inside the client's shell.
 import {spawnSync} from "node:child_process";
 import path from "node:path";
-import {readFileSync,existsSync} from "node:fs";
+import {readFileSync,existsSync,mkdirSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 const root=fileURLToPath(new URL(".",import.meta.url));
 const tasks={spring:["mvn",["-B","test"],root],angular:["npm",["test"],path.join(root,"ui")],sql:[process.execPath,["sql-acceptance.mjs"],path.join(root,"ui")]};
 // Client shells can omit parent environment variables. Only benchmark-generated settings apply here.
 const local=path.join(root,".mana","arm.json");
 const config=existsSync(local)?JSON.parse(readFileSync(local,"utf8")):{};
+if((config.MANA_BENCH_ARM??process.env.MANA_BENCH_ARM)==="B"){
+  const directory=path.join(root,".mana","rtk-config");mkdirSync(directory,{recursive:true});process.env.CLAUDE_CONFIG_DIR=directory;
+}
 for(const key of ["MANA_BENCH_ARM","MANA_BENCH_CLI","MANA_BENCH_RTK","MANA_HOME","MANA_CONTEXT_ID","RTK_DB_PATH","RTK_RECALL_DB"])if(typeof config[key]==="string")process.env[key]=config[key];
 const task=process.argv[2], arm=process.env.MANA_BENCH_ARM??"A";
 if(!Object.hasOwn(tasks,task)||!["A","B","C","D","E","F"].includes(arm))throw Error("Expected spring, angular or sql and an arm A-F");

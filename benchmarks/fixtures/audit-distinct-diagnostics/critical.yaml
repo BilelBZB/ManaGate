@@ -1,0 +1,2 @@
+must_include: ["Stock.java:[52,1]","diagnostics_total=52"]
+must_not_claim: []

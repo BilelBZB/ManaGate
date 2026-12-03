@@ -17,7 +17,8 @@ function textResult(result: ManaMcpTextResult): { content: Array<{ type: "text";
   };
 }
 
-const profile=process.env.MANA_MCP_PROFILE??"developer";
+const requestedProfile=process.env.MANA_MCP_PROFILE??"developer";
+const profile=requestedProfile==="auto"?(await (await import("../core/context/session-policy.js")).sessionPolicy(mcpRoot)).profile:requestedProfile;
 if(!["developer","context","full"].includes(profile))throw Error("Unknown MANA_MCP_PROFILE");
 if(profile!=="context")server.tool(
   "mana_run",

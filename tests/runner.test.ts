@@ -77,3 +77,16 @@ test("runner records a spawn failure as UNKNOWN-compatible metadata without hang
   assert.match(await fs.readFile(execution.stderrPath, "utf8"), /ENOENT|not found/i);
   await fs.rm(home, { recursive: true, force: true });
 });
+
+test("Windows timeout also terminates the child process launched by the timed command",{skip:process.platform!=="win32"},async()=>{
+  const home=await fs.mkdtemp(path.join(os.tmpdir(),"mana-timeout-tree-"));
+  const file=path.join(home,"child.pid");
+  try{
+    const execution=await runCommand({executable:process.execPath,args:[path.resolve("tests/fixtures/timeout-tree.mjs"),file],cwd:home},
+      {sessionId:"TEST",source:"cli",store:new ResultStore(home),timeoutMs:2200});
+    assert.equal(execution.timedOut,true);
+    const pid=Number(await fs.readFile(file,"utf8"));
+    assert.ok(Number.isInteger(pid)&&pid>0);
+    assert.throws(()=>process.kill(pid,0),{code:"ESRCH"});
+  }finally{await fs.rm(home,{recursive:true,force:true});}
+});

@@ -1,0 +1,170 @@
+{
+  "scope": "Historical pilot, one provider turn per variant. Local tool-output estimates overlap provider input. Empty request events mean no per-request attribution available.",
+  "rows": [
+    {
+      "arm": "A",
+      "promptSha": "9894fe3324472407891da43375b45ab4483ab2c5962f7ef08f61374a0c5fd329",
+      "independentVerifier": 0,
+      "transcriptSha256": "4305c5372006ecdcfa15b0a70a5a898e637116402e5aef049937d8e1bc99e299",
+      "rows": 32,
+      "models": [],
+      "efforts": [],
+      "input": 242093,
+      "cached": 217472,
+      "uncached": 24621,
+      "output": 1000,
+      "reasoning": 77,
+      "providerTotal": 243093,
+      "turns": 1,
+      "tools": 12,
+      "scope": "exec-turn-aggregate",
+      "usageEvents": [],
+      "compactionMarkers": null,
+      "execCoverage": {
+        "shell": 12,
+        "mcp": 0,
+        "edits": 1,
+        "failedShell": 5,
+        "failedMcp": 0,
+        "repeatedCommandStrings": 2,
+        "shellCategories": {
+          "search": 1,
+          "benchmark-check": 5,
+          "read": 2,
+          "compound": 4
+        },
+        "localOutputTokens": {
+          "search": 25,
+          "benchmark-check": 1523,
+          "read": 1194,
+          "compound": 3621
+        }
+      },
+      "maxReportedRequestInput": null,
+      "transcriptElapsedMs": null
+    },
+    {
+      "arm": "B",
+      "promptSha": "9894fe3324472407891da43375b45ab4483ab2c5962f7ef08f61374a0c5fd329",
+      "independentVerifier": 0,
+      "transcriptSha256": "e0918e286ed44cb071c7da4adae2f4c18ab7587f1ed077d55c2cba8b3d22eb09",
+      "rows": 30,
+      "models": [],
+      "efforts": [],
+      "input": 180434,
+      "cached": 167552,
+      "uncached": 12882,
+      "output": 1002,
+      "reasoning": 88,
+      "providerTotal": 181436,
+      "turns": 1,
+      "tools": 11,
+      "scope": "exec-turn-aggregate",
+      "usageEvents": [],
+      "compactionMarkers": null,
+      "execCoverage": {
+        "shell": 11,
+        "mcp": 0,
+        "edits": 1,
+        "failedShell": 5,
+        "failedMcp": 0,
+        "repeatedCommandStrings": 3,
+        "shellCategories": {
+          "compound": 3,
+          "read": 2,
+          "benchmark-check": 6
+        },
+        "localOutputTokens": {
+          "compound": 523,
+          "read": 1183,
+          "benchmark-check": 1228
+        }
+      },
+      "maxReportedRequestInput": null,
+      "transcriptElapsedMs": null
+    },
+    {
+      "arm": "E",
+      "promptSha": "9894fe3324472407891da43375b45ab4483ab2c5962f7ef08f61374a0c5fd329",
+      "independentVerifier": 0,
+      "transcriptSha256": "f62429d2f238e190e0b3ced1a78c7e2b84571262a330a4f8e66c130ecd55ef9c",
+      "rows": 34,
+      "models": [],
+      "efforts": [],
+      "input": 268276,
+      "cached": 241664,
+      "uncached": 26612,
+      "output": 1239,
+      "reasoning": 68,
+      "providerTotal": 269515,
+      "turns": 1,
+      "tools": 13,
+      "scope": "exec-turn-aggregate",
+      "usageEvents": [],
+      "compactionMarkers": null,
+      "execCoverage": {
+        "shell": 12,
+        "mcp": 1,
+        "edits": 1,
+        "failedShell": 4,
+        "failedMcp": 1,
+        "repeatedCommandStrings": 3,
+        "shellCategories": {
+          "compound": 5,
+          "read": 1,
+          "benchmark-check": 6
+        },
+        "localOutputTokens": {
+          "compound": 976,
+          "read": 901,
+          "benchmark-check": 1171
+        }
+      },
+      "maxReportedRequestInput": null,
+      "transcriptElapsedMs": null
+    }
+  ],
+  "local": [
+    {
+      "executions": 2,
+      "rawTokens": 964,
+      "returnedTokens": 246,
+      "headerTokens": 0,
+      "retrievalTokens": 0,
+      "schemaTokens": 500,
+      "contextTokens": 0,
+      "unmeasuredEvents": 0,
+      "savedTokens": 218,
+      "byReducer": {
+        "MAVEN": {
+          "observations": 2,
+          "raw": 964,
+          "delivered": 246
+        }
+      }
+    },
+    {
+      "executions": 4,
+      "rawTokens": 1230,
+      "returnedTokens": 923,
+      "headerTokens": 0,
+      "retrievalTokens": 0,
+      "schemaTokens": 0,
+      "contextTokens": 0,
+      "unmeasuredEvents": 0,
+      "savedTokens": 307,
+      "byReducer": {
+        "GENERIC": {
+          "observations": 2,
+          "raw": 967,
+          "delivered": 639
+        },
+        "NPM": {
+          "observations": 2,
+          "raw": 263,
+          "delivered": 284
+        }
+      }
+    }
+  ]
+}

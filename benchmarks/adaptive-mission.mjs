@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import spawn from "cross-spawn";
+import {stockPreflight} from "./stock-preflight.mjs";
 import {armEvidence} from "./arm-evidence.mjs";
 import {createHash} from "node:crypto";
 import {performance} from "node:perf_hooks";
@@ -30,13 +31,16 @@ const allowed=["src/main/java/bench/StockController.java","ui/stock.component.ts
 for(const model of ["gpt-6.2-sol","gpt-6.2-astra"])for(const [i,order] of ["ABE","BEA","EAB"].entries())for(const arm of order){
   if(selected && selected!==model+":"+(i+1)+":"+arm)continue;
   const space=await fs.statfs(cache);
-  if(space.bavail*space.bsize<(selected?1:10)*1024**3)throw Error("Disk floor reached before next trial");
+  if(space.bavail*space.bsize<10*1024**3)throw Error("Disk floor reached before next trial");
   const prep=await run(process.execPath,["benchmarks/prepare-stock.mjs"],project,process.env);
   if(prep.code)throw Error(prep.error);
   const {trial,revision}=JSON.parse(prep.out);
   await Promise.all([fs.cp(seed,path.join(trial,".bench-m2"),{recursive:true}),fs.cp(path.join(project,"benchmarks/tasks/stock/ui/node_modules"),path.join(trial,"ui/node_modules"),{recursive:true,verbatimSymlinks:true}),fs.mkdir(path.join(trial,".mvn"))]);
   await fs.writeFile(path.join(trial,".mvn","maven.config"),"-o\n-Dmaven.repo.local=.bench-m2\n");
   await fs.appendFile(path.join(trial,".git/info/exclude"),"\n.bench-m2/\n.mvn/\n.mana/\n");
+  const readiness=await stockPreflight(trial,process.env);
+  await fs.writeFile(path.join(campaign,model+"-"+(i+1)+arm+".readiness.json"),JSON.stringify(readiness));
+  if(!readiness.ready)throw Error("Readiness failed before provider call. Evidence: "+campaign);
   const evidence=path.join(trial,".mana");await fs.mkdir(evidence);
   const env={...process.env,MANA_BENCH_ARM:arm,MANA_BENCH_MAVEN_CACHE:seed,MANA_BENCH_CLI:path.join(project,"dist/cli/index.js"),MANA_BENCH_RTK:rtk,MANA_HOME:evidence,
     MANA_CONTEXT_ID:path.basename(trial),RTK_DB_PATH:path.join(evidence,"rtk.db"),RTK_RECALL_DB:path.join(evidence,"recall.db")};

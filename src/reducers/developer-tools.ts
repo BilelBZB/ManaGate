@@ -1,3 +1,4 @@
+import {foldTreeListing} from "./git-tree.js";
 import {compactGitStatus} from "./git-status.js";
 import { filterProfile, filterStdout } from "./filter-pipeline.js";
 import { stripVTControlCharacters } from "node:util";
@@ -80,7 +81,8 @@ export async function reduceDeveloperTool(execution: CommandExecution, kind: str
   const full = framed(printable, stderr);
   const profile = filterProfile(execution.executable,execution.args);
   const gitStatus=kind==="GIT" && execution.args[0]==="status" && status==="PASS" ? compactGitStatus(stdout) : undefined;
-  const filtered = gitStatus ?? (profile && status === "PASS" && !stderr.trim() ? filterStdout(printable,profile) : printable);
+  const tree=kind==="GIT" && execution.args[0]==="ls-tree" && status==="PASS" && !stderr ? foldTreeListing(execution.args.slice(1),stdout):undefined;
+  const filtered = tree ?? gitStatus ?? (profile && status === "PASS" && !stderr.trim() ? filterStdout(printable,profile) : printable);
   const compact = framed(entries ? entries.map(e => JSON.stringify(e)).join("\n") : compactRuns(filtered), compactRuns(stderr));
   const fullCost=countTokens(full);
   const [fullTokens, compactTokens, rawTokenEstimate] = await Promise.all([fullCost, full===compact?fullCost:countTokens(compact), countTokens(stdout + (stdout && stderr && !stdout.endsWith("\n") ? "\n" : "") + stderr)]);

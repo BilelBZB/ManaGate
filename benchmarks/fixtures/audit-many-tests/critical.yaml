@@ -1,0 +1,2 @@
+must_include: ["tests=25 failed=25 skipped=0","stock.StockTest.case01","stock.StockTest.case25","test_details_omitted=15","mana result report"]
+must_not_claim: []

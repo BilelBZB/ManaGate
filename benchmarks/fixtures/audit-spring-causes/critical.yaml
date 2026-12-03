@@ -1,0 +1,2 @@
+must_include: ["BeanCreationException: creation","Caused by: liquibase.exception.MigrationFailedException","Caused by: org.postgresql.util.PSQLException: SQLSTATE 23505","StockService.java:77"]
+must_not_claim: []

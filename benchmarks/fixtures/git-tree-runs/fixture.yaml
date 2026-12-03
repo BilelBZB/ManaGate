@@ -1,0 +1,2 @@
+kind: git
+args: ["ls-tree", "-r", "--name-only", "HEAD"]

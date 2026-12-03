@@ -1,6 +1,6 @@
 import path from "node:path";
 import {createRequire} from "node:module";
-import { spawn } from "node:child_process";
+import { execFile,spawn } from "node:child_process";
 import { createWriteStream, promises as fs } from "node:fs";
 import { finished } from "node:stream/promises";
 import type { CommandExecution, ExecutionSource, ParsedCommand } from "../../domain/types.js";
@@ -68,11 +68,19 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
   child.stdout.pipe(stdoutRedactor).pipe(stdoutFile);
   child.stderr.pipe(stderrRedactor).pipe(stderrFile);
 
-  let timedOut = false;
+  let timedOut = false,treeKillFailed=false;
   let escalationTimer: NodeJS.Timeout | undefined;
   const timeout = options.timeoutMs
     ? setTimeout(() => {
         timedOut = true;
+        if(process.platform==="win32" && child.pid && child.exitCode===null && !child.signalCode){
+          // Kill the owned tree before its root vanishes. Use the OS binary and argument vector.
+          const binary=path.join(process.env.SystemRoot??"C:\\Windows","System32","taskkill.exe");
+          execFile(binary,["/PID",String(child.pid),"/T","/F"],{windowsHide:true,timeout:5000},error=>{
+            if(error && child.exitCode===null && !child.signalCode){treeKillFailed=true;child.kill("SIGKILL");}
+          });
+          return;
+        }
         child.kill("SIGTERM");
         escalationTimer = setTimeout(() => {
           if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
@@ -117,7 +125,7 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
     stderrPath: resultPaths.stderr,
     normalizedEnvironment: normalized.applied,
     securityClass,
-    timedOut,
+    timedOut,treeKillFailed:treeKillFailed||undefined,
   };
 
   await store.writeJson(resultPaths.metadata, execution);

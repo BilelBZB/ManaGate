@@ -1,5 +1,7 @@
 # Intégrations vérifiables
 
+Pour le jalon suivant le commit `61084e2`, consulter la [matrice de parité par mécanisme et par corpus](PARITE_ALPHA.md). Les lignes ci-dessous retracent les intégrations initiales.
+
 Les SHA complets et les tailles des blobs sont dans `references/upstream/snapshots/<source>/.mana-import-manifest.json`. Les neuf révisions figurent dans `references/upstream/sources.lock.json`. La commande `npm run upstream:verify` vérifie les empreintes des copies locales.
 
 | Source | Fichiers sélectionnés | Usage dans Mana | Vérification et limite |

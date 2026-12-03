@@ -21,6 +21,7 @@ export interface ParsedCommand {
 
 /** Metadata captured for an executed child process. */
 export interface CommandExecution {
+  readonly treeKillFailed?:boolean;
   readonly consumerId?:string;
   readonly captureOrigin?: "client";
   readonly id: string;
@@ -53,6 +54,7 @@ export interface ManaResult {
   readonly lossy: boolean;
   readonly retrievable: boolean;
   readonly rawStreams?:{stdout:string;stderr:string};
+  readonly integrity?: {facts:string;structured:boolean;uncertain:boolean;reportHashes:string[];indexHash?:string};
   readonly reducerMs?: number;
   readonly observationVersion?: 2;
   readonly delivery?: import("../core/context/delivery.js").DeliveryInfo;

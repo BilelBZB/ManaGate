@@ -17,19 +17,13 @@ import { countTokens } from "../src/core/metrics/tokenizer.js";
 import { nativeHook } from "../src/core/context/native-hook.js";
 import { parse } from "smol-toml";
 import {
-  filterProfile,
+  filterProfile,filteredBody,type Profile,
   filterStdout,
 } from "../src/reducers/filter-pipeline.js";
 
 test("pinned RTK TOML examples run through Mana's internal filter pipeline", async () => {
-  for (const name of [
-    "make",
-    "gcc",
-    "markdownlint",
-    "nx",
-    "oxlint",
-    "spring-boot",
-  ]) {
+  for(const file of (await fs.readdir("references/upstream/snapshots/rtk/src/filters")).filter(f=>f.endsWith(".toml"))){
+    const name=file.slice(0,-5) as Profile;
     const raw = await fs.readFile(
       "references/upstream/snapshots/rtk/src/filters/" + name + ".toml",
       "utf8",
@@ -42,11 +36,17 @@ test("pinned RTK TOML examples run through Mana's internal filter pipeline", asy
     )[name]!;
     for (const f of fixtures)
       assert.equal(
-        filterStdout(f.input, filterProfile(name, [])!),
+        filteredBody(f.input,name).trimEnd(),
         f.expected.trimEnd(),
         name + " " + f.name,
       );
   }
+});
+test("command routing and protected fallbacks retain a late error after an RTK success marker",()=>{
+  assert.equal(filterProfile("brew",["list"]),undefined);
+  assert.equal(filterProfile("brew",["upgrade","sample"]),"brew-install");
+  assert.equal(filterProfile("pnpm.cmd",["nx","build"]),"nx");
+  assert.match(filterStdout("already installed\nERROR E412: corrupted manifest","brew-install"),/E412/);
 });
 test("lossless Unicode deltas validate both stream boundaries and target digest", () => {
   const base = {
@@ -98,7 +98,9 @@ test("context chooses references and deltas, BM25 and repeated recall consume me
     const first = await run(raw),
       next = await run(raw),
       changed = await run(raw.replace("build 230", "build unusual"));
-    assert.equal(first.delivery?.mode, "reference");
+    assert.ok(first.delivery?.mode==="reference" || first.delivery?.mode==="pack");
+    assert.ok(first.text.includes("mana result show "+first.resultId));
+    assert.ok(first.text.includes(first.delivery.rawSha256));
     assert.equal(next.delivery?.mode, "unchanged");
     assert.equal(changed.delivery?.mode, "delta");
     const hits = await searchEvidence(store, sid, changed.resultId, "unusual");

@@ -21,7 +21,7 @@ for(const profile of ["developer","context","full"]){
         if(reply.isError || !reply.content[0]?.text)throw Error("Lookup failed: "+kind);
       }
     }
-    rows.push({profile,tools:tools.map(t=>t.name),schemaTokens:await countTokens(JSON.stringify(tools))});
+    rows.push({experiment:{context:"M-min",developer:"M-dev",full:"M-full"}[profile],profile,tools:tools.map(t=>t.name),schemaTokens:await countTokens(JSON.stringify(tools))});
   }finally{await c.close();}
 }
 console.log(JSON.stringify({scope:"serialized tools/list array",tokenizer:"o200k_base",rows},null,2));

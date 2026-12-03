@@ -28,15 +28,24 @@ const paths=Array.from({length:120},(_,i)=>"generated-"+String(i).padStart(3,"0"
 for(const name of paths)await fs.writeFile(path.join(cwd,name),"select 1;\n");
 const gitArgs=["status","--untracked-files=all"];
 const cli=path.join(project,"dist","cli","index.js");
-const gate=text=>({modifiedPath:text.includes("Invoice.java"),lastUntracked:text.includes(paths.at(-1)),visibleUntracked:paths.filter(name=>text.includes(name)).length});
+function gate(text){
+  const recovered=new Set(paths.filter(name=>text.includes(name)));
+  for(const match of text.matchAll(/generated-(\d{3})\.sql \.\. generated-(\d{3})\.sql \(step 1, (\d+) paths\)/g)){
+    const begin=Number(match[1]),end=Number(match[2]);
+    if(end-begin+1!==Number(match[3]))throw Error("Invalid reported range");
+    for(let i=begin;i<=end;i++)recovered.add("generated-"+String(i).padStart(3,"0")+".sql");
+  }
+  return {modifiedPath:text.includes("Invoice.java"),lastUntracked:text.includes(paths.at(-1)),visibleUntracked:paths.filter(name=>text.includes(name)).length,reconstructedUntracked:recovered.size,complete:paths.every(p=>recovered.has(p))};
+}
 const version=call(rtk,["--version"]).text.trim();
+const mode=process.argv.includes("--minimal")?"reduce":"run";
 const rows=[];
 for(const order of [["native","rtk","mana"],["rtk","mana","native"],["mana","native","rtk"]]){
   for(const arm of order){
-    const r=arm==="native"?call("git",gitArgs):arm==="rtk"?call(rtk,["git",...gitArgs]):call(process.execPath,[cli,"run","--","git",...gitArgs]);
+    const r=arm==="native"?call("git",gitArgs):arm==="rtk"?call(rtk,["git",...gitArgs]):call(process.execPath,[cli,mode,"--","git",...gitArgs]);
     rows.push({arm,ms:r.ms,stdoutTokens:await countTokens(r.text),stderrTokens:await countTokens(r.stderr),...gate(r.text)});
   }
 }
-const recall=call(process.execPath,[cli,"recall","last","--grep",paths.at(-1)]);
-console.log(JSON.stringify({version,command:["git",...gitArgs],tokenizer:"o200k_base",scope:"completed command output; three repetitions of unchanged status",rows,
-  targetedRecall:{tokens:await countTokens(recall.text),lastUntracked:recall.text.includes(paths.at(-1))}},null,2));
+const recall=call(process.execPath,[cli,"recall","last","--grep",paths[60]]);
+console.log(JSON.stringify({version,mode,command:["git",...gitArgs],tokenizer:"o200k_base",scope:"completed command output; three repetitions of unchanged status",rows,
+  targetedRecall:{tokens:await countTokens(recall.text),interiorPath:recall.text.includes(paths[60])}},null,2));

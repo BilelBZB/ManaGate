@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import os from "node:os";
 import path from "node:path";
 import { parse } from "yaml";
+import {XMLParser} from "fast-xml-parser";
 import type { CommandExecution } from "../src/domain/types.js";
 import { reduceMaven } from "../src/reducers/maven/reducer.js";
 import { reduceLiquibase } from "../src/reducers/liquibase/reducer.js";
@@ -87,7 +88,13 @@ async function collectWorkspaceEvidence(directory: string): Promise<string> {
     for (const entry of entries) {
       const full = path.join(current, entry.name);
       if (entry.isDirectory()) await walk(full);
-      else evidence += `\n${await fs.readFile(full, "utf8").catch(() => "")}`;
+      else {
+        const source=await fs.readFile(full,"utf8").catch(()=>"");evidence+="\n"+source;
+        if(entry.name.endsWith(".xml")){
+          const parsed=new XMLParser({ignoreAttributes:false}).parse(source).testsuite?.testcase??[];
+          for(const c of Array.isArray(parsed)?parsed:[parsed])if(c["@_classname"]&&c["@_name"])evidence+="\n"+c["@_classname"]+"."+c["@_name"];
+        }
+      }
     }
   }
   await walk(directory);

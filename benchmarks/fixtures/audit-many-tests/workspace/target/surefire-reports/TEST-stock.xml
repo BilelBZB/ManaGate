@@ -1,0 +1,27 @@
+<testsuite tests="25" failures="25" errors="0" skipped="0">
+<testcase classname="stock.StockTest" name="case01"><failure type="AssertionError" message="failure 1">expected 1</failure></testcase>
+<testcase classname="stock.StockTest" name="case02"><failure type="AssertionError" message="failure 2">expected 2</failure></testcase>
+<testcase classname="stock.StockTest" name="case03"><failure type="AssertionError" message="failure 3">expected 3</failure></testcase>
+<testcase classname="stock.StockTest" name="case04"><failure type="AssertionError" message="failure 4">expected 4</failure></testcase>
+<testcase classname="stock.StockTest" name="case05"><failure type="AssertionError" message="failure 5">expected 5</failure></testcase>
+<testcase classname="stock.StockTest" name="case06"><failure type="AssertionError" message="failure 6">expected 6</failure></testcase>
+<testcase classname="stock.StockTest" name="case07"><failure type="AssertionError" message="failure 7">expected 7</failure></testcase>
+<testcase classname="stock.StockTest" name="case08"><failure type="AssertionError" message="failure 8">expected 8</failure></testcase>
+<testcase classname="stock.StockTest" name="case09"><failure type="AssertionError" message="failure 9">expected 9</failure></testcase>
+<testcase classname="stock.StockTest" name="case10"><failure type="AssertionError" message="failure 10">expected 10</failure></testcase>
+<testcase classname="stock.StockTest" name="case11"><failure type="AssertionError" message="failure 11">expected 11</failure></testcase>
+<testcase classname="stock.StockTest" name="case12"><failure type="AssertionError" message="failure 12">expected 12</failure></testcase>
+<testcase classname="stock.StockTest" name="case13"><failure type="AssertionError" message="failure 13">expected 13</failure></testcase>
+<testcase classname="stock.StockTest" name="case14"><failure type="AssertionError" message="failure 14">expected 14</failure></testcase>
+<testcase classname="stock.StockTest" name="case15"><failure type="AssertionError" message="failure 15">expected 15</failure></testcase>
+<testcase classname="stock.StockTest" name="case16"><failure type="AssertionError" message="failure 16">expected 16</failure></testcase>
+<testcase classname="stock.StockTest" name="case17"><failure type="AssertionError" message="failure 17">expected 17</failure></testcase>
+<testcase classname="stock.StockTest" name="case18"><failure type="AssertionError" message="failure 18">expected 18</failure></testcase>
+<testcase classname="stock.StockTest" name="case19"><failure type="AssertionError" message="failure 19">expected 19</failure></testcase>
+<testcase classname="stock.StockTest" name="case20"><failure type="AssertionError" message="failure 20">expected 20</failure></testcase>
+<testcase classname="stock.StockTest" name="case21"><failure type="AssertionError" message="failure 21">expected 21</failure></testcase>
+<testcase classname="stock.StockTest" name="case22"><failure type="AssertionError" message="failure 22">expected 22</failure></testcase>
+<testcase classname="stock.StockTest" name="case23"><failure type="AssertionError" message="failure 23">expected 23</failure></testcase>
+<testcase classname="stock.StockTest" name="case24"><failure type="AssertionError" message="failure 24">expected 24</failure></testcase>
+<testcase classname="stock.StockTest" name="case25"><failure type="AssertionError" message="failure 25">expected 25</failure></testcase>
+</testsuite>

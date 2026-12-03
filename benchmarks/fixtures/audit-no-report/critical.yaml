@@ -1,0 +1,2 @@
+must_include: ["process_exit=0","build=PASS","test_status=UNVERIFIED"]
+must_not_claim: ["test_status=PASS"]

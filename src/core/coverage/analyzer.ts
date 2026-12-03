@@ -1,3 +1,4 @@
+import {ExecCoverage} from "../metrics/exec-usage.js";
 import { createReadStream, promises as fs } from "node:fs";
 import {developerTool} from "../../reducers/developer-tools.js";
 import path from "node:path";
@@ -29,14 +30,15 @@ function callKind(name: unknown, args: unknown): "mana" | "shell" | undefined {
   const params = object(typeof args === "string" ? JSON.parse(args) : args);
   const command = params.cmd ?? params.command;
   const first = Array.isArray(command) ? command[0] : command;
-  return typeof first === "string" && /^\s*mana(?:\.cmd|\.exe)?\s+run(?:\s|$)/i.test(first)
-    ? "mana" : Array.isArray(command) && first === "mana" && command[1] === "run" ? "mana" : "shell";
+  return typeof first === "string" && /^\s*mana(?:\.cmd|\.exe)?\s+(?:run|reduce)(?:\s|$)/i.test(first)
+    ? "mana" : Array.isArray(command) && first === "mana" && ["run","reduce"].includes(command[1]) ? "mana" : "shell";
 }
 
 /** Count command-tool invocations without storing transcript content. */
 export async function analyzeCoverage(provider: CoverageProvider, input: string) {
+  const exec=new ExecCoverage();
   const missed = new Map<string,number>();
-  let otherShellCalls = 0;
+  let otherShellCalls = 0, explicitExecMana = 0;
   let files = 0, manaCalls = 0, directShellCalls = 0;
   for await (const file of transcriptFiles(input)) {
     files++;
@@ -46,7 +48,12 @@ export async function analyzeCoverage(provider: CoverageProvider, input: string)
       for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
         lineNumber++;
         if (!line.trim()) continue;
-        const row = object(JSON.parse(line));
+        const row = object(JSON.parse(line.replace(/^\uFEFF/,"")));
+        if(provider==="codex"&&row.type==="item.completed"){
+          const item=object(row.item);await exec.observe(item);
+          if(item.type==="command_execution" && typeof item.command==="string" && /^\s*mana(?:\.cmd|\.exe)?\s+(?:run|reduce)\s/.test(item.command))explicitExecMana++;
+          if(item.type==="mcp_tool_call" && item.tool==="mana_run" && item.server==="mana")manaCalls++;
+        }
         const payload = object(row.payload);
         const content = object(row.message).content;
         const calls = provider === "claude" && row.type === "assistant" && Array.isArray(content)
@@ -73,7 +80,8 @@ export async function analyzeCoverage(provider: CoverageProvider, input: string)
       throw error;
     } finally { stream.destroy(); }
   }
+  directShellCalls+=exec.shell-explicitExecMana;manaCalls+=explicitExecMana;
   const totalCommandCalls = manaCalls + directShellCalls;
-  return { provider, opportunities:Object.fromEntries([...missed].sort((a,b)=>b[1]-a[1])), otherShellCalls, transcriptFiles: files, manaCalls, directShellCalls, totalCommandCalls,
+  return { provider,execCoverage:exec.shell||exec.mcp?exec.summary():undefined, opportunities:Object.fromEntries([...missed].sort((a,b)=>b[1]-a[1])), otherShellCalls, transcriptFiles: files, manaCalls, directShellCalls, totalCommandCalls,
     coveragePercent: totalCommandCalls ? Math.round(1000 * manaCalls / totalCommandCalls) / 10 : 0 };
 }

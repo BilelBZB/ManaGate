@@ -111,7 +111,8 @@ export class SessionStateStore {
       const text=header ? header+"\n"+chosen.text : chosen.text;
       const tokens=header?await countTokens(text):chosen.cost;
       const delivery={mode:chosen.mode,rawSha256:anchor.raw,base:chosen.base,budget:chosen.budget,tokens,
-        headerTokens:tokens-chosen.cost,fullTokens:chosen.fullTokens};
+        headerTokens:tokens-chosen.cost,fullTokens:chosen.fullTokens,
+        representationPreserved:result.integrity?(await import("../coverage/integrity.js")).preservesIntegrity(result,text):undefined};
       await timed("disk.reduced",()=>store.writeJson(store.paths(result.sessionId,result.resultId).reduced,{...result,delivery}));
       await this.writeStored({...state,lastBuild:build,deliveredState:signature,
         revision:state.revision+(result.kind==="MAVEN"?1:0),observations:[{...anchor,presented:chosen.mode!=="raw"},...history].slice(0,128)});

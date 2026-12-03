@@ -1,3 +1,4 @@
+import {spawnSync} from "node:child_process";
 import assert from "node:assert/strict";
 import { promises as fs } from "node:fs";
 import os from "node:os";
@@ -6,7 +7,7 @@ import test from "node:test";
 import { ManaMcpService } from "../src/mcp/handlers.js";
 import { ResultStore } from "../src/core/storage/store.js";
 
-const hasRg = process.platform !== "win32";
+const hasRg = spawnSync("rg",["--version"],{windowsHide:true,timeout:5000,stdio:"ignore"}).status===0;
 
 test("MCP service refuses destructive commands before execution", async () => {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "mana-mcp-home-"));

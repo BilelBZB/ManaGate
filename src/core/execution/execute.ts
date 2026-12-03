@@ -42,6 +42,7 @@ export async function executeManaCommand(command: ParsedCommand, options: Execut
   let prepared = command;
   if (isMaven(prepared)) prepared = prepareMaven(prepared);
 
+  const reports=isMaven(prepared)?await (await import("../../reducers/maven/reports.js")).reportFiles(prepared.cwd):undefined;
   const execution = await runCommand(prepared, {
     sessionId: options.sessionId,
     source: options.source,
@@ -49,17 +50,17 @@ export async function executeManaCommand(command: ParsedCommand, options: Execut
     store,
   });
 
-  const result=await reduceExecution(execution,store);
+  const result=await reduceExecution(execution,store,reports);
   return { result, exitCode: execution.exitCode, passthrough: false };
 }
 
 /** Reduce completed redacted evidence without launching a process. */
-export async function reduceExecution(execution:CommandExecution, store:ResultStore) {
+export async function reduceExecution(execution:CommandExecution, store:ResultStore,reports?:Awaited<ReturnType<typeof import("../../reducers/maven/reports.js").reportFiles>>) {
   const prepared=execution;
   const reducerStarted = performance.now();
   const tool = developerTool(prepared);
   const baseReduced = isMaven(prepared)
-    ? await (await import("../../reducers/maven/reducer.js")).reduceMaven(execution)
+    ? await (await import("../../reducers/maven/reducer.js")).reduceMaven(execution,reports)
     : isLiquibase(prepared) ? await reduceLiquibase(execution)
     : tool ? await reduceDeveloperTool(execution, tool) : await reduceGeneric(execution);
   const reduced: ManaResult = {

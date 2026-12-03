@@ -244,3 +244,5 @@ Commencer avec [la mission Markdown d’exemple](docs/bridge-example.md) et [le 
 [Commandes Mana, moteur de contexte, hooks et preuves](docs/reprise/CONTEXT_2026-12-03.md) · [Recette interactive Java/Spring, Angular et PostgreSQL A–F](docs/reprise/BENCHMARK_AF.md)
 
 [Activation Windows, limites des hooks et résultats du pilote adaptatif A/B/E](docs/reprise/ADAPTIVE_WINDOWS.md)
+
+[Parité mesurée, écarts des moteurs et parcours minimal de l’alpha](docs/reprise/PARITE_ALPHA.md) · [Correctifs Maven et recette de stabilisation](docs/reprise/STABILISATION_ALPHA.md)

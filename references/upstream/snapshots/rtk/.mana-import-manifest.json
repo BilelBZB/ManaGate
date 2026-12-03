@@ -83,9 +83,99 @@
       "name": "src/discover/rules.rs"
     },
     {
+      "sha": "6294379d7649259645f9420901e27a179151e11a",
+      "size": 1696,
+      "name": "src/filters/ansible-playbook.toml"
+    },
+    {
+      "sha": "0826cdb29d94a5bb3efe4693c43fa1048fa3226b",
+      "size": 1621,
+      "name": "src/filters/basedpyright.toml"
+    },
+    {
+      "sha": "800f778f5269c2444ef46f4678a0ba0c9eb7a3cd",
+      "size": 1598,
+      "name": "src/filters/biome.toml"
+    },
+    {
+      "sha": "3c8893bcecd5a172a3995cbe7d9dd437d883b877",
+      "size": 1106,
+      "name": "src/filters/brew-install.toml"
+    },
+    {
+      "sha": "80e074862234c28188e54c49b8a9169fab08ca60",
+      "size": 1606,
+      "name": "src/filters/bundle-install.toml"
+    },
+    {
+      "sha": "84d42de705f5aeac58111a8f3a65008df1af59b0",
+      "size": 1225,
+      "name": "src/filters/composer-install.toml"
+    },
+    {
+      "sha": "f2edf1eb0a4a1e0fa3d28ea84fa0adeb81f48edc",
+      "size": 545,
+      "name": "src/filters/df.toml"
+    },
+    {
+      "sha": "46d9beb97e32924a7b4a820b32fab0c1da795165",
+      "size": 1855,
+      "name": "src/filters/dotnet-build.toml"
+    },
+    {
+      "sha": "378927d720c255f7715766d1d080323e5cd5306d",
+      "size": 385,
+      "name": "src/filters/du.toml"
+    },
+    {
+      "sha": "f2107cf4e96793ae86b605d3c2e41d4c96e01b2d",
+      "size": 563,
+      "name": "src/filters/fail2ban-client.toml"
+    },
+    {
       "sha": "cf5f9837ac6892928407b4d237f0359ba981b445",
       "size": 1363,
       "name": "src/filters/gcc.toml"
+    },
+    {
+      "sha": "275d7c3ac75dbe03e770f110ea755be7f0ace759",
+      "size": 577,
+      "name": "src/filters/gcloud.toml"
+    },
+    {
+      "sha": "141a9bec8b91f4744e09aecafd7483440596e8a4",
+      "size": 802,
+      "name": "src/filters/hadolint.toml"
+    },
+    {
+      "sha": "790ddd3ec5f8c78af4e64780d56157f0affb8478",
+      "size": 2089,
+      "name": "src/filters/helm.toml"
+    },
+    {
+      "sha": "95f417d321c35e84e3319c4ea5694b128127ed79",
+      "size": 1020,
+      "name": "src/filters/iptables.toml"
+    },
+    {
+      "sha": "9de5ad3ba5fc75c4773197acb7888f54a548266f",
+      "size": 808,
+      "name": "src/filters/jira.toml"
+    },
+    {
+      "sha": "63b9dfc4199c20622ae5c7d2c765ad1f8874cd7b",
+      "size": 897,
+      "name": "src/filters/jj.toml"
+    },
+    {
+      "sha": "49f68ab0b9b1122ee4a8eeff686790bd198f16ac",
+      "size": 448,
+      "name": "src/filters/jq.toml"
+    },
+    {
+      "sha": "31e58a5425110aebf635712856ea3598bd0c002c",
+      "size": 703,
+      "name": "src/filters/just.toml"
     },
     {
       "sha": "12d068f3fd7f7180245312766e9ecf94dbe0f120",
@@ -103,9 +193,29 @@
       "name": "src/filters/markdownlint.toml"
     },
     {
+      "sha": "7223d12b30905a1a187a9324f7938e0995086db7",
+      "size": 1087,
+      "name": "src/filters/mise.toml"
+    },
+    {
+      "sha": "14072f68d0517202c99fc770152d62f0a56f9fc8",
+      "size": 656,
+      "name": "src/filters/mix-compile.toml"
+    },
+    {
+      "sha": "460e23a9c65c815c60ed2382e6c422017eb3abac",
+      "size": 393,
+      "name": "src/filters/mix-format.toml"
+    },
+    {
       "sha": "d42dfb76e71319ab2b93ad54ae07314708770299",
       "size": 1120,
       "name": "src/filters/nx.toml"
+    },
+    {
+      "sha": "e325ec948811e58684d9083d34551dbac6f496b1",
+      "size": 678,
+      "name": "src/filters/ollama.toml"
     },
     {
       "sha": "74326cacefc3e7be5f2063ef2dfa7001307a5869",
@@ -113,9 +223,179 @@
       "name": "src/filters/oxlint.toml"
     },
     {
+      "sha": "793b12141fb548959d6d7c48137b89340d0ffc4c",
+      "size": 2142,
+      "name": "src/filters/ping.toml"
+    },
+    {
+      "sha": "54d2471ff07611c548edd5f156b75c567e845ebc",
+      "size": 1198,
+      "name": "src/filters/pio-run.toml"
+    },
+    {
+      "sha": "bceb4dd6b422b938a37547fa1f24382cab049394",
+      "size": 1317,
+      "name": "src/filters/poetry-install.toml"
+    },
+    {
+      "sha": "04fcc33116cb0adde32d1c5d0c03a152d9e96f39",
+      "size": 1682,
+      "name": "src/filters/pre-commit.toml"
+    },
+    {
+      "sha": "685ef9330c4ecae27f8f3a427d26abc16db36319",
+      "size": 520,
+      "name": "src/filters/ps.toml"
+    },
+    {
+      "sha": "1052c0ff6623c4271d6bb1d16936b4bbbddcbee8",
+      "size": 1624,
+      "name": "src/filters/pulumi-destroy.toml"
+    },
+    {
+      "sha": "dc1d769794c146d9b8d9a8b78af641191c977fed",
+      "size": 1608,
+      "name": "src/filters/pulumi-preview.toml"
+    },
+    {
+      "sha": "c5dffa629534fa5faaf2209d0555256878a2da26",
+      "size": 1449,
+      "name": "src/filters/pulumi-refresh.toml"
+    },
+    {
+      "sha": "27850fed3304677e53267198e32d565ee4f3a4d7",
+      "size": 1481,
+      "name": "src/filters/pulumi-stack.toml"
+    },
+    {
+      "sha": "280e8c29c67e3ff4021097aef164a824ab913824",
+      "size": 1584,
+      "name": "src/filters/pulumi-up.toml"
+    },
+    {
+      "sha": "e8520d4b7a56137a2a5093b446c102751fde46d5",
+      "size": 901,
+      "name": "src/filters/quarto-render.toml"
+    },
+    {
+      "sha": "5670c08deb267fd979e678f56c398da1f39d3a58",
+      "size": 1395,
+      "name": "src/filters/rsync.toml"
+    },
+    {
+      "sha": "108213588f927ce42e62cb713021cef4266f9099",
+      "size": 758,
+      "name": "src/filters/shellcheck.toml"
+    },
+    {
+      "sha": "1eb016cb696e6192a490588a16c9b813d4b3927a",
+      "size": 819,
+      "name": "src/filters/shopify-theme.toml"
+    },
+    {
+      "sha": "2da7417917696deeaeda05b2d663e33d29cef92d",
+      "size": 1207,
+      "name": "src/filters/skopeo.toml"
+    },
+    {
+      "sha": "34c513293214a72e88404ec79210c1e5b7c83cb3",
+      "size": 411,
+      "name": "src/filters/sops.toml"
+    },
+    {
       "sha": "e4770a23939c711a406fd1d9811e9498fbb58ede",
       "size": 1747,
       "name": "src/filters/spring-boot.toml"
+    },
+    {
+      "sha": "71c953fd32f4e65825215fdc5728bb98e4d46d29",
+      "size": 1246,
+      "name": "src/filters/ssh.toml"
+    },
+    {
+      "sha": "8c240c05b2b7ea6e7e08c0279438b5e1b6e68113",
+      "size": 1761,
+      "name": "src/filters/stat.toml"
+    },
+    {
+      "sha": "fb866e5f6190e8caa066b7f6efa2a81a206fd85d",
+      "size": 1306,
+      "name": "src/filters/swift-build.toml"
+    },
+    {
+      "sha": "4a8a084481373dda8d26b778c0f1264ae2b2c211",
+      "size": 1516,
+      "name": "src/filters/systemctl-status.toml"
+    },
+    {
+      "sha": "31868fc0644fb754398dc5002a5f4895d76262b0",
+      "size": 914,
+      "name": "src/filters/task.toml"
+    },
+    {
+      "sha": "7ee22f35f5474003c68b66bc7a2e669192c7a0bf",
+      "size": 1215,
+      "name": "src/filters/terraform-plan.toml"
+    },
+    {
+      "sha": "bfb78d9c0c87e939d55fe5d3e4ee995b8c2d5ea0",
+      "size": 413,
+      "name": "src/filters/tofu-fmt.toml"
+    },
+    {
+      "sha": "d983d94e99a3610c0fdf1247a53d5950e5fc1764",
+      "size": 950,
+      "name": "src/filters/tofu-init.toml"
+    },
+    {
+      "sha": "72310e7848cfc45504231a71faa8f6fdb3c63bd9",
+      "size": 1187,
+      "name": "src/filters/tofu-plan.toml"
+    },
+    {
+      "sha": "f6aaed86a0ab22e7767cf459a7a243a60b5c663c",
+      "size": 626,
+      "name": "src/filters/tofu-validate.toml"
+    },
+    {
+      "sha": "2baf5b4da2cf48201c2cd518b10cc00328a57522",
+      "size": 961,
+      "name": "src/filters/trunk-build.toml"
+    },
+    {
+      "sha": "c5a09acf014aef596c17cbb083a3fbdfcdcfb1ce",
+      "size": 1077,
+      "name": "src/filters/turbo.toml"
+    },
+    {
+      "sha": "689fde92cafbbb317613998a4f3f38b6943b62d9",
+      "size": 1124,
+      "name": "src/filters/ty.toml"
+    },
+    {
+      "sha": "b9eee32ebac872304df79ef682c32aeb9dc3b410",
+      "size": 1077,
+      "name": "src/filters/uv-sync.toml"
+    },
+    {
+      "sha": "f959de9f5a4d3dfb505349efb24401f34673d9c0",
+      "size": 3396,
+      "name": "src/filters/xcodebuild.toml"
+    },
+    {
+      "sha": "f2cd3d1a29223e368a9f5b3e2c4bac22e2647147",
+      "size": 733,
+      "name": "src/filters/yadm.toml"
+    },
+    {
+      "sha": "8a33d516d54f288c213038f06e2cda92b7ef27be",
+      "size": 834,
+      "name": "src/filters/yamllint.toml"
+    },
+    {
+      "sha": "54c6dd9ca6c99009f8554597ab168874c351eb1c",
+      "size": 26211,
+      "name": "tests/fixtures/git/ls_tree_name_only_raw.txt"
     },
     {
       "sha": "c440043912a86326f8be734c3740611d8795df86",

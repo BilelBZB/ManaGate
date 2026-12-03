@@ -14,6 +14,7 @@ import { tableCandidates } from "./codec.js";
 import { noveltyPreview } from "./novelty.js";
 import { scanSignals } from "./signals.js";
 
+import {preservesIntegrity} from "../coverage/integrity.js";
 import {neededSupplement} from "./diagnostic-policy.js";
 import {tryRepresentation} from "./engine-cost.js";
 import {timed,recordTime} from "../metrics/profile.js";
@@ -46,6 +47,7 @@ export interface DeliveryInfo {
   budget: number;
   tokens: number;
   headerTokens: number;
+  representationPreserved?:boolean;
   fullTokens: number;
 }
 
@@ -81,7 +83,7 @@ export async function makeAnchor(
         execution.exitCode,
         execution.signal,
         execution.timedOut,
-        semanticText,
+        semanticText,result.integrity?.reportHashes,
       ]),
     ),
     at: Date.now(),
@@ -127,12 +129,19 @@ export async function chooseDelivery(
     " result=" +
     anchor.id;
   const bucket=result.kind+":"+Math.floor(Math.log2(1+result.rawTokenEstimate));
+  const minimal=process.env.MANA_CONTEXT_MODE==="minimal";
+  if(minimal){
+    const {minimalDelivery}=await import("./minimal.js");
+    const streams=await minimalDelivery(result,execution);
+    if(streams)return {text:streams.stdout+(streams.stdout&&streams.stderr&&!streams.stdout.endsWith("\n")?"\n":"")+streams.stderr,mode:"raw" as DeliveryMode,base,budget,fullTokens,cost:result.rawTokenEstimate,rawStreams:streams};
+  }
   let score=cost;
   const offer = async (
     candidate: string,
     kind: DeliveryMode,
     baseId?: string,
   ) => {
+    if(!preservesIntegrity(result,candidate))return;
     const tokens = await timed("candidate."+kind,()=>countTokens(candidate));
     const retrievalPenalty=kind==="reference" || kind==="pack" ? Math.min(fullTokens,256)*(relevant?0.65:0.20) : kind==="delta"?8:0;
     if (tokens+retrievalPenalty < score) {
@@ -181,7 +190,7 @@ export async function chooseDelivery(
       )
         .then(() => true)
         .catch(() => false));
-    if (equal && available && result.status==="PASS" && !result.diagnostics?.length && !(await scanSignals(paths,"",0,1)).total) {
+    if (!minimal && equal && available && result.status==="PASS" && !result.diagnostics?.length && !(await scanSignals(paths,"",0,1)).total) {
       await offer(
         lead + " unchanged=" + equal.id + " sha256=" + anchor.raw,
         "unchanged",
@@ -207,7 +216,7 @@ export async function chooseDelivery(
       // A client may supply a completed text result without a numeric exit code.
       // Its reference keeps UNKNOWN explicit and both redacted streams remain retrievable.
       const clientStatusUnknown=result.status==="UNKNOWN" && execution.captureOrigin==="client" && execution.exitCode===null && !execution.timedOut && !execution.signal;
-      const critical =
+      const critical = result.integrity?.structured || result.integrity?.uncertain ||
         inventory.total > 0 ||
         (result.status !== "PASS" && !clientStatusUnknown) ||
         !!result.diagnostics?.length;
@@ -226,9 +235,9 @@ export async function chooseDelivery(
         }
         if(firstFrameworkFrame && ![...diagnosticLines].some(line=>/^at /.test(line)))diagnosticLines.add(firstFrameworkFrame);
         if(!execution.timedOut && !execution.signal && execution.exitCode!==null && result.kind==="MAVEN" && result.text.includes("structured_reports=none_fresh") && diagnosticLines.size){
-          await offer([lead,"structured_reports=none_fresh",...diagnosticLines].join("\n"),"diagnostics");
+          await offer([lead,result.integrity?.facts,"structured_reports=none_fresh",...result.text.split("\n").filter(s=>/^(reports_|suites_partial=|diagnostics_total=)/.test(s)),...diagnosticLines].filter(Boolean).join("\n"),"diagnostics");
         }
-      } else {
+      } else if(!minimal) {
         if (
           result.kind !== "MAVEN" &&
           result.kind !== "LIQUIBASE" &&

@@ -1,0 +1,59 @@
+{
+    "scope":  "Windows process only, excluding descendants. Sampling period 5 ms, CPU and peak are lower bounds.",
+    "rows":  [
+                 {
+                     "arm":  "native",
+                     "wallMs":  237,
+                     "sampledPeakWorkingSetBytes":  7614464,
+                     "sampledCpuMs":  46.875
+                 },
+                 {
+                     "arm":  "rtk",
+                     "wallMs":  381,
+                     "sampledPeakWorkingSetBytes":  12566528,
+                     "sampledCpuMs":  109.375
+                 },
+                 {
+                     "arm":  "mana",
+                     "wallMs":  918,
+                     "sampledPeakWorkingSetBytes":  98787328,
+                     "sampledCpuMs":  578.125
+                 },
+                 {
+                     "arm":  "rtk",
+                     "wallMs":  328,
+                     "sampledPeakWorkingSetBytes":  12496896,
+                     "sampledCpuMs":  62.5
+                 },
+                 {
+                     "arm":  "mana",
+                     "wallMs":  811,
+                     "sampledPeakWorkingSetBytes":  98697216,
+                     "sampledCpuMs":  546.875
+                 },
+                 {
+                     "arm":  "native",
+                     "wallMs":  219,
+                     "sampledPeakWorkingSetBytes":  7004160,
+                     "sampledCpuMs":  31.25
+                 },
+                 {
+                     "arm":  "mana",
+                     "wallMs":  673,
+                     "sampledPeakWorkingSetBytes":  98934784,
+                     "sampledCpuMs":  500
+                 },
+                 {
+                     "arm":  "native",
+                     "wallMs":  182,
+                     "sampledPeakWorkingSetBytes":  7004160,
+                     "sampledCpuMs":  46.875
+                 },
+                 {
+                     "arm":  "rtk",
+                     "wallMs":  329,
+                     "sampledPeakWorkingSetBytes":  12574720,
+                     "sampledCpuMs":  125
+                 }
+             ]
+}

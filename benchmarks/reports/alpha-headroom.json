@@ -1,0 +1,127 @@
+{
+  "reference": "fd5e1f5c83481216073d89bcfcda3e2d152fa6dc",
+  "function": "compute_optimal_k, default parameters",
+  "scope": "keep count on synthetic ordered lines",
+  "rows": [
+    {
+      "n": 0,
+      "reference": 0,
+      "mana": 0
+    },
+    {
+      "n": 1,
+      "reference": 1,
+      "mana": 1
+    },
+    {
+      "n": 2,
+      "reference": 2,
+      "mana": 2
+    },
+    {
+      "n": 20,
+      "reference": 3,
+      "mana": 3
+    },
+    {
+      "n": 8,
+      "reference": 8,
+      "mana": 8
+    },
+    {
+      "n": 8,
+      "reference": 8,
+      "mana": 8
+    },
+    {
+      "n": 8,
+      "reference": 8,
+      "mana": 8
+    },
+    {
+      "n": 8,
+      "reference": 8,
+      "mana": 8
+    },
+    {
+      "n": 9,
+      "reference": 3,
+      "mana": 3
+    },
+    {
+      "n": 9,
+      "reference": 3,
+      "mana": 3
+    },
+    {
+      "n": 9,
+      "reference": 8,
+      "mana": 8
+    },
+    {
+      "n": 9,
+      "reference": 9,
+      "mana": 9
+    },
+    {
+      "n": 16,
+      "reference": 3,
+      "mana": 3
+    },
+    {
+      "n": 16,
+      "reference": 3,
+      "mana": 3
+    },
+    {
+      "n": 16,
+      "reference": 13,
+      "mana": 13
+    },
+    {
+      "n": 16,
+      "reference": 16,
+      "mana": 16
+    },
+    {
+      "n": 32,
+      "reference": 3,
+      "mana": 3
+    },
+    {
+      "n": 32,
+      "reference": 3,
+      "mana": 3
+    },
+    {
+      "n": 32,
+      "reference": 14,
+      "mana": 14
+    },
+    {
+      "n": 32,
+      "reference": 32,
+      "mana": 32
+    },
+    {
+      "n": 64,
+      "reference": 3,
+      "mana": 3
+    },
+    {
+      "n": 64,
+      "reference": 3,
+      "mana": 3
+    },
+    {
+      "n": 64,
+      "reference": 19,
+      "mana": 19
+    },
+    {
+      "n": 64,
+      "reference": 64,
+      "mana": 64
+    }
+  ]
+}

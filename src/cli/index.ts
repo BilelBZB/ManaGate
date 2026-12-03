@@ -41,6 +41,8 @@ function usage(): never {
 
 Usage:
   mana run -- <command> [args...]
+  mana reduce -- <command> [args...]
+  mana session policy
   mana observe <capture.json>
   mana context pack <token-budget> <result-id...>
   mana result show <id|last>
@@ -60,9 +62,11 @@ Usage:
   mana discover <codex|claude> <transcript>
   mana session [codex|claude transcript]
   mana recall <id> [stdout|stderr [offset [bytes]] | --grep <pattern>]
+  mana result report <id> [report-number [byte-offset]]
   mana result diagnostics <id> [offset]
   mana result delta <base> <target>
   mana result restore <base> <patch.json>
+  mana coverage result <id>
   mana coverage <codex|claude> <jsonl-file-or-directory>
   mana state
   mana state goal <text|--clear>
@@ -194,6 +198,9 @@ async function main(): Promise<void> {
     const {summarizeTrials}=await import("../core/metrics/trials.js");
     console.log(JSON.stringify(summarizeTrials((await readLocalText(rest[0],8*1024*1024)).trim().split(/\r?\n/).map(line=>JSON.parse(line))),null,2));return;
   }
+  if(subcommand==="session" && rest[0]==="policy"){
+    const {sessionPolicy}=await import("../core/context/session-policy.js");console.log(JSON.stringify(await sessionPolicy(cwd)));return;
+  }
   const sessionId = await resolveSessionId(cwd);
   const store = new ResultStore();
   const stateStore = new SessionStateStore(store.getHome());
@@ -249,7 +256,8 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (subcommand === "run") {
+  if (subcommand === "run" || subcommand==="reduce") {
+    if(subcommand==="reduce")process.env.MANA_CONTEXT_MODE="minimal";
     const separator = rest.indexOf("--");
     const commandParts = separator >= 0 ? rest.slice(separator + 1) : rest;
     const executable = commandParts[0];
@@ -290,6 +298,9 @@ async function main(): Promise<void> {
     }
     const resultId = await store.resolveResultId(sessionId, requested);
 
+    if(operation==="report"){
+      const {readReportPage}=await import("../core/retrieval/page.js");console.log(JSON.stringify(await readReportPage(sessionId,resultId,Number(pattern??0),Number(linesArg??0),store)));return;
+    }
     if (operation === "diagnostics") {
       const offset=Number(pattern??0);
       if(!Number.isSafeInteger(offset)||offset<0) usage();
@@ -350,6 +361,10 @@ async function main(): Promise<void> {
 
   if (subcommand === "coverage") {
     const [providerArg, transcriptPath] = rest;
+    if(providerArg==="result" && transcriptPath){
+      const report=await (await import("../core/coverage/integrity.js")).inspectIntegrity(store,sessionId,transcriptPath);
+      console.log(JSON.stringify(report));if(report.damaged)process.exitCode=1;return;
+    }
     if ((providerArg !== "codex" && providerArg !== "claude") || !transcriptPath) usage();
     const coverage = await (await import("../core/coverage/analyzer.js")).analyzeCoverage(providerArg as CoverageProvider, transcriptPath);
     console.log([
