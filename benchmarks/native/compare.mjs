@@ -66,3 +66,4 @@ for(const arm of names)for(const warm of [false,true]){
   summary[arm+(warm?".warm":".cold")]={n:ms.length,p50Ms:q(ms,.5),p95Ms:q(ms,.95),processCpuMs:q(bucket.map(r=>r.cpuMs),.5),peakRssKiB:q(bucket.map(r=>r.peakRssKiB),.5),mismatches:[...new Set(bucket.flatMap(r=>r.mismatches))]};
 }
 console.log(JSON.stringify({os:os.release(),arch:os.arch(),node:process.version,scope:"Component replay after redaction, capture and integrity eligibility. Warm process CPU includes startup and 26 packets. Linux time CPU resolution 10 ms. RSS is process high-water, not summed across children.",cases:cases.length,corpusSha256:createHash("sha256").update(packet).digest("hex"),reference,bytes:{tiktoken:(await fs.stat(first)).size,prebuilt:(await fs.stat(second)).size},summary,rows},null,2));
+if(Object.values(summary).some(group=>group.mismatches.length>0))process.exitCode=1;

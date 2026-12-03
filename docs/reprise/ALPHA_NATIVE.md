@@ -98,6 +98,8 @@ export MANA_HOME="$mana_scratch/proofs" MANA_NATIVE_SESSION=DEMO
 
 `memory` restitue les flux expurgés, `auto` conserve les résultats réduits, en échec, signalés ou dépassant la limite de capture en mémoire, et `store` demande la conservation explicite. Une référence n’est émise qu’après publication des deux flux et des métadonnées. Le lecteur natif vérifie les empreintes des deux flux avant d’en restituer un. Le bail de rétention couvre le délai de la commande et deux heures supplémentaires. La rétention peut temporairement dépasser son budget lorsque toutes les preuves restantes ont un bail actif. Le plafond de stockage natif est de 64 Mio par flux. Au-delà ou sur refus d’écriture, la CLI restitue l’observation expurgée. Un appel de laboratoire doit utiliser un stockage temporaire isolé par projet et une session explicite.
 
+Les distributions de latence, les comptes de tokens, les paramètres de compilation et les conditions du comparatif sont consignés dans [les résultats du jalon](RESULTATS_ALPHA_NATIVE.md).
+
 ## Prochain chantier proposé
 
 | Ordre | Travail | Condition pour passer à l’étape suivante |

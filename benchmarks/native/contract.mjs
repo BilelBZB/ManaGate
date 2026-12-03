@@ -3,7 +3,8 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 import os from "node:os";
 import {promisify} from "node:util";
-import {execFile} from "node:child_process";
+import {execFile,spawn} from "node:child_process";
+import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 const exec=promisify(execFile),binary=process.argv[2];
 const work=await fs.mkdtemp(path.join(os.tmpdir(),"mana-contract-"));
@@ -66,6 +67,27 @@ assert.equal(both.code,7);assert.equal(both.stdout,"plain row\n".repeat(70000));
 assert.equal(both.stderr,"noisy err\n".repeat(70000)+"SQLSTATE 42P01 token=[REDACTED]\n");
 const fresh=(await fs.readdir(root)).filter(id=>!known.has(id));assert.equal(fresh.length,1);
 for(const stream of ["stdout","stderr"]){const replay=await run(["recall",fresh[0],stream]);assert.equal(replay.code,0);assert.equal(replay.stdout,both[stream]);}
+// At and above the 64 MiB proof ceiling, hash forwarded bytes without buffering them in the harness.
+const block=Buffer.alloc(16384,"q");block[block.length-1]=10;
+const boundary=[];
+async function streamed(args,env){
+  const child=spawn(binary,args,{cwd:work,env,stdio:["ignore","pipe","pipe"],windowsHide:true,timeout:90000});
+  const digest=createHash("sha256");let bytes=0,stderr="";
+  child.stdout.on("data",b=>{digest.update(b);bytes+=b.length;});child.stderr.on("data",b=>stderr+=b);
+  const code=await new Promise((ok,fail)=>{child.on("error",fail);child.on("close",ok);});
+  assert.equal(code,0,stderr);assert.equal(stderr,"");return {bytes,sha256:digest.digest("hex")};
+}
+for(const variant of ["at","over"]){
+  const session="CAP_"+variant,env={...process.env,MANA_HOME:home,MANA_NATIVE_SESSION:session,FIXTURE_CAP:variant,[pathKey]:bin+path.delimiter+process.env[pathKey]};
+  const expected=createHash("sha256");for(let i=0;i<4096;i++)expected.update(block);if(variant==="over")expected.update("!");
+  const output=await streamed(["capture","store","make","--version"],env);
+  assert.equal(output.sha256,expected.digest("hex"));assert.equal(output.bytes,64*2**20+Number(variant==="over"));
+  const dir=path.join(home,"sessions",session,"results"),ids=await fs.readdir(dir);assert.equal(ids.length,1);
+  const meta=await fs.stat(path.join(dir,ids[0],"metadata.json")).catch(()=>null);
+  assert.equal(!!meta,variant==="at");
+  if(meta)assert.deepEqual(await streamed(["recall",ids[0],"stdout"],env),output);
+  boundary.push({bytes:output.bytes,sha256:output.sha256,published:!!meta});
+}
 const executions=(await fs.readFile(path.join(work,"counter"),"utf8")).length;
-assert.equal(executions,14);
-console.log(JSON.stringify({bothLargeStreamsVerified:true,selectivePersistence:true,largeExplicitProofRecovered:true,sessionIsolation:true,concurrentCaptures:ids.length,recovered:ids.length,rejectedCorruptProof:true,storageFailureDeliveredRaw:true,oversizePolicies:["memory","store","auto"],bytesPerOversizeStdout:700000,expectedExit:7,childExecutions:executions},null,2));
+assert.equal(executions,16);
+console.log(JSON.stringify({boundary,bothLargeStreamsVerified:true,selectivePersistence:true,largeExplicitProofRecovered:true,sessionIsolation:true,concurrentCaptures:ids.length,recovered:ids.length,rejectedCorruptProof:true,storageFailureDeliveredRaw:true,oversizePolicies:["memory","store","auto"],bytesPerOversizeStdout:700000,expectedExit:7,childExecutions:executions},null,2));

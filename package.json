@@ -47,6 +47,8 @@
     "dist",
     "README.md",
     "docs",
+    "benchmarks/reports/native-alpha-validation.json",
+    "benchmarks/reports/native-alpha-release-profiles.json",
     "references/internal/claude-code/provenance.json",
     "references/upstream/notices/**",
     "references/upstream/snapshots/public-apis/README.md",
