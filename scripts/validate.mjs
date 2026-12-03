@@ -1,0 +1,130 @@
+import fs from "node:fs";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+import {createRequire} from "node:module";
+import {performance} from "node:perf_hooks";
+import spawn from "cross-spawn";
+import {localEnvironment} from "./local-validation-env.mjs";
+
+const root=fileURLToPath(new URL("../",import.meta.url));
+process.chdir(root);
+const [profile="fast",...options]=process.argv.slice(2);
+const groups={
+  fast:["sources","typescript","rust","rust-tests"],
+  full:["sources","typescript","unit","fixtures","rust","rust-tests","parity","maven","processes","proofs","explore"],
+  benchmark:["typescript","rust","compare"],
+  release:["full","package"],
+  typescript:["typescript"],rust:["typescript","rust"],unit:["typescript","unit"],fixtures:["fixtures"],
+  integration:["typescript","rust","maven","processes","proofs","explore"],security:["typescript","unit","rust","parity","proofs"],
+  retention:["typescript","rust","proofs","processes"],processes:["typescript","rust","processes"],
+  maven:["typescript","rust","maven"],tui:["typescript","rust","rust-tests"],
+  tokenizers:["typescript","rust","tokenizers"]
+};
+if(profile==="--help"){console.log("node scripts/validate.mjs <"+Object.keys(groups).join("|")+"> [--samples=2..50 for benchmark]");process.exit(0);}
+if(!Object.hasOwn(groups,profile) || options.length>1 || options.some(s=>profile!=="benchmark"||!/^--samples=(?:[2-9]|[1-4]\d|50)$/.test(s)))throw Error("Unknown profile or option. See --help.");
+if(process.env.GITHUB_ACTIONS==="true")throw Error("Mana Gate validation requires a local host");
+const require=createRequire(import.meta.url);
+const git=(...args)=>{const r=spawn.sync("git",["-c","safe.directory="+path.resolve(root).replaceAll("\\","/"),...args],{encoding:"utf8"});if(r.status!==0)throw Error(r.stderr||"Git failed");return r.stdout.trim();};
+const head=git("rev-parse","HEAD"),dirty=()=>Boolean(git("status","--porcelain"));
+if(profile==="release"&&dirty())throw Error("A release requires a clean committed source tree");
+const runId=new Date().toISOString().replaceAll(":","-")+"-"+process.pid;
+const scratch=path.join(root,".tmp-dist","local-validation"), home=path.join(root,".mana-validation");
+fs.mkdirSync(scratch,{recursive:true});fs.mkdirSync(home,{recursive:true});
+const lock=path.join(scratch,"active.lock");
+fs.writeFileSync(lock,JSON.stringify({pid:process.pid,runId,head}),{flag:"wx"});
+const output=path.join(home,runId),work=path.join(scratch,runId);
+const free=p=>{const s=fs.statfsSync(p);return s.bsize*s.bavail;};
+try {
+  fs.mkdirSync(output);fs.mkdirSync(work);
+  const env=localEnvironment(root,work);
+  const samples=Number(options[0]?.split("=")[1]??10);
+  const report={profile,runId,head,dirty:dirty(),os:process.platform,arch:process.arch,node:process.version,
+    root:path.resolve(root),scratch:work,cargoTarget:env.CARGO_TARGET_DIR,freeBefore:free(root),steps:[],status:"running"};
+  const save=()=>fs.writeFileSync(path.join(output,"report.json"),JSON.stringify(report,null,2)+"\n");
+  console.log("Local report",output);save();
+  function run(label,cmd,args,file=label+".log"){
+    const logfile=path.join(output,file),fd=fs.openSync(logfile,"w"),start=performance.now();
+    let r;
+    try{r=spawn.sync(cmd,args,{cwd:root,env,stdio:["ignore",fd,file.endsWith(".json")?"inherit":fd],windowsHide:true});}finally{fs.closeSync(fd);}
+    const step={label,file,exit:r.status,signal:r.signal,ms:Math.round(performance.now()-start)};
+    report.steps.push(step);save();
+    if(r.error||r.status!==0){
+      const size=fs.statSync(logfile).size,tail=Buffer.alloc(Math.min(size,3800)),input=fs.openSync(logfile,"r");
+      try{fs.readSync(input,tail,0,tail.length,size-tail.length);}finally{fs.closeSync(input);}
+      throw Error(label+" failed "+(r.error?.message??r.signal??r.status)+"\n"+tail.toString());
+    }
+    console.log("PASS",label,step.ms+" ms");
+  }
+  const node=(name,args,file)=>run(name,process.execPath,args,file);
+  const nativeArgs=["--manifest-path","native/Cargo.toml","--offline","--locked","--release","--no-default-features","--features","prebuilt"];
+  const suffix=process.platform==="win32"?".exe":"";
+  const lab=path.join(env.CARGO_TARGET_DIR,"release","mana-representation-lab"+suffix),bin=path.join(path.dirname(lab),"mana"+suffix);
+  const suite=(name,script)=>node(name,["benchmarks/native/"+script+".mjs",lab],name+".json");
+  const tsc=require.resolve("typescript/bin/tsc");
+  const testDir=path.join(root,".tmp-test"),index="core/metrics/o200k-ranks.bin";
+  let compiledTests=false;
+  function compileTests(){
+    if(compiledTests)return;
+    node("test-compile",[tsc,"-p","tsconfig.test.json","--incremental","--tsBuildInfoFile",path.join(scratch,"tests.tsbuildinfo")]);
+    if(!fs.existsSync(path.join("dist",index)))node("test-tokenizer",["scripts/build-token-index.mjs",path.join(testDir,"src/core/metrics")]);
+    else{fs.mkdirSync(path.join(testDir,"src/core/metrics"),{recursive:true});fs.copyFileSync(path.join("dist",index),path.join(testDir,"src",index));}
+    compiledTests=true;
+  }
+  function diskBudget(){
+    for(const dir of [root,work,env.CARGO_TARGET_DIR]){
+      let probe=path.resolve(dir);
+      while(!fs.existsSync(probe))probe=path.dirname(probe);
+      if(free(probe)<10*1024**3)throw Error("Less than 10 GiB available on "+probe);
+    }
+  }
+  const steps={
+    sources(){
+      if(fs.existsSync(".github/workflows")&&fs.readdirSync(".github/workflows").some(s=>/\.ya?ml$/i.test(s)))throw Error("Executable GitHub workflows are prohibited");
+      node("filter-source",["scripts/compile-filter-profiles.mjs","--check"]);node("context-source",["scripts/verify-context-source.mjs"]);
+    },
+    typescript(){
+      node("typecheck",[tsc,"-p","tsconfig.dev.json","--incremental","--tsBuildInfoFile",path.join(scratch,"types.tsbuildinfo")]);
+      const buildFlags=profile==="release"?["--listEmittedFiles"]:["--incremental","--tsBuildInfoFile",path.join(scratch,"dist.tsbuildinfo")];
+      node("typescript",[tsc,"-p","tsconfig.json",...buildFlags]);
+      node("token-index",["scripts/build-token-index.mjs"]);
+    },
+    unit(){compileTests();const files=fs.readdirSync("tests",{recursive:true}).filter(p=>p.endsWith(".test.ts")).sort().map(p=>path.join(testDir,"tests",p.replace(/\.ts$/,".js")));
+      if(!files.length)throw Error("No unit tests");node("unit",["--test",...files]);},
+    fixtures(){compileTests();node("fixtures",[path.join(testDir,"benchmarks/run-fixtures.js")]);},
+    rust(){diskBudget();node("native-policy",["benchmarks/native/export-policy.mjs",env.MANA_LAB_POLICY]);run("rust-version","rustc",["-vV"]);run("cargo-fmt","cargo",["fmt","--manifest-path","native/Cargo.toml","--all","--check"]);run("rust-build","cargo",["build",...nativeArgs]);},
+    "rust-tests"(){run("rust-tests","cargo",["test",...nativeArgs]);},
+    parity(){suite("filter-token-redaction","parity");suite("developer-reducers","reducer-contract");},
+    maven(){compileTests();node("maven-liquibase",[path.join(testDir,"benchmarks/native/maven-parity.js"),lab],"maven-liquibase.json");},
+    processes(){suite("child-lifecycle","lifecycle-contract");},
+    proofs(){diskBudget();suite("proofs","contract");},
+    explore(){suite("explore","explore-contract");},
+    compare(){
+      diskBudget();
+      env.MANA_COMPARE_RTK=path.resolve(process.env.MANA_COMPARE_RTK??path.join(".tmp-dist","rtk-benchmark","bin","rtk"+suffix));
+      run("rtk-version",env.MANA_COMPARE_RTK,["--version"]);
+      if(!/\b0\.49\.0\b/.test(fs.readFileSync(path.join(output,"rtk-version.log"),"utf8")))throw Error("Expected RTK v0.49.0");
+      if(process.platform==="win32"){
+        env.MANA_BENCH_WINDOWS_USAGE=path.join(work,"windows-usage.exe");
+        run("resource-sampler","rustc",["--edition=2021","-O","benchmarks/native/windows-usage.rs","-o",env.MANA_BENCH_WINDOWS_USAGE]);
+      }
+      env.MANA_COMPARE_KERNEL=lab;env.MANA_BENCH_FIXTURE_LOCATOR=path.join(work,"corpus-path.txt");
+      node("git-benchmark",["benchmarks/architecture.mjs",String(samples)],"git-benchmark.json");
+    },
+    tokenizers(){diskBudget();const other=nativeArgs.with(-1,"tiktoken");run("alternate-build","cargo",["build",...other]);const alternate=path.join(work,"tiktoken"+suffix);fs.copyFileSync(lab,alternate);run("prebuilt-build","cargo",["build",...nativeArgs]);node("tokenizer-comparison",["benchmarks/native/compare.mjs",alternate,lab],"tokenizer-comparison.json");},
+    package(){
+      diskBudget();
+      run("packlist","npm",["pack","--offline","--ignore-scripts","--dry-run","--json"],"packlist.json");
+      const emitted=new Set(fs.readFileSync(path.join(output,"typescript.log"),"utf8").split(/\r?\n/).filter(l=>l.startsWith("TSFILE: ")).map(l=>path.relative(root,l.slice(8)).split(path.sep).join("/")));
+      if(!emitted.has("dist/cli/index.js"))throw Error("Missing emitted CLI");
+      emitted.add("dist/"+index);
+      const packlist=JSON.parse(fs.readFileSync(path.join(output,"packlist.json"),"utf8"));
+      packlist[0].files=packlist[0].files.filter(f=>!f.path.startsWith("dist/")||emitted.has(f.path));
+      const qualifiedList=path.join(work,"qualified-packlist.json");fs.writeFileSync(qualifiedList,JSON.stringify(packlist));
+      node("package",["benchmarks/native/alpha-package.mjs",bin,qualifiedList,work,path.join(output,"release"),head]);
+      if(dirty()||git("rev-parse","HEAD")!==head)throw Error("Source changed during qualification");
+    }
+  };
+  try{for(const key of groups[profile].flatMap(k=>k==="full"?groups.full:[k]))steps[key]();report.status="passed";}
+  catch(error){report.status="failed";report.error=error.message;throw error;}
+  finally{report.freeAfter=free(root);save();}
+} finally{fs.unlinkSync(lock);}

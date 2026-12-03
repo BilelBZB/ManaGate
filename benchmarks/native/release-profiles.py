@@ -1,4 +1,4 @@
-"""Hosted Linux experiment. Build from the same lockfile, then interleave equivalent Git calls."""
+"""Local Linux experiment. Build from the same lockfile, then interleave equivalent Git calls."""
 import hashlib
 import json
 import math
@@ -39,7 +39,7 @@ def pct(rows, key, p):
 
 
 def main():
-    scratch = Path(tempfile.mkdtemp(dir=os.environ["RUNNER_TEMP"],prefix="mana-release-"))
+    scratch = Path(tempfile.mkdtemp(dir=os.environ.get("MANA_VALIDATION_DIR"),prefix="mana-release-"))
     repo = scratch / "corpus"
     repo.mkdir()
     env = dict(os.environ, LC_ALL="C", GIT_CONFIG_NOSYSTEM="1",
@@ -55,15 +55,17 @@ def main():
     for name,(lto,units) in PROFILE.items():
         if shutil.disk_usage(scratch).free < 10*1024**3:
             raise RuntimeError("10 GiB scratch reserve required")
-        target = scratch/name
+        target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT/"native"/"target"))
         config = dict(env, CARGO_PROFILE_RELEASE_LTO=lto, CARGO_PROFILE_RELEASE_CODEGEN_UNITS=units,
                       CARGO_PROFILE_RELEASE_OPT_LEVEL="3", CARGO_PROFILE_RELEASE_PANIC="unwind",
                       CARGO_INCREMENTAL="0", CARGO_TARGET_DIR=str(target))
         build[name] = timed(["cargo","build","--manifest-path","native/Cargo.toml",
-                             "--release","--locked","--no-default-features","--features","prebuilt"],
+                             "--release","--locked","--offline","--no-default-features","--features","prebuilt"],
                              ROOT,config,sys.stderr)
         binary = target/"release"/"mana-representation-lab"
-        binaries[name] = str(binary)
+        saved = scratch/name
+        shutil.copy2(binary, saved)
+        binaries[name] = str(saved)
         build[name].update(bytes=binary.stat().st_size,lto=lto,codegenUnits=int(units))
     modes = [
         ("indexed","store","status"), ("fullBpe","store","status"),
@@ -131,7 +133,7 @@ console.log(JSON.stringify(JSON.parse(readFileSync(0,'utf8')).map(s=>encode(s,{d
                 p50=pct([r for r in warm if r["profile"]==n],"ms",.5),
                 p95=pct([r for r in warm if r["profile"]==n],"ms",.95)) for n in binaries],
                 rawSha256=hashlib.sha256(raw.encode()).hexdigest(),
-                scope="One hosted Linux runner, unique build targets, shared registry, unwind. Cargo dependencies fetched before timed builds. Full-build repetitions per profile: one. Cold means a new process with a warm OS file cache. wait4 includes reaped descendants; recall and exact provider-independent token verification outside timing.")
+                scope="Local Linux host, common build target and offline registry. Incremental build timings depend on prior artifacts. One build per profile. Cold means a new process with a warm OS file cache. wait4 includes reaped descendants; recall and exact provider-independent token verification outside timing.")
     Path(sys.argv[1]).write_text(json.dumps(report,indent=2))
 
 

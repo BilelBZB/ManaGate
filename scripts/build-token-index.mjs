@@ -22,4 +22,7 @@ for(const [index,entry] of entries.entries()){
 }
 const target=path.resolve(process.argv[2]??"dist/core/metrics","o200k-ranks.bin");
 await fs.mkdir(path.dirname(target),{recursive:true});
-await fs.writeFile(target,Buffer.concat([data,createHash("sha256").update(data).digest()]));
+const encoded=Buffer.concat([data,createHash("sha256").update(data).digest()]);
+// Rust embeds these exact bytes. Keep its Cargo fingerprint warm across TypeScript validations.
+const previous=await fs.readFile(target).catch(e=>{if(e.code!=="ENOENT")throw e;return undefined;});
+if(!previous?.equals(encoded))await fs.writeFile(target,encoded);

@@ -30,6 +30,8 @@ if(lookup.status!==0)throw new Error("Cannot verify repository after lookup/crea
 const info=JSON.parse(lookup.stdout);
 if(info.nameWithOwner.toLowerCase()!==target.toLowerCase()||info.isPrivate!==true)throw new Error("Destination is not the expected private repository");
 if(current.status!==0)run("git",["remote","add","origin",remote]);
+if(JSON.parse(run("gh",["api","repos/"+target+"/actions/permissions"])).enabled!==false)throw Error("Actions must be disabled before pushing");
+if(run("git",["ls-files","--",".github/workflows/*.yml",".github/workflows/*.yaml"]))throw Error("Executable workflow found; push suspended");
 const existing=run("git",["ls-remote","origin","refs/heads/main"]);
 if(existing){
   run("git",["fetch","origin","refs/heads/main:refs/remotes/origin/main"]);

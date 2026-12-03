@@ -13,7 +13,7 @@ import {StdioClientTransport} from "@modelcontextprotocol/sdk/client/stdio.js";
 
 const project=fileURLToPath(new URL("../",import.meta.url)),cli=path.join(project,"dist/cli/index.js");
 await fs.mkdir(path.join(project,".tmp-dist"),{recursive:true});
-const root=await fs.mkdtemp(path.join(project,".tmp-dist","arch-")),repo=path.join(root,"corpus");
+const root=await fs.mkdtemp(path.join(process.env.MANA_VALIDATION_DIR??path.join(project,".tmp-dist"),"arch-")),repo=path.join(root,"corpus");
 const kernel=process.env.MANA_COMPARE_KERNEL;
 const arms=kernel?["native-git","rust-cli","rust-warm","cli","hybrid-cli","mcp","hybrid-mcp"]:["cli","mcp"];
 if(kernel&&process.env.MANA_COMPARE_RTK)arms.push("rtk");
@@ -47,7 +47,7 @@ async function proofs(){
 const jsonlines=async file=>(await fs.readFile(file,"utf8")).trim().split(/\r?\n/).map(x=>JSON.parse(x));
 const rows=[];
 function cold(argv,environment){
- const wrapped=kernel && process.platform==="linux" ? ["/usr/bin/time","-o",path.join(root,"usage"),"-f","%U %S %M","--",...argv] : argv;
+ const wrapped=kernel && process.platform==="linux" ? ["/usr/bin/time","-o",path.join(root,"usage"),"-f","%U %S %M","--",...argv] : process.platform==="win32" && process.env.MANA_BENCH_WINDOWS_USAGE ? [process.env.MANA_BENCH_WINDOWS_USAGE,path.join(root,"usage"),...argv] : argv;
  const result=spawnSync(wrapped[0],wrapped.slice(1),{cwd:repo,env:environment,encoding:"utf8",timeout:30000,windowsHide:true});
  if(result.status!==0)throw Error(result.error?.message??result.stderr);
  return result;
@@ -55,9 +55,9 @@ function cold(argv,environment){
 async function measure(arm,task,operation){
  const before=new Set(await proofs());
  const start=performance.now(),text=await operation(),ms=performance.now()-start;
- const timedCold = kernel && process.platform==="linux" && (arm.endsWith("cli") || arm==="rtk" || arm==="native-git");
+ const timedCold = kernel && (process.platform==="linux" || (process.platform==="win32" && process.env.MANA_BENCH_WINDOWS_USAGE)) && (arm.endsWith("cli") || arm==="rtk" || arm==="native-git");
  const resource = timedCold ? (await fs.readFile(path.join(root,"usage"),"utf8")).trim().split(" ").map(Number) : null;
- const usage = resource ? {treeCpuMs:(resource[0]+resource[1])*1000,peakRssKiB:resource[2]} : {};
+ const usage = !resource ? {} : process.platform==="win32" ? {processCpuMs:resource[0],sampledPeakWorkingSetBytes:resource[1]||null} : {treeCpuMs:(resource[0]+resource[1])*1000,peakRssKiB:resource[2]};
  const current=(await proofs()).filter(id=>!before.has(id));
  if(arm==="rtk"){
    if(current.length)throw Error("Reference modified Mana evidence");
@@ -133,4 +133,4 @@ for(const arm of arms)for(const task of Object.keys(commands)){
  const g=rows.filter(r=>r.arm===arm&&r.task===task);if(!g.length)continue;
  groups[arm+"."+task]={n:g.length,p50Ms:q(g.map(r=>r.ms),.5),p95Ms:q(g.map(r=>r.ms),.95),medianTokens:q(g.map(r=>r.tokens),.5),verified:g.filter(r=>r.reconstructed).length};
 }
-console.log(JSON.stringify({os:process.platform,node:process.version,scope:"Cold CLI and existing persistent MCP on identical synthetic input. Includes actual envelopes. Times are nested; MCP startup reported separately. All cold Linux arms use the same time wrapper. Its CPU includes waited children and RSS is a high-water mark. Windows resources are sampled separately.",connection,nativeCounts,fixtureHashes:Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,sha(v)])),groups,rows,profiles:timings.map(({pid,...p})=>p),serverProcess:kernel?undefined:(await jsonlines(env.MANA_BENCH_SAMPLE)).at(-1)},null,2));
+console.log(JSON.stringify({os:process.platform,node:process.version,scope:"Cold CLI and existing persistent MCP on identical synthetic input. Includes actual envelopes. Times are nested; MCP startup reported separately. All cold Linux arms use the same time wrapper. Its CPU includes waited children and RSS is a high-water mark. When the local Windows sampler is enabled, cold arms include the same wrapper. CPU is kernel plus user for the root process, and the sampled peak working set excludes descendants.",connection,nativeCounts,fixtureHashes:Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,sha(v)])),groups,rows,profiles:timings.map(({pid,...p})=>p),serverProcess:kernel?undefined:(await jsonlines(env.MANA_BENCH_SAMPLE)).at(-1)},null,2));

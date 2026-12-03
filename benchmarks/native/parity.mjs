@@ -60,9 +60,11 @@ for(const [i,c] of rows.entries()){
   if(c.key.startsWith("maven/"))check("mavenStreams",result.redacted===canonical);
 }
 const temp=await fs.mkdtemp(path.join(os.tmpdir(),"mana-native-no-store-"));
-const env={...process.env,MANA_HOME:path.join(temp,"absent")};
+const env={...process.env,MANA_HOME:path.join(temp,"absent"),GIT_CEILING_DIRECTORIES:path.dirname(temp),LC_ALL:"C"};
+const direct=spawnSync("git",["status"],{cwd:temp,env,encoding:"utf8"});
+if(direct.error || !direct.status || !direct.stderr.includes("not a git repository"))throw Error("Invalid non-repository Git control: "+direct.stderr);
 const denied=spawnSync(binary,["capture","memory","git","status"],{cwd:temp,env,encoding:"utf8"});
-if(denied.status===0||!denied.stderr.includes("not a git repository")||await fs.stat(env.MANA_HOME).catch(()=>null))failures.push({case:"memory",criterion:"preserve failing Git exit/stderr; create no proof"});
+if(denied.status!==direct.status||denied.stderr!==direct.stderr||await fs.stat(env.MANA_HOME).catch(()=>null))failures.push({case:"memory",criterion:"preserve failing Git exit/stderr; create no proof"});
 const streamCases=[
   ["é中".repeat(150000),"é中".repeat(150000)],
   ["token="+"x".repeat(800000)+"&next=ok\nSQLSTATE 42P01\n","token=[REDACTED]&next=ok\nSQLSTATE 42P01\n"],
@@ -79,5 +81,5 @@ const octets=Buffer.concat([utf8,invalid,Buffer.from(" token=hidden-"),invalid,B
 const redactedOctets=Buffer.concat([utf8,invalid,Buffer.from(" token=[REDACTED] &end "),utf8,invalid]);
 const probe=spawnSync(binary,["redact-stream"],{input:octets});
 if(probe.status!==0||!redactedOctets.equals(probe.stdout))failures.push({case:"mixed-octets",criterion:"invalid bytes and literal marker characters survive outside secrets"});
-console.log(JSON.stringify({mixedOctets:probe.status===0&&redactedOctets.equals(probe.stdout),streamCases:streamCases.length,scope:"Independent golden bodies, exact ordinary o200k, synthetic redaction, routing and memory fallback. Maven compares redacted original streams only. Structured XML/status parity remains open.",corpusSha256:createHash("sha256").update(payload).digest("hex"),counts,maven,failures},null,2));
+console.log(JSON.stringify({mixedOctets:probe.status===0&&redactedOctets.equals(probe.stdout),streamCases:streamCases.length,scope:"Independent golden bodies, exact ordinary o200k, synthetic redaction, routing and memory fallback. Maven compares redacted original streams only. Structured XML/status parity is checked separately by maven-parity.ts.",corpusSha256:createHash("sha256").update(payload).digest("hex"),counts,maven,failures},null,2));
 if(failures.length)process.exitCode=1;

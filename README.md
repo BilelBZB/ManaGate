@@ -1,5 +1,7 @@
 # Mana Gate
 
+La compilation, la qualification et la distribution se font sur le poste local. [Commandes de validation et de publication](docs/validation-locale.md).
+
 **Alpha native** · [Installer Mana sur Windows, Linux ou macOS et utiliser le terminal](docs/reprise/ALPHA_NATIVE.md) · [Recette fournisseur reproductible](docs/reprise/COHORTE_ALPHA.md)
 
 Mana Gate is a local **developer-tool intelligence layer for AI coding agents**.

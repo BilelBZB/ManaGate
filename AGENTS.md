@@ -25,12 +25,23 @@
 - Preserve exact identifiers in reducer output.
 - New reducer behavior requires a fixture with `critical.yaml`.
 
+## Permanent Mana Gate validation policy
+
+- GitHub is reserved for source control, branches, pull requests and releases. Keep Actions disabled for BilelBZB/ManaGate. Only the owner can explicitly authorize a future exception.
+- Build, test, qualify, benchmark and package locally. Keep historical workflow definitions in docs/history/github-actions as plain text. Never create an executable workflow, dispatch a workflow, use a hosted runner or substitute a paid cloud service.
+- Before a push, confirm the repository Actions permission is disabled and no executable YAML exists in .github/workflows. If either check fails or the permission cannot be read, suspend pushes.
+- Use the fast local profile during development and full before publishing a milestone. The release profile includes full and tests the extracted archive on the actual host. Publish only verified artifacts from that commit. Record the platform and SHA of historical qualifications separately.
+- Check available space, active processes and the current worktree. Reuse Cargo, Maven and Node dependencies. Preserve caches, worktrees, backups and local evidence. Follow docs/reprise/WORKTREES_TMP.md.
+- Provider campaigns require an explicit budget and authorization. Local profiles make zero provider calls. No aesthetic TUI work until the core engines are qualified.
+- Commands, logs, receipts, publication and rollback are documented in docs/validation-locale.md.
+
 ## Verification
 
 Run:
 
 ```bash
-npm run check
+npm run validate -- fast
+npm run validate -- full
 ```
 
 A reducer change is incomplete until critical-evidence and no-invention checks pass.

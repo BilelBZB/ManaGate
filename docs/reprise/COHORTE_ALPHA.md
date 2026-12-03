@@ -2,6 +2,8 @@
 
 La cohorte `native-alpha-1` utilise la mission Stock, Sol puis Astra, effort low, et trois répétitions par profil. Les identifiants N, R, M et H correspondent à Codex natif, RTK, Mana Minimal et Mana Adaptive complet. Les ordres sont N R M H, R M H N et M H N R. Les variantes historiques A–F gardent leurs définitions.
 
+Définir et obtenir l’autorisation du propriétaire pour le modèle, le nombre maximal de cellules et le budget de consommation avant tout appel. Le banc exige une cellule explicite et sa confirmation par variable d’environnement. Ce contrôle limite les lancements par invocation. Le client ne garantit pas de plafond de tokens au sein d’une cellule. Conserver les preuves d’autorisation et les compteurs hors des traces publiées.
+
 ## Préparation Windows
 
 Utiliser Node 22+, Java 21, Maven, le client Codex authentifié et l’archive Mana installée. Depuis le dépôt de recherche, conserver le cache Maven hors ligne `.tmp-dist/adaptive-maven-seed`, les dépendances existantes de `benchmarks/tasks/stock/ui` et le binaire témoin RTK. Chaque essai dispose de sa propre fixture. Le banc exige les trois échecs métier sur l’état initial avant toute requête fournisseur.
@@ -10,6 +12,7 @@ Utiliser Node 22+, Java 21, Maven, le client Codex authentifié et l’archive M
 $env:PATH = 'C:\Tools\apache-maven-3.9.16\bin;' + $env:PATH
 $env:MANA_BENCH_NATIVE = (Get-Command mana.exe -ErrorAction Stop).Source
 $env:MANA_BENCH_RTK = (Resolve-Path .tmp-dist/rtk-benchmark/bin/rtk.exe).Path
+$env:MANA_PROVIDER_APPROVED_CELL = "gpt-6.2-sol:1:N"
 node benchmarks/adaptive-mission.mjs --operational --interactive --cell=gpt-6.2-sol:1:N
 ```
 

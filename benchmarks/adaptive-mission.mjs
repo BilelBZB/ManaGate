@@ -17,6 +17,7 @@ const orders=operational?["NRMH","RMHN","MHNR"]:["ABE","BEA","EAB"];
 const selected=process.argv.slice(2).find(arg=>arg.startsWith("--cell="))?.slice(7);
 if(selected!==undefined && !(operational?/^gpt-6\.2-(?:sol|astra):[123]:[NRMH]$/:/^gpt-6\.2-(?:sol|astra):[123]:[ABE]$/).test(selected))throw Error("Invalid model:repeat:arm cell");
 if(process.argv.includes("--interactive")&&!selected)throw Error("--interactive requires --cell=model:repeat:arm");
+if(!selected || process.env.MANA_PROVIDER_APPROVED_CELL!==selected)throw Error("One explicitly budgeted cell is required. Set MANA_PROVIDER_APPROVED_CELL to the authorized --cell value.");
 const rtk=path.resolve(process.env.MANA_BENCH_RTK??path.join(cache,"rtk-benchmark/bin/rtk.exe"));
 await fs.mkdir(cache,{recursive:true});
 const campaign=await fs.mkdtemp(path.join(cache,"adaptive-campaign-"));

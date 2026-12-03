@@ -16,3 +16,7 @@ dist/
 references/upstream/.staging-*/
 __pycache__/
 *.pyc
+
+# Local qualification evidence and shared Rust outputs
+/.mana-validation/
+/native/target/

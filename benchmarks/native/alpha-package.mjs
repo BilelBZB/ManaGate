@@ -1,16 +1,17 @@
 import {qualifyRenderSession} from "./renderer-session.mjs";
+import assert from "node:assert/strict";
 import {verifyInstallation} from "./alpha-install-contract.mjs";
-// Assemble a private platform alpha from the existing npm installation on a hosted runner.
+// Assemble a private platform alpha from the existing local installation.
 import fs from "node:fs/promises";
 import path from "node:path";
 import {createHash} from "node:crypto";
 import {createReadStream} from "node:fs";
 import {execFileSync} from "node:child_process";
-const [binary,packlist]=process.argv.slice(2);
-if(!process.env.RUNNER_TEMP || !process.env.GITHUB_ACTIONS)throw Error("Use the ephemeral packaging runner");
-const root=process.cwd(),work=await fs.mkdtemp(path.join(process.env.RUNNER_TEMP,"mana-package-"));
-const stage=path.join(work,"mana"),out=path.join(process.env.RUNNER_TEMP,"private-alpha");
-await fs.mkdir(stage);await fs.mkdir(out,{recursive:true});
+const [binary,packlist,scratch,out,sourceCommit]=process.argv.slice(2);
+if(process.env.GITHUB_ACTIONS==="true"||!scratch||!out||!/^([a-f0-9]{40}|[a-f0-9]{64})$/.test(sourceCommit??""))throw Error("Use the local release profile");
+const root=process.cwd(),work=await fs.mkdtemp(path.join(scratch,"mana-package-"));
+const stage=path.join(work,"mana");
+await fs.mkdir(stage);await fs.mkdir(out);
 const launcher=process.platform==="win32"?"mana.exe":"mana";
 function safe(rel){
   if(path.isAbsolute(rel)||rel.split(/[\\/]/).some(s=>!s||s==="."||s===".."))throw Error("Unsafe package path "+rel);
@@ -57,7 +58,10 @@ const archive=path.join(out,"mana-alpha-"+process.platform+"-"+process.arch+".ta
 execFileSync("tar",["-czf",archive,"-C",work,"mana"]);
 const digest=createHash("sha256");
 for await(const chunk of createReadStream(archive))digest.update(chunk);
-await fs.writeFile(archive+".sha256",digest.digest("hex")+"  "+path.basename(archive)+"\n");
+const sha256=digest.digest("hex");
+await fs.writeFile(archive+".sha256",sha256+"  "+path.basename(archive)+"\n");
+const verify=createHash("sha256");for await(const chunk of createReadStream(archive))verify.update(chunk);
+assert.equal(verify.digest("hex"),(await fs.readFile(archive+".sha256","utf8")).split(" ")[0]);
 // Verify from the extracted archive away from the build installation, including the TS fallback.
 const fresh=path.join(work,"unpacked alpha package");await fs.mkdir(fresh);
 execFileSync("tar",["-xzf",archive,"-C",fresh]);
@@ -69,5 +73,5 @@ if(process.platform!=="win32"){
   for(let trial=0;trial<3;trial++)execFileSync("python3",["benchmarks/native/dashboard-pty.py",installed,work],{stdio:"inherit"});
 }
 await fs.writeFile(path.join(out,"qualification.json"),JSON.stringify({platform:process.platform,arch:process.arch,
-  source:process.env.GITHUB_SHA,archiveBytes:(await fs.stat(archive)).size,nativeGitMemory:2,
+  source:sourceCommit,sha256,archiveBytes:(await fs.stat(archive)).size,nativeGitMemory:2,
   renderSession,terminalPty:process.platform!=="win32",adaptiveRecall:true,corruptionRejected:true,warmNative:true,fallbackExecutions:1,explicitFormatFallback:true,createdEvidence:false},null,2));
