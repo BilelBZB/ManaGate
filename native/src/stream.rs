@@ -177,10 +177,13 @@ pub struct Capture<W> {
     target: W,
 }
 impl<W: Write> Capture<W> {
-    pub fn finish(mut self) -> io::Result<(String,bool)> {
+    pub fn finish(mut self) -> io::Result<(String, bool)> {
         match String::from_utf8(self.bytes) {
-            Ok(text) => Ok((text,self.streamed)),
-            Err(binary) => { self.target.write_all(binary.as_bytes())?; Ok((String::new(),true)) }
+            Ok(text) => Ok((text, self.streamed)),
+            Err(binary) => {
+                self.target.write_all(binary.as_bytes())?;
+                Ok((String::new(), true))
+            }
         }
     }
     pub fn new(target: W, limit: usize) -> Self {

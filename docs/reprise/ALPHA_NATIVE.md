@@ -1,0 +1,110 @@
+# Installer l’alpha native de Mana Gate
+
+Le paquet contient la CLI `mana`, le noyau Rust et les modules TypeScript avec leurs dépendances de production. Installer Git et Node.js 22 ou supérieur pour utiliser l’ensemble de la CLI. Les commandes ci-dessous utilisent GitHub CLI déjà connecté au dépôt privé. L’installation consiste à extraire une archive dans un nouveau dossier utilisateur.
+
+## Windows x64, PowerShell
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$manaRepo = 'BilelBZB/ManaGate'
+$manaReleases = gh release list --repo $manaRepo --limit 80 --json tagName,isDraft | ConvertFrom-Json
+$manaTag = ($manaReleases | Where-Object { !$_.isDraft -and $_.tagName -like 'native-alpha-*' } | Select-Object -First 1).tagName
+if (!$manaTag) { throw 'Aucune alpha native publiée' }
+$manaDir = Join-Path $env:LOCALAPPDATA "Programs\ManaGate\$manaTag"
+if (Test-Path -LiteralPath $manaDir) { throw "Dossier déjà présent : $manaDir" }
+New-Item -ItemType Directory -Path $manaDir | Out-Null
+$manaAsset = 'mana-alpha-win32-x64.tar.gz'
+gh release download $manaTag --repo $manaRepo --dir $manaDir --pattern $manaAsset --pattern "$manaAsset.sha256"
+if ($LASTEXITCODE) { throw 'Échec du téléchargement' }
+$manaArchive = Join-Path $manaDir $manaAsset
+$manaExpected = ((Get-Content -LiteralPath "$manaArchive.sha256" -Raw).Trim() -split '\s+')[0]
+if ((Get-FileHash -LiteralPath $manaArchive -Algorithm SHA256).Hash -ne $manaExpected) { throw 'Empreinte invalide' }
+tar.exe -xzf $manaArchive -C $manaDir
+if ($LASTEXITCODE) { throw 'Échec de l’extraction' }
+$env:PATH = (Join-Path $manaDir 'mana') + ';' + $env:PATH
+Get-Command mana.exe
+```
+
+Utiliser le répertoire d’un projet Git existant comme répertoire courant. La première commande utilise le chemin Rust de l’alpha. La deuxième utilise le parcours habituel de réduction et de stockage. La troisième affiche les statistiques de session.
+
+```powershell
+mana.exe reduce --memory -- git status
+mana.exe reduce -- git status
+mana.exe gain
+```
+
+## Linux x64 et macOS Intel
+
+```sh
+set -eu
+mana_repo=BilelBZB/ManaGate
+mana_tag=$(gh release list --repo "$mana_repo" --limit 80 --json tagName,isDraft --jq '[.[] | select(.isDraft == false and (.tagName | startswith("native-alpha-")))][0].tagName')
+test -n "$mana_tag" && test "$mana_tag" != null
+test "$(uname -m)" = x86_64
+case "$(uname -s)" in
+  Linux) mana_asset=mana-alpha-linux-x64.tar.gz ;;
+  Darwin) mana_asset=mana-alpha-darwin-x64.tar.gz ;;
+  *) exit 1 ;;
+esac
+mana_dir="$HOME/.local/opt/mana/$mana_tag"
+test ! -e "$mana_dir"
+mkdir -p "$mana_dir"
+gh release download "$mana_tag" --repo "$mana_repo" --dir "$mana_dir" --pattern "$mana_asset" --pattern "$mana_asset.sha256"
+(
+  cd "$mana_dir"
+  case "$(uname -s)" in
+    Linux) sha256sum -c "$mana_asset.sha256" ;;
+    Darwin) shasum -a 256 -c "$mana_asset.sha256" ;;
+  esac
+  tar -xzf "$mana_asset"
+)
+export PATH="$mana_dir/mana:$PATH"
+command -v mana
+mana reduce --memory -- git status
+```
+
+Le changement de `PATH` concerne le terminal courant. Fermer ce terminal rétablit le chemin précédent. Une installation ultérieure possède son propre dossier de version. Les preuves et sessions du projet utilisent le stockage Mana existant.
+
+## Parcours disponibles
+
+| Commande depuis un projet | Comportement |
+|---|---|
+| `mana reduce --memory -- git status` ou `git diff` après le séparateur | Rust exécute Git une fois et restitue stdout et stderr expurgés sur leurs canaux. Le code de sortie est transmis. Aucune preuve sur disque. |
+| `mana reduce --memory -- git log --max-count=5` | Même chemin. Le journal par défaut et la limite numérique sont pris en charge. |
+| `mana reduce --memory -- git ls-tree -r HEAD` | Même chemin pour l’arbre de HEAD, avec ou sans `-r`. |
+| `mana reduce --memory -- git status --porcelain=v1` | La CLI transmet les arguments au moteur TypeScript avant de démarrer Git. La sortie explicite conserve son format. |
+| `mana reduce -- git diff` | Réduction et preuves via le moteur de production TypeScript. `MANA_STORAGE=memory` active la politique mémoire pour le processus. |
+| `mana recall ID stdout 0 2048` | Lecture ciblée d’une preuve effectivement conservée dans la session courante. |
+| `mana doctor`, `mana gain`, `mana mcp` | Diagnostic, mesures et serveur MCP du produit. Le serveur conserve ses règles d’autorisation. |
+
+Les seules formes Git exécutées nativement par la CLI distribuée sont les formes mémoire ci-dessus et leurs variantes indiquées. Le parcours Rust avec compression adaptative et persistance sélective est mesuré dans le laboratoire. Les paquets excluent le binaire du laboratoire. Le client agent continue à choisir et à autoriser ses appels shell.
+
+## Reproduire les essais du noyau
+
+Depuis le dépôt, avec les dépendances Node déjà installées, Node 22+, Cargo et rustc. Sous Linux ou macOS, dans un répertoire temporaire privé propre à l’essai :
+
+```sh
+npm run build
+mana_scratch=$(mktemp -d)
+export CARGO_TARGET_DIR="$mana_scratch/target"
+export MANA_LAB_POLICY="$mana_scratch/policy.json"
+node benchmarks/native/export-policy.mjs "$MANA_LAB_POLICY"
+cargo build --manifest-path native/Cargo.toml --release --locked --no-default-features --features prebuilt
+export MANA_HOME="$mana_scratch/proofs" MANA_NATIVE_SESSION=DEMO
+"$CARGO_TARGET_DIR/release/mana-representation-lab" capture auto git status
+# Si la sortie contient result=XXXXXXXX, utiliser cet identifiant dans la même session.
+"$CARGO_TARGET_DIR/release/mana-representation-lab" recall XXXXXXXX stdout
+```
+
+`memory` restitue les flux expurgés, `auto` conserve les résultats réduits, en échec, signalés ou dépassant la limite de capture en mémoire, et `store` demande la conservation explicite. Une référence n’est émise qu’après publication des deux flux et des métadonnées. Le lecteur natif vérifie les empreintes des deux flux avant d’en restituer un. Le plafond de stockage natif est de 64 Mio par flux. Au-delà ou sur refus d’écriture, la CLI restitue l’observation expurgée. Un appel de laboratoire doit utiliser un stockage temporaire isolé par projet et une session explicite.
+
+## Prochain chantier proposé
+
+| Ordre | Travail | Condition pour passer à l’étape suivante |
+|---|---|---|
+| 1 | Qualifier le parcours Rust persistant pour la CLI quotidienne. Raccorder le choix de session et de mission, le journal des métriques et les métadonnées à tous les consommateurs existants. | `gain`, `recall`, les checkpoints et la rétention donnent les mêmes résultats sur des preuves anciennes et nouvelles. Le repli avant exécution s’exerce avec les permissions du client. |
+| 2 | Migrer Maven et Liquibase. Reprendre les états RTK par phase et module, puis relier les rapports Surefire/Failsafe frais et les preuves XML immuables au contrat Mana. | Même statut processus/build/tests, mêmes identifiants, causes SQL et omissions sur les 13 fixtures Maven, puis sur des builds réels parallèles et interrompus. Le remplacement de TypeScript exige la parité métier intégrale. |
+| 3 | Comparer les coûts fournisseur sur une mission longue avec correctif vérifié indépendamment. Commencer par natif, RTK et Mana, puis isoler les profils minimal et complet. | Trois répétitions appariées, ordre alterné, mêmes modèle et effort, projet et permissions. Rapporter cache, raisonnement disponible, tokens, outils, relances, retrieval, latence et réussite. Sol puis Astra selon accès. |
+| 4 | Concevoir l’interface terminal native Ratatui/Crossterm à partir des besoins observés en usage réel. | Prototype futur sur enregistrements synthétiques, lecture des contrats partagés pour sessions, gains, diagnostics et preuves. Tester redimensionnement, clavier, accessibilité et retour propre au terminal sur les trois systèmes. |
+
+La promotion de Maven/Liquibase, la campagne fournisseur et le développement du terminal sont réservés au prochain chantier. Le pilote historique Sol à une répétition demeure la seule comparaison globale citée pour Mana complet.

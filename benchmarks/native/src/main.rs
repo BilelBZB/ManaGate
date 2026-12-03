@@ -95,12 +95,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             output.flush()?;
             continue;
         }
-        if args.first().map(String::as_str)==Some("observed-body") {
-            #[derive(Deserialize)] struct Input {command:String,args:Vec<String>,stdout:String,stderr:String,exit:i32}
-            let input:Input=serde_json::from_str(&line)?;
-            let out=filters::redact(&input.stdout);
-            let body=(input.exit==0 && input.stderr.is_empty()).then(||mana_core::registry::classify(&input.command,&input.args).and_then(|route|mana_core::registry::reduce(&route,&out))).flatten();
-            serde_json::to_writer(&mut output,&body)?;writeln!(output)?;output.flush()?;continue;
+        if args.first().map(String::as_str) == Some("observed-body") {
+            #[derive(Deserialize)]
+            struct Input {
+                command: String,
+                args: Vec<String>,
+                stdout: String,
+                stderr: String,
+                exit: i32,
+            }
+            let input: Input = serde_json::from_str(&line)?;
+            let out = filters::redact(&input.stdout);
+            let body = (input.exit == 0 && input.stderr.is_empty())
+                .then(|| {
+                    mana_core::registry::classify(&input.command, &input.args)
+                        .and_then(|route| mana_core::registry::reduce(&route, &out))
+                })
+                .flatten();
+            serde_json::to_writer(&mut output, &body)?;
+            writeln!(output)?;
+            output.flush()?;
+            continue;
         }
         if args.first().map(String::as_str) == Some("parity") {
             let row: serde_json::Value = serde_json::from_str(&line)?;

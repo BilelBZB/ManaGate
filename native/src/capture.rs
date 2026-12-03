@@ -1,4 +1,4 @@
-//! Restricted experiment, never installed as an agent tool. Argv stays separate, with no shell.
+//! Shared argv-based capture. The platform launcher selects qualified Git memory routes.
 use crate::{lifecycle, proof, registry, stream};
 use std::io::{self, Read, Write};
 use std::path::Path;
@@ -56,33 +56,47 @@ fn collect(
     target: impl Write,
     limit: usize,
     mut evidence: Option<proof::Channel>,
-    spill: Option<(&Reservation<'_>,usize)>,
-) -> io::Result<(String,bool,Option<proof::Channel>)> {
-    let mut overflow=Overflow{output:target,reservation:spill,channel:None};
-    let mut buffer=stream::Capture::new(&mut overflow,limit);
+    spill: Option<(&Reservation<'_>, usize)>,
+) -> io::Result<(String, bool, Option<proof::Channel>)> {
+    let mut overflow = Overflow {
+        output: target,
+        reservation: spill,
+        channel: None,
+    };
+    let mut buffer = stream::Capture::new(&mut overflow, limit);
     let mut tee = stream::Tee {
         output: &mut buffer,
-        evidence:evidence.as_mut(),
+        evidence: evidence.as_mut(),
     };
     stream::copy(input, &mut tee)?;
-    let (text,streamed)=buffer.finish()?;
-    Ok((text,streamed,evidence.or(overflow.channel)))
+    let (text, streamed) = buffer.finish()?;
+    Ok((text, streamed, evidence.or(overflow.channel)))
 }
 pub fn run(
     args: &[String],
     count: impl Fn(&str) -> usize,
     cli: bool,
 ) -> Result<Observation, Error> {
-    let [policy,command,argv @ ..]=args else {return Err("expected capture mode, executable and arguments".into());};
-    let route=registry::classify(command,argv).ok_or("unsupported native laboratory command")?;
-    if !matches!(policy.as_str(),"memory"|"auto"|"store"){return Err("unsupported capture policy".into());}
+    let [policy, command, argv @ ..] = args else {
+        return Err("expected capture mode, executable and arguments".into());
+    };
+    let route = registry::classify(command, argv).ok_or("unsupported native laboratory command")?;
+    if !matches!(policy.as_str(), "memory" | "auto" | "store") {
+        return Err("unsupported capture policy".into());
+    }
     #[cfg(windows)]
-    if matches!(route,registry::Route::Build){return Err("Windows development shims require the TypeScript launcher".into());}
-    let session = if policy == "memory" { String::new() } else { proof::session()? };
+    if matches!(route, registry::Route::Build) {
+        return Err("Windows development shims require the TypeScript launcher".into());
+    }
+    let session = if policy == "memory" {
+        String::new()
+    } else {
+        proof::session()?
+    };
     let root = std::env::var_os("MANA_HOME");
     let id = proof::id();
     let deadline = lifecycle::deadline()?;
-    let reservation=Reservation::new(root.as_deref().map(Path::new),&session,&id,deadline);
+    let reservation = Reservation::new(root.as_deref().map(Path::new), &session, &id, deadline);
     let mut launch = Command::new(command);
     launch
         .args(&args[2..])
@@ -92,26 +106,32 @@ pub fn run(
     let mut child = lifecycle::spawn(launch)?;
     let out = child.stdout().take().unwrap();
     let err = child.stderr().take().unwrap();
-    let left=(policy=="store").then(||reservation.take(0)).flatten();
-    let right=(policy=="store").then(||reservation.take(1)).flatten();
-    let spill=(policy=="auto").then_some(&reservation);
+    let left = (policy == "store").then(|| reservation.take(0)).flatten();
+    let right = (policy == "store").then(|| reservation.take(1)).flatten();
+    let spill = (policy == "auto").then_some(&reservation);
     let limit = if cli && policy == "memory" { 0 } else { LIMIT };
     let (sent, closed) = std::sync::mpsc::channel();
     let (a, b, exit) = std::thread::scope(|scope| {
         let a = scope.spawn(|| {
             let result = if cli {
-                collect(out, io::stdout().lock(), limit, left, spill.map(|r|(r,0)))
+                collect(out, io::stdout().lock(), limit, left, spill.map(|r| (r, 0)))
             } else {
-                collect(out, io::sink(), limit, left, spill.map(|r|(r,0)))
+                collect(out, io::sink(), limit, left, spill.map(|r| (r, 0)))
             };
             let _ = sent.send(());
             result
         });
         let b = scope.spawn(|| {
             let result = if cli {
-                collect(err, io::stderr().lock(), limit, right, spill.map(|r|(r,1)))
+                collect(
+                    err,
+                    io::stderr().lock(),
+                    limit,
+                    right,
+                    spill.map(|r| (r, 1)),
+                )
             } else {
-                collect(err, io::sink(), limit, right, spill.map(|r|(r,1)))
+                collect(err, io::sink(), limit, right, spill.map(|r| (r, 1)))
             };
             let _ = sent.send(());
             result
@@ -134,9 +154,19 @@ pub fn run(
     let code = status.code().unwrap_or(1);
     let code = completion.interrupted.unwrap_or(code);
     // When just one channel spills, join the other channel from its complete memory buffer.
-    if policy=="auto" && (streamed_out || streamed_err){
-        if !streamed_out { left=reservation.take(0); if let Some(ch)=left.as_mut(){ch.record(out.as_bytes());} }
-        if !streamed_err { right=reservation.take(1); if let Some(ch)=right.as_mut(){ch.record(err.as_bytes());} }
+    if policy == "auto" && (streamed_out || streamed_err) {
+        if !streamed_out {
+            left = reservation.take(0);
+            if let Some(ch) = left.as_mut() {
+                ch.record(out.as_bytes());
+            }
+        }
+        if !streamed_err {
+            right = reservation.take(1);
+            if let Some(ch) = right.as_mut() {
+                ch.record(err.as_bytes());
+            }
+        }
     }
     let mut committed = match (reservation.ticket(), left, right) {
         (Some(t), Some(a), Some(b)) => t
@@ -159,7 +189,7 @@ pub fn run(
         && code == 0
         && err.is_empty()
         && (policy != "store" || committed);
-    let body = can_reduce.then(|| registry::reduce(&route,&out)).flatten();
+    let body = can_reduce.then(|| registry::reduce(&route, &out)).flatten();
     // Exact comparison includes the actual receipt. Avoid BPE entirely for identical/passthrough bodies.
     let candidate = body.filter(|s| s != &out).and_then(|body| {
         let family = command.to_uppercase();
@@ -169,9 +199,16 @@ pub fn run(
         (count(&packed) < count(&out)).then_some(packed)
     });
     if policy == "auto"
-        && (candidate.is_some() || code != 0 || !err.is_empty() || registry::CRITICAL.is_match(&out))
+        && (candidate.is_some()
+            || code != 0
+            || !err.is_empty()
+            || registry::CRITICAL.is_match(&out))
     {
-        if let (Some(mut a),Some(mut b),Some(t)) = (reservation.take(0),reservation.take(1),reservation.ticket()) {
+        if let (Some(mut a), Some(mut b), Some(t)) = (
+            reservation.take(0),
+            reservation.take(1),
+            reservation.ticket(),
+        ) {
             a.record(out.as_bytes());
             b.record(err.as_bytes());
             committed = t

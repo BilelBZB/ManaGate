@@ -39,13 +39,26 @@ for(const [rel,pkg] of Object.entries(lock.packages)){
   try{await fs.stat(src);}catch(e){if(pkg.optional&&e.code==="ENOENT")continue;throw e;}
   await packageFiles(src,rel);
 }
+// Carry the notices of the Rust dependencies from the exact Cargo resolution into the archive.
+const host=/^host: (.+)$/m.exec(execFileSync("rustc",["-vV"],{encoding:"utf8"}))[1].trim();
+const metadata=JSON.parse(execFileSync("cargo",["metadata","--manifest-path","native/Cargo.toml","--format-version","1","--filter-platform",host,"--no-default-features","--features","prebuilt","--offline","--locked"],{encoding:"utf8",maxBuffer:16*1024*1024}));
+const resolved=new Set(metadata.resolve.nodes.map(node=>node.id));
+const packages=[];
+for(const pkg of metadata.packages.filter(p=>p.source&&resolved.has(p.id))){
+  const source=path.dirname(pkg.manifest_path),rel=path.join("notices","rust",safe(pkg.name+"-"+pkg.version));
+  const original=(await fs.readdir(source,{withFileTypes:true})).filter(e=>e.isFile()&&/^(license|copying|notice)(?:$|[-.])/i.test(e.name));
+  for(const entry of original)await link(path.join(source,entry.name),path.join(stage,rel,entry.name));
+  packages.push({name:pkg.name,version:pkg.version,license:pkg.license,source:pkg.source,repository:pkg.repository,files:original.map(e=>e.name)});
+}
+await fs.mkdir(path.join(stage,"notices","rust"),{recursive:true});
+await fs.writeFile(path.join(stage,"notices","rust","packages.json"),JSON.stringify(packages,null,2));
 const archive=path.join(out,"mana-alpha-"+process.platform+"-"+process.arch+".tar.gz");
 execFileSync("tar",["-czf",archive,"-C",work,"mana"]);
 const digest=createHash("sha256");
 for await(const chunk of createReadStream(archive))digest.update(chunk);
 await fs.writeFile(archive+".sha256",digest.digest("hex")+"  "+path.basename(archive)+"\n");
 // Verify from the extracted archive away from the build installation, including the TS fallback.
-const fresh=path.join(work,"unpacked");await fs.mkdir(fresh);
+const fresh=path.join(work,"unpacked alpha package");await fs.mkdir(fresh);
 execFileSync("tar",["-xzf",archive,"-C",fresh]);
 const exe=path.join(fresh,"mana",launcher),repo=path.join(work,"project space");
 await fs.mkdir(repo);execFileSync("git",["init","-q"],{cwd:repo});

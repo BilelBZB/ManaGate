@@ -36,7 +36,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(result.exit);
         }
     }
-    let package = std::env::current_exe()?.canonicalize()?;
+    let package = std::env::current_exe()?;
+    // Windows canonicalize introduces a verbatim drive prefix rejected by Node's entry resolver.
+    #[cfg(unix)]
+    let package = package.canonicalize()?;
     let entry = package
         .parent()
         .ok_or("installation has no parent")?

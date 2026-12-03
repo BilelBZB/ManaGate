@@ -1,6 +1,10 @@
 # Noyau natif et fonctionnement en lecture seule
 
-## Décision pour l’alpha
+## Alpha native distribuée
+
+Le noyau est regroupé dans `native/`. Les paquets de plateforme contiennent une seule CLI `mana` et utilisent le serveur MCP du produit. Le routage Git en mémoire est qualifié pour l’installation. Le chemin avec compression et conservation des preuves poursuit sa qualification dans le laboratoire. [Installation, commandes et feuille de route](ALPHA_NATIVE.md) · [Matrice de parité](PARITE_ALPHA.md)
+
+## Décision historique au jalon 903df4e
 
 Poursuivre la qualification du chemin Git autonome en Rust. Sur Windows hébergé, la CLI Rust divise la médiane de Git status par 2,36 et celle de Git diff par 2,33 par rapport à la CLI TypeScript. Le MCP TypeScript déjà démarré reste plus rapide que la CLI Rust froide. Le prochain candidat à la migration est le chemin court Git. Le CLI et le serveur MCP distribués restent ceux de Mana Gate en TypeScript pendant cette qualification.
 

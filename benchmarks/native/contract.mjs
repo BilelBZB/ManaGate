@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import {fileURLToPath} from "node:url";
 import os from "node:os";
 import {promisify} from "node:util";
 import {execFile} from "node:child_process";
@@ -8,16 +9,11 @@ const exec=promisify(execFile),binary=process.argv[2];
 const work=await fs.mkdtemp(path.join(os.tmpdir(),"mana-contract-"));
 const bin=path.join(work,"bin"),home=path.join(work,"proofs"),invalid=path.join(work,"regular-file");
 await fs.mkdir(bin);await fs.writeFile(invalid,"fixture");
-await fs.writeFile(path.join(bin,"make"),[
- "#!/usr/bin/env node","const fs=require('node:fs');",
- "fs.appendFileSync('counter','x');",
- "const big=process.env.FIXTURE_LARGE==='1';",
- "if(big){process.stdout.write('plain row\\n'.repeat(70000));process.stderr.write('SQLSTATE 42P01 token=synthetic-secret\\n');}",
- "else {process.stdout.write('make[1]: Entering directory /fixture\\n'.repeat(100)+'keep this diagnostic: ERROR ORD-42\\n');}",
- "process.exitCode=Number(process.env.FIXTURE_EXIT||0);",
-].join("\n"),{mode:0o700});
+const fake=path.join(bin,process.platform==="win32"?"make.exe":"make");
+await exec("rustc",["--edition=2021",fileURLToPath(new URL("./fixtures/capture_streams.rs",import.meta.url)),"-o",fake],{cwd:work});
+const pathKey=Object.keys(process.env).find(k=>k.toUpperCase()==="PATH");
 async function run(args,extra={}){
-  const env={...process.env,MANA_HOME:home,PATH:bin+path.delimiter+process.env.PATH,...extra};
+  const env={...process.env,MANA_HOME:home,[pathKey]:bin+path.delimiter+process.env[pathKey],...extra};
   try{const r=await exec(binary,args,{cwd:work,env,maxBuffer:2*1024*1024,timeout:15000});return {...r,code:0};}
   catch(e){if(typeof e.code!=="number")throw e;return e;}
 }
@@ -64,6 +60,12 @@ await run(["capture","store","git","diff"],{MANA_HOME:cleanHome});
 assert.equal((await fs.readdir(path.join(cleanHome,"sessions","LAB","results"))).length,1);
 const isolated=await capture("auto",{MANA_NATIVE_SESSION:"mission_2",FIXTURE_EXIT:"2"});
 assert.equal(isolated.code,2);assert.equal((await fs.readdir(path.join(home,"sessions","mission_2","results"))).length,1);
+const known=new Set(await fs.readdir(root));
+const both=await capture("auto",{FIXTURE_LARGE:"1",FIXTURE_BOTH:"1",FIXTURE_EXIT:"7"});
+assert.equal(both.code,7);assert.equal(both.stdout,"plain row\n".repeat(70000));
+assert.equal(both.stderr,"noisy err\n".repeat(70000)+"SQLSTATE 42P01 token=[REDACTED]\n");
+const fresh=(await fs.readdir(root)).filter(id=>!known.has(id));assert.equal(fresh.length,1);
+for(const stream of ["stdout","stderr"]){const replay=await run(["recall",fresh[0],stream]);assert.equal(replay.code,0);assert.equal(replay.stdout,both[stream]);}
 const executions=(await fs.readFile(path.join(work,"counter"),"utf8")).length;
-assert.equal(executions,13);
-console.log(JSON.stringify({selectivePersistence:true,largeExplicitProofRecovered:true,sessionIsolation:true,concurrentCaptures:ids.length,recovered:ids.length,rejectedCorruptProof:true,storageFailureDeliveredRaw:true,oversizePolicies:["memory","store","auto"],bytesPerOversizeStdout:700000,expectedExit:7,childExecutions:executions},null,2));
+assert.equal(executions,14);
+console.log(JSON.stringify({bothLargeStreamsVerified:true,selectivePersistence:true,largeExplicitProofRecovered:true,sessionIsolation:true,concurrentCaptures:ids.length,recovered:ids.length,rejectedCorruptProof:true,storageFailureDeliveredRaw:true,oversizePolicies:["memory","store","auto"],bytesPerOversizeStdout:700000,expectedExit:7,childExecutions:executions},null,2));

@@ -1,5 +1,11 @@
 name: Native kernel laboratory
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish verified platform archives as a private prerelease
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -33,14 +39,7 @@ jobs:
           done
       - name: Verify native source formatting
         working-directory: native
-        run: |
-          cargo fmt --all
-          git diff --binary -- src ../benchmarks/native/src > "$RUNNER_TEMP/rustfmt.patch"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rustfmt
-          path: ${{ runner.temp }}/rustfmt.patch
-          retention-days: 3
+        run: cargo fmt --all --check
       - name: Replay identical cases
         run: |
           mkdir -p "$RUNNER_TEMP/report"
@@ -78,8 +77,6 @@ jobs:
           name: alpha-linux
           path: ${{ runner.temp }}/private-alpha/
           retention-days: 7
-      - name: Require formatted sources
-        run: git diff --exit-code -- native/src benchmarks/native/src
   windows:
     runs-on: windows-latest
     timeout-minutes: 18
@@ -111,6 +108,8 @@ jobs:
           cargo build --manifest-path native/Cargo.toml --release --locked --no-default-features --features prebuilt
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:MANA_COMPARE_KERNEL = "$env:CARGO_TARGET_DIR\release\mana-representation-lab.exe"
+          node benchmarks/native/contract.mjs $env:MANA_COMPARE_KERNEL > "$env:RUNNER_TEMP/contract.json"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node benchmarks/native/explore-contract.mjs $env:MANA_COMPARE_KERNEL > "$env:RUNNER_TEMP/explore.json"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node benchmarks/native/lifecycle-contract.mjs $env:MANA_COMPARE_KERNEL > "$env:RUNNER_TEMP/lifecycle.json"
@@ -137,6 +136,7 @@ jobs:
           path: |
             ${{ runner.temp }}/git-windows.json
             ${{ runner.temp }}/resources-windows.json
+            ${{ runner.temp }}/contract.json
             ${{ runner.temp }}/explore.json
             ${{ runner.temp }}/lifecycle.json
           retention-days: 7
@@ -174,3 +174,26 @@ jobs:
           name: native-macos
           path: ${{ runner.temp }}/report
           retention-days: 7
+  publish:
+    needs: [replay, windows, macos]
+    if: github.ref == 'refs/heads/main' && inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: alpha-*
+          path: ${{ runner.temp }}/release
+      - name: Publish the three tested archives at the qualified commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+          cd "$RUNNER_TEMP/release"
+          for platform in linux windows macos; do
+            (cd "alpha-$platform" && sha256sum -c *.tar.gz.sha256)
+            jq -e --arg sha "$GITHUB_SHA" '.source == $sha and .fallbackExecutions == 1' "alpha-$platform/qualification.json" > /dev/null
+          done
+          tag="native-alpha-${GITHUB_SHA:0:8}"
+          gh release create "$tag" alpha-*/*.tar.gz alpha-*/*.tar.gz.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Mana Gate — alpha native" --notes "Git en mémoire sur le noyau Rust. Les autres commandes utilisent le moteur TypeScript livré dans la même archive. Voir docs/reprise/ALPHA_NATIVE.md dans le paquet."
