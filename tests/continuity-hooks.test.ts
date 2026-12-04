@@ -7,7 +7,15 @@ import { performance } from "node:perf_hooks";
 import { observe } from "../src/core/execution/observe.js";
 import { nativeHook } from "../src/core/context/native-hook.js";
 import { promptPack, resumePack, PROMPT_PACK_BUDGET, RESUME_PACK_BUDGET } from "../src/core/context/resume-pack.js";
-import { configureClient, activeClient, continuityHooks, continuitySupport } from "../src/core/integration/activate.js";
+import {
+  activeClient,
+  clientVersions,
+  configureClient,
+  continuityHooks,
+  continuitySupport,
+  installedContinuity,
+  verifiedClientVersions,
+} from "../src/core/integration/activate.js";
 import { countTokens } from "../src/core/metrics/tokenizer.js";
 import { resolveSessionId } from "../src/core/state/session.js";
 import { SessionStateStore } from "../src/core/state/store.js";
@@ -39,6 +47,24 @@ test("the continuity table only claims events the pinned client contracts define
   assert.deepEqual(continuitySupport("gemini"), []);
   assert.deepEqual(continuitySupport("unknown"), []);
   assert.equal(continuityHooks.claude[0]!.matcher, "compact|resume");
+  // The per-turn event is the only optional one, for every client that has it.
+  for (const client of ["claude", "codex"] as const) {
+    assert.deepEqual(
+      continuityHooks[client].filter((hook) => hook.optional).map((hook) => hook.event),
+      ["UserPromptSubmit"],
+    );
+  }
+});
+
+test("doctor reports each client's version against the frozen table", async () => {
+  const versions = await clientVersions();
+  assert.deepEqual(Object.keys(versions).sort(), ["claude", "codex", "gemini"]);
+  for (const [client, found] of Object.entries(versions)) {
+    assert.deepEqual(found.expected, verifiedClientVersions[client as keyof typeof verifiedClientVersions]);
+    // An absent client is not a mismatch; a present one is verified only if the table lists it.
+    if (found.version === null) assert.equal(found.verified, false);
+    else assert.equal(found.verified, found.expected.includes(found.version), client + " " + found.version);
+  }
 });
 
 test("activation installs the continuity hooks and deactivation removes every trace", async () => {
@@ -57,9 +83,15 @@ test("activation installs the continuity hooks and deactivation removes every tr
       assert.equal(await activeClient(root, client), "active");
       const hookFile = client === "claude" ? ".claude/settings.local.json" : client === "codex" ? ".codex/hooks.json" : ".gemini/settings.json";
       const installed = JSON.parse(await fs.readFile(path.join(root, hookFile), "utf8")) as {hooks?: Record<string, unknown[]>};
+      // The per-turn event costs about half a second per prompt, so it is not installed by default.
       for (const hook of continuityHooks[client]) {
-        assert.ok(installed.hooks?.[hook.event]?.length, client + " is missing " + hook.event);
+        if (hook.optional) assert.equal(installed.hooks?.[hook.event], undefined, client + " installed the optional " + hook.event);
+        else assert.ok(installed.hooks?.[hook.event]?.length, client + " is missing " + hook.event);
       }
+      assert.deepEqual(
+        await installedContinuity(root, client),
+        continuityHooks[client].filter((hook) => !hook.optional).map((hook) => hook.event),
+      );
       if (!continuityHooks[client].length) {
         assert.equal(installed.hooks?.SessionStart, undefined, client + " must not gain SessionStart");
         assert.equal(installed.hooks?.UserPromptSubmit, undefined, client + " must not gain UserPromptSubmit");
@@ -168,6 +200,48 @@ test("the hook answers only compact and resume, stays inside the project, and ho
     samples.sort((a, b) => a - b);
     const p95 = samples[Math.min(samples.length - 1, Math.ceil(0.95 * samples.length) - 1)]!;
     assert.ok(p95 < 150, "SessionStart p95 was " + Math.round(p95) + " ms");
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("the per-turn hook is installed only on request and cannot be switched silently", async () => {
+  const { dir, root } = await workspace();
+  try {
+    const cli = path.join(root, "mana.js");
+    const settings = path.join(root, ".claude/settings.local.json");
+    const before = await fs.readFile(settings, "utf8").catch(() => null);
+
+    // Default: the session event only.
+    assert.equal(await configureClient(root, "claude", true, cli), "active");
+    assert.deepEqual(await installedContinuity(root, "claude"), ["SessionStart"]);
+    // Re-activating with the opposite answer is refused rather than quietly rewiring the project.
+    await assert.rejects(
+      configureClient(root, "claude", true, cli, "standard", true),
+      /Deactivate before changing the per-turn continuity hook/,
+    );
+    assert.equal(await configureClient(root, "claude", false, cli), "inactive");
+    assert.equal(await fs.readFile(settings, "utf8").catch(() => null), before);
+
+    // Asked for: both events, and the journal still restores the file byte for byte.
+    assert.equal(await configureClient(root, "claude", true, cli, "standard", true), "active");
+    assert.deepEqual(await installedContinuity(root, "claude"), ["SessionStart", "UserPromptSubmit"]);
+    const withPrompt = JSON.parse(await fs.readFile(settings, "utf8")) as {hooks: Record<string, {matcher?: string}[]>};
+    assert.equal(withPrompt.hooks.SessionStart![0]!.matcher, "compact|resume");
+    assert.equal(withPrompt.hooks.UserPromptSubmit![0]!.matcher, undefined);
+    await assert.rejects(
+      configureClient(root, "claude", true, cli),
+      /Deactivate before changing the per-turn continuity hook/,
+    );
+    assert.equal(await configureClient(root, "claude", false, cli), "inactive");
+    assert.equal(await fs.readFile(settings, "utf8").catch(() => null), before);
+
+    // Gemini defines no per-turn event, so asking for one is an error, not a no-op.
+    await assert.rejects(
+      configureClient(root, "gemini", true, cli, "standard", true),
+      /defines no per-turn continuity event/,
+    );
+    assert.deepEqual(await installedContinuity(root, "gemini"), []);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

@@ -48,7 +48,7 @@ Usage:
   mana debug raw <id|last> [max-lines]
   mana stats | gain
   mana activate <codex|gemini> --minimal [--mcp]
-  mana activate <codex|claude|gemini> | deactivate <codex|claude|gemini>
+  mana activate <codex|claude|gemini> [--prompt-evidence] | deactivate <codex|claude|gemini>
   mana doctor [--context] | mcp
   mana hook <codex|claude|gemini>
   mana context search <id> [--passages] <query>
@@ -187,22 +187,31 @@ async function main(): Promise<void> {
   }
   if(subcommand==="activate"||subcommand==="deactivate"){
     const client=rest[0],flags=rest.slice(1);
-    const minimal=flags.includes("--minimal");
-    if((client!=="codex"&&client!=="claude"&&client!=="gemini")||flags.length && (subcommand!=="activate"||client==="claude"||!minimal||flags.some(f=>!["--minimal","--mcp"].includes(f))||new Set(flags).size!==flags.length))usage();
+    const minimal=flags.includes("--minimal"),promptEvidence=flags.includes("--prompt-evidence");
+    // `--minimal` and `--mcp` stay Codex/Gemini only; `--prompt-evidence` applies to any client
+    // that defines a per-turn event, and never to a deactivation, which replays its journal.
+    const known=["--minimal","--mcp","--prompt-evidence"];
+    const badShape=flags.some(f=>!known.includes(f))||new Set(flags).size!==flags.length
+      ||(flags.includes("--mcp")&&!minimal)||(minimal&&(client==="claude"||promptEvidence));
+    if((client!=="codex"&&client!=="claude"&&client!=="gemini")||flags.length&&(subcommand!=="activate"||badShape))usage();
     const {configureClient}=await import("../core/integration/activate.js");
-    console.log(JSON.stringify({client,state:await configureClient(cwd,client,subcommand==="activate",fileURLToPath(import.meta.url),minimal?(flags.includes("--mcp")?"minimal-mcp":"minimal"):"standard")}));return;
+    console.log(JSON.stringify({client,promptEvidence,state:await configureClient(cwd,client,subcommand==="activate",fileURLToPath(import.meta.url),minimal?(flags.includes("--mcp")?"minimal-mcp":"minimal"):"standard",promptEvidence)}));return;
   }
   if(subcommand==="doctor" && rest[0]==="--context"){
     const {instructionCost}=await import("../core/integration/instruction-cost.js");
     console.log(JSON.stringify(await instructionCost(cwd)));return;
   }
   if(subcommand==="doctor"){
-    const {activeClient,continuityHooks}=await import("../core/integration/activate.js");
+    const {activeClient,continuityHooks,installedContinuity,clientVersions}=await import("../core/integration/activate.js");
     const clients={codex:await activeClient(cwd,"codex"),claude:await activeClient(cwd,"claude"),gemini:await activeClient(cwd,"gemini")};
-    // Continuity events activation installs per client, and whether this project has them now.
-    const continuity=Object.fromEntries(Object.entries(continuityHooks).map(([client,hooks])=>[client,
-      {events:hooks.map(hook=>hook.event+(hook.matcher?"("+hook.matcher+")":"")),
-       installed:hooks.length>0 && clients[client as keyof typeof clients]==="active"}]));
+    // What activation would install per client, what this project actually carries, and whether the
+    // installed client is one whose hook contract was verified against the frozen table.
+    const versions=await clientVersions();
+    const continuity=Object.fromEntries(await Promise.all((Object.keys(continuityHooks) as (keyof typeof continuityHooks)[]).map(async client=>[client,{
+      available:continuityHooks[client].map(hook=>hook.event+(hook.matcher?"("+hook.matcher+")":"")+(hook.optional?" [--prompt-evidence]":"")),
+      installed:await installedContinuity(cwd,client),
+      ...versions[client],
+    }])));
     let fts5=false;
     try{const {DatabaseSync}=await import("node:sqlite");const db=new DatabaseSync(":memory:");try{db.exec("CREATE VIRTUAL TABLE probe USING fts5(body)");fts5=true;}finally{db.close();}}catch{}
     console.log(JSON.stringify({node:process.version,platform:process.platform,fts5,clients,continuity,contextMode:process.env.MANA_CONTEXT_MODE??"auto",tokenizer:"o200k_base",store:new ResultStore().getHome()}));return;

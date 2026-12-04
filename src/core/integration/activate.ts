@@ -1,5 +1,6 @@
 import {promises as fs} from "node:fs";
 import path from "node:path";
+import {createRequire} from "node:module";
 import {createHash,randomUUID} from "node:crypto";
 import {getManaHome} from "../storage/paths.js";
 import {withFileLock} from "../locking/file-lock.js";
@@ -22,15 +23,104 @@ export type Client = "codex" | "claude" | "gemini";
  * deterministic and identical at deactivation. `mana doctor` reports what this table installs, and
  * the hook filters on `source` as well, so an unmatched event still costs nothing.
  */
-export const continuityHooks: Record<Client, readonly {readonly event:string;readonly matcher?:string}[]> = {
-  claude: [{event:"SessionStart",matcher:"compact|resume"},{event:"UserPromptSubmit"}],
-  codex: [{event:"SessionStart"},{event:"UserPromptSubmit"}],
+export const continuityHooks: Record<Client, readonly ContinuityHook[]> = {
+  claude: [{event:"SessionStart",matcher:"compact|resume"},{event:"UserPromptSubmit",optional:true}],
+  codex: [{event:"SessionStart"},{event:"UserPromptSubmit",optional:true}],
   gemini: [],
 };
+
+export interface ContinuityHook {
+  readonly event:string;
+  readonly matcher?:string;
+  /**
+   * Installed only when the operator asks for it with `--prompt-evidence`.
+   *
+   * `UserPromptSubmit` fires on every turn, and `mana hook` is a fresh process that has to load
+   * the lexical index before it can tell whether it has anything to say: measured at about half a
+   * second per prompt on Windows. `SessionStart` fires only after a compaction or a resume and
+   * costs no more than starting the process, so it stays on by default.
+   */
+  readonly optional?:boolean;
+}
 
 /** Event names whose continuity pack this client can receive. Used by the hook itself. */
 export function continuitySupport(client:string):readonly string[]{
   return Object.hasOwn(continuityHooks,client)?continuityHooks[client as Client].map(hook=>hook.event):[];
+}
+
+/**
+ * Client releases whose hook contract was read against `continuityHooks` on a real installation.
+ *
+ * `mana doctor` reports any other version as unverified: a client is free to rename an event or
+ * change what it reads back from a hook, and activation would then install something inert or
+ * wrong. Extending this list means re-reading that client's hook reference, not just bumping a
+ * number. Gemini is listed although Mana installs no continuity event for it, so that a release
+ * which gains one is noticed.
+ */
+export const verifiedClientVersions: Record<Client, readonly string[]> = {
+  claude: ["2.1.336"],
+  codex: ["0.172.0"],
+  gemini: ["0.67.0"],
+};
+
+// A client CLI is a `.cmd` shim on Windows, which only cross-spawn resolves without a shell.
+const requireModule=createRequire(import.meta.url);
+
+/** First version-shaped token of a `--version` line, for example `codex-cli 0.172.0` or `1.2.3 (x)`. */
+function parseVersion(output:string):string|undefined{
+  return /\b(\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.]+)?)\b/.exec(output)?.[1];
+}
+
+/**
+ * Version of each installed client, and whether `continuityHooks` was verified against it.
+ *
+ * Purely local: one `--version` per client, bounded, no network and no project file read. An absent
+ * or unreadable client reports `version: null` and is not treated as a mismatch, because Mana only
+ * writes into a project the operator activated.
+ */
+export async function clientVersions():Promise<Record<Client,{version:string|null;verified:boolean;expected:readonly string[]}>>{
+  const {spawn}=await import("node:child_process");
+  // A client CLI is usually a `.cmd` shim on Windows, which plain spawn will not resolve.
+  const launch=(process.platform==="win32"?requireModule("cross-spawn").spawn:spawn) as typeof spawn;
+  const probe=async(client:Client)=>{
+    const output=await new Promise<string>(resolve=>{
+      let text="",done=false;
+      const settle=(value:string)=>{if(!done){done=true;resolve(value);}};
+      try{
+        const child=launch(client,["--version"],{windowsHide:true,stdio:["ignore","pipe","pipe"]});
+        const timer=setTimeout(()=>{child.kill();settle("");},5000);
+        const read=(chunk:Buffer|string)=>{if(text.length<4096)text+=chunk;};
+        child.stdout?.on("data",read);child.stderr?.on("data",read);
+        child.once("error",()=>{clearTimeout(timer);settle("");});
+        child.once("close",()=>{clearTimeout(timer);settle(text);});
+      }catch{settle("");}
+    });
+    const version=parseVersion(output)??null;
+    return [client,{version,verified:version!==null&&verifiedClientVersions[client].includes(version),
+      expected:verifiedClientVersions[client]}] as const;
+  };
+  return Object.fromEntries(await Promise.all((Object.keys(verifiedClientVersions) as Client[]).map(probe))) as
+    Record<Client,{version:string|null;verified:boolean;expected:readonly string[]}>;
+}
+
+/**
+ * Which continuity events this project actually carries for `client`, read from its own files.
+ *
+ * Reported by `mana doctor` and used to refuse a re-activation that would silently change the set.
+ * Only hooks whose command is Mana's own are counted; anything the operator added is ignored.
+ */
+export async function installedContinuity(cwd:string,client:Client):Promise<string[]>{
+  const file=client==="claude"?".claude/settings.local.json":client==="codex"?".codex/hooks.json":".gemini/settings.json";
+  const raw=await read(path.join(cwd,file));
+  if(!raw)return [];
+  let doc:{hooks?:Record<string,{hooks?:{command?:string}[]}[]>};
+  // A client may have written its settings with a byte order mark, as `install` also tolerates.
+  const body=raw.charCodeAt(0)===0xfeff?raw.slice(1):raw;
+  // Unreadable settings are reported as carrying nothing rather than failing a diagnostic.
+  try{doc=JSON.parse(body);}catch{return [];}
+  const command="mana hook "+client;
+  return continuityHooks[client].map(hook=>hook.event).filter(event=>
+    doc.hooks?.[event]?.some(entry=>entry?.hooks?.some(h=>h.command===command)));
 }
 
 type Change = {file:string; original:string|null; installed:string};
@@ -59,7 +149,7 @@ async function safeFile(root:string,relative:string){
   }
   return file;
 }
-function install(file:string,old:string|null,client:Client,cli:string){
+function install(file:string,old:string|null,client:Client,cli:string,promptEvidence:boolean){
   if(file.endsWith(".toml")){
     if(/^\s*\[\s*["']?mcp_servers["']?(?:\s*\]|\s*\.\s*["']?mana["']?\s*[.\]])/m.test(old??"") || /^\s*mcp_servers\s*[.=]/m.test(old??""))throw Error("Existing MCP configuration needs an explicit merge");
     return (old??"")+"\n[mcp_servers.mana]\ncommand = "+JSON.stringify(process.execPath)+"\nargs = "+JSON.stringify([cli,"mcp"])+"\n";
@@ -83,8 +173,9 @@ function install(file:string,old:string|null,client:Client,cli:string){
       list.push({...matcher?{matcher}:{},hooks:[{type:"command",command}]});
     };
     add(client==="gemini"?"PreCompress":"PreCompact");if(client==="claude")add("PostToolUse","Bash");
-    // Continuity after a compaction or a resume, only on the events this client defines.
-    for(const hook of continuityHooks[client])add(hook.event,hook.matcher);
+    // Continuity after a compaction or a resume, only on the events this client defines. The
+    // per-turn event is installed only when the operator asked for it.
+    for(const hook of continuityHooks[client])if(!hook.optional||promptEvidence)add(hook.event,hook.matcher);
   }
   return JSON.stringify(doc,null,2)+"\n";
 }
@@ -100,21 +191,33 @@ export async function activeClient(cwd:string,client:Client){
   }
   return "active";
 }
-/** Stage the complete two-file change before editing either file. A partial write can be retried or reversed. */
-export async function configureClient(cwd:string,client:Client,enable:boolean,cli:string,profile:ActivationProfile="standard"){
+/**
+ * Stage the complete two-file change before editing either file. A partial write can be retried or reversed.
+ *
+ * `promptEvidence` opts into the per-turn `UserPromptSubmit` hook. It is part of what the restore
+ * journal records, so an already active project is not quietly re-wired: changing the answer needs
+ * a deactivation first, which is reported rather than silently ignored.
+ */
+export async function configureClient(cwd:string,client:Client,enable:boolean,cli:string,profile:ActivationProfile="standard",promptEvidence=false){
   if(client==="claude"&&profile!=="standard")throw Error("Minimal activation requires Codex or Gemini");
+  if(promptEvidence&&!continuityHooks[client].some(hook=>hook.optional))throw Error("This client defines no per-turn continuity event");
   const root=await fs.realpath(cwd),marker=journal(root,client);
   return withFileLock(marker+".lock",async()=>{
     const raw=await read(marker);
     if(!raw&&!enable)return "inactive";
     const changes:Change[]=raw?JSON.parse(raw):[];
+    if(raw&&enable){
+      const optional=continuityHooks[client].filter(hook=>hook.optional).map(hook=>hook.event);
+      const present=(await installedContinuity(root,client)).filter(event=>optional.includes(event));
+      if(present.length>0!==promptEvidence)throw Error("Deactivate before changing the per-turn continuity hook");
+    }
     if(!raw){
       const config=client==="gemini"?".gemini/settings.json":".codex/config.toml";
       const guide=client==="gemini"?"GEMINI.md":profile!=="standard" && (await read(await safeFile(root,"AGENTS.override.md")))?.trim()?"AGENTS.override.md":"AGENTS.md";
       const paths=profile==="standard"?files[client]:profile==="minimal"?[guide]:[guide,config];
       for(const file of paths){
         const original=await read(await safeFile(root,file));
-        const installed=guideFile(file,client)?addGuide(original,client==="gemini"?"gemini":"codex"):install(file,original,client,cli)+(profile==="minimal-mcp"&&client==="codex"?"[mcp_servers.mana.env]\nMANA_MCP_PROFILE = \"context\"\n":"");
+        const installed=guideFile(file,client)?addGuide(original,client==="gemini"?"gemini":"codex"):install(file,original,client,cli,promptEvidence)+(profile==="minimal-mcp"&&client==="codex"?"[mcp_servers.mana.env]\nMANA_MCP_PROFILE = \"context\"\n":"");
         changes.push({file,original,installed});
       }
       await save(marker,JSON.stringify(changes));
