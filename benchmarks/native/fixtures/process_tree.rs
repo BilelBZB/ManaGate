@@ -14,8 +14,27 @@ fn main() -> io::Result<()> {
     }
     let mut started=OpenOptions::new().create(true).append(true).open(std::env::var_os("STARTED").unwrap())?;
     started.write_all(b"x")?;
-    let mut child=Command::new(std::env::current_exe()?).arg("descendant")
-        .stdin(Stdio::null()).stdout(Stdio::inherit()).stderr(Stdio::inherit()).spawn()?;
+    let mut command=Command::new(std::env::current_exe()?);
+    command.arg("descendant").stdin(Stdio::null()).stdout(Stdio::inherit()).stderr(Stdio::inherit());
+    // ESCAPE asks the descendant to leave the owned tree while keeping the inherited pipes, which
+    // is what a stop cannot reach. Whether the platform allows it is the point of the probe.
+    if std::env::var("ESCAPE").as_deref()==Ok("1") {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+            command.creation_flags(CREATE_BREAKAWAY_FROM_JOB);
+        }
+        #[cfg(unix)]
+        command.process_group(0);
+    }
+    let mut child=match command.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            writeln!(io::stderr().lock(),"ESCAPE_REFUSED {error}")?;
+            return Err(error);
+        }
+    };
     if std::env::var("EARLY").as_deref()!=Ok("1") { child.wait()?; }
     Ok(())
 }

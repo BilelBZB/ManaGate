@@ -65,6 +65,35 @@ const results=await Promise.all(probes.map(async(probe)=>{
   assert.equal(survived,probe.survives,name+" descendant survived="+survived);
   return {name,ms,drainMs,exit:probe.exit};
 }));
+// Can a descendant leave the owned tree while keeping the inherited pipes? If it can, a stop
+// cannot reach it and the drain falls back to the capture deadline, so the grace is only a bound
+// while the stop works. On Windows the Job Object `spawn` installs refuses breakaway outright, and
+// this probe pins that: a release that loosened the job would silently make the bound conditional.
+const escape=await (async()=>{
+  const ready=path.join(work,"escape-ready"),late=path.join(work,"escape-late");
+  const begin=performance.now();
+  // Its own store and session: a refused breakaway produces a capture with no diagnostic, which
+  // would otherwise show up among the proofs the assertions below describe.
+  const child=spawn(binary,["capture","store","gcc","--version"],{cwd:repo,env:{...env,
+    MANA_HOME:path.join(work,"escape-store"),MANA_NATIVE_SESSION:"ESCAPE",
+    MANA_NATIVE_TIMEOUT_MS:"8000",MANA_NATIVE_DRAIN_MS:"1000",DESCENDANT_MS:"5000",EARLY:"1",ESCAPE:"1",
+    STARTED:path.join(work,"escape-started"),READY:ready,LATE:late},stdio:["ignore","pipe","pipe"],windowsHide:true});
+  let stderr="";
+  child.stderr.on("data",b=>stderr+=b);
+  const exit=await new Promise((resolve,reject)=>{child.once("close",resolve);child.once("error",reject);});
+  const ms=Math.round(performance.now()-begin);
+  await delay(5400);
+  const survived=Boolean(await fs.stat(late).catch(()=>null));
+  const refused=stderr.includes("ESCAPE_REFUSED");
+  if(process.platform==="win32"){
+    assert.ok(refused,"the job object allowed a breakaway: the drain bound is now conditional. "+stderr);
+    assert.ok(ms<8000,"the capture waited for the deadline instead of failing fast: "+ms+" ms");
+  }
+  // Wherever breakaway is allowed, the capture must still end and leave nothing of ours running.
+  assert.ok(ms<12000,"escape probe took "+ms+" ms");
+  assert.equal(survived&&refused,false,"a refused breakaway must not leave a descendant behind");
+  return {refused,exit,ms,descendantSurvived:survived};
+})();
 const dir=path.join(home,"sessions","LIFECYCLE","results");
 const metadata=await Promise.all((await fs.readdir(dir)).map(async id=>JSON.parse(await fs.readFile(path.join(dir,id,"metadata.json"),"utf8"))));
 for(const m of metadata){
@@ -78,4 +107,4 @@ assert.equal(metadata.filter(m=>!m.timedOut&&!m.cancelled&&m.exitCode===0).lengt
 // `drainMs` is timed from the descendant announcing itself, polled every 20 ms, so it can read a
 // few ms under the grace. `benchmarks/native/drain-phases.mjs` polls every 2 ms across several
 // graces and reports the stop cost on its own.
-console.log(JSON.stringify({os:process.platform,probes:results,proofs:metadata.length},null,2));
+console.log(JSON.stringify({os:process.platform,probes:results,escape,proofs:metadata.length},null,2));

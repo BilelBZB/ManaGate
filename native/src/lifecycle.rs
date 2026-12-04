@@ -77,6 +77,14 @@ fn drain_grace() -> Duration {
 /// Contract kept from `benchmarks/native/lifecycle-contract.mjs`: a descendant still holding a
 /// pipe when the leader is gone yields exit 124; a short descendant inside the grace keeps the
 /// leader's own status.
+///
+/// **The grace bounds the drain only while the stop can reach the tree.** A descendant that left
+/// the group or the job object, or a stop that fails, keeps the pipes open, and the capture then
+/// falls back to its deadline — minutes, not seconds. On Windows this cannot happen through the
+/// obvious route: the Job Object `spawn` installs refuses `CREATE_BREAKAWAY_FROM_JOB` with
+/// ERROR_ACCESS_DENIED, which the contract's `escape` probe pins so a looser job would be noticed.
+/// On Unix `setsid` does detach, so there the bound is conditional and the deadline is the real
+/// ceiling; the unix test below measures that fallback rather than pretending the grace holds.
 pub fn finish(
     child: &mut dyn ChildWrapper,
     closed: Receiver<()>,
@@ -191,5 +199,28 @@ mod tests {
         let (done, elapsed) = run("sleep 5", Duration::from_millis(300));
         assert_eq!(done.interrupted, Some(124));
         assert!(elapsed < Duration::from_secs(3));
+    }
+
+    /// A descendant that left the process group keeps the pipes, and the stop cannot reach it.
+    ///
+    /// The grace is then not the bound: the capture waits for its deadline. This test states that
+    /// fallback rather than asserting a grace the platform cannot enforce, so the conditional
+    /// nature of the bound is measured instead of assumed.
+    #[test]
+    fn a_descendant_outside_the_group_falls_back_to_the_deadline() {
+        let (done, elapsed) = run("setsid sleep 5 & echo hi", Duration::from_millis(900));
+        assert_eq!(done.interrupted, Some(124));
+        // Past the 2 s grace: the wait ran to the deadline, not to the grace.
+        assert!(elapsed >= Duration::from_millis(800), "{elapsed:?}");
+        assert!(elapsed < Duration::from_secs(4), "{elapsed:?}");
+    }
+
+    /// A stop that cannot be delivered must not turn into a hang either.
+    #[test]
+    fn a_stop_that_changes_nothing_still_ends_at_the_deadline() {
+        // `sh` has already gone, so there is no tree left to signal; the readers decide the end.
+        let (done, elapsed) = run("exec sleep 5", Duration::from_millis(600));
+        assert_eq!(done.interrupted, Some(124));
+        assert!(elapsed < Duration::from_secs(4), "{elapsed:?}");
     }
 }
