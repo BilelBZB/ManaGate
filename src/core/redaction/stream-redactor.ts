@@ -2,37 +2,15 @@ import { Transform, type TransformCallback } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import {recordTime} from "../metrics/profile.js";
 import { redactSensitiveText } from "./value.js";
-
-/** BEGIN marker ending its line (plain, RSA, EC, OPENSSH, DSA, ENCRYPTED, PGP … PRIVATE KEY [BLOCK]). */
-const PRIVATE_KEY_BEGIN = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[ \t]*\r?$/gm;
-const PRIVATE_KEY_END = /-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
-/** A PEM body line: base64 only, of any length (the parity contract includes a 780 000-character line). */
-const PEM_BODY = /^[A-Za-z0-9+/=]*$/;
-/** Headers that legacy encrypted PEM files place before the body. */
-const PEM_HEADER = /^(?:Proc-Type|DEK-Info|Comment|Version):/;
-/** An END marker is at most this long; a shorter unfinished line may still become one. */
-const PEM_END_MAX = 128;
-
-/**
- * Decide whether the BEGIN marker ending at `end` opens a real key, by looking at the next line.
- *
- * Returns `true` for a key, `false` for a mention in prose, `undefined` when more input is needed.
- * A marker quoted in a diagnostic (`expected a PEM block starting with -----BEGIN PRIVATE KEY-----`)
- * is followed by ordinary text, so the rest of the stream is no longer discarded.
- */
-function opensPrivateKey(buffer: string, end: number, flush: boolean): boolean | undefined {
-  const rest = buffer.slice(end).replace(/^\r?\n/, "");
-  const nl = rest.indexOf("\n");
-  if (nl < 0 && !flush) {
-    // A long unfinished next line decides alone: 64 base64 characters is a standard PEM line.
-    const partial = rest.trim();
-    if (partial.length >= 64 && PEM_BODY.test(partial)) return true;
-    return rest.length > PEM_END_MAX && !PEM_BODY.test(partial) ? false : undefined;
-  }
-  const line = (nl < 0 ? rest : rest.slice(0, nl)).trim();
-  if (nl < 0 && flush) return PEM_BODY.test(line);
-  return (line.length >= 16 && PEM_BODY.test(line)) || PEM_HEADER.test(line) || PRIVATE_KEY_END.test(line);
-}
+import {
+  PEM_BODY,
+  PEM_END_MAX,
+  PEM_HEADER,
+  PRIVATE_KEY_BEGIN,
+  PRIVATE_KEY_END,
+  PRIVATE_KEY_MASK,
+  opensPrivateKey,
+} from "./private-key.js";
 
 /**
  * Streaming secret redactor that is safe across Node chunk boundaries.
@@ -101,7 +79,7 @@ export class StreamingRedactor extends Transform {
         if (!verdict) continue;
         const safePrefix = this.buffer.slice(0, beginMatch.index);
         if (safePrefix) this.push(redactSensitiveText(safePrefix));
-        this.push("[REDACTED PRIVATE KEY]");
+        this.push(PRIVATE_KEY_MASK);
         this.buffer = this.buffer.slice(end);
         this.insidePrivateKey = true;
         opened = true;

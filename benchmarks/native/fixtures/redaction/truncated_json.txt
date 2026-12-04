@@ -1,0 +1,3 @@
+{"password":"Sup3rS3cret!
+{"token":"abc
+next line stays

@@ -1,0 +1,4 @@
+ERROR expected a block starting with -----BEGIN PRIVATE KEY-----
+Caused by: java.security.InvalidKeyException: bad key length
+[REDACTED PRIVATE KEY]
+BUILD FAILURE

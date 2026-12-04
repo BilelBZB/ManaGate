@@ -31,7 +31,7 @@ const delta = z.object({
 export type MissionDelta=z.infer<typeof delta>;
 
 function safeText(value:string) {
-  return redactSensitiveText(value).replace(/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*$/g,"[REDACTED PRIVATE KEY]");
+  return redactSensitiveText(value);
 }
 
 /** Parse an explicit handoff. Its text remains user data and never executes a hook. */

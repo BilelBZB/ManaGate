@@ -128,12 +128,10 @@ pub fn redact(raw: &str) -> String {
             text = re.replace_all(&text, replace.as_str()).into_owned();
         }
     }
-    // An interrupted PEM must remain confidential even without its END marker, but a marker
-    // quoted in an error message (its next line is not a key body) keeps the text after it.
-    if text.contains("-----BEGIN") {
-        text = crate::stream::redact_private_keys(&text);
-    }
-    text
+    // An interrupted key must stay confidential even without its END marker, and a marker quoted in
+    // an error message must keep the text after it. Only `stream` knows what a key looks like; it
+    // returns the text untouched when there is nothing to decide.
+    crate::stream::redact_private_keys(&text)
 }
 pub fn body(raw: &str, s: &Spec) -> Result<String, regex::Error> {
     let stages = s.stages()?;

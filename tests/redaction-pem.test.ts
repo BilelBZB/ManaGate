@@ -106,3 +106,61 @@ test("the shared TypeScript/Rust fixture streams to its recorded expectation", a
     }
   }
 });
+
+test("a quoted marker never absorbs the text up to a later key's END", () => {
+  // The whole-value rule used to match lazily from the first BEGIN it saw to the next END, which
+  // swallowed the diagnostic standing between a quoted marker and a real key further down.
+  const body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\nqWZ2c3VwZXJzZWNyZXRrZXltYXRlcmlhbA==";
+  const log = "ERROR expected a block starting with -----BEGIN PRIVATE KEY-----\n"
+    + "Caused by: java.security.InvalidKeyException: bad key length\n"
+    + "-----BEGIN PRIVATE KEY-----\n" + body + "\n-----END PRIVATE KEY-----\n"
+    + "BUILD FAILURE\n";
+  const out = redactSensitiveText(log);
+  assert.ok(out.includes("Caused by: java.security.InvalidKeyException"), "the diagnostic was absorbed: " + out);
+  assert.ok(out.includes("ERROR expected a block starting with -----BEGIN PRIVATE KEY-----"), out);
+  assert.ok(!out.includes("MIIEvQIBADAN"), "the real key leaked: " + out);
+  assert.ok(out.endsWith("BUILD FAILURE\n"), out);
+});
+
+test("the whole-value rule masks an interrupted key, like the stream and like Rust", () => {
+  for (const kind of ["", "RSA ", "EC ", "OPENSSH ", "ENCRYPTED ", "DSA "]) {
+    const key = "note\n-----BEGIN " + kind + "PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\n";
+    assert.equal(redactSensitiveText(key), "note\n[REDACTED PRIVATE KEY]", kind);
+  }
+  // A marker alone, with prose after it, is a mention and keeps its text.
+  assert.equal(
+    redactSensitiveText("-----BEGIN PRIVATE KEY-----\nsee the runbook for how to install it\n"),
+    "-----BEGIN PRIVATE KEY-----\nsee the runbook for how to install it\n",
+  );
+});
+
+test("the requires prefilter ignores case, as the rules themselves do", () => {
+  // `Authorization: Basic` is matched case-insensitively, so the prefilter that decides whether to
+  // run the rule at all must be case-insensitive too, or lowercase input escapes in TypeScript only.
+  assert.equal(redactSensitiveText("authorization: basic YXBwOlN1cDNyUzNjcmV0IQ=="), "authorization: basic [REDACTED]");
+  assert.equal(redactSensitiveText("AUTHORIZATION: BASIC YXBwOlN1cDNyUzNjcmV0IQ=="), "AUTHORIZATION: BASIC [REDACTED]");
+  assert.equal(redactSensitiveText('{"PASSWORD":"Sup3rS3cret!"}'), '{"PASSWORD":"[REDACTED]"}');
+});
+
+test("a JSON member whose closing quote never arrives is masked to the end of the line", () => {
+  assert.equal(redactSensitiveText('{"password":"Sup3rS3cret!'), '{"password":"[REDACTED]');
+  assert.equal(
+    redactSensitiveText('{"token":"abc\nnext line stays\n'),
+    '{"token":"[REDACTED]\nnext line stays\n',
+  );
+  assert.equal(
+    redactSensitiveText('  "client_secret" : "half'),
+    '  "client_secret" : "[REDACTED]',
+  );
+});
+
+test("a truncated JSON member is masked the same way through the stream", async () => {
+  for (const size of [1, 5, 64]) {
+    assert.equal(await stream('{"password":"Sup3rS3cret!', size), '{"password":"[REDACTED]', "size " + size);
+    assert.equal(
+      await stream('{"token":"abc\nnext line stays\n', size),
+      '{"token":"[REDACTED]\nnext line stays\n',
+      "size " + size,
+    );
+  }
+});

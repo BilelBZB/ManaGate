@@ -1,0 +1,3 @@
+SLACK=xoxb-123456789012-123456789012-AbCdEfGhIjKl
+xoxb-short
+key=AIzaSyA1234567890abcdefghijklmnopqrstuv

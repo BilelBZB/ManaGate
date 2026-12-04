@@ -55,6 +55,10 @@ pub(crate) fn opens_private_key(buf: &str, end: usize, done: bool) -> Option<boo
 /// lines until END or the first line that cannot belong to a key. A marker quoted in a diagnostic,
 /// and every line after a key, are kept: nothing is truncated from the marker onwards any more.
 pub(crate) fn redact_private_keys(text: &str) -> String {
+    // Cheap prefilter, kept here so no other module needs to know how a key is spelled.
+    if !text.contains("-----BEGIN") {
+        return text.to_owned();
+    }
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     'scan: loop {

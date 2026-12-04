@@ -7,6 +7,5 @@ The same inputs are replayed by two independent paths, which must agree:
 - `tests/redaction-pem.test.ts` streams them through `StreamingRedactor`, and
   `native/src/stream.rs` streams them through `copy`, in several chunk sizes.
 
-`unterminated_pem.txt` is the one deliberate divergence: the TypeScript complete-text rule
-needs a matching END marker, while the Rust `redact` also runs the state machine, which masks
-an interrupted key. `parity.mjs` states that expectation explicitly.
+`unterminated_pem.txt` has no exception any more: both engines run the same private-key state
+machine, so TypeScript and Rust produce the same bytes for an interrupted key.
