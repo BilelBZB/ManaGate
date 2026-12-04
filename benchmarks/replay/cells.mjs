@@ -17,18 +17,29 @@ export function toolInfo(name,type){
     ["read_file","read","get_file"].includes(n)?"read-tool":["search","grep","glob","list_files"].includes(n)?"search-tool":n?"other-tool":"unknown";
   return {category,tool:known.has(n)?n:known.has(op)&&!n.startsWith("mcp")?op:n?opaque(n):"unknown",toolType:type};
 }
+/** Retain only a supported dialect from an explicit client shell override. */
+export function recordedShell(value){
+  if(value===undefined)return undefined;
+  const name=typeof value==="string"?value.toLowerCase().split(/[\\/]/).at(-1)?.replace(/\.exe$/,""):"";
+  return ["powershell","pwsh"].includes(name)?"powershell":name==="bash"?"bash":"unknown";
+}
 function literalCall(node){
   const arg=node.arguments[0];if(!arg||!ts.isObjectLiteralExpression(arg))return null;
-  const fields={};let cwdKnown=true;
+  const fields={};let cwdKnown=true,shellSeen=false,replayShell;
   for(const p of arg.properties){
     if(!ts.isPropertyAssignment(p)||!(ts.isIdentifier(p.name)||ts.isStringLiteral(p.name)))return null;
     const k=p.name.text;
+    if(k==="shell"){
+      if(shellSeen||!ts.isStringLiteralLike(p.initializer))replayShell="unknown";
+      else replayShell=recordedShell(p.initializer.text);
+      shellSeen=true;continue;
+    }
     if(k!=="cmd"&&k!=="workdir")continue;
     if(Object.hasOwn(fields,k))return null;
     if(!ts.isStringLiteralLike(p.initializer)){if(k==="cmd")return null;cwdKnown=false;}
     fields[k]=ts.isStringLiteralLike(p.initializer)?redactSensitiveText(p.initializer.text):"";
   }
-  return fields.cmd?{cmd:fields.cmd,workdir:fields.workdir,cwdKnown}:null;
+  return fields.cmd?{cmd:fields.cmd,workdir:fields.workdir,cwdKnown,replayShell}:null;
 }
 /** Prove the source of each emitted value only for straight-line awaited calls and const aliases. */
 function printPlan(ast,hits){

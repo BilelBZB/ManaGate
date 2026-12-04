@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {transcriptRows,usageFromRows} from "../../dist/core/metrics/transcript.js";
 import {redactSensitiveText as mask,redactCommandArgs} from "../../dist/core/redaction/value.js";
 import ts from "typescript";
-import {cellInfo,toolInfo} from "./cells.mjs";
+import {cellInfo,toolInfo,recordedShell} from "./cells.mjs";
 
 export const hash=s=>createHash("sha256").update(s).digest("hex");
 const safeText=x=>typeof x==="string"?mask(x):"";
@@ -106,7 +106,7 @@ function bindCell(out,call){
       ids.add(v.chunk_id);view=outputView(slot.text,true,true);
     }
     if(typeof view.body!=="string")return;
-    parts.push({...view,cmd:command.cmd,shell:true,cwd:command.cwdKnown?(command.workdir??call.cwd):"",fileRead:""});
+    parts.push({...view,cmd:command.cmd,replayShell:command.replayShell??call.hostShell,shell:true,cwd:command.cwdKnown?(command.workdir??call.cwd):"",fileRead:""});
   }
   function frameParts(values){
     const framed=values.map((s,i)=>parts[i].frame(s));
@@ -127,7 +127,8 @@ function shellInfo(p,cwd,legacy){
   const cmd=data?.cmd??data?.command;
   const shell=type==="local_shell_call"||shellNames.has(name)||codeMode&&typeof cmd==="string";
   const fileRead=["read_file","Read","read"].includes(name) ? safeText(args.file_path??args.path??args.file) : "";
-  return {...meta,cellKey:codeMode&&(p.call_id??p.id)?hash(String(p.call_id??p.id)):null,waitId:name==="wait"&&typeof args.cell_id==="string"?args.cell_id:null,shell,codeMode,fileRead,cmd:Array.isArray(cmd)&&cmd.every(s=>typeof s==="string")?redactCommandArgs(cmd):safeText(cmd),
+  const hostShell=/^[a-z]:[\\/]|^\\\\/i.test(cwd)?"powershell":undefined;
+  return {...meta,hostShell,replayShell:(codeMode?data?.replayShell:recordedShell(data?.shell))??hostShell,cellKey:codeMode&&(p.call_id??p.id)?hash(String(p.call_id??p.id)):null,waitId:name==="wait"&&typeof args.cell_id==="string"?args.cell_id:null,shell,codeMode,fileRead,cmd:Array.isArray(cmd)&&cmd.every(s=>typeof s==="string")?redactCommandArgs(cmd):safeText(cmd),
     cwd:safeText(data?.workdir??data?.cwd??cwd)};
 }
 

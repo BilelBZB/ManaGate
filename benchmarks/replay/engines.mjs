@@ -35,7 +35,7 @@ export async function materialize(s,root){
 }
 
 /** Run ordered observations under one generation-aware consumer and one project-scoped engine book. */
-export async function simulate(s,{root,source,project,arm,scenario,trained=false,onObservation}){
+export async function simulate(s,{root,source,project,arm,scenario,trained=false,onObservation,projectUnit,measure}){
   const session=trained?"TRAINED":"COLD",home=path.join(root,arm,scenario);
   const store=new ReplayStore(home,source),ledger=new SessionStateStore(home),cache=new Map(),t=armTotals(),times=[];
   process.env.MANA_CONTEXT_MODE=arm==="M"?"minimal":"adaptive";
@@ -49,12 +49,13 @@ export async function simulate(s,{root,source,project,arm,scenario,trained=false
     for(const e of s.events){
       if(e.type==="compaction"){cache.clear();if(arm!=="N")await ledger.forgetPresentations(session);continue;}
       if(e.type!=="observation")continue;
-      const obs=e,parts=obs.eligible&&obs.parts?obs.parts:[obs],rendered=[],extra=[],modes=[];
+      const obs=e,parts=obs.eligible&&obs.parts?obs.parts:[obs],rendered=[],extra=[],modes=[],units=[];
       let request=0,response=0;
       for(const part of parts){
-        const e=part;
-        const apply=arm!=="N"&&obs.eligible&&(arm!=="M"||e.route&&["specialized","filter","generic"].includes(e.route.mode));
-        if(!apply){rendered.push(e.body??e.wire);modes.push("passthrough");continue;}
+        const override=projectUnit?.(part,obs);
+        const e=override?{...part,exe:override.executable,args:override.args}:part;
+        const apply=arm!=="N"&&obs.eligible&&override!==null&&(override||arm!=="M"||e.route&&["specialized","filter","generic"].includes(e.route.mode));
+        if(!apply){rendered.push(e.body??e.wire);modes.push("passthrough");if(measure)units.push({text:rendered.at(-1),extra:[],request:0,response:0});continue;}
         let mode;
         const start=performance.now(),logical=e.time || 1700000000000+e.at;
         Date.now=()=>logical;
@@ -71,6 +72,7 @@ export async function simulate(s,{root,source,project,arm,scenario,trained=false
         const recall=await recalls(scenario,r,e,session,store,cache);
         rendered.push(r.text);modes.push(mode);extra.push(...recall.bodies);
         request+=recall.requests.reduce((a,b)=>a+b,0);response+=recall.responses.reduce((a,b)=>a+b,0);
+        if(measure)units.push({text:r.text,extra:recall.bodies,request:recall.requests.reduce((a,b)=>a+b,0),response:recall.responses.reduce((a,b)=>a+b,0)});
         t.recalls+=recall.responses.length;
         if(scenario==="full"||scenario==="canonical"||scenario==="raw"){
           for(const fact of e.facts.keys())if(!r.text.includes(fact)&&!recall.bodies.some(b=>b.includes(fact))){
@@ -86,6 +88,7 @@ export async function simulate(s,{root,source,project,arm,scenario,trained=false
       const text=changed?rendered.join("\n"):observationText(obs);
       const body=changed?await countTokens(text):obs.sourceTokens;
       const wire=changed?await countTokens(obs.parts?obs.frameParts(rendered):obs.frame(text)):obs.rawTokens;
+      if(measure)await measure(obs,units,wire);
       t.decisions[mode]=(t.decisions[mode]??0)+1;t.observations++;t.bodyTokens+=body;t.envelopeTokens+=wire-body;t.delivered+=wire;
       t.recallRequest+=request;t.recallResponse+=response;
       scoreFacts(t,obs,text,extra);
