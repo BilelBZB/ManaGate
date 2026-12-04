@@ -13,7 +13,7 @@ interface Row {key:string; observations:number; raw:number; delivered:number; re
 interface Book {version:string; rows:Row[]}
 export interface Attribution {project:string; group:string; engine:DeliveryMode; version:string}
 export interface Decision extends Attribution {observations:number; estimatedNet:number; exploring:boolean}
-interface Scope {project:string; group:string; rows:Row[]; exploring:boolean}
+interface Scope {project:string; group:string; rows:Row[]; exploring:boolean; fixed?:boolean}
 const empty=():Book=>({version:ENGINE_POLICY,rows:[]});
 const rowKey=(group:string,engine:DeliveryMode)=>group+"/"+engine;
 const natural=(x:unknown)=>typeof x==="number"&&Number.isSafeInteger(x)&&x>=0;
@@ -52,6 +52,8 @@ export async function engineScope(store:ResultStore,result:ManaResult,execution:
   try {
     const project=await projectKey(execution.cwd);
     const group=[result.kind,Math.floor(Math.log2(1+result.rawTokenEstimate)),execution.source].join(":");
+    // Fixed-policy control for local ablation. Presentations and actual recalls remain metered.
+    if(process.env.MANA_ENGINE_FEEDBACK==="fixed")return {project,group,rows:[],exploring:false,fixed:true};
     const rows=(await readBook(fileOf(store.getHome(),project)).catch(empty)).rows.filter(r=>r.key.startsWith(group+"/"));
     const count=rows.reduce((n,r)=>n+r.observations,0);
     return {project,group,rows,exploring:(count+1)%EXPLORE_PERIOD===0};
@@ -59,11 +61,11 @@ export async function engineScope(store:ResultStore,result:ManaResult,execution:
 }
 
 /** Score only candidates the caller has found eligible. Four recent deliveries bound adaptation time. */
-export function expectedCost(scope:Scope|undefined,engine:DeliveryMode,body:number,coldPenalty:number):number {
+export function expectedCost(scope:Scope|undefined,engine:DeliveryMode,body:number,coldPenalty:number,recalled=false):number {
   const row=scope?.rows.find(r=>r.key===rowKey(scope.group,engine));
-  if(!row?.recent.length)return body+coldPenalty;
+  if(!row?.recent.length)return body+(recalled && !scope?.fixed?0:coldPenalty);
   if(scope?.exploring)return body;
-  return body+row.recent.reduce((n,r)=>n+r.recall+r.envelope,0)/row.recent.length;
+  return body+row.recent.reduce((n,r)=>n+(recalled?0:r.recall)+r.envelope,0)/row.recent.length;
 }
 
 /** Record the policy decision on the immutable result for attribution across consumers and restarts. */

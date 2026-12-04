@@ -6,12 +6,13 @@ import path from "node:path";
 import {Client} from "@modelcontextprotocol/sdk/client/index.js";
 import {StdioClientTransport} from "@modelcontextprotocol/sdk/client/stdio.js";
 import {countTokens} from "../dist/core/metrics/tokenizer.js";
+import {namedSession} from "../dist/core/state/named-session.js";
+import {pathToFileURL} from "node:url";
 import {root,cli,steps,workspace,env,pointers} from "./e3-client-corpus.mjs";
 const oracle=JSON.parse(await fs.readFile(new URL("./e3-span-oracle.json",import.meta.url)));
 const totalLabel="200 files changed, 200 insertions(+), 200 deletions(-)";
 const scenarios=["A","B","C"];
-const samples=Number(process.argv[2]??5);
-assert.ok(Number.isInteger(samples)&&samples>=1&&samples<=20);
+
 
 function facts(kind){
   const checks=oracle.files.map(file=>({needle:file,hit:line=>{
@@ -32,26 +33,35 @@ const send=(name,args)=>({name,arguments:args});
 const textOf=reply=>{assert.ok(!reply.isError,JSON.stringify(reply));return reply.content.map(v=>v.text).join("\n");};
 
 /** Real targeted recalls are interleaved with observations. Separate homes prevent cross-arm learning. */
-async function replay(surface,scenario){
-  const dir=await workspace("oracle-"+surface),environment=env(dir),client=new Client({name:"e3",version:"1"});
+export async function replay(surface,scenario,experiment){
+  const dir=experiment?.dir??await workspace("oracle-"+surface),environment=env(dir,experiment?.env),client=new Client({name:"e3",version:"1"});
+  const program=experiment?.runtime?path.join(experiment.runtime,"cli/index.js"):cli;
+  const server=experiment?.runtime?path.join(experiment.runtime,"mcp/server.js"):path.join(root,"dist/mcp/server.js");
+  const session=path.join(environment.MANA_HOME,"sessions",await namedSession(dir,environment.MANA_HOME,environment.MANA_SESSION_ID));
+  const evidenceFile=path.join(session,"retrievals.jsonl");
+  const events=async()=>(await fs.readFile(evidenceFile,"utf8").catch(e=>{if(e.code==="ENOENT")return "";throw e;})).trim().split("\n").filter(Boolean).map(line=>JSON.parse(line));
+  if(experiment)assert.equal(await fs.stat(path.join(session,"state.json")).then(()=>true,()=>false),false,"fresh conversation required");
   const isMcp=surface==="mcp";
   const cache=new Map(), locations=new Map(),rows=[];
   let markerTokenDelta=0,markers=0;
   let raw=0,controlRequests=0,delivery=0,schema=0,requests=0,recallRequests=0,recallResponses=0,oracleHits=0,oracleTotal=0;
   try{
     if(isMcp){
-      await client.connect(new StdioClientTransport({command:process.execPath,args:[path.join(root,"dist/mcp/server.js")],cwd:dir,
+      await client.connect(new StdioClientTransport({command:process.execPath,args:[server],cwd:dir,
         env:{...environment,MANA_MCP_ROOT:dir,MANA_MCP_PROFILE:"developer"}}));
       schema=await countTokens(JSON.stringify((await client.listTools()).tools));
     }
     for(const [index,step] of steps.entries()){
+      const start={raw,delivery,requests,controlRequests,recallRequests,recallResponses};
+      const calls=[],previouslyRecalled=[...cache.keys()].filter(k=>k.endsWith("/all")).map(k=>k.split("/")[0]);
+      const eventOffset=experiment?(await events()).length:0;
       const kind=oracle.steps[index],required=facts(kind);
       const native=command("git",step.args,dir,environment);
       const request=send("mana_run",{command:"git",args:step.args});
       raw+=await countTokens(native);
       controlRequests+=await countTokens(["git",...step.args].join(" "));
       requests+=await countTokens(isMcp?JSON.stringify(request):["mana","run","--","git",...step.args].join(" "));
-      const text=isMcp?textOf(await client.callTool(request)):command(process.execPath,[cli,"run","--","git",...step.args],dir,environment);
+      const text=isMcp?textOf(await client.callTool(request)):command(process.execPath,[program,"run","--","git",...step.args],dir,environment);
       const deliveredTokens=await countTokens(text);
       delivery+=deliveredTokens;
       // Compare only the production hint, retaining this observation's actual random IDs and body.
@@ -77,7 +87,7 @@ async function replay(surface,scenario){
             if(scenario==="C"){
               const args=["result","show",id];
               requestText="mana "+args.join(" ");
-              reply=body=command(process.execPath,[cli,...args],dir,environment);
+              reply=body=command(process.execPath,[program,...args],dir,environment);
             }else if(isMcp){
               const args=send("mana_result_grep",{resultId:id,pattern:fact.needle});
               requestText=JSON.stringify(args);
@@ -87,9 +97,10 @@ async function replay(surface,scenario){
               assert.ok(line,"earlier display has no coordinate for "+fact.needle);
               const args=["recall",id,"--lines","stdout",String(line),"1"];
               requestText="mana "+args.join(" ");
-              reply=command(process.execPath,[cli,...args],dir,environment);
+              reply=command(process.execPath,[program,...args],dir,environment);
               body=JSON.parse(reply).text;
             }
+            calls.push({target:id,tokens:await countTokens(reply),payload:await countTokens(isMcp && scenario==="B"?reply:scenario==="C"?reply.replace(/\r?\n$/,""):JSON.stringify(JSON.parse(reply)))});
             recallRequests+=await countTokens(requestText);
             recallResponses+=await countTokens(reply);
             cache.set(key,body);
@@ -99,13 +110,33 @@ async function replay(surface,scenario){
       }
       const evidence=[text,...extras].join("\n"), missing=required.filter(f=>!has(evidence,f)).map(f=>f.needle);
       oracleTotal+=required.length;oracleHits+=required.length-missing.length;
-      rows.push({step:step.name,missing});
+      const row={step:step.name,missing};
+      if(experiment){
+        const {observations,generation=0}=JSON.parse(await fs.readFile(path.join(session,"state.json"),"utf8"));
+        const latest=observations[0];
+        const receipt=JSON.parse(await fs.readFile(path.join(session,"results",latest.id,"reduced.json"),"utf8"));
+        const d=receipt.delivery, ids=[...new Set(refs)].sort();
+        assert.deepEqual(ids,(d.span?.dependencies??[]).map(r=>r.id).sort(),"only actually folded dependencies");
+        const charged=(await events()).slice(eventOffset).filter(e=>e.resultId && ["show","grep","around","page"].includes(e.operation));
+        assert.deepEqual(charged.map(e=>e.resultId),calls.map(c=>c.target),"one retrieval event per actual call");
+        const seen=observations.slice(1).find(a=>a.mode==="full" && a.raw===latest.raw && a.consumer===latest.consumer && a.generation===latest.generation);
+        Object.assign(row,{id:latest.id,generation,mode:d.mode,group:d.engine?.group??null,explore:d.engine?.exploring??false,
+          estimatedCost:d.engine?receipt.rawTokenEstimate-d.engine.estimatedNet:null,samples:d.engine?.observations??0,
+          refs:ids,previouslyRecalled,duplicateFull:d.mode==="full" && !!seen,repeatTarget:seen?.id??null,
+          recallCalls:calls,events:charged.map(e=>({target:e.resultId,owner:e.chargedTo??null,engine:e.attribution,tokens:e.tokens})),
+          raw:raw-start.raw,delivery:delivery-start.delivery,requests:requests-start.requests,control:controlRequests-start.controlRequests,
+          recallRequest:recallRequests-start.recallRequests,recallResponse:recallResponses-start.recallResponses});
+      }
+      rows.push(row);
     }
     const total=requests+delivery+schema+recallRequests+recallResponses;
     return {surface,scenario,markers,markerTokenDelta,raw,controlRequests,requests,delivery,schema,recallRequests,recallResponses,oracleHits,oracleTotal,rows,
       saving:1-total/(raw+controlRequests),historicalSaving:1-(delivery+schema+recallResponses)/raw};
-  }finally{if(isMcp)await client.close();await fs.rm(dir,{recursive:true,force:true});}
+  }finally{if(isMcp)await client.close();if(!experiment)await fs.rm(dir,{recursive:true,force:true});}
 }
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
+const samples=Number(process.argv[2]??5);
+assert.ok(Number.isInteger(samples)&&samples>=1&&samples<=20);
 const trials=[];
 for(let n=0;n<samples;n++){
   for(const scenario of scenarios.map((_,i)=>scenarios[(i+n)%scenarios.length])){
@@ -122,4 +153,6 @@ console.log(JSON.stringify({scope:"Local o200k, text payloads, complete request 
 for(const row of summary){
   if(row.scenario==="B")assert.ok(row.quality===1 && row.saving>=.25,JSON.stringify(row));
   if(row.scenario==="C")assert.ok(row.quality===1 && row.historicalSaving>=(row.surface==="cli"?.091:.044),JSON.stringify(row));
+}
+
 }

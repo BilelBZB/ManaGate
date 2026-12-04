@@ -5,6 +5,7 @@ import { continuitySupport } from "../integration/activate.js";
 import { SessionStateStore } from "../state/store.js";
 import { ResultStore } from "../storage/store.js";
 import { observe } from "../execution/observe.js";
+import {timed} from "../metrics/profile.js";
 import { countTokens } from "../metrics/tokenizer.js";
 import { commandRoute } from "../execution/registry.js";
 
@@ -70,11 +71,11 @@ export async function nativeHook(
       // Only a context that was just rebuilt needs restating; a fresh start has nothing to restore.
       if (!["compact", "resume"].includes(data.source ?? "")) return keep("session-start-ignored");
       const {resumePack} = await import("./resume-pack.js");
-      const pack = await resumePack(session, store);
+      const pack = await timed("hook.pack",()=>resumePack(session,store));
       if (!pack) return keep("session-start-empty");
-      await ledger.countHook(session, client + ".session-start");
+      await timed("hook.ledger",()=>ledger.countHook(session,client+".session-start"));
       // What the model is actually charged for this injection, counted exactly, in the ledger.
-      await store.recordRetrieval(session, "", "continuity", "cli", pack);
+      await timed("hook.retrieval",()=>store.recordRetrieval(session,"","continuity","cli",pack));
       return {hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: pack}};
     }
     if (!data.prompt) return keep("prompt-empty");

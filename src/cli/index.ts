@@ -183,7 +183,9 @@ async function main(): Promise<void> {
     const {nativeHook}=await import("../core/context/native-hook.js");
     let input="",size=0; process.stdin.setEncoding("utf8");
     for await(const chunk of process.stdin){size+=Buffer.byteLength(chunk);if(size>16*1024*1024){console.log("{}");return;}input+=chunk;}
-    console.log(JSON.stringify(await nativeHook(rest[0]!,JSON.parse(input),cwd)));
+    const {timed,recordTime}=await import("../core/metrics/profile.js");
+    recordTime("hook.dispatch",performance.now());
+    console.log(JSON.stringify(await timed("hook.body",()=>nativeHook(rest[0]!,JSON.parse(input),cwd))));
     return;
   }
   if(subcommand==="activate"||subcommand==="deactivate"){

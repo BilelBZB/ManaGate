@@ -40,6 +40,8 @@ export interface Anchor {
    * Absent on state written before this field existed, which is also treated as unverifiable.
    */
   textSha?:string;
+  /** Digest verified on a complete canonical recall by this consumer in this generation. */
+  recalledSha?:string;
 }
 export type DeliveryMode =
   | "full"
@@ -155,11 +157,12 @@ export async function chooseDelivery(
     candidate: string,
     kind: DeliveryMode,
     baseId?: string,
+    recalled = false,
   ) => {
     if(!preservesIntegrity(result,candidate))return;
     const tokens = await timed("candidate."+kind,()=>countTokens(candidate));
     const retrievalPenalty=kind==="reference" || kind==="pack" ? Math.min(fullTokens,256)*(relevant?0.65:0.20) : kind==="spans"?8:0;
-    const predicted=expectedCost(scope,kind,tokens,retrievalPenalty);
+    const predicted=expectedCost(scope,kind,tokens,retrievalPenalty,recalled);
     if (predicted < score) {
       score=predicted;
       text = candidate;
@@ -300,7 +303,11 @@ export async function chooseDelivery(
         if(folded){
           const tokens=await timed("candidate.spans",()=>countTokens(folded.text));
           // Only worth a pointer the model has to resolve when it saves a real share of the turn.
-          if(tokens<=Math.floor(cost*(1-SPAN_DEDUP_MIN_GAIN)))await offer(folded.text,"spans",folded.base);
+          if(tokens<=Math.floor(cost*(1-SPAN_DEDUP_MIN_GAIN))){
+            const recalled=folded.contract.dependencies.every(dep=>
+              history.some(old=>old.id===dep.id && old.recalledSha===dep.textSha));
+            await offer(folded.text,"spans",folded.base,recalled);
+          }
           // Hold every result the winning pointers name for as long as a pointer stays valid.
           // Eviction removes the oldest first, which is exactly what a pointer tends to name.
           if((mode as DeliveryMode)==="spans"){

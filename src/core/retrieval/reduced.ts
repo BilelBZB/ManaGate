@@ -23,6 +23,11 @@ export async function showReduced(store:ResultStore,session:string,id:string,ran
     throw Error("Canonical evidence integrity mismatch for "+id);
   if(range===undefined){
     await store.recordRetrieval(session,id,"show","cli",reduced.text,undefined,{kind:"full"});
+    if(expected && reduced.delivery?.mode==="full"){
+      const {consumerKey}=await import("../context/delivery.js");
+      // A missed optional receipt leaves the conservative historical score in force.
+      await new SessionStateStore(store.getHome()).markRecalled(session,id,expected,consumerKey()).catch(()=>undefined);
+    }
     return reduced.text;
   }
   const numbers=/^([1-9]\d*)-([1-9]\d*)$/.exec(range);

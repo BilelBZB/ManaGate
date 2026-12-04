@@ -159,7 +159,7 @@ test("a resume pack restates the session inside its budget and a prompt pack onl
   }
 });
 
-test("the hook answers only compact and resume, stays inside the project, and holds its latency budget", async () => {
+test("the hook answers only compact and resume, stays inside the project, and holds its latency budget", async (t) => {
   const { dir, root, store } = await workspace();
   try {
     // The hook resolves its session from the client's conversation id, so the ledger is seeded on
@@ -209,6 +209,7 @@ test("the hook answers only compact and resume, stays inside the project, and ho
     }
     samples.sort((a, b) => a - b);
     const p95 = samples[Math.min(samples.length - 1, Math.ceil(0.95 * samples.length) - 1)]!;
+    t.diagnostic("SessionStart warm body p95 "+p95.toFixed(2)+" ms (20 samples)");
     assert.ok(p95 < 150, "SessionStart p95 was " + Math.round(p95) + " ms");
   } finally {
     await fs.rm(dir, { recursive: true, force: true });

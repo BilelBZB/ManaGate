@@ -2,7 +2,7 @@ import type {RecallSelection} from "../context/recall-origin.js";
 import {recordTime,timed} from "../metrics/profile.js";
 import {createHash} from "node:crypto";
 import {createReadStream, promises as fs } from "node:fs";
-import { countTokens } from "../metrics/tokenizer.js";
+import {countTokens,countHookTokens} from "../metrics/tokenizer.js";
 import path from "node:path";
 import type { CommandExecution, ManaResult } from "../../domain/types.js";
 import { withFileLock } from "../locking/file-lock.js";
@@ -170,7 +170,8 @@ export class ResultStore {
     selection?: RecallSelection,
   ): Promise<void> {
     const sessionDir = path.join(this.home, "sessions", sessionId);
-    const tokens = payload === undefined ? undefined : await countTokens(payload);
+    const count=operation==="continuity"?countHookTokens:countTokens;
+    const tokens = payload === undefined ? undefined : await count(payload);
     const feedback=source!=="internal" && (resultId || selection) ?
       await import("../context/recall-origin.js").then(m=>m.recallOrigin(this,sessionId,resultId,selection)).catch(()=>({origin:undefined,candidates:undefined})) : undefined;
     const origin=feedback?.origin;

@@ -50,6 +50,16 @@ test("recalls penalize the originating channel and engine, with deterministic re
   const scope=await engineScope(store,specimen,execution(cwd));
   const recalls=await countTokens(body)+await countTokens(JSON.stringify({content:[{type:"text",text:body}]}));
   assert.equal(scope?.rows[0]?.recall,recalls);
+  // One independently metered response per request, including an unattributable lookup.
+  const unassigned="workspace search results";
+  await store.recordRetrieval(session,undefined,"search","cli",unassigned,undefined,{kind:"search",candidates:[target]});
+  const events=(await readFile(path.join(cwd,"sessions",session,"retrievals.jsonl"),"utf8")).trim().split("\n").map(line=>JSON.parse(line));
+  assert.deepEqual(events.map(e=>e.attribution),["spans","spans","unattributed"]);
+  const payloads=await Promise.all([body,body,unassigned].map(t=>countTokens(t)));
+  assert.deepEqual(events.map(e=>e.tokens),payloads);
+  const envelope=recalls-payloads[0]!-payloads[1]!;
+  assert.equal(scope!.rows[0]!.recall+events[2].tokens,payloads.reduce((a,b)=>a+b,0)+envelope);
+  assert.equal(expectedCost(scope,"spans",100,8,true),101,"historical transport envelope still applies");
   assert.ok(expectedCost(scope,"spans",100,8)>expectedCost(scope,"full",400,0));
   assert.equal((await engineScope(store,specimen,execution(cwd,"mcp")))?.rows.length,0);
   for(let i=0;i<6;i++)await recordEngineCost(store,{...receipt,engine:"full"},session+"/"+i,{raw:512,delivered:400,envelope:0});

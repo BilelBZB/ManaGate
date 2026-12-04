@@ -135,3 +135,5 @@ Banc de recette `node benchmarks/e3-oracle-p1.mjs 5`. Les trente parcours altern
 ### Collecte Maven native
 
 La cartographie avant/après, les responsabilités de Node et Rust et le retour au rendu TypeScript figurent dans [le parcours Maven et Liquibase](CARTOGRAPHIE_MAVEN_P1.md). Le collecteur de rapports ouvre uniquement les fichiers Surefire/Failsafe ordinaires du projet, vérifie le chemin du descripteur et les marques de modification et calcule le SHA-256 avant la projection. Le processus qui a lancé Maven reste propriétaire du code de sortie.
+
+[Arbitrage P1 des rappels et profil SessionStart, avec les mesures par observation](ARBITRAGE_P1.md)

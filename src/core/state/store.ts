@@ -18,6 +18,7 @@ import type { ResultStore } from "../storage/store.js";
 type SpanOwner=Pick<Anchor,"id"|"mode"|"at"|"consumer"|"generation"|"presented"|"textSha">;
 interface RecallHistory { generation:number; older:SpanOwner[]; unknownUntil:number }
 interface StoredState extends ManaState {
+  readonly recallRevision?:number;
   readonly recallHistory?:RecallHistory;
   readonly observations?: Anchor[];
   readonly generation?: number;
@@ -138,7 +139,7 @@ export class SessionStateStore {
       const state=await this.readStored(result.sessionId);
       const history=state.observations??[];
       anchor.generation=state.generation??0;
-      const chosen=snapshot.generation===state.generation && snapshot.goal===state.goal && snapshot.observations?.[0]?.id===history[0]?.id && (!initial.span || targetsStillPresented(initial.span,history,anchor)) ? initial : await chooseDelivery(result,execution,anchor,history,state.goal??"",store);
+      const chosen=snapshot.generation===state.generation && snapshot.goal===state.goal && snapshot.recallRevision===state.recallRevision && snapshot.observations?.[0]?.id===history[0]?.id && (!initial.span || targetsStillPresented(initial.span,history,anchor)) ? initial : await chooseDelivery(result,execution,anchor,history,state.goal??"",store);
       const build=result.kind==="MAVEN" ? {status:result.status,resultId:result.resultId,updatedAt:execution.finishedAt} : state.lastBuild;
       const signature=createHash("sha256").update(JSON.stringify([anchor.consumer,anchor.generation,state.goal,build?.status,state.changedFiles])).digest("hex");
       const header=state.deliveredState!==signature
@@ -164,6 +165,18 @@ export class SessionStateStore {
         await recordEngineCost(store,engine,result.sessionId+"/"+result.resultId,{raw:result.rawTokenEstimate,delivered:tokens,envelope});
       }
       return {...result,text,rawStreams:chosen.rawStreams && {stdout:(header?header+"\n":"")+chosen.rawStreams.stdout,stderr:chosen.rawStreams.stderr},returnedTokenEstimate:tokens,delivery,lossy:chosen.mode==="raw" || chosen.mode==="table" ? false : result.lossy || chosen.mode!=="full"};
+    });
+  }
+
+  /** A verified full recall is a presentation fact. Never carry it across consumers or compaction. */
+  public async markRecalled(sessionId:string,id:string,sha:string,consumer:string){
+    await withFileLock(this.lockPath(sessionId),async()=>{
+      const state=await this.readStored(sessionId),generation=state.generation??0;
+      const target=state.observations?.find(a=>a.id===id && a.mode==="full" && a.presented!==false &&
+        a.consumer===consumer && a.generation===generation && a.textSha===sha && a.at+SPAN_REFERENCE_TTL_MS>Date.now());
+      if(!target || target.recalledSha===sha)return;
+      await this.writeStored({...state,recallRevision:(state.recallRevision??0)+1,
+        observations:state.observations?.map(a=>a===target?{...a,recalledSha:sha}:a)});
     });
   }
 
@@ -330,6 +343,7 @@ export class SessionStateStore {
         presentationConsumer:parsed.presentationConsumer,
         observations: parsed.observations,
         recallHistory: parsed.recallHistory,
+        recallRevision: parsed.recallRevision,
         deliveredState: parsed.deliveredState,
         changedFiles: Array.isArray(parsed.changedFiles) ? parsed.changedFiles : [],
         lastBuild: parsed.lastBuild,

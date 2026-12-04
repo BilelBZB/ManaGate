@@ -18,7 +18,14 @@ function tokenizer(): Promise<TokenizerModule> {
  * truth for the final A/B benchmark.
  */
 export async function countTokens(text: string): Promise<number> {
-  if(process.env.MANA_CONTEXT_MODE==="minimal" && !tokenizerPromise){
+  return countExact(text,process.env.MANA_CONTEXT_MODE==="minimal");
+}
+
+/** Fresh continuity processes use the installed exact rank index, with full BPE fallback. */
+export function countHookTokens(text:string){return countExact(text,true);}
+
+async function countExact(text:string,preferIndex:boolean):Promise<number>{
+  if(preferIndex && !tokenizerPromise){
     const {countIndexedTokens}=await import("./indexed-tokens.js");
     const value=await timed("tokenizer.indexed",()=>countIndexedTokens(text));
     if(value!==undefined)return value;

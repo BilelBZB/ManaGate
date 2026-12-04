@@ -1,5 +1,5 @@
 import { promises as fs } from "node:fs";
-import { countTokens } from "../metrics/tokenizer.js";
+import { countHookTokens } from "../metrics/tokenizer.js";
 import { SessionStateStore } from "../state/store.js";
 import type { ResultStore } from "../storage/store.js";
 
@@ -36,7 +36,7 @@ function withoutFrameMarkers(line: string): string {
  * units of emoji cost 56 tokens, so guessing from it hands back a pack over budget.
  */
 async function fits(text: string, budget: number): Promise<boolean> {
-  return Buffer.byteLength(text, "utf8") <= budget || (await countTokens(text)) <= budget;
+  return Buffer.byteLength(text, "utf8") <= budget || (await countHookTokens(text)) <= budget;
 }
 
 /**

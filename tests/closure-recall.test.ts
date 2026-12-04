@@ -127,3 +127,30 @@ test("each of two dependencies charges the same referring observation",async()=>
     assert.equal((await f.events()).chargedTo,b.id);
   }
 });
+
+test("a verified complete recall has zero marginal recall cost in its own conversation",async()=>{
+  const f=await fixture("marginal");
+  await f.cli("run","--","git","diff","--name-only");
+  const a=await f.latest();
+  await f.cli("run","--","git","diff","--name-only","--no-ext-diff");
+  const b=await f.latest();
+  assert.equal(b.mode,"spans");
+  await run(process.execPath,[corpus.cli,"result","show",a.id],{cwd:f.dir,env:{...f.env,MANA_CONTEXT_ID:"another-consumer"}});
+  const stateFile=path.join(f.session,"state.json");
+  const readState=async()=>JSON.parse(await fs.readFile(stateFile,"utf8"));
+  assert.equal((await readState()).observations.find((r:{id:string})=>r.id===a.id).recalledSha,undefined);
+  await f.cli("result","show",a.id);
+  const event=await f.events();
+  assert.equal(event.chargedTo,b.id);
+  await f.cli("run","--","git","diff","--name-only","--no-textconv");
+  const next=await f.latest();
+  assert.equal(next.mode,"spans","re-sending the same verified target charged its complete recall again");
+  const engine=(await f.receipt(b.id)).delivery.engine;
+  const book=JSON.parse(await fs.readFile(path.join(f.env.MANA_HOME,"workspaces",engine.project,"engine-cost.json"),"utf8"));
+  assert.equal(book.rows.reduce((sum:number,row:{recall:number})=>sum+row.recall,0),event.tokens);
+  assert.deepEqual((await f.receipt(next.id)).delivery.span.dependencies.map((d:{id:string})=>d.id),[a.id]);
+  const {SessionStateStore}=await import("../src/core/state/store.js");
+  await new SessionStateStore(f.env.MANA_HOME).forgetPresentations(path.basename(f.session));
+  await f.cli("run","--","git","diff","--name-only");
+  assert.equal((await f.latest()).mode,"full","compaction invalidates content knowledge");
+});
