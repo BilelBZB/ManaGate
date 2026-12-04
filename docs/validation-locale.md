@@ -21,6 +21,34 @@ Le contrôle RTK utilise `MANA_COMPARE_RTK` ou l’exécutable déjà présent s
 
 Les profils réutilisent `node_modules`, la résolution Cargo verrouillée hors ligne et le même `CARGO_TARGET_DIR`. Le poste Windows peut aussi réutiliser sa toolchain GNU portable sous `.tmp-dist/rust-local`. Les compilations TypeScript produisent leurs métadonnées incrémentales dans `.tmp-dist/local-validation`. La release ne sélectionne que les fichiers TypeScript émis par la compilation du commit. L’activation de l’incrémentalité Cargo reste configurable pour une toolchain locale. La cible `tokenizers` compare séparément les deux implémentations exactes.
 
+### Partager la toolchain portable entre deux worktrees : ne pas utiliser de jonction
+
+`.tmp-dist/` est ignoré par Git, donc un worktree secondaire n’a pas la toolchain portable. La tentation est d’y créer une jonction NTFS (`mklink /J`) vers le `.tmp-dist/rust-local` du worktree principal. **Cela ne fonctionne pas** : l’édition de liens mingw échoue dès le premier paquet, y compris sur un `hello.rs` trivial.
+
+```
+error: linking with `x86_64-w64-mingw32-gcc` failed: exit code: 1
+  = note: ld: cannot find crt2.o: No such file or directory
+          ld: cannot find crtbegin.o: No such file or directory
+          ld: cannot find -lkernel32: No such file or directory
+          …
+```
+
+`rustc --print sysroot` renvoie pourtant le chemin réel, et la même compilation réussit dès que `CARGO_HOME`, `RUSTUP_HOME` et le `PATH` désignent ce chemin réel. Le pilote `gcc` livré dans `bin/self-contained` dérive ses répertoires de recherche de l’emplacement de son propre exécutable ; atteint à travers la jonction, il ne retrouve plus le `lib/self-contained` qui contient `crt2.o` et les `.a`.
+
+À faire à la place, depuis le worktree secondaire, en pointant le chemin **réel** du cache partagé :
+
+```powershell
+$cache = "C:\Users\<vous>\Documents\Personal\ManaGate\.tmp-dist\rust-local"
+$env:CARGO_HOME   = "$cache\cargo"
+$env:RUSTUP_HOME  = "$cache\rustup"
+$env:CARGO_TARGET_DIR = "$cache\target"
+$sc = "$cache\rustup\toolchains\stable-x86_64-pc-windows-gnu\lib\rustlib\x86_64-pc-windows-gnu\bin\self-contained"
+$env:PATH = "$sc;$cache\ucrt64\bin;$env:CARGO_HOME\bin;$env:PATH;C:\Program Files\Git\mingw64\bin"
+node scripts/validate.mjs fast
+```
+
+`scripts/local-validation-env.mjs` détecte alors `cargo` sur le `PATH`, n’active pas son mode portable et respecte le `CARGO_TARGET_DIR` fourni. Une jonction reste en revanche sans effet de bord pour `node_modules` et pour les dépendances du projet stock sous `benchmarks/tasks/stock/ui/node_modules`, qui ne participent pas à l’édition de liens. Le `CARGO_TARGET_DIR` partagé est pris sous verrou par Cargo : deux profils lancés en parallèle s’attendent au lieu de se corrompre.
+
 Chaque invocation écrit un rapport dans `.mana-validation/<date>-<pid>/report.json`, avec le SHA, l’état du worktree, la plateforme, les durées, les journaux, les chemins utilisés et l’espace libre avant/après. Le scratch dédié est `.tmp-dist/local-validation/<date>-<pid>`. Le verrou `active.lock` empêche deux profils de modifier les mêmes builds. Si une exécution est interrompue brutalement, consulter le PID et le rapport avant d’intervenir sur le verrou. Les fixtures Maven réelles peuvent réutiliser le dépôt hors ligne déjà préparé du projet. Les opérations lourdes vérifient la réserve de 10 Gio. Conserver les rapports, worktrees, caches et sauvegardes selon [la politique du projet](reprise/WORKTREES_TMP.md).
 
 Windows x64 est la plateforme principale. Pour Linux, exécuter le même point d’entrée dans une distribution WSL déjà installée, avec ses dépendances et un target Linux. Pour macOS, qualifier sur un Mac local lorsque disponible. La dernière qualification historique des trois hôtes porte sur [49eb7b80](https://github.com/BilelBZB/ManaGate/releases/tag/native-alpha-49eb7b80). Une archive locale qualifie uniquement la plateforme indiquée dans son reçu.

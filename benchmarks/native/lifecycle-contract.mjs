@@ -24,12 +24,15 @@ env[pathKey]=repo+path.delimiter+env[pathKey];
 // default), `descendant` is how long the inherited-pipe descendant lives, `bound` is the wall
 // clock the capture may not exceed and `survives` says whether the descendant gets to finish.
 // `drain-grace` is the probe that distinguishes the grace from the deadline: with a 30 s deadline
-// and a 2 s grace, a capture that still took ~30 s would mean the grace never fired.
+// and a 2 s grace, a capture that still took ~30 s would mean the grace never fired. `drainBound`
+// is the ceiling on the drain alone, timed from the moment the descendant announces itself, which
+// with EARLY=1 is the moment the leader has exited. Start-up is excluded on purpose: loading the
+// laboratory binary costs most of a second here and is not part of what the grace bounds.
 const probes=[
   {name:"deadline",early:false,cancel:false,timeout:1500,descendant:2600,exit:124,bound:3000,survives:false},
   {name:"leader-exits",early:true,cancel:false,timeout:1500,descendant:2600,exit:124,bound:3000,survives:false},
-  {name:"drain-grace",early:true,cancel:false,timeout:30000,grace:2000,descendant:2600,exit:124,bound:8000,survives:false},
-  {name:"short-descendant",early:true,cancel:false,timeout:30000,grace:2000,descendant:300,exit:0,bound:5000,survives:true},
+  {name:"drain-grace",early:true,cancel:false,timeout:30000,grace:2000,descendant:2600,exit:124,bound:8000,drainBound:2500,survives:false},
+  {name:"short-descendant",early:true,cancel:false,timeout:30000,grace:2000,descendant:300,exit:0,bound:5000,drainBound:1000,survives:true},
 ];
 if(process.platform!=="win32")probes.push({name:"cancel",early:false,cancel:true,timeout:10000,descendant:2600,exit:130,bound:12000,survives:false});
 const results=await Promise.all(probes.map(async(probe)=>{
@@ -43,26 +46,25 @@ const results=await Promise.all(probes.map(async(probe)=>{
   let stdout="",stderr="";
   child.stdout.on("data",b=>stdout+=b);child.stderr.on("data",b=>stderr+=b);
   const closed=new Promise((resolve,reject)=>{child.once("close",resolve);child.once("error",reject);});
-  for(let i=0;i<100 && !await fs.stat(ready).catch(()=>null);i++)await delay(20);
-  assert.ok(await fs.stat(ready).catch(()=>null),name+" descendant did not start: "+stderr);
+  let announced;
+  for(let i=0;i<100 && announced===undefined;i++){
+    if(await fs.stat(ready).catch(()=>null))announced=performance.now();else await delay(20);
+  }
+  assert.ok(announced!==undefined,name+" descendant did not start: "+stderr);
   await pruneManaStore(home,{maxAgeDays:0,maxSizeBytes:0});
   if(cancel)assert.equal(child.kill("SIGTERM"),true);
   assert.equal(await closed,probe.exit,name+" "+stderr);
-  const ms=Math.round(performance.now()-begin);
+  const ms=Math.round(performance.now()-begin),drainMs=Math.round(performance.now()-announced);
   assert.ok(ms<=probe.bound,name+" took "+ms+" ms, bound "+probe.bound+" ms");
+  if(probe.drainBound!==undefined)assert.ok(drainMs<=probe.drainBound,
+    name+" drained in "+drainMs+" ms, bound "+probe.drainBound+" ms");
   assert.ok(stderr.includes("SQLSTATE 42P01 token=[REDACTED]"),name+" diagnostic: "+JSON.stringify(stderr));
   assert.equal(stdout,"");assert.equal(await fs.readFile(started,"utf8"),"x");
   await delay(2800);
   const survived=Boolean(await fs.stat(late).catch(()=>null));
   assert.equal(survived,probe.survives,name+" descendant survived="+survived);
-  return {name,ms,exit:probe.exit};
+  return {name,ms,drainMs,exit:probe.exit};
 }));
-// The absolute bounds above only rule out a wait that lasted until the 30 s deadline; process
-// start-up alone costs most of a second here. Charge the grace itself by differencing against the
-// probe that never enters it, which ran under the same load.
-const ms=Object.fromEntries(results.map(r=>[r.name,r.ms]));
-const drain=ms["drain-grace"]-ms["short-descendant"];
-assert.ok(drain<=2000+500,"drain cost "+drain+" ms above the 2000 ms grace baseline");
 const dir=path.join(home,"sessions","LIFECYCLE","results");
 const metadata=await Promise.all((await fs.readdir(dir)).map(async id=>JSON.parse(await fs.readFile(path.join(dir,id,"metadata.json"),"utf8"))));
 for(const m of metadata){
@@ -73,4 +75,7 @@ assert.equal(metadata.filter(m=>m.timedOut&&m.exitCode===124).length,probes.filt
 assert.equal(metadata.filter(m=>m.cancelled&&m.exitCode===130).length,probes.some(p=>p.cancel)?1:0);
 // A descendant drained inside the grace keeps the leader's own status: not timed out, not cancelled.
 assert.equal(metadata.filter(m=>!m.timedOut&&!m.cancelled&&m.exitCode===0).length,probes.filter(p=>p.exit===0).length);
-console.log(JSON.stringify({os:process.platform,probes:results,graceCostMs:drain,proofs:metadata.length},null,2));
+// `drainMs` is timed from the descendant announcing itself, polled every 20 ms, so it can read a
+// few ms under the grace. `benchmarks/native/drain-phases.mjs` polls every 2 ms across several
+// graces and reports the stop cost on its own.
+console.log(JSON.stringify({os:process.platform,probes:results,proofs:metadata.length},null,2));
