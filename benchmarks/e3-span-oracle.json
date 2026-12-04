@@ -1,0 +1,27 @@
+{
+  "schema": "mana.e3.oracle.v1",
+  "mission": "Audit the inventory change for components 17, 103 and 186. Verify the operation and change counts for each listed file. Verify the aggregate change and working tree status. Each observation is scored independently.",
+  "files": [
+    "component-17.txt",
+    "component-103.txt",
+    "component-186.txt"
+  ],
+  "steps": [
+    "paths",
+    "paths",
+    "diffstat",
+    "diffstat",
+    "status",
+    "paths"
+  ],
+  "facts": {
+    "paths": "each exact path on its own result line",
+    "diffstat": "each exact path, two changed lines and one plus/one minus; total 200 files, 200 insertions and 200 deletions",
+    "status": "each exact path modified in working tree"
+  },
+  "recordedSequence": {
+    "diff": "cost = tokens; // audit edit",
+    "required": "retain the original edited code and the numbered lines in the grep observations"
+  },
+  "diagnostics": "The fixed six Git commands emit no compiler failures. The separate Git integrity benchmark requires the literal SQLSTATE 40001 and redaction of the synthetic token."
+}
