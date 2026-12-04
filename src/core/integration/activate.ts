@@ -68,17 +68,49 @@ const requireModule=createRequire(import.meta.url);
 
 /** First version-shaped token of a `--version` line, for example `codex-cli 0.172.0` or `1.2.3 (x)`. */
 function parseVersion(output:string):string|undefined{
-  return /\b(\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.]+)?)\b/.exec(output)?.[1];
+  return /([0-9]+[.][0-9]+(?:[.][0-9]+)?(?:[-+][0-9A-Za-z.]+)?)/.exec(output)?.[1];
+}
+
+/** What the cache remembers about one client binary. */
+interface CachedVersion {
+  readonly path:string;
+  readonly mtimeMs:number;
+  readonly size:number;
+  readonly version:string|null;
+}
+
+/**
+ * Find a client's binary on PATH without spawning anything.
+ *
+ * The identity of the file, its path with its size and modification time, is what invalidates the
+ * cached version: an upgrade replaces the binary, so the next `doctor` probes again.
+ */
+async function clientBinary(client:Client):Promise<{path:string;mtimeMs:number;size:number}|undefined>{
+  const extensions=process.platform==="win32"?(process.env.PATHEXT??".COM;.EXE;.BAT;.CMD").split(";"):[""];
+  for(const directory of (process.env.PATH??"").split(path.delimiter)){
+    if(!directory)continue;
+    for(const extension of extensions){
+      const candidate=path.join(directory,client+extension.toLowerCase());
+      const found=await fs.stat(candidate).catch(()=>undefined);
+      if(found?.isFile())return {path:candidate,mtimeMs:found.mtimeMs,size:found.size};
+    }
+  }
+  return undefined;
 }
 
 /**
  * Version of each installed client, and whether `continuityHooks` was verified against it.
  *
- * Purely local: one `--version` per client, bounded, no network and no project file read. An absent
- * or unreadable client reports `version: null` and is not treated as a mismatch, because Mana only
- * writes into a project the operator activated.
+ * Purely local: no network, no project file read, and at most one `--version` per client. The
+ * answer is cached in Mana's own home against the binary's path, size and modification time, so
+ * repeated `doctor` calls cost nothing until the client is upgraded. An absent or unreadable
+ * client reports `version: null` and is not treated as a mismatch, because Mana only writes into
+ * a project the operator activated. A version outside the table is reported, never blocking.
  */
-export async function clientVersions():Promise<Record<Client,{version:string|null;verified:boolean;expected:readonly string[]}>>{
+export async function clientVersions(home=getManaHome()):Promise<Record<Client,{version:string|null;verified:boolean;cached:boolean;expected:readonly string[]}>>{
+  const cacheFile=path.join(home,"client-versions.json");
+  let cache:Partial<Record<Client,CachedVersion>>={};
+  try{cache=JSON.parse((await read(cacheFile))??"{}") as Partial<Record<Client,CachedVersion>>;}catch{cache={};}
   const {spawn}=await import("node:child_process");
   // A client CLI is usually a `.cmd` shim on Windows, which plain spawn will not resolve.
   const launch=(process.platform==="win32"?requireModule("cross-spawn").spawn:spawn) as typeof spawn;
@@ -89,20 +121,29 @@ export async function clientVersions():Promise<Record<Client,{version:string|nul
       try{
         const child=launch(client,["--version"],{windowsHide:true,stdio:["ignore","pipe","pipe"]});
         const timer=setTimeout(()=>{child.kill();settle("");},5000);
-        const read=(chunk:Buffer|string)=>{if(text.length<4096)text+=chunk;};
-        child.stdout?.on("data",read);child.stderr?.on("data",read);
+        const take=(chunk:Buffer|string)=>{if(text.length<4096)text+=chunk;};
+        child.stdout?.on("data",take);child.stderr?.on("data",take);
         child.once("error",()=>{clearTimeout(timer);settle("");});
         child.once("close",()=>{clearTimeout(timer);settle(text);});
       }catch{settle("");}
     });
-    const version=parseVersion(output)??null;
-    return [client,{version,verified:version!==null&&verifiedClientVersions[client].includes(version),
-      expected:verifiedClientVersions[client]}] as const;
+    return parseVersion(output)??null;
   };
-  return Object.fromEntries(await Promise.all((Object.keys(verifiedClientVersions) as Client[]).map(probe))) as
-    Record<Client,{version:string|null;verified:boolean;expected:readonly string[]}>;
+  const fresh:Partial<Record<Client,CachedVersion>>={};
+  const entries=await Promise.all((Object.keys(verifiedClientVersions) as Client[]).map(async client=>{
+    const binary=await clientBinary(client);
+    if(!binary)return [client,{version:null,verified:false,cached:false,expected:verifiedClientVersions[client]}] as const;
+    const known=cache[client];
+    const hit=known&&known.path===binary.path&&known.mtimeMs===binary.mtimeMs&&known.size===binary.size;
+    const version=hit?known.version:await probe(client);
+    fresh[client]={...binary,version};
+    return [client,{version,verified:version!==null&&verifiedClientVersions[client].includes(version),
+      cached:Boolean(hit),expected:verifiedClientVersions[client]}] as const;
+  }));
+  // Best effort: a home that cannot take the cache must not fail a diagnostic.
+  try{await save(cacheFile,JSON.stringify(fresh,null,2));}catch{/* a diagnostic never fails on its cache */}
+  return Object.fromEntries(entries) as Record<Client,{version:string|null;verified:boolean;cached:boolean;expected:readonly string[]}>;
 }
-
 /**
  * Which continuity events this project actually carries for `client`, read from its own files.
  *

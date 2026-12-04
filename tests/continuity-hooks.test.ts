@@ -318,3 +318,42 @@ test("the budget is counted in tokens, never guessed from the string length", as
     assert.ok((await countTokens(text)) <= budget, budget + " -> " + (await countTokens(text)));
   }
 });
+
+test("client versions are cached against the binary, and a stale entry is re-probed", async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "mana-client-cache-"));
+  const cacheFile = path.join(home, "client-versions.json");
+  try {
+    const cold = await clientVersions(home);
+    const present = (Object.keys(cold) as (keyof typeof cold)[]).filter((c) => cold[c].version !== null);
+    assert.ok(present.length > 0, "no client is installed here, the cache cannot be exercised");
+    for (const client of present) assert.equal(cold[client].cached, false, client + " was cached before it was probed");
+
+    // Second call: the binary has not moved, so nothing is spawned again.
+    const warm = await clientVersions(home);
+    for (const client of present) {
+      assert.equal(warm[client].cached, true, client + " was probed again");
+      assert.equal(warm[client].version, cold[client].version);
+    }
+
+    // The cache is authoritative while the binary is unchanged, and an unknown version is
+    // reported rather than blocking.
+    const client = present[0]!;
+    const stored = JSON.parse(await fs.readFile(cacheFile, "utf8")) as Record<string, {mtimeMs: number; version: string}>;
+    stored[client]!.version = "0.0.1-unknown";
+    await fs.writeFile(cacheFile, JSON.stringify(stored), "utf8");
+    const bogus = await clientVersions(home);
+    assert.equal(bogus[client].version, "0.0.1-unknown", "the cache was not consulted");
+    assert.equal(bogus[client].cached, true);
+    assert.equal(bogus[client].verified, false, "an unknown version must be reported as unverified");
+
+    // A different modification time means a different binary: probe again and get the truth back.
+    const again = JSON.parse(await fs.readFile(cacheFile, "utf8")) as Record<string, {mtimeMs: number}>;
+    again[client]!.mtimeMs = 1;
+    await fs.writeFile(cacheFile, JSON.stringify(again), "utf8");
+    const reprobed = await clientVersions(home);
+    assert.equal(reprobed[client].cached, false, "a stale entry was trusted");
+    assert.equal(reprobed[client].version, cold[client].version, "the re-probe disagreed with the first one");
+  } finally {
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});
