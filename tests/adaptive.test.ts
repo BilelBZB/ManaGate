@@ -114,7 +114,10 @@ test("native hook counts a small passthrough and compaction without a Git revisi
     const event={cwd:root,session_id:"x",hook_event_name:"PostToolUse",tool_name:"Bash",tool_input:{command:"docker images"},tool_response:{stdout:"hi",stderr:"",interrupted:false}};
     assert.deepEqual(await nativeHook("claude",event,root,store),{});
     assert.deepEqual(await nativeHook("codex",{cwd:root,session_id:"x",hook_event_name:"PreCompact"},root,store),{});
-    const ledger=new SessionStateStore(root),sid=await resolveSessionId(root,root);
+    // Both events carry the same conversation id, so both counters land on that conversation's session.
+    const ledger=new SessionStateStore(root),sid=await resolveSessionId(root,root,undefined,JSON.stringify({session_id:"x"}));
     assert.deepEqual(await ledger.hookCounts(sid),{"claude.short-output":1,"codex.compaction":1});
+    // The workspace pointer is a different session and stays empty: the hook no longer writes there.
+    assert.deepEqual(await ledger.hookCounts(await resolveSessionId(root,root)),{});
   }finally{await fs.rm(root,{recursive:true,force:true});}
 });
