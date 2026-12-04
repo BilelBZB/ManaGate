@@ -79,10 +79,27 @@ cellules préservent toujours le diagnostic, la valeur attendue et le code 1.
 
 La colonne **Natif** ne fait intervenir aucun composant Mana : son écart de +4,1 % (Spring,
 Angular) et +1,5 % (SQL) mesure le bruit de l’environnement, version de Maven et longueur des
-chemins du dossier d’essai comprises. Rapporté à ce témoin, Adaptive passe de 13,1 % à 12,2 % du
-natif sur Spring et reste à 100 % sur Angular et SQL, comme avant. Aucun écart n’est donc
-imputable aux correctifs. Reproduction :
-`node benchmarks/stock-output-reference.mjs <rtk v0.49.0>`.
+chemins du dossier d’essai comprises. Ces absolus ne sont donc pas comparables d’un jour à
+l’autre. Reproduction : `node benchmarks/stock-output-reference.mjs <rtk v0.49.0>`.
+
+#### Comparaison appariée, témoin et Mana en alternance
+
+`benchmarks/stock-ratio.mjs` supprime ce bruit : chaque tour exécute le témoin (arme A, aucun
+composant Mana) puis Mana (arme D) **sur le même arbre**, et le verdict porte sur la médiane du
+rapport Mana/témoin, non sur les absolus. Cinq tours par contrôle, tolérance 3 %, chaque cellule
+revérifiant le diagnostic, la valeur attendue et le code 1 — un rapport plus favorable ne peut pas
+s’acheter en perdant une preuve.
+
+| Contrôle | Témoin (médiane) | Mana (médiane) | Rapport | Rapport enregistré | Écart |
+|---|---:|---:|---:|---:|---:|
+| Spring/Surefire | 1 837 | 231 | **0,1257** | 0,1309 | **−4,0 %** |
+| Angular | 230 | 230 | **1,0000** | 1,0000 | 0,0 % |
+| SQL/PostgreSQL embarqué | 603 | 603 | **1,0000** | 1,0000 | 0,0 % |
+
+Les cinq rapports de Spring valent 0,123 à 0,126 : la dispersion est inférieure au point de
+pourcentage, alors que les absolus bougeaient de 4 %. Mana retire donc la même part de la sortie
+qu’à la mesure de référence, et un peu plus sur Spring. Reproduction :
+`node benchmarks/stock-ratio.mjs <rtk v0.49.0> --rounds 5`.
 
 La carte classe le bon fichier en tête sur trois requêtes du corpus stock avec 59 à 63 tokens. Les deux ancres pertinentes tardives coûtent 24 tokens, contre 23 pour les trois premières lignes du contrôle. Le delta vérifié de deux modifications éloignées coûte 113 tokens contre 1 399 pour le flux complet. Sur le document indenté, la représentation réversible coûte 1 233 tokens, le réducteur de corps Slimtoken 2 550 et le brut 3 753. Chaque entrée, résultat et périmètre de comptage figure dans le [rapport local](../../benchmarks/reports/local-engine-contracts.json).
 
