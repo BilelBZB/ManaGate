@@ -47,7 +47,11 @@ export async function nativeHook(
     (await fs.realpath(root))
   )
     return {};
-  const session = await resolveSessionId(root, store.getHome());
+  // The client's own conversation id decides the Mana session, so two conversations open on one
+  // checkout stay apart: each keeps its own evidence, and a compaction in one leaves the other's
+  // span pointers valid. A resume carries the same id, so it rejoins its own session. Only
+  // `MANA_MISSION_ID`, which `resolveSessionId` honours first, shares a session on purpose.
+  const session = await resolveSessionId(root, store.getHome(), undefined, JSON.stringify({session_id: data.session_id}));
   const ledger=new SessionStateStore(store.getHome());
   const keep=async(reason:string)=>{await ledger.countHook(session,client+"."+reason);return {};};
   if (

@@ -154,7 +154,9 @@ test("a resume pack restates the session inside its budget and a prompt pack onl
 test("the hook answers only compact and resume, stays inside the project, and holds its latency budget", async () => {
   const { dir, root, store } = await workspace();
   try {
-    const session = await resolveSessionId(root, store.getHome());
+    // The hook resolves its session from the client's conversation id, so the ledger is seeded on
+    // that same session rather than on the workspace pointer.
+    const session = await resolveSessionId(root, store.getHome(), undefined, JSON.stringify({ session_id: "provider-session" }));
     const ledger = new SessionStateStore(store.getHome());
     await ledger.setGoal(session, "restore the stock availability gate");
     await observe(
