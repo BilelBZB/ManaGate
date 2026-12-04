@@ -288,8 +288,8 @@ async function main(): Promise<void> {
   }
   if(subcommand==="context" && rest[0]==="search" && rest[1] && rest[2]){
     const {searchEvidence}=await import("../core/retrieval/search.js");
-    const passages=rest[2]==="--passages";
-    console.log(JSON.stringify(await searchEvidence(store,sessionId,rest[1],rest.slice(passages?3:2).join(" "),10,"cli",passages?"passage":"line")));return;
+    const mode=rest[2]==="--hybrid"?"hybrid":rest[2]==="--passages"?"passage":"line";
+    console.log(JSON.stringify(await searchEvidence(store,sessionId,rest[1],rest.slice(mode==="line"?2:3).join(" "),10,"cli",mode)));return;
   }
   if(subcommand==="context" && rest[0]==="pack") {
     const refs=rest.slice(2);

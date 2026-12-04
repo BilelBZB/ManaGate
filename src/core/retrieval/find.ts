@@ -15,7 +15,7 @@ export async function findEvidence(store:ResultStore,session:string,query:string
     visited++;
     let available=false;
     for (const id of ids) try{
-      const answer=await searchEvidence(store,session,id,query,6,"internal");
+      const answer=await searchEvidence(store,session,id,query,6,"internal",process.env.MANA_RETRIEVAL_MODE==="hybrid"?"hybrid":"line");
       for(const [index,hit] of answer.hits.entries()){
         hits.push({result:id,stream:String(hit.stream),line:Number(hit.line),part:Number(hit.part),
           excerpt:String(hit.excerpt),allTerms:hit.allTerms===1,score:1/(61+index)+1/(61+age)});

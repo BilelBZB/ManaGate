@@ -14,7 +14,7 @@ export async function searchEvidence(
   query: string,
   limit = 10,
   source:"cli"|"mcp"|"internal"="cli",
-  mode:"line"|"passage"|"auto"="line",
+  mode:"line"|"passage"|"auto"|"hybrid"="line",
 ) {
   const words = query.match(/[\p{L}\p{N}_]+/gu)?.slice(0, 12);
   if (!words?.length || !Number.isInteger(limit) || limit < 1 || limit > 50)
@@ -65,9 +65,9 @@ export async function searchEvidence(
         }
         const queryStart=performance.now();
         const narrative=mode==="auto" && /^(?:how|what|why|where|which|when|comment|pourquoi|quel(?:le)?s?|où)(?=\s|[?!]|$)/iu.test(query.trim());
-        if(mode==="passage" || narrative){
+        if(mode==="hybrid" || mode==="passage" || narrative){
           const {searchPassages}=await import("./passages.js");
-          const passages=searchPassages(db,words,narrative?Math.min(limit,3):limit);
+          const passages=searchPassages(db,words,narrative?Math.min(limit,3):limit,mode==="hybrid");
           recordTime("sqlite.query",performance.now()-queryStart);return passages;
         }
         const rows=db

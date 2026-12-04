@@ -7,7 +7,7 @@ import {countTokens} from "../dist/core/metrics/tokenizer.js";
 /** Record JSON-RPC requests and responses after negotiation, account setup once, discard response bodies. */
 export async function measureWire(home,ids,queries){
   const arms={};
-  for(const mode of ["line","passage","auto"]){
+  for(const mode of ["line","passage","auto","hybrid"]){
     const client=new Client({name:"mana-local-retrieval",version:"1"});
     const transport=new StdioClientTransport({command:process.execPath,args:[path.resolve("dist/mcp/server.js")],cwd:home,
       env:{MANA_HOME:home,MANA_MCP_ROOT:home,MANA_SESSION_ID:"HOLDOUT",MANA_MCP_PROFILE:"context",MANA_RETRIEVAL_MODE:mode}});

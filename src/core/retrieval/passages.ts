@@ -1,3 +1,4 @@
+import {hybridAnchors} from "./hybrid.js";
 import type { DatabaseSync } from "node:sqlite";
 import { suggestTerms } from "./spelling.js";
 
@@ -6,7 +7,7 @@ const stopWords = new Set(
 );
 
 /** Uses the existing evidence index to show context around ranked matches, within one stream. */
-export function searchPassages(db: DatabaseSync, words: string[], limit: number) {
+export function searchPassages(db: DatabaseSync, words: string[], limit: number, hybrid=false) {
   const unique = [...new Set(words.map(word => word.toLowerCase()))];
   const meaningful = unique.filter(word => !stopWords.has(word));
   const wanted = meaningful.length ? meaningful : unique;
@@ -23,7 +24,8 @@ export function searchPassages(db: DatabaseSync, words: string[], limit: number)
     return query.all(terms.join(" AND "), terms.join(" OR "), Math.min(100, limit * 3));
   }
 
-  const original = search(wanted);
+  const literal=search(wanted);
+  const original=hybrid?hybridAnchors(db,words,literal,Math.min(100,limit*3)):literal;
   const suggestions = original.some(row => row.allTerms === 1) ? undefined : suggestTerms(db, wanted);
   const corrected = suggestions ? search(suggestions.words).filter(row => row.allTerms === 1) : [];
   const correctedIds = new Set(corrected.map(row => Number(row.rowid)));

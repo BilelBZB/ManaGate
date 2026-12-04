@@ -7,7 +7,7 @@ export async function lookup(kind:"graph"|"skill"|"catalog"|"evidence",query:str
     if(!ref){const {findEvidence}=await import("../retrieval/find.js");return JSON.stringify(await findEvidence(store,session,query,"mcp"));}
     const {searchEvidence}=await import("../retrieval/search.js");
     const mode=process.env.MANA_RETRIEVAL_MODE??"line";
-    if(mode!=="auto"&&mode!=="line"&&mode!=="passage")throw Error("Unknown MANA_RETRIEVAL_MODE");
+    if(mode!=="auto"&&mode!=="line"&&mode!=="passage"&&mode!=="hybrid")throw Error("Unknown MANA_RETRIEVAL_MODE");
     return JSON.stringify(await searchEvidence(store,session,ref,query,6,"mcp",mode));
   }
   if(kind==="graph"){

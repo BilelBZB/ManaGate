@@ -11,7 +11,7 @@ import {countTokens} from "../dist/core/metrics/tokenizer.js";
 import {redactSensitiveText} from "../dist/core/redaction/value.js";
 const project=process.cwd();
 const lock=JSON.parse(await fs.readFile("references/upstream/research.lock.json","utf8")).repositories["mksglu/context-mode"];
-const base=path.join(project,".mana-upstream-cache/research/mksglu/context-mode",lock.revision);
+const base=path.resolve(process.env.MANA_RESEARCH_ROOT??path.join(project,".mana-upstream-cache/research"),"mksglu/context-mode",lock.revision);
 async function readFixture(relative){
   const spec=lock.files.find(f=>f.path===relative);
   if(!spec)throw Error("Missing locked fixture "+relative);
@@ -44,7 +44,7 @@ for(const [i,s] of corpus.sources.entries()){
   await searchEvidence(store,session,id,"warmup",1,"internal");
 }
 const arms={};
-for(const mode of ["contextMode","line","passage","auto"]){
+for(const mode of ["contextMode","line","passage","auto","hybrid"]){
   const per=[];
   for(const q of corpus.queries){
     const t=performance.now();
