@@ -16,7 +16,7 @@ pub fn run(op: &str) -> Result<(), Error> {
     let mut input = io::stdin().lock();
     let mut out = io::stdout().lock();
     let mut bytes = Vec::new();
-    if op != "render-stream" {
+    if op != "render-stream" && op != "maven-stream" {
         input.take(LIMIT as u64 + 1).read_to_end(&mut bytes)?;
         if bytes.len() > LIMIT {
             return Err("observation exceeds budget".into());
@@ -44,7 +44,15 @@ pub fn run(op: &str) -> Result<(), Error> {
                 if payload.len() > LIMIT {
                     return None;
                 }
-                render(std::str::from_utf8(&bytes[..i]).ok()?, payload).ok()
+                let name = std::str::from_utf8(&bytes[..i]).ok()?;
+                if op == "maven-stream" {
+                    return match name {
+                        "inventory" if payload == b"{}" => crate::maven::collect::snapshot().ok(),
+                        "maven-render" => crate::maven::from_bytes(payload).ok(),
+                        _ => None,
+                    };
+                }
+                render(name, payload).ok()
             })
             .unwrap_or_else(|| serde_json::json!({"error":"invalid observation"}));
         serde_json::to_writer(&mut out, &result)?;

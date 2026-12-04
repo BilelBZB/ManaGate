@@ -1,3 +1,4 @@
+import {qualifyInstalledMaven} from "./installed-maven-p1.mjs";
 import {qualifyRenderSession} from "./renderer-session.mjs";
 import assert from "node:assert/strict";
 import {verifyInstallation} from "./alpha-install-contract.mjs";
@@ -68,10 +69,11 @@ execFileSync("tar",["-xzf",archive,"-C",fresh]);
 const installed=path.join(fresh,"mana",launcher);
 await verifyInstallation(installed,work);
 const renderSession=await qualifyRenderSession(installed);
+const maven=await qualifyInstalledMaven(installed,work);
 if(process.platform!=="win32"){
   // Reopen the same installation and exercise resize, input and restore in three independent terminals.
   for(let trial=0;trial<3;trial++)execFileSync("python3",["benchmarks/native/dashboard-pty.py",installed,work],{stdio:"inherit"});
 }
 await fs.writeFile(path.join(out,"qualification.json"),JSON.stringify({platform:process.platform,arch:process.arch,
   source:sourceCommit,sha256,archiveBytes:(await fs.stat(archive)).size,nativeGitMemory:2,
-  renderSession,terminalPty:process.platform!=="win32",adaptiveRecall:true,agedRecall:true,corruptionRejected:true,warmNative:true,fallbackExecutions:1,explicitFormatFallback:true,memoryCreatedEvidence:false,storedProofVerified:true},null,2));
+  renderSession,maven,terminalPty:process.platform!=="win32",adaptiveRecall:true,agedRecall:true,corruptionRejected:true,warmNative:true,fallbackExecutions:1,explicitFormatFallback:true,memoryCreatedEvidence:false,storedProofVerified:true},null,2));

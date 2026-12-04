@@ -1,10 +1,14 @@
 //! Native Maven rendering consumes the already-frozen, redacted Surefire/Failsafe projection.
+pub mod collect;
 mod lanes;
 pub(crate) mod xml;
 use lanes::{detect_phase, MvnPhase};
 use regex::Regex;
 use serde::Deserialize;
-use std::{collections::HashSet, sync::LazyLock};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::LazyLock,
+};
 
 #[derive(Deserialize)]
 struct Counts {
@@ -73,7 +77,12 @@ fn filtered(raw: &str, args: &[String], daemon: bool) -> String {
 }
 fn render(input: Input) -> serde_json::Value {
     let e = input.evidence;
-    let raw = format!("{}\n{}", input.stdout, input.stderr);
+    // Same stream boundary as the TypeScript evidence contract. Count the original redacted bytes.
+    let mut raw = input.stdout;
+    if !raw.is_empty() && !raw.ends_with('\n') && !input.stderr.is_empty() {
+        raw.push('\n');
+    }
+    raw.push_str(&input.stderr);
     let clean = crate::filters::strip_ansi(&raw);
     let mut build = "UNVERIFIED";
     for marker in clean.lines().filter_map(|line| BUILD.captures(line.trim())) {
@@ -188,6 +197,39 @@ fn render(input: Input) -> serde_json::Value {
             }
         }
     }
+    // Identical warning text shares one occurrence counter; distinct diagnostics retain their text.
+    let mut warnings = HashMap::new();
+    let mut order = Vec::new();
+    for line in clean
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("[WARNING]") || l.starts_with("[WARN]"))
+    {
+        let n = warnings.entry(line).or_insert(0usize);
+        if *n == 0 {
+            order.push(line);
+        }
+        *n += 1;
+    }
+    let listed: HashMap<_, _> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| warnings.contains_key(l.as_str()))
+        .map(|(i, l)| (l.clone(), i))
+        .collect();
+    for line in order {
+        let count = warnings[line];
+        let label = if count > 1 {
+            format!("{line} (x{count})")
+        } else {
+            line.to_owned()
+        };
+        if let Some(&i) = listed.get(line) {
+            lines[i] = label;
+        } else {
+            lines.push(label);
+        }
+    }
     for (i, c) in e.failed.iter().enumerate() {
         lines.push(c.id.clone());
         lines.push(
@@ -242,7 +284,8 @@ fn render(input: Input) -> serde_json::Value {
     }
     lines.push(format!("result={}", input.id));
     lines.retain(|l| !l.is_empty());
-    serde_json::json!({"status":status,"facts":facts,"text":crate::filters::redact(&lines.join("\n")),"uncertain":tests!="PASS"})
+    let text = crate::filters::redact(&lines.join("\n"));
+    serde_json::json!({"status":status,"facts":facts,"rawTokens":crate::tokens(&raw),"sentTokens":crate::tokens(&text),"text":text,"uncertain":tests!="PASS"})
 }
 pub(crate) fn from_bytes(data: &[u8]) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
     Ok(render(serde_json::from_slice(data)?))

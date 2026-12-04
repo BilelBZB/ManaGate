@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {spawnSync} from "node:child_process";
 import {parse} from "yaml";
+import {countTokens} from "../../src/core/metrics/tokenizer.js";
 import {runFixture,validateFixture} from "../run-fixtures.js";
 const binary=process.argv[2]!;
 const installed=path.join(path.dirname(path.resolve(binary)),process.platform==="win32"?"mana.exe":"mana");
@@ -31,10 +32,11 @@ for(const name of (await fs.readdir("benchmarks/fixtures")).sort()){
   const baseline=validateFixture(ts.evidence,ts.reduced,critical),candidate=validateFixture(ts.evidence,native,critical);
   if(baseline.failures.length)throw Error("TypeScript baseline regression: "+name);
   const rendered=await runFixture(dir,config,installed);
+  if(ts.rawTokens!==rendered.rawTokens || rendered.returnedTokens!==await countTokens(rendered.reduced))throw Error("Maven BPE mismatch "+name);
   if(ts.indexHash!==rendered.indexHash||JSON.stringify(ts.reportHashes)!==JSON.stringify(rendered.reportHashes))throw Error("Maven evidence digest mismatch "+name);
   const checks=validateFixture(rendered.evidence,rendered.reduced,critical);
   const facts=(s:string)=>s.split("\n").filter(l=>/^(?:process_exit=|tests=|structured_reports=|reports_stale=|test_details_omitted=|timed_out=)/.test(l));
   if(checks.failures.length||JSON.stringify(facts(ts.reduced))!==JSON.stringify(facts(rendered.reduced)))throw Error("Native Maven evidence regression: "+name+" "+checks.failures.join(", "));
   rows.push({name,passedTS:true,nativeRendererPassed:true,nativeStreamEquivalent:candidate.failures.length===0,nativeCriticalRecall:candidate.recall,nativeGaps:candidate.failures});
 }
-console.log(JSON.stringify({scope:"Frozen fixture corpus, independent validation of TypeScript and Rust rendering. File collection is shared. Native XML projections must match the TypeScript archive SHA-256. passedNative counts the historical bare-stream control; nativeRendererPassed counts the opt-in renderer.",liquibase,developer,nativeRendererPassed:rows.length,total:rows.length,passedTS:rows.length,passedNative:rows.filter(r=>r.nativeStreamEquivalent).length,rows},null,2));
+console.log(JSON.stringify({scope:"Frozen fixture corpus, independent validation of TypeScript and Rust rendering. Rust discovers and projects real report files; TypeScript independently discovers and projects the same fixtures. Native XML projections must match the TypeScript archive SHA-256. passedNative counts the historical bare-stream control; nativeRendererPassed counts the opt-in renderer.",liquibase,developer,nativeRendererPassed:rows.length,total:rows.length,passedTS:rows.length,passedNative:rows.filter(r=>r.nativeStreamEquivalent).length,rows},null,2));

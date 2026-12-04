@@ -1,3 +1,5 @@
+import type {RenderWorker} from "../native-worker.js";
+import {collectNativeReports,type CapturedReport} from "./native-collect.js";
 import path from "node:path";
 import {promises as fs} from "node:fs";
 import {createHash} from "node:crypto";
@@ -10,9 +12,9 @@ const list=(v:unknown):unknown[]=>v===undefined?[]:Array.isArray(v)?v:[v];
 const object=(v:unknown):Record<string,unknown>=>v!==null&&typeof v==="object"?v as Record<string,unknown>:{};
 const clean=(v:unknown)=>typeof v==="string"?redactSensitiveText(v):"";
 export interface TestCase {id:string;outcome:"passed"|"skipped"|"failure"|"error";type:string;message:string;detail:string}
-interface Suite {partial:boolean;tests:number;failures:number;errors:number;skipped:number;cases:TestCase[]}
-interface FileMark {stamp:string;mtime:number;size:number}
-const mark=(s:import("node:fs").Stats):FileMark=>({stamp:[s.dev,s.ino,s.size,s.mtimeMs,s.ctimeMs].join("/"),mtime:s.mtimeMs,size:s.size});
+export interface Suite {partial:boolean;tests:number;failures:number;errors:number;skipped:number;cases:TestCase[]}
+interface FileMark {stamp:string;mtime:number;size:number;modifiedNs:string}
+const mark=(s:import("node:fs").BigIntStats):FileMark=>({stamp:[s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join("/"),mtime:Number(s.mtimeNs)/1e6,size:Number(s.size),modifiedNs:String(s.mtimeNs)});
 
 /** Ignore linked and generated trees. Capture metadata before execution to reject unchanged XML even with a future mtime. */
 export async function reportFiles(root:string){
@@ -33,7 +35,7 @@ export async function reportFiles(root:string){
         for(const entry of await entries(folder)){
           if(!entry.isFile()||!/^TEST-.*\.xml$/i.test(entry.name))continue;
           const file=path.join(folder,entry.name);
-          try{files.set(file,mark(await fs.lstat(file)));}catch{unreadable++;}
+          try{files.set(file,mark(await fs.lstat(file,{bigint:true})));}catch{unreadable++;}
         }
       }
     }
@@ -60,24 +62,18 @@ function suite(node:unknown):Suite{
   const partial=cases.length!==tests || cases.some(c=>!c.id) || counts.reduce((n,c)=>n+c.value,0)>tests || counts.some(c=>c.conflict || (c.missing && cases.length<tests));
   return {tests,failures:counts[0]!.value,errors:counts[1]!.value,skipped:counts[2]!.value,cases,partial};
 }
+/** Keep the canonical JSON field order shared with existing receipt hashes. */
+function canonicalSuites(suites:Suite[]):Suite[]{
+  return suites.map(({tests,failures,errors,skipped,cases,partial})=>({
+    tests,failures,errors,skipped,
+    cases:cases.map(({id,outcome,type,message,detail})=>({id:clean(id),outcome,type:clean(type),message:clean(message),detail:clean(detail)})),partial,
+  }));
+}
+
 class NativeQualificationError extends Error {}
 
-async function projectReport(xml:string, execution:CommandExecution, binary?:string):Promise<Suite[]> {
-  if(binary || (process.env.MANA_RENDERER??process.env.MANA_MAVEN_RENDERER)==="native"){
-    const {renderObservation}=await import("../native-render.js");
-    const result=await renderObservation("maven-xml",JSON.stringify(xml),binary,execution.source==="mcp").catch(error=>{
-      if(binary)throw new NativeQualificationError(String(error));
-      return null;
-    });
-    if(result?.unusable)throw Error("unusable XML");
-    if(result){
-      // Preserve the serialized field order of existing report receipts and their hashes.
-      return (result.suites as Suite[]).map(({tests,failures,errors,skipped,cases,partial})=>({
-        tests,failures,errors,skipped,
-        cases:cases.map(({id,outcome,type,message,detail})=>({id:clean(id),outcome,type:clean(type),message:clean(message),detail:clean(detail)})),partial,
-      }));
-    }
-  }
+/** Project a frozen report in the TypeScript fallback. */
+function projectReport(xml:string):Suite[] {
   if(XMLValidator.validate(xml)!==true)throw Error("unusable XML");
   const root=parser.parse(xml);
   return list(root.testsuite??root.testsuites?.testsuite).map(suite);
@@ -87,11 +83,30 @@ export function causeLines(detail:string){
   return detail.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).filter((s,i)=>(i===0||/^(?:Caused by:|Suppressed:|Causé par\s*:)|\b(?:SQLSTATE|ORA-\d+)/i.test(s)));
 }
 /** Archive a redacted projection. System properties, arbitrary XML attributes and embedded process output stay out of agent-facing storage. */
-export async function collectReports(execution:CommandExecution,before?:Awaited<ReturnType<typeof reportFiles>>,binary?:string){
+export async function collectReports(execution:CommandExecution,before?:Awaited<ReturnType<typeof reportFiles>>,binary?:string,worker?:RenderWorker){
   const index:{number:number;source:string;state:string;xmlSha256?:string;sha256?:string}[]=[];
   const total={tests:0,failures:0,errors:0,skipped:0};
   const failed:TestCase[]=[];let stale=0,invalid=0,valid=0,partial=0;
-  const scan=execution.captureOrigin==="client"?{files:new Map<string,FileMark>(),unreadable:0}:await reportFiles(execution.cwd);
+  let captured:Map<string,CapturedReport>|undefined;
+  let scan:Awaited<ReturnType<typeof reportFiles>>={files:new Map(),unreadable:0};
+  if(execution.captureOrigin!=="client"){
+    if(worker){
+      try{
+        const native=await collectNativeReports(execution.cwd,worker);
+        scan.unreadable=native.unreadable;
+        for(const [file,row] of native.files){
+          const stat=await fs.lstat(file,{bigint:true}).catch(()=>undefined);
+          if(!stat || !stat.isFile() || String(stat.mtimeNs)!==row.modifiedNs || (row.changedNs!==null && String(stat.ctimeNs)!==row.changedNs) || Number(stat.size)!==row.size){
+            // A changed or vanished native report cannot certify the build.
+            row.suites=null;
+            scan.files.set(file,{stamp:"changed",mtime:Infinity,size:row.size,modifiedNs:""});
+          }else scan.files.set(file,mark(stat));
+        }
+        captured=native.files;
+      }catch(error){if(binary)throw new NativeQualificationError(String(error));}
+    }
+    if(!captured)scan=await reportFiles(execution.cwd);
+  }
   const unreadable=scan.unreadable+(before?.unreadable??0);
   const archive=path.join(path.dirname(execution.stdoutPath),"reports");
   for(const [file,m] of [...scan.files].sort(([a],[b])=>a.localeCompare(b))){
@@ -99,14 +114,21 @@ export async function collectReports(execution:CommandExecution,before?:Awaited<
     const number=index.length+1,source=clean(path.relative(execution.cwd,file).split(path.sep).join("/"));
     let xmlSha256:string|undefined,suites:Suite[];
     try{
-      if(m.size>16*1024*1024)throw Error("size");
-      const actual=await fs.realpath(file);
-      if(path.relative(path.join(await fs.realpath(execution.cwd),path.relative(execution.cwd,file)),actual)!=="")throw Error("linked");
-      const bytes=await fs.readFile(file);xmlSha256=createHash("sha256").update(bytes).digest("hex");
-      const xml=bytes.toString("utf8");if(mark(await fs.lstat(file)).stamp!==m.stamp||/<!DOCTYPE/i.test(xml))throw Error("unusable");
-      suites=await projectReport(xml,execution,binary);
+      const native=captured?.get(file);
+      if(native){
+        xmlSha256=native.xmlSha256??undefined;
+        if(!native.suites || !xmlSha256)throw Error("unusable native report");
+        suites=canonicalSuites(native.suites);
+      }else{
+        if(m.size>16*1024*1024)throw Error("size");
+        const actual=await fs.realpath(file);
+        if(path.relative(path.join(await fs.realpath(execution.cwd),path.relative(execution.cwd,file)),actual)!=="")throw Error("linked");
+        const bytes=await fs.readFile(file);xmlSha256=createHash("sha256").update(bytes).digest("hex");
+        const xml=bytes.toString("utf8");if(mark(await fs.lstat(file,{bigint:true})).stamp!==m.stamp||/<!DOCTYPE/i.test(xml))throw Error("unusable");
+        suites=projectReport(xml);
+      }
       if(!suites.length)throw Error("no test suite");
-    }catch(error){if(error instanceof NativeQualificationError)throw error;invalid++;index.push({number,source,state:"unusable",xmlSha256});continue;}
+    }catch{invalid++;index.push({number,source,state:"unusable",xmlSha256});continue;}
     const data=JSON.stringify({source,xmlSha256,suites})+"\n",sha256=createHash("sha256").update(data).digest("hex");
     await fs.mkdir(archive,{recursive:true});
     await fs.writeFile(path.join(archive,number+".json"),data,{mode:0o600});

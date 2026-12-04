@@ -46,7 +46,7 @@ async function projectKey(cwd:string) {
 
 /** Open feedback only when Adaptive has a genuine choice. Tiny commands pay no filesystem cost. */
 export async function engineScope(store:ResultStore,result:ManaResult,execution:CommandExecution):Promise<Scope|undefined> {
-  if((result.returnedTokenEstimate<64 && result.rawTokenEstimate<256) || execution.source==="internal" ||
+  if((result.kind==="MAVEN" && result.integrity?.structured) || (result.returnedTokenEstimate<64 && result.rawTokenEstimate<256) || execution.source==="internal" ||
      process.env.MANA_CONTEXT_MODE==="reduce" || process.env.MANA_CONTEXT_MODE==="minimal" ||
      (result.kind==="GIT" && execution.args[0]==="status"))return;
   try {

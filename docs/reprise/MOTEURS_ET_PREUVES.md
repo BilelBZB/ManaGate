@@ -131,3 +131,7 @@ Sources de conception vérifiées dans SQZ à `68cccfba8d7728905e35476a5a6b6e2c7
 Les marqueurs de production gardent les diagnostics identiques lisibles. Un déplacement, plus de trois lignes critiques ou une ligne critique de plus de 240 caractères conservent le bloc complet. La commande de rappel ciblé est `mana recall <id> --lines stdout <début> <nombre>` (lignes RAW, base 1). Le client MCP dispose de `mana_result_grep` et de `mana_result_around`.
 
 Banc de recette `node benchmarks/e3-oracle-p1.mjs 5`. Les trente parcours alternent les surfaces et les scénarios. Le rappel ciblé restitue tous les faits figés avant le portage. CLI 42.9 % d’économie, requêtes incluses, MCP 37.2 % d’économie, requêtes incluses. Le rappel complet MCP du banc historique passe par `mana result show` en CLI. Les mesures sont locales en o200k_base.
+
+### Collecte Maven native
+
+La cartographie avant/après, les responsabilités de Node et Rust et le retour au rendu TypeScript figurent dans [le parcours Maven et Liquibase](CARTOGRAPHIE_MAVEN_P1.md). Le collecteur de rapports ouvre uniquement les fichiers Surefire/Failsafe ordinaires du projet, vérifie le chemin du descripteur et les marques de modification et calcule le SHA-256 avant la projection. Le processus qui a lancé Maven reste propriétaire du code de sortie.

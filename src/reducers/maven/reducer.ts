@@ -1,3 +1,4 @@
+import type {RenderWorker} from "../native-worker.js";
 import type {CommandExecution,ManaResult,ResultStatus} from "../../domain/types.js";
 import {countTokens} from "../../core/metrics/tokenizer.js";
 import {readExecutionOutput} from "../../core/process/runner.js";
@@ -25,15 +26,24 @@ function fallback(raw:string){
 }
 /** Report process, explicit Maven build markers and fresh test evidence independently. */
 export async function reduceMaven(execution:CommandExecution,before?:Awaited<ReturnType<typeof reportFiles>>,qualificationBinary?:string):Promise<ManaResult>{
-  const evidence=await collectReports(execution,before,qualificationBinary);
-  const {stdout,stderr}=await readExecutionOutput(execution);
+  const native=qualificationBinary || (process.env.MANA_RENDERER??process.env.MANA_MAVEN_RENDERER)==="native";
+  const worker=native && execution.captureOrigin!=="client" ? (await import("./native-collect.js")).openMavenWorker(execution.cwd,qualificationBinary) : undefined;
+  try{return await reduceCapturedMaven(execution,before,qualificationBinary,worker);}
+  finally{await worker?.stop();}
+}
+
+/** Render the one completed build using the same Rust process that collected its reports. */
+async function reduceCapturedMaven(execution:CommandExecution,before:Awaited<ReturnType<typeof reportFiles>>|undefined,
+  qualificationBinary:string|undefined,worker:RenderWorker|undefined):Promise<ManaResult>{
+  const [evidence,{stdout,stderr}]=await Promise.all([collectReports(execution,before,qualificationBinary,worker),readExecutionOutput(execution)]);
   const raw=stdout+(stdout&&stderr&&!stdout.endsWith("\n")?"\n":"")+stderr;
   if(qualificationBinary || (process.env.MANA_RENDERER??process.env.MANA_MAVEN_RENDERER)==="native"){
     const {renderNative}=await import("./native.js");
-    const native=await renderNative(execution,stdout,stderr,evidence,qualificationBinary).catch(error=>{if(qualificationBinary)throw error;return null;});
+    const native=await renderNative(execution,stdout,stderr,evidence,qualificationBinary,worker).catch(error=>{if(qualificationBinary)throw error;return null;});
     if(native){
       const text=redactSensitiveText(native.text);
-      const [rawTokenEstimate,returnedTokenEstimate]=await Promise.all([countTokens(raw),countTokens(text)]);
+      const rawTokenEstimate=native.rawTokens;
+      const returnedTokenEstimate=text===native.text ? native.sentTokens : await countTokens(text);
       return {resultId:execution.id,sessionId:execution.sessionId,kind:"MAVEN",status:native.status,text,rawTokenEstimate,returnedTokenEstimate,
         integrity:{facts:native.facts,structured:evidence.index.length>0,uncertain:native.uncertain,indexHash:evidence.indexHash,reportHashes:evidence.index.map(r=>r.sha256??"")},lossy:true,retrievable:true};
     }
@@ -59,6 +69,16 @@ export async function reduceMaven(execution:CommandExecution,before?:Awaited<Ret
   else lines.push("structured_reports=none_fresh");
   if(evidence.index.length)lines.push("reports="+evidence.index.length+"; mana result report "+execution.id);
   if(status!=="PASS"||!evidence.valid)lines.push(...fallback(raw));
+  const warnings=new Map<string,number>();
+  for(const line of raw.split(/\r?\n/).map(s=>s.trim())){
+    if(/^\[(?:WARNING|WARN)\]/.test(line))warnings.set(line,(warnings.get(line)??0)+1);
+  }
+  const listed=new Map(lines.map((line,i)=>[line,i]));
+  for(const [line,count] of warnings){
+    const index=listed.get(line), label=count>1?line+" (x"+count+")":line;
+    if(index===undefined)lines.push(label);
+    else lines[index]=label;
+  }
   for(const [i,c] of evidence.failed.entries()){
     const details=i<10?usefulStack(c.detail):causeLines(c.detail);
     lines.push(c.id,[c.type,c.message].filter(Boolean).join(": "),...details);

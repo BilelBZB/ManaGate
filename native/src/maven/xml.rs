@@ -88,7 +88,7 @@ fn suite(node: Node<'_, '_>) -> Option<Value> {
         json!({"tests":tests,"failures":counts[0],"errors":counts[1],"skipped":counts[2],"cases":cases,"partial":partial}),
     )
 }
-fn project(xml: &str) -> Option<Vec<Value>> {
+pub(super) fn project(xml: &str) -> Option<Vec<Value>> {
     let doc = Document::parse_with_options(
         xml,
         ParsingOptions {

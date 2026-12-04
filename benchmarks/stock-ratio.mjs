@@ -72,8 +72,10 @@ for (const task of Object.keys(recorded)) {
   const samples = [];
   for (let round = 0; round < rounds; round++) {
     // Alternating within the round: whatever drifts on this host drifts for both arms.
-    const control = await cell(task, "A", round);
-    const mana = await cell(task, "D", round);
+    const order=round%2?["D","A"]:["A","D"];
+    const pair={};
+    for(const arm of order)pair[arm]=await cell(task,arm,round);
+    const {A:control,D:mana}=pair;
     samples.push({round, control: control.tokens, mana: mana.tokens, ratio: mana.tokens / control.tokens,
       controlMs: control.ms, manaMs: mana.ms});
   }

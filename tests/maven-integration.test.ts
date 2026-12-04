@@ -16,12 +16,14 @@ async function createFakeMavenWrapper(workspace: string): Promise<string> {
   const script = `#!/usr/bin/env node\n` +
     `const fs = require("node:fs");\n` +
     `const path = require("node:path");\n` +
+    `fs.appendFileSync(path.join(process.cwd(), "launches.txt"), "1");\n` +
     `fs.writeFileSync(path.join(process.cwd(), "seen-args.txt"), process.argv.slice(2).join(" "));\n` +
     `const reports = path.join(process.cwd(), "target", "surefire-reports");\n` +
     `fs.mkdirSync(reports, { recursive: true });\n` +
     `fs.writeFileSync(path.join(reports, "TEST-com.example.EndToEndTest.xml"), ` +
       "`<testsuite name=\\\"com.example.EndToEndTest\\\" tests=\\\"2\\\" failures=\\\"0\\\" errors=\\\"0\\\" skipped=\\\"0\\\"><testcase classname=\\\"com.example.EndToEndTest\\\" name=\\\"one\\\"/><testcase classname=\\\"com.example.EndToEndTest\\\" name=\\\"two\\\"/></testsuite>`" + `);\n` +
     `for (let i = 0; i < 400; i++) console.log(\"[INFO] verbose build line \" + i);\n` +
+    `console.log("[WARNING] sample"); console.log("[WARNING] sample");\n` +
     `console.log(\"[INFO] BUILD SUCCESS\");\n`;
   if(process.platform==="win32") {
     await fs.writeFile(path.join(workspace,"fixture.cjs"),script);
@@ -45,6 +47,7 @@ test("executeManaCommand performs Maven strategy, runner, fresh Surefire reducti
       { sessionId: "SMAVENE2E", source: "cli", store },
     );
 
+    assert.equal(await fs.readFile(path.join(workspace,"launches.txt"),"utf8"),"1");
     assert.equal(outcome.exitCode, 0);
     assert.equal(outcome.passthrough, false);
     assert.ok(outcome.result);
@@ -53,6 +56,7 @@ test("executeManaCommand performs Maven strategy, runner, fresh Surefire reducti
     assert.match(outcome.result.text, /tests=2 failed=0 skipped=0/);
     assert.ok(outcome.result.returnedTokenEstimate < outcome.result.rawTokenEstimate);
 
+    assert.match(outcome.result.text,/\[WARNING\] sample \(x2\)/);
     const seenArgs = await fs.readFile(path.join(workspace, "seen-args.txt"), "utf8");
     assert.match(seenArgs, /(?:^|\s)-B(?:\s|$)/);
     assert.match(seenArgs, /(?:^|\s)test(?:\s|$)/);
