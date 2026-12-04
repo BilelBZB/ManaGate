@@ -141,3 +141,7 @@ La cartographie avant/après, les responsabilités de Node et Rust et le retour 
 ### Commandes composées
 
 Le lanceur natif prend en charge les pipelines explicites PowerShell et Bash. Le hook Claude classe la sortie finale et conserve les deux flux des formes non qualifiées. Le protocole, la provenance et les limites sont décrits dans [la qualification P2.1](PIPELINES_P2_1.md).
+
+### Orientation Java et Spring
+
+La sélection sur demande fournit les coordonnées et empreintes des passages par la CLI et par l’outil MCP existant. Les mesures de contrôle et les limites de résolution figurent dans [la qualification Graph Java P2.2](GRAPH_JAVA_P2_2.md).

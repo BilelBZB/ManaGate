@@ -88,7 +88,7 @@ async function study(cwd,cohort){
           for(const p of selection.passages)add(p.file,p.start,p.end);
           passageTokens=await tokens(navigation);
         }else{
-          navigation=await repoMap(graph,query,256);
+          navigation=await repoMap(graph,query,256,arm==="C");
           ranked=navigation.trimEnd().split("\n").filter(Boolean).map(l=>JSON.parse(/^("(?:[^"\\]|\\.)*")/.exec(l)[1]));
         }
         let total=request+await tokens(navigation),readCost=0,readRequests=0,reads=0;

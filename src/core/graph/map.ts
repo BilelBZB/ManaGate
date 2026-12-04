@@ -22,7 +22,7 @@ interface FileEntry {
 }
 
 /** Personalized file PageRank. Only cross-file edges already present in the workspace graph contribute. */
-function rankedEntries(graph:ManaGraph,query:string){
+function rankedEntries(graph:ManaGraph,query:string,javaRelations:boolean){
   if (!query.trim() || query.length > 256) throw Error("Supply 1..256 characters for the map");
   const goal = terms(query);
   const files = new Map<string, FileEntry>();
@@ -37,6 +37,7 @@ function rankedEntries(graph:ManaGraph,query:string){
     if (!source || !target) continue;
     const owner = files.get(source.source_file)!;
     if (source.source_file !== target.source_file) {
+      if(!javaRelations && edge.site && source.source_file.endsWith(".java"))continue;
       const weight = ["EXTRACTED","RESOLVED"].includes(edge.confidence) ? 1 : edge.confidence === "INFERRED" ? 0.65 : 0.15;
       owner.outgoing.set(target.source_file, (owner.outgoing.get(target.source_file) ?? 0) + weight);
     } else if (["declares", "declares_table", "declares_view", "handles_http", "uses_http"].includes(edge.relation)) {
@@ -76,13 +77,13 @@ function rankedEntries(graph:ManaGraph,query:string){
 
 /** Ordered file identities for source selection, without rendering and re-parsing a bounded map. */
 export function rankedFiles(graph:ManaGraph,query:string,limit:number){
-  return rankedEntries(graph,query).slice(0,limit).map(r=>r.entry.file);
+  return rankedEntries(graph,query,true).slice(0,limit).map(r=>r.entry.file);
 }
 
 /** Render ranked files and source symbols within the requested token budget. */
-export async function repoMap(graph: ManaGraph, query: string, budget = 256): Promise<string> {
+export async function repoMap(graph: ManaGraph, query: string, budget = 256, javaRelations = false): Promise<string> {
   if (!Number.isInteger(budget) || budget < 1 || budget > 4096) throw Error("Map budget must be 1..4096 tokens");
-  const ranked=rankedEntries(graph,query);
+  const ranked=rankedEntries(graph,query,javaRelations);
   let result = "";
   // Quote paths and labels, preserving control characters on a single physical output line.
   for (const {entry} of ranked.slice(0,128)) {

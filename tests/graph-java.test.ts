@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import {extractFile,indexWorkspace,workspaceGraph} from "../src/core/graph/index.js";
 import {resolveJava} from "../src/core/graph/java-resolve.js";
+import {repoMap} from "../src/core/graph/map.js";
 import {parseGraph} from "../src/core/graph/validate.js";
 
 function graphOf(sources:Record<string,string>) {
@@ -73,4 +74,11 @@ test("Spring wiring records constructor, field, factory and JUnit evidence witho
   assert.ok(triples.some(e=>e[0]==="demo.Factory#make"&&e[2]==="demo.Repo"));
   assert.ok(triples.some(e=>e[0]==="demo.Checks"&&e[2]==="demo.Consumer"));
   assert.ok(triples.every(e=>e[3]==="inferred"&&e[0]!=="demo.Mixed"&&e[0]!=="demo.Imposter"));
+});
+
+test("the default repository map preserves legacy rankings when Java edges are available",async()=>{
+  const graph=graphOf({"Runner.java":"class Runner { Tool tool; void run(){tool.perform();} }","Tool.java":"class Tool { void perform(){} }"});
+  const legacy={...graph,edges:graph.edges.filter(e=>!e.site)};
+  assert.equal(await repoMap(graph,"Runner",256),await repoMap(legacy,"Runner",256));
+  assert.match(await repoMap(graph,"Runner",256,true),/Tool\.java/);
 });
