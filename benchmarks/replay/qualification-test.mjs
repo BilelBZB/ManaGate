@@ -4,7 +4,7 @@ import path from "node:path";
 import {cellInfo} from "./cells.mjs";
 import {readSession} from "./transcript.mjs";
 import {listSources} from "./sources.mjs";
-import {prepare,factsOf} from "./measure.mjs";
+import {prepare,factsOf,bindTargetFacts} from "./measure.mjs";
 import {explorationOf,compoundCommand} from "./exploration.mjs";
 
 export async function qualify(root){
@@ -29,6 +29,13 @@ export async function qualify(root){
   const long=Array.from({length:101},(_,i)=>"neutral line "+i);long[4]="ERROR critical diagnostic";
   const {neutral,facts}=factsOf(long.join("\n"));assert.ok(neutral.size>=10);assert.ok(neutral.has(long[0])&&neutral.has(long[50])&&neutral.has(long[100]));
   assert.ok(facts.has(long[4])&&!neutral.has(long[4]));
+  // The middle fact of a physical cell need not be a local anchor of either child.
+  const chunks=[{body:"a\nb\nc\nd\ne\nf"},{body:"g\nh"}];
+  const physical=factsOf(chunks.map(p=>p.body).join("\n")).facts;
+  assert.equal(factsOf(chunks[0].body).facts.has("e"),false);
+  bindTargetFacts(chunks,physical);assert.equal(chunks[0].targetFacts.get("e"),4);
+  assert.deepEqual([...chunks[1].targetFacts],[["h",1]]);
+  for(const child of chunks)for(const [fact,index] of child.targetFacts)assert.equal(child.body.split("\n")[index],fact);
   const rows=[],meta={type:"input_text",text:"Script completed\nWall time: 1s"},block=(id,output)=>({type:"text",text:JSON.stringify({chunk_id:id,exit_code:0,output})});
   function cell(id,input,outputs){
     rows.push({type:"response_item",payload:{type:"custom_tool_call",name:"exec",call_id:id,input}},
@@ -73,6 +80,9 @@ export async function qualify(root){
   assert.deepEqual((await get("canonical")).bodies,["lead\nsecond"]);
   assert.deepEqual((await get("raw")).bodies,[body]);
   assert.equal((await get("full",{...offered,delivery:{...delivery,mode:"table"}})).bodies.length,0);
+  const focused=await recalls("targeted",offered,{...obs,targetFacts:new Map([["second",1]])},sid,resultStore,new Map());
+  assert.deepEqual(focused.bodies,["second\n"]);assert.equal(focused.requests.length,1);
+  assert.equal((await recalls("targeted",offered,{...obs,targetFacts:new Map()},sid,resultStore,new Map())).requests.length,0);
   await fs.writeFile(files.stdout,"tampered");
   await assert.rejects(get("raw"),/integrity mismatch/);
   return manifest;

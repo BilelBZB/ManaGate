@@ -35,6 +35,22 @@ export function factsOf(text){
   return {facts,critical,neutral};
 }
 
+/** Map the physical observation's historical oracle to its independent evidence streams. */
+export function bindTargetFacts(parts,facts){
+  let first=0;
+  const locations=[...facts].sort((a,b)=>a[1]-b[1]);
+  let cursor=0;
+  for(const part of parts){
+    const end=first+part.body.split(/\r?\n/).length;
+    part.targetFacts=new Map();
+    while(cursor<locations.length&&locations[cursor][1]<end){
+      const [line,index]=locations[cursor++];part.targetFacts.set(line,index-first);
+    }
+    first=end;
+  }
+  if(cursor!==locations.length)throw Error("Oracle outside bound evidence streams");
+}
+
 export const observationText=e=>e.parts&&e.eligible?e.parts.map(p=>p.body).join("\n"):e.body??e.wire;
 
 /** Future recorded requests in this compaction generation. Prorated cache shares are estimates. */
@@ -61,6 +77,7 @@ export async function prepare(s){
     }
 
     Object.assign(e,factsOf(text));
+    if(e.eligible&&e.parts)bindTargetFacts(e.parts,e.facts);
     totals.textTokens+=e.rawTokens;totals.bodyTokens+=e.sourceTokens;totals.critical+=e.critical.size;
     totals.eligible+=Number(e.eligible);totals.shellCalls+=Number(e.shell&&!!e.cmd?.length);
 

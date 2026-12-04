@@ -48,7 +48,7 @@ export async function recalls(scenario,r,e,session,store,cache){
       await get(id,undefined,raw);
     }
   }else if(scenario==="targeted"){
-    const missing=[...e.facts].filter(([line])=>!r.text.includes(line));
+    const missing=[...(e.targetFacts??e.facts)].filter(([line])=>!r.text.includes(line));
     const groups=new Map();
     for(const [fact,i] of missing){
       let id=e.id,n=i+1,raw=true;
