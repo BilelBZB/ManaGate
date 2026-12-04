@@ -197,11 +197,15 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(await instructionCost(cwd)));return;
   }
   if(subcommand==="doctor"){
-    const {activeClient}=await import("../core/integration/activate.js");
+    const {activeClient,continuityHooks}=await import("../core/integration/activate.js");
     const clients={codex:await activeClient(cwd,"codex"),claude:await activeClient(cwd,"claude"),gemini:await activeClient(cwd,"gemini")};
+    // Continuity events activation installs per client, and whether this project has them now.
+    const continuity=Object.fromEntries(Object.entries(continuityHooks).map(([client,hooks])=>[client,
+      {events:hooks.map(hook=>hook.event+(hook.matcher?"("+hook.matcher+")":"")),
+       installed:hooks.length>0 && clients[client as keyof typeof clients]==="active"}]));
     let fts5=false;
     try{const {DatabaseSync}=await import("node:sqlite");const db=new DatabaseSync(":memory:");try{db.exec("CREATE VIRTUAL TABLE probe USING fts5(body)");fts5=true;}finally{db.close();}}catch{}
-    console.log(JSON.stringify({node:process.version,platform:process.platform,fts5,clients,contextMode:process.env.MANA_CONTEXT_MODE??"auto",tokenizer:"o200k_base",store:new ResultStore().getHome()}));return;
+    console.log(JSON.stringify({node:process.version,platform:process.platform,fts5,clients,continuity,contextMode:process.env.MANA_CONTEXT_MODE??"auto",tokenizer:"o200k_base",store:new ResultStore().getHome()}));return;
   }
   if(subcommand==="benchmark" && rest[0]==="transcript" && rest[1]){
     const {transcriptMetrics}=await import("../core/metrics/transcript.js");

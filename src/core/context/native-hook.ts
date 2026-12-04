@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import { z } from "zod";
 import { resolveSessionId } from "../state/session.js";
+import { continuitySupport } from "../integration/activate.js";
 import { SessionStateStore } from "../state/store.js";
 import { ResultStore } from "../storage/store.js";
 import { observe } from "../execution/observe.js";
@@ -15,6 +16,10 @@ const event = z.object({
   tool_input: z.unknown().optional(),
   tool_response: z.unknown().optional(),
   duration_ms: z.number().int().min(0).optional(),
+  /** `SessionStart`: startup | resume | clear | compact | fork. */
+  source: z.string().max(64).optional(),
+  /** `UserPromptSubmit`: the text the operator just submitted. */
+  prompt: z.string().max(65536).optional(),
 });
 const shell = z
   .object({
@@ -53,6 +58,25 @@ export async function nativeHook(
     try{await ledger.checkpoint(session,root,[]);}
     catch(e){await ledger.forgetPresentations(session);if(!(e instanceof Error && e.message.includes("git rev-parse")))throw e;}
     return keep("compaction");
+  }
+  // Continuity events. Both carry their answer in `additionalContext`, which the client prepends to
+  // the turn. An empty pack returns nothing at all, so a hook that has nothing to say costs nothing.
+  if (continuitySupport(client).includes(data.hook_event_name)) {
+    if (data.hook_event_name === "SessionStart") {
+      // Only a context that was just rebuilt needs restating; a fresh start has nothing to restore.
+      if (!["compact", "resume"].includes(data.source ?? "")) return keep("session-start-ignored");
+      const {resumePack} = await import("./resume-pack.js");
+      const pack = await resumePack(session, store);
+      if (!pack) return keep("session-start-empty");
+      await ledger.countHook(session, client + ".session-start");
+      return {hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: pack}};
+    }
+    if (!data.prompt) return keep("prompt-empty");
+    const {promptPack} = await import("./resume-pack.js");
+    const pack = await promptPack(session, store, data.prompt);
+    if (!pack) return keep("prompt-unmatched");
+    await ledger.countHook(session, client + ".prompt-evidence");
+    return {hookSpecificOutput: {hookEventName: "UserPromptSubmit", additionalContext: pack}};
   }
   if (
     client !== "claude" ||

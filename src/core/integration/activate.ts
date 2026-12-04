@@ -8,6 +8,31 @@ import {addGuide,removeGuide} from "./minimal.js";
 export type ActivationProfile="standard"|"minimal"|"minimal-mcp";
 const guideFile=(file:string, client:Client)=>client==="gemini"?file==="GEMINI.md":client==="codex" && (file==="AGENTS.md"||file==="AGENTS.override.md");
 export type Client = "codex" | "claude" | "gemini";
+
+/**
+ * Continuity hook events each pinned client contract actually defines, with the matcher to install.
+ *
+ * Claude Code and OpenAI Codex (`40f961b`) both define `SessionStart`, whose `source` is
+ * startup | resume | clear | compact | fork, and `UserPromptSubmit`; both read an
+ * `additionalContext` string back. Gemini CLI 0.67.0 defines neither, so Mana installs nothing for
+ * it beyond the precompression hook it already had.
+ *
+ * This is the pinned contract rather than a probe of the installed binary: activation writes a
+ * restore journal holding exact file contents, so the set of events it installs has to be
+ * deterministic and identical at deactivation. `mana doctor` reports what this table installs, and
+ * the hook filters on `source` as well, so an unmatched event still costs nothing.
+ */
+export const continuityHooks: Record<Client, readonly {readonly event:string;readonly matcher?:string}[]> = {
+  claude: [{event:"SessionStart",matcher:"compact|resume"},{event:"UserPromptSubmit"}],
+  codex: [{event:"SessionStart"},{event:"UserPromptSubmit"}],
+  gemini: [],
+};
+
+/** Event names whose continuity pack this client can receive. Used by the hook itself. */
+export function continuitySupport(client:string):readonly string[]{
+  return Object.hasOwn(continuityHooks,client)?continuityHooks[client as Client].map(hook=>hook.event):[];
+}
+
 type Change = {file:string; original:string|null; installed:string};
 const files = {gemini:[".gemini/settings.json"],codex:[".codex/config.toml",".codex/hooks.json"],claude:[".mcp.json",".claude/settings.local.json"]};
 
@@ -58,6 +83,8 @@ function install(file:string,old:string|null,client:Client,cli:string){
       list.push({...matcher?{matcher}:{},hooks:[{type:"command",command}]});
     };
     add(client==="gemini"?"PreCompress":"PreCompact");if(client==="claude")add("PostToolUse","Bash");
+    // Continuity after a compaction or a resume, only on the events this client defines.
+    for(const hook of continuityHooks[client])add(hook.event,hook.matcher);
   }
   return JSON.stringify(doc,null,2)+"\n";
 }
