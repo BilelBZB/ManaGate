@@ -1,0 +1,4 @@
+Authorization: Basic YXBwOlN1cDNyUzNjcmV0IQ==
+SLACK=xoxb-123456789012-123456789012-AbCdEfGhIjKl
+key=AIzaSyA1234567890abcdefghijklmnopqrstuv
+Basic usage of the tool stays intact

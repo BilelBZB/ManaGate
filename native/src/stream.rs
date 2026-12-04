@@ -1,14 +1,136 @@
 //! Single-pass redaction for the laboratory CLI. A capture can switch to original streams
 //! once its evidence budget is exhausted. No process is replayed.
+//! A BEGIN marker opens the private-key state only when the next line looks like a key body,
+//! so an error message that quotes the marker keeps the rest of its output.
 use crate::filters::redact;
 use regex::Regex;
 use std::io::{self, Read, Write};
 use std::sync::LazyLock;
 const WINDOW: usize = 64 * 1024;
-static BEGIN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----").unwrap());
+/// BEGIN marker ending its line (plain, RSA, EC, OPENSSH, DSA, ENCRYPTED, PGP … PRIVATE KEY [BLOCK]).
+pub(crate) static BEGIN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[ \t]*\r?$").unwrap()
+});
 static END: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"-----END (RSA |EC |OPENSSH )?PRIVATE KEY-----").unwrap());
+    LazyLock::new(|| Regex::new(r"-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----").unwrap());
+/// A PEM body line: base64 only, of any length (the parity contract includes a 780 000-character line).
+static PEM_BODY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9+/=]*$").unwrap());
+/// Headers that legacy encrypted PEM files place before the body.
+static PEM_HEADER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(?:Proc-Type|DEK-Info|Comment|Version):").unwrap());
+/// An END marker is at most this long; a shorter unfinished line may still become one.
+const PEM_END_MAX: usize = 128;
+
+/// Whether the BEGIN marker ending at `end` opens a real key, judged on the next line.
+/// `None` asks for more input. Same rule as the TypeScript `opensPrivateKey`.
+pub(crate) fn opens_private_key(buf: &str, end: usize, done: bool) -> Option<bool> {
+    let rest = &buf[end..];
+    let rest = rest
+        .strip_prefix("\r\n")
+        .or_else(|| rest.strip_prefix('\n'))
+        .unwrap_or(rest);
+    match rest.find('\n') {
+        None if !done => {
+            let partial = rest.trim();
+            if partial.len() >= 64 && PEM_BODY.is_match(partial) {
+                return Some(true);
+            }
+            (rest.len() > PEM_END_MAX && !PEM_BODY.is_match(partial)).then_some(false)
+        }
+        None => Some(PEM_BODY.is_match(rest.trim())),
+        Some(nl) => {
+            let line = rest[..nl].trim();
+            Some(
+                (line.len() >= 16 && PEM_BODY.is_match(line))
+                    || PEM_HEADER.is_match(line)
+                    || END.is_match(line),
+            )
+        }
+    }
+}
+
+/// Complete-text form of the private-key rule, for `filters::redact`.
+///
+/// Replaces every key that actually opens (judged on its next line) by the marker, discarding body
+/// lines until END or the first line that cannot belong to a key. A marker quoted in a diagnostic,
+/// and every line after a key, are kept: nothing is truncated from the marker onwards any more.
+pub(crate) fn redact_private_keys(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    'scan: loop {
+        for m in BEGIN.find_iter(rest) {
+            if opens_private_key(rest, m.end(), true) != Some(true) {
+                continue;
+            }
+            out.push_str(&rest[..m.start()]);
+            out.push_str("[REDACTED PRIVATE KEY]");
+            let mut body = &rest[m.end()..];
+            loop {
+                let nl = body.find('\n');
+                let raw = &body[..nl.unwrap_or(body.len())];
+                if let Some(end) = END.find(raw) {
+                    rest = &body[end.end()..];
+                    continue 'scan;
+                }
+                let line = raw.trim();
+                match nl {
+                    Some(i) if PEM_BODY.is_match(line) || PEM_HEADER.is_match(line) => {
+                        body = &body[i + 1..]
+                    }
+                    None if PEM_BODY.is_match(line) => return out,
+                    _ => {
+                        out.push('\n');
+                        rest = body;
+                        continue 'scan;
+                    }
+                }
+            }
+        }
+        out.push_str(rest);
+        return out;
+    }
+}
+
+/// Discard key lines until END. `Ok(false)` asks for more input. A line that cannot belong to a key
+/// ends the state without an END marker, after a line break.
+fn consume_pem(
+    buf: &mut String,
+    state: &mut State,
+    done: bool,
+    out: &mut impl Write,
+) -> io::Result<bool> {
+    loop {
+        let nl = buf.find('\n');
+        let raw = &buf[..nl.unwrap_or(buf.len())];
+        if let Some(m) = END.find(raw) {
+            let end = m.end();
+            buf.drain(..end);
+            *state = State::Text;
+            return Ok(true);
+        }
+        let line = raw.trim();
+        match nl {
+            None => {
+                if !done && line.len() <= PEM_END_MAX {
+                    return Ok(false);
+                }
+                if PEM_BODY.is_match(line) {
+                    buf.clear();
+                    return Ok(false);
+                }
+            }
+            Some(i) => {
+                if PEM_BODY.is_match(line) || PEM_HEADER.is_match(line) {
+                    buf.drain(..=i);
+                    continue;
+                }
+            }
+        }
+        out.write_all(b"\n")?;
+        *state = State::Text;
+        return Ok(true);
+    }
+}
 static PENDING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)(\bBearer\s+|(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)[=:]\s*)$",
@@ -38,15 +160,10 @@ fn boundary(s: &str, mut i: usize) -> usize {
 fn drain(buf: &mut String, state: &mut State, done: bool, out: &mut impl Write) -> io::Result<()> {
     while !buf.is_empty() {
         if *state == State::Pem {
-            if let Some(m) = END.find(buf) {
-                buf.drain(..m.end());
-                *state = State::Text;
-                continue;
+            if !consume_pem(buf, state, done, out)? {
+                return Ok(());
             }
-            if buf.len() > 128 {
-                buf.drain(..boundary(buf, buf.len() - 128));
-            }
-            return Ok(());
+            continue;
         }
         if *state == State::Label || *state == State::Bearer {
             let end = buf.len() - buf.trim_start().len();
@@ -80,12 +197,31 @@ fn drain(buf: &mut String, state: &mut State, done: bool, out: &mut impl Write) 
             buf.clear();
             return Ok(());
         }
-        if let Some(m) = BEGIN.find(buf) {
-            out.write_all(redact(&buf[..m.start()]).as_bytes())?;
+        let mut opened = None;
+        let mut waiting = false;
+        for m in BEGIN.find_iter(buf) {
+            match opens_private_key(buf, m.end(), done) {
+                None => {
+                    waiting = true;
+                    break;
+                }
+                Some(false) => continue,
+                Some(true) => {
+                    opened = Some((m.start(), m.end()));
+                    break;
+                }
+            }
+        }
+        if let Some((start, end)) = opened {
+            out.write_all(redact(&buf[..start]).as_bytes())?;
             out.write_all(b"[REDACTED PRIVATE KEY]")?;
-            buf.drain(..m.end());
+            buf.drain(..end);
             *state = State::Pem;
             continue;
+        }
+        // Hold the undecided marker until its next line arrives, unless the window is already full.
+        if waiting && buf.len() <= 2 * WINDOW {
+            return Ok(());
         }
         if done {
             out.write_all(redact(buf).as_bytes())?;
@@ -228,5 +364,131 @@ impl<W: Write> Write for Tee<'_, W> {
     }
     fn flush(&mut self) -> io::Result<()> {
         self.output.flush()
+    }
+}
+
+#[cfg(test)]
+mod pem_tests {
+    use super::*;
+
+    /// Feed `text` through `copy` in fixed-size reads, as a pipe would deliver it.
+    fn run(text: &str, size: usize) -> String {
+        struct Chunked<'a> {
+            data: &'a [u8],
+            size: usize,
+        }
+        impl Read for Chunked<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                let n = self.size.min(buf.len()).min(self.data.len());
+                buf[..n].copy_from_slice(&self.data[..n]);
+                self.data = &self.data[n..];
+                Ok(n)
+            }
+        }
+        let mut out = Vec::new();
+        copy(
+            Chunked {
+                data: text.as_bytes(),
+                size,
+            },
+            &mut out,
+        )
+        .unwrap();
+        String::from_utf8(out).unwrap()
+    }
+    const BODY: &str = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\nqWZ2c3VwZXJzZWNyZXRrZXltYXRlcmlhbA==\n";
+
+    #[test]
+    fn quoted_marker_keeps_the_following_output() {
+        let mut log = String::from(
+            "ERROR Invalid key: expected a PEM block starting with -----BEGIN PRIVATE KEY-----\n",
+        );
+        for i in 0..50 {
+            log.push_str(&format!("ERROR cause detail {i}\n"));
+        }
+        log.push_str(
+            "BUILD FAILURE: Caused by: java.security.InvalidKeyException: bad key length\n",
+        );
+        for size in [1, 7, 4096] {
+            assert_eq!(run(&log, size), log, "chunk {size}");
+        }
+        assert_eq!(redact_private_keys(&log), log);
+    }
+
+    #[test]
+    fn keys_of_every_flavour_are_redacted_across_chunks() {
+        for kind in ["", "RSA ", "EC ", "OPENSSH ", "ENCRYPTED ", "DSA "] {
+            let key = format!(
+                "before\n-----BEGIN {kind}PRIVATE KEY-----\n{BODY}-----END {kind}PRIVATE KEY-----\nafter\n"
+            );
+            for size in [1, 5, 64, 100_000] {
+                assert_eq!(
+                    run(&key, size),
+                    "before\n[REDACTED PRIVATE KEY]\nafter\n",
+                    "{kind} {size}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_marker_in_mid_line_opens_the_key_and_keeps_its_prefix() {
+        let key = format!(
+            "ssl error: -----BEGIN PRIVATE KEY-----\n{BODY}-----END PRIVATE KEY-----\ndone\n"
+        );
+        assert_eq!(run(&key, 7), "ssl error: [REDACTED PRIVATE KEY]\ndone\n");
+    }
+
+    #[test]
+    fn unterminated_indented_and_giant_keys_stay_redacted() {
+        assert_eq!(
+            run("-----BEGIN PRIVATE KEY-----\nabc", 7),
+            "[REDACTED PRIVATE KEY]"
+        );
+        let giant = format!(
+            "p\n-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\nz",
+            "q".repeat(780_000)
+        );
+        assert_eq!(run(&giant, 65_536), "p\n[REDACTED PRIVATE KEY]\nz");
+        assert!(!run(&giant, 65_536).contains("qqqq"));
+        let yaml = format!(
+            "key: |\n    -----BEGIN PRIVATE KEY-----\n    {}\n    -----END PRIVATE KEY-----\nnext: 1\n",
+            BODY.trim_end().replace('\n', "\n    ")
+        );
+        let out = run(&yaml, 7);
+        assert!(
+            !out.contains("MIIEvQIBADAN") && out.ends_with("next: 1\n"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_key_interrupted_by_prose_keeps_the_diagnostic_after_it() {
+        let prose =
+            format!("-----BEGIN PRIVATE KEY-----\n{BODY}Caused by: java.io.EOFException\nend\n");
+        for size in [7, 4096] {
+            let out = run(&prose, size);
+            assert!(!out.contains("MIIEvQIBADAN"), "{out}");
+            assert!(
+                out.ends_with("\nCaused by: java.io.EOFException\nend\n"),
+                "{out}"
+            );
+        }
+        assert!(redact_private_keys(&prose).ends_with("\nCaused by: java.io.EOFException\nend\n"));
+    }
+
+    #[test]
+    fn the_policy_tokens_are_redacted_in_the_same_stream() {
+        let log = "line one\nAuthorization: Basic YXBwOlN1cDNyUzNjcmV0IQ==\nSLACK=xoxb-123456789012-123456789012-AbCdEfGhIjKl\nkey=AIzaSyA1234567890abcdefghijklmnopqrstuv\n{\"password\":\"zz top\"}\nlast\n";
+        for size in [1, 3, 64] {
+            let out = run(log, size);
+            assert!(!out.contains("YXBwOlN1"), "basic {size} {out}");
+            assert!(!out.contains("AbCdEfGhIjKl"), "slack {size} {out}");
+            assert!(!out.contains("AIzaSyA1234567890"), "google {size} {out}");
+            assert!(
+                out.starts_with("line one\n") && out.ends_with("\nlast\n"),
+                "{out}"
+            );
+        }
     }
 }

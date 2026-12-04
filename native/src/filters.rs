@@ -111,12 +111,10 @@ pub fn redact(raw: &str) -> String {
             text = re.replace_all(&text, replace.as_str()).into_owned();
         }
     }
-    // An interrupted PEM must remain confidential even without its END marker.
-    static BEGIN: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----").unwrap());
-    if let Some(marker) = BEGIN.find(&text) {
-        text.truncate(marker.start());
-        text.push_str("[REDACTED PRIVATE KEY]");
+    // An interrupted PEM must remain confidential even without its END marker, but a marker
+    // quoted in an error message (its next line is not a key body) keeps the text after it.
+    if text.contains("-----BEGIN") {
+        text = crate::stream::redact_private_keys(&text);
     }
     text
 }

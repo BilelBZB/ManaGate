@@ -9,7 +9,7 @@ import {encode} from "gpt-tokenizer/encoding/o200k_base";
 import {redactSensitiveText} from "../../dist/core/redaction/value.js";
 import {filteredBody,filterProfile,filterStreams} from "../../dist/reducers/filter-pipeline.js";
 const binary=process.argv[2],rows=[],failures=[];
-const counts={filterBodies:0,bpeRtk:0,redaction:0,mavenStreams:0,routes:0,additionalBpe:0,protectedStreams:0};
+const counts={filterBodies:0,bpeRtk:0,redaction:0,redactionParity:0,mavenStreams:0,routes:0,additionalBpe:0,protectedStreams:0};
 function add(raw,key,extra={}){rows.push({raw,key,...extra});}
 const root="references/upstream/snapshots/rtk/src/filters";
 for(const f of (await fs.readdir(root)).filter(f=>f.endsWith(".toml")).sort()){
@@ -28,6 +28,18 @@ for(const [executable,args] of [["make",[]],["docker",["ps"]],["pnpm",["nx","bui
   add("","route/"+executable,{executable,args});
 }
 for(const [i,t] of ["plain","AKIAABCDEFGHIJKLMNOP","ghp_"+"q".repeat(36),"token=synth&db=test","postgresql://alice:sample@unit.invalid/db","Bearer aaaabbbbccccddddeeee","-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----","-----BEGIN PRIVATE KEY-----\nabc","réservé","re\u0301serve\u0301","عربي 中文 😀","<|endoftext|>"].entries())add(t,"edge/"+i);
+// Shared redaction fixture: the same files are streamed by tests/redaction-pem.test.ts and by
+// the Rust pem_tests, so TypeScript and Rust are compared on identical bytes.
+// `<name>.expected` is the redacted output both engines must produce. `<name>.expected-ts` records
+// the one legitimate difference: the complete-text TypeScript rule needs a matching END marker.
+const redactionFixtures="benchmarks/native/fixtures/redaction";
+const fixtureNames=(await fs.readdir(redactionFixtures)).filter(f=>f.endsWith(".txt")).sort();
+for(const file of fixtureNames){
+  const name=file.slice(0,-4),read=f=>fs.readFile(path.join(redactionFixtures,f),"utf8");
+  const expectedNative=await read(name+".expected");
+  const expectedText=await read(name+".expected-ts").catch(e=>{if(e.code!=="ENOENT")throw e;return expectedNative;});
+  add(await read(file),"redaction/"+name,{expectedNative,expectedText});
+}
 // Independent tokenizer oracle. Exercise ASCII split boundaries and fallback on long pieces.
 let seed=903;const next=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)>>>8);
 const syllables=["AB","foo","A","5","1234","\r","\n","/","."," ", "\v","\f","\t","\0", "é", "LL", "it\u0027s", "\u0027RE", " !?/", "   ", "]]-"];
@@ -55,8 +67,11 @@ for(const [i,c] of rows.entries()){
   if(c.executable)check("routes",result.route===(filterProfile(c.executable,c.args)??null));
   if(c.stderr){const profile=filterProfile(c.executable,c.args),wanted=filterStreams(redactSensitiveText(c.raw),redactSensitiveText(c.stderr),profile,c.exit===0);
     check("protectedStreams",result.streams?.[0]===wanted.stdout&&result.streams?.[1]===wanted.stderr);}
-  const canonical=c.raw==="-----BEGIN PRIVATE KEY-----\nabc"?"[REDACTED PRIVATE KEY]":redactSensitiveText(c.raw);
+  // The recorded expectation of the shared fixture wins, so the Rust state machine for an
+  // interrupted key is stated rather than re-derived here; everything else uses the TypeScript rule.
+  const canonical=c.expectedNative??(c.raw==="-----BEGIN PRIVATE KEY-----\nabc"?"[REDACTED PRIVATE KEY]":redactSensitiveText(c.raw));
   check("redaction",result.redacted===canonical);
+  if(c.expectedText!==undefined)check("redactionParity",redactSensitiveText(c.raw)===c.expectedText);
   if(c.key.startsWith("maven/"))check("mavenStreams",result.redacted===canonical);
 }
 const temp=await fs.mkdtemp(path.join(os.tmpdir(),"mana-native-no-store-"));

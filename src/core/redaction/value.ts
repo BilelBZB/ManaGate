@@ -18,7 +18,13 @@ export const credentialRules:{pattern:RegExp;replacement:string;requires?:string
   {pattern:/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,replacement:"[REDACTED]"},
   {pattern:/((?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)[=:]\s*)[^\s&]+/gi,replacement:"$1[REDACTED]"},
   {pattern:/([a-z][a-z0-9+.-]*:\/\/[^:\s/]+:)[^@\s/]+@/gi,replacement:"$1[REDACTED]@",requires:"://"},
-  {pattern:/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g,replacement:"[REDACTED PRIVATE KEY]",requires:"-----BEGIN"},
+  // Every PEM private-key flavour: plain, RSA, EC, OPENSSH, DSA, ENCRYPTED, PGP … KEY [BLOCK].
+  {pattern:/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g,replacement:"[REDACTED PRIVATE KEY]",requires:"-----BEGIN"},
+  // JSON members such as "password": "…". The label rule above needs [=:] directly after the name.
+  {pattern:/("(?:password|passwd|pwd|secret|client[_-]?secret|token|access[_-]?token|refresh[_-]?token|api[_-]?key|access[_-]?key)"\s*:\s*")(?:[^"\\]|\\.)*"/gi,replacement:"$1[REDACTED]\"",requires:"\""},
+  {pattern:/(\bAuthorization:\s*Basic\s+)[A-Za-z0-9+/]{8,}={0,2}/gi,replacement:"$1[REDACTED]",requires:"Basic"},
+  {pattern:/\bxox[abposr]-[A-Za-z0-9-]{10,}/g,replacement:"[REDACTED]",requires:"xox"},
+  {pattern:/\bAIza[0-9A-Za-z_-]{35}\b/g,replacement:"[REDACTED]",requires:"AIza"},
 ];
 
 /**
