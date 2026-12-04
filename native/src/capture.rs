@@ -164,17 +164,7 @@ pub fn run_with_deadline(
     )?;
     let (out, streamed_out, mut left) = a?;
     let (err, streamed_err, mut right) = b?;
-    let status = completion.status;
-    #[cfg(unix)]
-    let code = {
-        use std::os::unix::process::ExitStatusExt;
-        status
-            .code()
-            .unwrap_or_else(|| 128 + status.signal().unwrap_or(1))
-    };
-    #[cfg(not(unix))]
-    let code = status.code().unwrap_or(1);
-    let code = completion.interrupted.unwrap_or(code);
+    let code = exit_code(&completion);
     // When just one channel spills, join the other channel from its complete memory buffer.
     if policy == "auto" && (streamed_out || streamed_err) {
         if !streamed_out {
@@ -285,4 +275,68 @@ pub fn run_with_deadline(
         stderr: err,
         exit: code,
     })
+}
+
+/// Keep the same exit contract across specialized capture and final-stream shell capture.
+fn exit_code(completion: &lifecycle::Completion) -> i32 {
+    let status = &completion.status;
+    #[cfg(unix)]
+    let code = {
+        use std::os::unix::process::ExitStatusExt;
+        status
+            .code()
+            .unwrap_or_else(|| 128 + status.signal().unwrap_or(1))
+    };
+    #[cfg(not(unix))]
+    let code = status.code().unwrap_or(1);
+    completion.interrupted.unwrap_or(code)
+}
+
+/// Execute the explicitly selected shell once. Classification never supplies the program text.
+/// No form currently qualifies for default compaction, so both streams use the bounded,
+/// byte-preserving redactor. Nothing is omitted and no reference needs to be persisted.
+pub fn shell_final(dialect: &str, body: &std::ffi::OsStr) -> Result<i32, Error> {
+    let mut launch = match dialect {
+        "bash" => {
+            #[cfg(windows)]
+            let binary = std::env::var_os("ProgramFiles")
+                .map(std::path::PathBuf::from)
+                .map(|p| p.join("Git/bin/bash.exe"))
+                .filter(|p| p.is_file())
+                .unwrap_or_else(|| "bash".into());
+            #[cfg(not(windows))]
+            let binary = "bash";
+            let mut bash = Command::new(binary);
+            bash.arg("-c");
+            bash
+        }
+        "powershell" => {
+            #[cfg(windows)]
+            let binary = std::path::PathBuf::from(
+                std::env::var_os("SystemRoot").ok_or("missing SystemRoot")?,
+            )
+            .join("System32/WindowsPowerShell/v1.0/powershell.exe");
+            #[cfg(not(windows))]
+            let binary = "pwsh";
+            let mut ps = Command::new(binary);
+            ps.args(["-NoProfile", "-Command"]);
+            ps
+        }
+        _ => return Err("expected powershell or bash".into()),
+    };
+    launch
+        .arg(body)
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let deadline = lifecycle::deadline()?;
+    let (out, err, completion) = lifecycle::capture_pipes(
+        launch,
+        || deadline,
+        |input| stream::copy(input, io::stdout().lock()),
+        |input| stream::copy(input, io::stderr().lock()),
+    )?;
+    out?;
+    err?;
+    Ok(exit_code(&completion))
 }

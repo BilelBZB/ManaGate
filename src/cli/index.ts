@@ -38,6 +38,7 @@ function usage(): never {
 Usage:
   mana run -- <command> [args...]
   mana reduce [--memory] -- <command> [args...]
+  mana reduce --shell <powershell|bash> -- <one pipeline argument>
   mana session policy
   mana observe <capture.json>
   mana context pack <token-budget> <result-id...>
@@ -231,6 +232,12 @@ async function main(): Promise<void> {
     const {sessionPolicy}=await import("../core/context/session-policy.js");console.log(JSON.stringify(await sessionPolicy(cwd)));return;
   }
   if(subcommand==="run"||subcommand==="reduce"){
+    if(subcommand==="reduce" && rest[0]==="--shell"){
+      if(rest.length!==4 || !["powershell","bash"].includes(rest[1]!) || rest[2]!=="--")usage();
+      const {nativeShell}=await import("./shell.js");
+      process.exitCode=await nativeShell(rest);
+      return;
+    }
     const separator=rest.indexOf("--");
     const flags=separator<0?[]:rest.slice(0,separator);
     if(flags.some(f=>f!=="--memory"))usage();

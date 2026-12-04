@@ -8,6 +8,22 @@ mod project;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    if args.first().is_some_and(|op| op == "reduce")
+        && args.get(1).is_some_and(|flag| flag == "--shell")
+    {
+        let [_, _, dialect, dash, body] = args.as_slice() else {
+            return Err(
+                "expected reduce --shell powershell|bash -- <one pipeline argument>".into(),
+            );
+        };
+        if dash != "--" {
+            return Err("expected -- before pipeline".into());
+        }
+        std::process::exit(mana_core::capture::shell_final(
+            dialect.to_str().ok_or("invalid shell name")?,
+            body,
+        )?);
+    }
     let text: Option<Vec<String>> = args.iter().map(|s| s.to_str().map(str::to_owned)).collect();
     if let Some([internal, op]) = text.as_deref() {
         if internal == "internal" && op == "maven-collect" {
