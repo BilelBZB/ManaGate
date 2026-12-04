@@ -61,3 +61,16 @@ test("dependent Java edges follow uncommitted changes, rename, delete and branch
   assert.equal((await refs())[0]?.status,"unresolved");
   git("switch","-q","original");assert.equal((await refs())[0]?.status,"resolved");
 });
+test("Spring wiring records constructor, field, factory and JUnit evidence without selecting a runtime bean",()=>{
+  const graph=graphOf({
+    "src/main/java/demo/Services.java":'package demo; import org.springframework.stereotype.*; import org.springframework.beans.factory.annotation.Autowired; import org.springframework.context.annotation.*; interface Repo {} @Repository class Db implements Repo {} @Service class Consumer { @Autowired Repo repo; Consumer(Repo r){} } @Configuration class Factory { @Bean Repo make(){return new Db();} } @Component class Mixed { Mixed(){} Mixed(Repo r){} }',
+    "src/test/java/demo/Checks.java":"package demo; import org.junit.jupiter.api.Test; class Checks { @Test void verify(){ new Consumer(null); } }",
+    "src/main/java/demo/Imposter.java":"package demo; import other.Service; @Service class Imposter { Imposter(Repo r) {} }"
+  });
+  const named=new Map(graph.nodes.map(n=>[n.id,n.java?.qualified??n.label]));
+  const triples=graph.edges.filter(e=>["injects","bean_product","tests_type"].includes(e.relation)).map(e=>[named.get(e.source),e.relation,named.get(e.target),e.status]);
+  assert.equal(triples.filter(e=>e[0]==="demo.Consumer"&&e[2]==="demo.Repo").length,2);
+  assert.ok(triples.some(e=>e[0]==="demo.Factory#make"&&e[2]==="demo.Repo"));
+  assert.ok(triples.some(e=>e[0]==="demo.Checks"&&e[2]==="demo.Consumer"));
+  assert.ok(triples.every(e=>e[3]==="inferred"&&e[0]!=="demo.Mixed"&&e[0]!=="demo.Imposter"));
+});

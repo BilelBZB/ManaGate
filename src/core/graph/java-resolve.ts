@@ -1,3 +1,4 @@
+import {springRelations} from "./spring.js";
 import type { GraphNode, ManaGraph, RelationStatus } from "./validate.js";
 
 const kinds = new Set(["class","interface","record","enum"]);
@@ -24,7 +25,7 @@ export function resolveJava(graph:ManaGraph) {
     if(!name||!unit)return [];
     const scope=site.java?.owner?nodes.get(site.java.owner):undefined;
     const matches=(names:string[])=>{
-      const list=[...new Set(names.flatMap(f=>types.get(f)??[]))].filter(n=>!n.source_file.includes("/src/test/")||site.source_file.includes("/src/test/"));
+      const list=[...new Set(names.flatMap(f=>types.get(f)??[]))].filter(n=>!/(?:^|\/)src\/test\//.test(n.source_file)||/(?:^|\/)src\/test\//.test(site.source_file));
       const local=list.filter(n=>sameModule(site,n));return local.length?local:list;
     };
     if(name.includes(".") && /^[a-z]/.test(name))return matches([name]);
@@ -78,4 +79,5 @@ export function resolveJava(graph:ManaGraph) {
     const certain=owners.length===1&&local.length<=1&&(receiver==="this"||!!local.length||candidates.every(n=>n.java!.static));
     emit(site,"calls",exact.length?exact:candidates,certain&&exact.length===1);
   }
+  springRelations(graph,lookup);
 }

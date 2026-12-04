@@ -1,4 +1,5 @@
 import {parser} from "@lezer/java";
+import {frameworkAnnotations} from "./spring.js";
 import {springRoute} from "./routes.js";
 import type {GraphNode,ManaGraph} from "./validate.js";
 
@@ -12,6 +13,7 @@ function enclosing(n:Ast|null,predicate:(x:Ast)=>boolean){for(let c=n;c;c=c.pare
 /** Per-file syntax saved with the existing graph cache. Offsets and line numbers refer to the hashed file. */
 export interface JavaInfo {
   kind:string;
+  annotations?:string[];
   qualified?:string;
   owner?:string;
   callable?:string;
@@ -78,6 +80,12 @@ export function extractJava(file:string,source:string,graph:ManaGraph){
       }else if(n.name==="VariableDeclarator"||n.name==="FormalParameter"||n.name==="RecordComponent"||n.name==="TypeParameter"){
         const field=n.parent?.name==="FieldDeclaration"||n.name==="RecordComponent";
         info={kind:field?"field":"binding",owner:owner?.id,callable:scope?.id,declared:declared(n.name==="VariableDeclarator"?n.parent:n)};
+      }
+      if(info){
+        const modifiers=(n.parent?.name==="FieldDeclaration"?n.parent:n).getChild("Modifiers");
+        const annotations=children(modifiers).filter(a=>a.name==="MarkerAnnotation"||a.name==="Annotation")
+          .map(a=>text(a.getChild("ScopedIdentifier")??a.getChild("Identifier")));
+        const known=frameworkAnnotations(annotations,imports);if(known.length)info.annotations=known;
       }
       const value=add(label,name.from,n,"declares",parent?.id??root.id,info);
       ids.set(n.name+':'+n.from,value);

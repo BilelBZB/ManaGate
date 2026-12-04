@@ -106,11 +106,11 @@ export async function indexWorkspace(workspace: string, home = getManaHome()) {
       if (!stat.isFile() || stat.size > 2*1024*1024) {skipped++;continue;}
       const bytes=await fs.readFile(full), hash=digest(bytes);
       const old=previous.entries[file];
-      if (old?.hash === hash && previous.extractor==="java-4") {next.entries[file]=old;reused++;}
+      if (old?.hash === hash && previous.extractor==="java-spring-5") {next.entries[file]=old;reused++;}
       else {next.entries[file]={hash,graph:extractFile(file,bytes.toString("utf8"))};parsed++;}
     }
     const temp = index+"."+randomUUID()+".tmp";
-    next.extractor="java-4";
+    next.extractor="java-spring-5";
     await fs.writeFile(temp,JSON.stringify(next),{flag:"wx",mode:0o600});
     await fs.rename(temp,index);
     return {parsed,reused,skipped,removed:Object.keys(previous.entries).filter(f=>!next.entries[f]).length};
