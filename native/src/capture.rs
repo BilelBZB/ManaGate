@@ -99,6 +99,20 @@ pub fn run_scoped(
     root: Option<&Path>,
     session: &str,
 ) -> Result<Observation, Error> {
+    run_with_deadline(args, count, cli, root, session, |deadline| deadline)
+}
+
+/// The laboratory can arm the test clock after its synthetic descendant announces itself.
+/// All distributed callers retain the original absolute deadline established before spawn.
+#[doc(hidden)]
+pub fn run_with_deadline(
+    args: &[String],
+    count: impl Fn(&str) -> usize,
+    cli: bool,
+    root: Option<&Path>,
+    session: &str,
+    arm: impl FnOnce(std::time::Instant) -> std::time::Instant,
+) -> Result<Observation, Error> {
     let started = time::OffsetDateTime::now_utc();
     let [policy, command, argv @ ..] = args else {
         return Err("expected capture mode, executable and arguments".into());
@@ -124,7 +138,7 @@ pub fn run_scoped(
     let limit = if cli && policy == "memory" { 0 } else { LIMIT };
     let (a, b, completion) = lifecycle::capture_pipes(
         launch,
-        deadline,
+        || arm(deadline),
         |out| {
             let left = (policy == "store").then(|| reservation.take(0)).flatten();
             if cli {

@@ -7,6 +7,13 @@ fn main() -> io::Result<()> {
     if std::env::args().nth(1).as_deref()==Some("descendant") {
         writeln!(io::stderr().lock(),"SQLSTATE 42P01 token=synthetic-secret")?;
         fs::write(std::env::var_os("READY").unwrap(),"1")?;
+        if let Some(armed)=std::env::var_os("ARMED") {
+            let end=std::time::Instant::now()+Duration::from_secs(35);
+            while !std::path::Path::new(&armed).is_file() {
+                if std::time::Instant::now()>=end { return Err(io::Error::other("fixture did not arm")); }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
         // DESCENDANT_MS lets a probe choose whether the descendant outlives the drain grace.
         let ms=std::env::var("DESCENDANT_MS").ok().and_then(|v|v.parse().ok()).unwrap_or(2600);
         std::thread::sleep(Duration::from_millis(ms));

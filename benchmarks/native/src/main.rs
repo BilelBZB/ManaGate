@@ -82,6 +82,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Ok(());
         }
     }
+    if args.first().map(String::as_str) == Some("fixture-capture") {
+        // This entry point exists only in the laboratory binary. READY is written by the
+        // actual descendant. ARMED releases it after the controller starts the measured phase.
+        let ready = std::path::PathBuf::from(std::env::var_os("READY").ok_or("missing READY")?);
+        let armed = std::path::PathBuf::from(std::env::var_os("ARMED").ok_or("missing ARMED")?);
+        let timeout = std::env::var("MANA_NATIVE_TIMEOUT_MS")?.parse::<u64>()?;
+        let root = std::path::PathBuf::from(std::env::var_os("MANA_HOME").ok_or("missing store")?);
+        let observation = capture::run_with_deadline(
+            &args[1..],
+            count,
+            true,
+            Some(&root),
+            &proof::session()?,
+            |_| {
+                use std::time::{Duration, Instant};
+                let setup = Instant::now() + Duration::from_secs(30);
+                while !ready.is_file() && Instant::now() < setup {
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                let now = Instant::now();
+                if ready.is_file() && std::fs::write(&armed, b"armed").is_ok() {
+                    now + Duration::from_millis(timeout)
+                } else {
+                    now // fail closed; the harness requires the ARMED receipt
+                }
+            },
+        )?;
+        io::stdout().write_all(observation.stdout.as_bytes())?;
+        io::stderr().write_all(observation.stderr.as_bytes())?;
+        std::process::exit(observation.exit);
+    }
     if args.first().map(String::as_str) == Some("capture") {
         let observation = capture::run(&args[1..], count, true)?;
         io::stdout().write_all(observation.stdout.as_bytes())?;

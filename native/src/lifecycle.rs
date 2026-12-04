@@ -81,7 +81,7 @@ impl<R: Read + std::os::fd::AsFd> Read for PipeReader<'_, R> {
 /// Own the child, its two pipe readers and their shutdown order for one capture.
 pub(crate) fn capture_pipes<A: Send, B: Send>(
     command: Command,
-    deadline: Instant,
+    arm_deadline: impl FnOnce() -> Instant,
     read_stdout: impl FnOnce(&mut dyn Read) -> A + Send,
     read_stderr: impl FnOnce(&mut dyn Read) -> B + Send,
 ) -> io::Result<(A, B, Completion)> {
@@ -116,7 +116,7 @@ pub(crate) fn capture_pipes<A: Send, B: Send>(
             let _ = other.send(());
             result
         });
-        let completion = finish(child.as_mut(), closed, deadline);
+        let completion = finish(child.as_mut(), closed, arm_deadline());
         #[cfg(unix)]
         drop(signal);
         Ok((out.join().unwrap(), err.join().unwrap(), completion?))
@@ -246,7 +246,7 @@ mod tests {
         let started = Instant::now();
         let (out, err, done) = capture_pipes(
             command,
-            started + deadline,
+            || started + deadline,
             |pipe| io::copy(pipe, &mut io::sink()),
             |pipe| io::copy(pipe, &mut io::sink()),
         )
