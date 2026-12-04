@@ -7,7 +7,7 @@ import {runFixture,validateFixture} from "../run-fixtures.js";
 const binary=process.argv[2]!;
 const installed=path.join(path.dirname(path.resolve(binary)),process.platform==="win32"?"mana.exe":"mana");
 const rows=[],liquibase=[],developer=[];
-for(const name of (await fs.readdir("benchmarks/fixtures")).sort()){
+for(const name of (await fs.readdir("benchmarks/fixtures", {withFileTypes:true})).filter(entry=>entry.isDirectory()).map(entry=>entry.name).sort()){
   const dir=path.join("benchmarks/fixtures",name);
   const config=parse(await fs.readFile(path.join(dir,"fixture.yaml"),"utf8"));
   if(["npm","angular","typescript","postgresql"].includes(config.kind)){

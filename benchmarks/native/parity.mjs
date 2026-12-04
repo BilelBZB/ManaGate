@@ -55,7 +55,7 @@ const syllables=["AB","foo","A","5","1234","\r","\n","/","."," ", "\v","\f","\t"
 for(let i=0;i<1024;i++){let t="";for(let j=0;j<20;j++)t+=syllables[next()%syllables.length];add(t,"split/"+i);}
 for(let i=0;i<128;i++)add(String.fromCharCode(i).repeat(5)+" Foo123\n","ascii/"+i);
 const maven=[];
-for(const fixture of (await fs.readdir("benchmarks/fixtures")).sort()){
+for(const fixture of (await fs.readdir("benchmarks/fixtures", {withFileTypes:true})).filter(entry=>entry.isDirectory()).map(entry=>entry.name).sort()){
   const dir="benchmarks/fixtures/"+fixture+"/";
   if(yaml(await fs.readFile(dir+"fixture.yaml","utf8")).kind!=="maven")continue;
   const critical=yaml(await fs.readFile(dir+"critical.yaml","utf8"));
