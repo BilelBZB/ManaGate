@@ -1,4 +1,5 @@
-import { promises as fs } from "node:fs";
+import {readCombined} from "./verified-raw.js";
+import type {Range} from "../context/recall-origin.js";
 import { ResultStore } from "../storage/store.js";
 
 export interface BoundedRawResult {
@@ -6,15 +7,6 @@ export interface BoundedRawResult {
   readonly totalLines: number;
   readonly shownLines: number;
   readonly truncated: boolean;
-}
-
-async function readCombined(sessionId: string, resultId: string, store: ResultStore): Promise<string> {
-  const paths = store.paths(sessionId, resultId);
-  const [stdout, stderr] = await Promise.all([
-    fs.readFile(paths.stdout, "utf8"),
-    fs.readFile(paths.stderr, "utf8"),
-  ]);
-  return stderr ? `${stdout}${stdout && !stdout.endsWith("\n") ? "\n" : ""}${stderr}` : stdout;
 }
 
 /** Returns a bounded raw view suitable for an agent-facing tool. */
@@ -34,7 +26,7 @@ export async function boundedRaw(
     ? `\n[MANA RAW VIEW TRUNCATED | shown=${shown.length} | total=${lines.length} | use grep/around for targeted retrieval]`
     : "";
   const text = shown.join("\n") + suffix;
-  await store.recordRetrieval(sessionId, resultId, "show", source, text);
+  await store.recordRetrieval(sessionId, resultId, "show", source, text,undefined,truncated?{kind:"raw",stream:"combined",ranges:[[0,shown.length]],text:raw}:{kind:"full"});
   return {
     text,
     totalLines: lines.length,
@@ -54,11 +46,16 @@ export async function grepResult(
 ): Promise<string> {
   const resultId = await store.resolveResultId(sessionId, requestedId);
   const raw = await readCombined(sessionId, resultId, store);
-  const matches = raw.split(/\r?\n/).filter((line) => line.includes(pattern));
+  const ranges:Range[]=[];
+  const matches = raw.split(/\r?\n/).filter((line,i) => {
+    if(!line.includes(pattern))return false;
+    if(ranges.length<maxMatches)ranges.push([i,i+1]);
+    return true;
+  });
   const shown = matches.slice(0, maxMatches);
   const suffix = matches.length > shown.length ? `\n[MANA MATCHES TRUNCATED | shown=${shown.length} | total=${matches.length}]` : "";
   const text = shown.join("\n") + suffix;
-  await store.recordRetrieval(sessionId, resultId, "grep", source, text);
+  await store.recordRetrieval(sessionId, resultId, "grep", source, text,undefined,{kind:"raw",stream:"combined",ranges,text:raw});
   return text;
 }
 
@@ -78,6 +75,6 @@ export async function aroundResult(
   if (index < 0) throw new Error(`Pattern not found: ${pattern}`);
   const safeRadius = Math.min(Math.max(radius, 1), 100);
   const text = lines.slice(Math.max(0, index - safeRadius), index + safeRadius + 1).join("\n");
-  await store.recordRetrieval(sessionId, resultId, "around", source, text);
+  await store.recordRetrieval(sessionId, resultId, "around", source, text,undefined,{kind:"raw",stream:"combined",ranges:[[Math.max(0,index-safeRadius),index+safeRadius+1]],text:raw});
   return text;
 }

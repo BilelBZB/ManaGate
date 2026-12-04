@@ -39,6 +39,7 @@ export async function findEvidence(store:ResultStore,session:string,query:string
   const page=[...distinct,...duplicates].sort((a,b)=>Number(b.allTerms)-Number(a.allTerms)).slice(0,8);
   const duplicateExcerpts=duplicates.filter(hit=>!page.includes(hit)).length;
   const result={...(duplicateExcerpts?{duplicateExcerpts}:{}),searched:visited-expired,expired,...(expiredCopies>expired?{expiredCopies}:{}),olderOmitted:refs.length-visited,...(visited>8?{coldSearched:visited-8}:{}),hits:page};
-  await store.recordRetrieval(session,"","search",source,JSON.stringify(result));
+  const ids=[...new Set(page.map(hit=>hit.result))];
+  await store.recordRetrieval(session,ids.length===1?ids[0]:undefined,"search",source,JSON.stringify(result),undefined,{kind:"search",candidates:ids});
   return result;
 }

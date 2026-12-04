@@ -54,7 +54,7 @@ const SPAN_DEDUP_CORPUS = 8;
  * The same window that makes a pointer eligible, below: past it the observation is no longer a
  * fold target, so the promise it carried has lapsed and retention may reclaim it.
  */
-const SPAN_REFERENCE_TTL_MS = 30 * 60 * 1000;
+export const SPAN_REFERENCE_TTL_MS = 30 * 60 * 1000;
 
 /**
  * Decide whether a matched run may become a pointer, and what the pointer should disclose.
@@ -125,8 +125,10 @@ export async function foldDeliveredSpans(
   const targetsById = new Map(corpus.map(block => [block.label.slice(7),block.text]));
   if (expandSpanBody(contract, folded, targetsById, {session:sessionId, consumer:contract.consumer,
       generation:contract.generation, now:Date.now()}) === undefined) return;
+  const single=segments.length===1?segments[0]:undefined;
+  const commands=ids.map(id=>"mana result show "+id+(single?" "+(single.source+1)+"-"+(single.source+single.length):""));
   return {
-    text: folded + "\nrecall: mana result show <id>",
+    text: folded + "\nrecall: " + commands.join("\nrecall: "),
     base: ids[0]!, contract,
   };
 }

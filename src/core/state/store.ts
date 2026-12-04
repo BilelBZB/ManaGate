@@ -1,5 +1,5 @@
 import {recordEngineCost} from "../context/engine-cost.js";
-import {targetsStillPresented} from "../context/span-contract.js";
+import {SPAN_REFERENCE_TTL_MS,targetsStillPresented} from "../context/span-contract.js";
 import {timed} from "../metrics/profile.js";
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
@@ -15,7 +15,10 @@ import type { CommandExecution } from "../../domain/types.js";
 import type { Anchor } from "../context/delivery.js";
 import type { ResultStore } from "../storage/store.js";
 
+type SpanOwner=Pick<Anchor,"id"|"mode"|"at"|"consumer"|"generation"|"presented"|"textSha">;
+interface RecallHistory { generation:number; older:SpanOwner[]; unknownUntil:number }
 interface StoredState extends ManaState {
+  readonly recallHistory?:RecallHistory;
   readonly observations?: Anchor[];
   readonly generation?: number;
   readonly hookCounts?:Record<string,number>;
@@ -27,6 +30,23 @@ interface StoredState extends ManaState {
     readonly lastHash?: string;
     readonly sinceFull: number;
   };
+}
+
+/** Keep live referral owners independent of the last 128 observations used for model context.
+ * If older candidates cannot be ruled out (legacy or overflow), suppress attribution until expiry.
+ */
+function recallHistory(state:StoredState, evicted?:Anchor):RecallHistory {
+  const generation=state.generation??0, prior=state.recallHistory, now=Date.now();
+  const older=prior?.generation===generation ? prior.older.filter(a=>a.at+SPAN_REFERENCE_TTL_MS>now) : [];
+  const oldest=state.observations?.[127];
+  let unknownUntil=prior ? (prior.generation===generation?prior.unknownUntil:0)
+    : oldest && oldest.generation===generation ? oldest.at+SPAN_REFERENCE_TTL_MS : 0;
+  if(evicted?.mode==="spans" && evicted.presented!==false && evicted.generation===generation && evicted.at+SPAN_REFERENCE_TTL_MS>now){
+    const {id,mode,at,consumer}=evicted;
+    older.unshift({id,mode,at,consumer,generation});
+  }
+  for(const removed of older.splice(512))unknownUntil=Math.max(unknownUntil,removed.at+SPAN_REFERENCE_TTL_MS);
+  return {generation,older,unknownUntil:unknownUntil>now?unknownUntil:0};
 }
 
 function emptyState(sessionId: string): StoredState {
@@ -85,6 +105,13 @@ export class SessionStateStore {
   }
   public async hookCounts(sessionId:string){return (await this.readStored(sessionId)).hookCounts??{};}
 
+  /** Read one immutable ledger snapshot for recall attribution, including its compaction generation. */
+  public async presentationScope(sessionId:string){
+    const state=await this.readStored(sessionId);
+    const history=recallHistory(state);
+    return {generation:history.generation,complete:history.unknownUntil===0,observations:[...(state.observations??[]),...history.older]};
+  }
+
   /** Recent unique evidence handles for retrieval; hashes and mission contents stay in the ledger. */
   public async recentEvidence(sessionId:string){
     const state=await this.readStored(sessionId);
@@ -119,16 +146,18 @@ export class SessionStateStore {
       const text=header ? header+"\n"+chosen.text : chosen.text;
       const tokens=header?await countTokens(text):chosen.cost;
       const engine=chosen.engine && {...chosen.engine,estimatedNet:chosen.engine.estimatedNet-(tokens-chosen.cost)};
-      const delivery={mode:chosen.mode,engine,span:chosen.span,rawSha256:anchor.raw,base:chosen.base,budget:chosen.budget,tokens,
+      const canonical=chosen.canonical ?? (chosen.mode==="full"?chosen.text:result.text);
+      const canonicalSha256=createHash("sha256").update(canonical).digest("hex");
+      const delivery={canonicalSha256,mode:chosen.mode,engine,span:chosen.span,rawSha256:anchor.raw,base:chosen.base,budget:chosen.budget,tokens,
         headerTokens:tokens-chosen.cost,fullTokens:chosen.fullTokens,
         representationPreserved:result.integrity?(await import("../coverage/integrity.js")).preservesIntegrity(result,text):undefined};
-      await timed("disk.reduced",()=>store.writeJson(store.paths(result.sessionId,result.resultId).reduced,{...result,text:chosen.canonical ?? (chosen.mode==="full"?chosen.text:result.text),delivery}));
+      await timed("disk.reduced",()=>store.writeJson(store.paths(result.sessionId,result.resultId).reduced,{...result,text:canonical,delivery}));
       // `textSha` digests exactly what `reduced.json` now holds, so a later delivery can check the
       // stored copy still is what the model was shown before it points at it.
-      await this.writeStored({...state,lastBuild:build,deliveredState:signature,
+      await this.writeStored({...state,lastBuild:build,deliveredState:signature,recallHistory:recallHistory(state,history[127]),
         revision:state.revision+(result.kind==="MAVEN"?1:0),
         observations:[{...anchor,presented:chosen.mode!=="raw",mode:chosen.mode,
-          textSha:createHash("sha256").update(chosen.text).digest("hex")},...history].slice(0,128)});
+          textSha:chosen.text===canonical?canonicalSha256:createHash("sha256").update(chosen.text).digest("hex")},...history].slice(0,128)});
       if(engine){
         const encoded=execution.source==="mcp" ? JSON.stringify({content:[{type:"text",text}]}) : chosen.rawStreams ? text : text+"\n";
         const envelope=Math.max(0,await countTokens(encoded)-tokens);
@@ -142,7 +171,8 @@ export class SessionStateStore {
   public async markNotPresented(sessionId:string,id:string){
     await withFileLock(this.lockPath(sessionId),async()=>{
       const state=await this.readStored(sessionId);
-      await this.writeStored({...state,deliveredState:undefined,observations:state.observations?.map(a=>a.id===id?{...a,presented:false}:a)});
+      const history=recallHistory(state);
+      await this.writeStored({...state,deliveredState:undefined,recallHistory:{...history,older:history.older.filter(a=>a.id!==id)},observations:state.observations?.map(a=>a.id===id?{...a,presented:false}:a)});
     });
   }
 
@@ -299,6 +329,7 @@ export class SessionStateStore {
         hookCounts:parsed.hookCounts,
         presentationConsumer:parsed.presentationConsumer,
         observations: parsed.observations,
+        recallHistory: parsed.recallHistory,
         deliveredState: parsed.deliveredState,
         changedFiles: Array.isArray(parsed.changedFiles) ? parsed.changedFiles : [],
         lastBuild: parsed.lastBuild,

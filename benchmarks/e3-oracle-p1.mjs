@@ -36,6 +36,7 @@ async function replay(surface,scenario){
   const dir=await workspace("oracle-"+surface),environment=env(dir),client=new Client({name:"e3",version:"1"});
   const isMcp=surface==="mcp";
   const cache=new Map(), locations=new Map(),rows=[];
+  let markerTokenDelta=0,markers=0;
   let raw=0,controlRequests=0,delivery=0,schema=0,requests=0,recallRequests=0,recallResponses=0,oracleHits=0,oracleTotal=0;
   try{
     if(isMcp){
@@ -51,7 +52,11 @@ async function replay(surface,scenario){
       controlRequests+=await countTokens(["git",...step.args].join(" "));
       requests+=await countTokens(isMcp?JSON.stringify(request):["mana","run","--","git",...step.args].join(" "));
       const text=isMcp?textOf(await client.callTool(request)):command(process.execPath,[cli,"run","--","git",...step.args],dir,environment);
-      delivery+=await countTokens(text);
+      const deliveredTokens=await countTokens(text);
+      delivery+=deliveredTokens;
+      // Compare only the production hint, retaining this observation's actual random IDs and body.
+      const legacy=text.replace(/(?:\nrecall: mana result show [0-9A-Z]{8}(?: \d+-\d+)?)+(?=\n?$)/,"\nrecall: mana result show <id>");
+      if(legacy!==text){markers++;markerTokenDelta+=deliveredTokens-await countTokens(legacy);}
       const refs=pointers(text), extras=[];
       // Record line numbers from an earlier complete display of this exact Git format.
       // git name-only and diffstat each print a single contiguous sequence of file rows.
@@ -97,7 +102,7 @@ async function replay(surface,scenario){
       rows.push({step:step.name,missing});
     }
     const total=requests+delivery+schema+recallRequests+recallResponses;
-    return {surface,scenario,raw,controlRequests,requests,delivery,schema,recallRequests,recallResponses,oracleHits,oracleTotal,rows,
+    return {surface,scenario,markers,markerTokenDelta,raw,controlRequests,requests,delivery,schema,recallRequests,recallResponses,oracleHits,oracleTotal,rows,
       saving:1-total/(raw+controlRequests),historicalSaving:1-(delivery+schema+recallResponses)/raw};
   }finally{if(isMcp)await client.close();await fs.rm(dir,{recursive:true,force:true});}
 }

@@ -47,3 +47,17 @@ test("retention and acquiring a span lease agree on whether a proof is available
     else assert.equal(await store.readReduced(session,id),undefined);
   }
 });
+
+test("disjoint segments can name different receipts and every suggested command uses its real id",async()=>{
+  const home=await mkdtemp(path.join(os.tmpdir(),"mana-span-multiple-")),store=new ResultStore(home);
+  const session="MANY", now=Date.now(),ids=["AAAAAAAA","BBBBBBBB"];
+  const observations:Anchor[]=[],texts:string[]=[];
+  for(const id of ids){
+    const text=Array.from({length:15},(_,i)=>id+" inventory line "+i+" contains a confirmed quantity").join("\n");
+    const files=await store.create(session,id);await store.writeJson(files.reduced,{text});texts.push(text);
+    observations.push({id,scope:"s",consumer:"editor",generation:1,mode:"full",raw:"",semantic:"",textSha:digest(text),at:now});
+  }
+  const folded=await foldDeliveredSpans(texts.join("\ndivider\n"),{...observations[0]!,id:"CCCCCCCC"},observations,session,store);
+  assert.ok(folded);assert.deepEqual(folded.contract.dependencies.map(d=>d.id).sort(),ids);
+  assert.deepEqual(folded.text.split("\n").filter(l=>l.startsWith("recall: ")).sort(),ids.map(id=>"recall: mana result show "+id));
+});

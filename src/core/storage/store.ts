@@ -1,3 +1,4 @@
+import type {RecallSelection} from "../context/recall-origin.js";
 import {recordTime,timed} from "../metrics/profile.js";
 import {createHash} from "node:crypto";
 import {createReadStream, promises as fs } from "node:fs";
@@ -161,31 +162,33 @@ export class ResultStore {
   /** Records an agent-facing targeted retrieval for session-level retrieval-rate metrics. */
   public async recordRetrieval(
     sessionId: string,
-    resultId: string,
+    resultId: string | undefined,
     operation: "preview" | "report" | "show" | "grep" | "around" | "page" | "diagnostics" | "schema" | "state" | "pack" | "raw" | "search" | "delta" | "restore" | "skill" | "catalog" | "graph" | "bridge" | "continuity",
     source: "cli" | "mcp" | "internal" = "internal",
     payload?: string,
     schemaIncludesRun?: boolean,
+    selection?: RecallSelection,
   ): Promise<void> {
     const sessionDir = path.join(this.home, "sessions", sessionId);
     const tokens = payload === undefined ? undefined : await countTokens(payload);
+    const feedback=source!=="internal" && (resultId || selection) ?
+      await import("../context/recall-origin.js").then(m=>m.recallOrigin(this,sessionId,resultId,selection)).catch(()=>({origin:undefined,candidates:undefined})) : undefined;
+    const origin=feedback?.origin;
     const file = path.join(sessionDir, "retrievals.jsonl");
     const lock = path.join(sessionDir, ".retrievals.lock");
     await withFileLock(lock, async () => {
       await fs.mkdir(sessionDir, { recursive: true });
       await fs.appendFile(
         file,
-        `${JSON.stringify({ resultId, operation, source, tokens, schemaIncludesRun, at: new Date().toISOString() })}\n`,
+        `${JSON.stringify({ resultId, operation, source, tokens, schemaIncludesRun, candidates:feedback?.candidates,
+          attribution:feedback?(origin?.engine.engine??"unattributed"):undefined,chargedTo:origin?.id, at: new Date().toISOString() })}\n`,
         "utf8",
       );
     });
-    if(resultId && tokens!==undefined && source!=="internal"){
-      const receipt=await this.readReduced(sessionId,resultId).then(r=>r?.delivery?.engine,()=>undefined);
-      if(receipt){
-        const {recordEngineCost}=await import("../context/engine-cost.js");
-        const recall=source==="mcp" ? await countTokens(JSON.stringify({content:[{type:"text",text:payload}]})) : tokens;
-        await recordEngineCost(this,receipt,sessionId+"/"+resultId,{recall});
-      }
+    if(origin && tokens!==undefined){
+      const {recordEngineCost}=await import("../context/engine-cost.js");
+      const recall=source==="mcp" ? await countTokens(JSON.stringify({content:[{type:"text",text:payload}]})) : tokens;
+      await recordEngineCost(this,origin.engine,sessionId+"/"+origin.id,{recall});
     }
   }
 

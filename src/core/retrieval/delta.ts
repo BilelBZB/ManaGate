@@ -1,5 +1,5 @@
 import type {ResultStore} from "../storage/store.js";
-import {deltaInput,makeRawDelta,restoreRawDelta,type RawDelta} from "../context/raw-delta.js";
+import {bufferHash,deltaInput,makeRawDelta,restoreRawDelta,type RawDelta} from "../context/raw-delta.js";
 import {z} from "zod";
 
 const digest=z.string().regex(/^[0-9a-f]{64}$/);
@@ -14,6 +14,8 @@ async function streams(store:ResultStore,session:string,ref:string) {
   const id=await store.resolveResultId(session,ref);
   const bytes=await deltaInput(store.paths(session,id));
   if(!bytes)throw Error("Evidence exceeds the 2 MiB delta limit. Use result page.");
+  const expected=(await store.readReduced(session,id))?.delivery?.rawSha256;
+  if(expected && bufferHash(bytes)!==expected)throw Error("RAW integrity mismatch for "+id);
   return {id,bytes};
 }
 

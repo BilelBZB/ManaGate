@@ -58,6 +58,7 @@ Usage:
   mana benchmark transcript <codex-rollout.jsonl>
   mana discover <codex|claude> <transcript>
   mana session [codex|claude transcript]
+  mana result show <id> [first-last]  (one-based canonical lines)
   mana recall <id> [stdout|stderr [offset [bytes]] | --preview <stream> <age-in-turns> | --grep <pattern> | --lines <stream> <start> <count>]
   mana result report <id> [report-number [byte-offset]]
   mana result diagnostics <id> [offset]
@@ -322,6 +323,8 @@ async function main(): Promise<void> {
     if (operation === "diagnostics") {
       const offset=Number(pattern??0);
       if(!Number.isSafeInteger(offset)||offset<0) usage();
+      const {verifyRaw}=await import("../core/retrieval/verified-raw.js");
+      await verifyRaw(store,sessionId,resultId);
       const {scanSignals}=await import("../core/context/signals.js");
       const text=JSON.stringify(await scanSignals(store.paths(sessionId,resultId),"",offset));
       await store.recordRetrieval(sessionId,resultId,"diagnostics","cli",text);
@@ -329,12 +332,11 @@ async function main(): Promise<void> {
       return;
     }
     if (operation === "show") {
-      const reduced = await store.readReduced(sessionId, resultId);
-      if (reduced) {
-        await store.recordRetrieval(sessionId,resultId,"show","cli",reduced.text);
-        console.log(reduced.text);
-        return;
-      }
+      if(rest.length>3)usage();
+      const {showReduced}=await import("../core/retrieval/reduced.js");
+      const text=await showReduced(store,sessionId,resultId,pattern);
+      if(text!==undefined){console.log(text);return;}
+      if(pattern!==undefined)throw Error("No canonical range for this result");
       const raw = await boundedRaw(sessionId, resultId, 500, store, "cli");
       console.log(raw.text);
       return;
@@ -359,20 +361,16 @@ async function main(): Promise<void> {
     const [operation, requested, maxLinesArg] = rest;
     if (operation !== "raw" || !requested) usage();
     const resultId = await store.resolveResultId(sessionId, requested);
-    const paths = store.paths(sessionId, resultId);
-    const [stdout, stderr] = await Promise.all([
-      fs.readFile(paths.stdout, "utf8"),
-      fs.readFile(paths.stderr, "utf8"),
-    ]);
-    const raw = stderr ? `${stdout}${stdout && !stdout.endsWith("\n") ? "\n" : ""}${stderr}` : stdout;
+    const {readCombined}=await import("../core/retrieval/verified-raw.js");
+    const raw=await readCombined(sessionId,resultId,store);
     if (!maxLinesArg) {
-      await store.recordRetrieval(sessionId,resultId,"raw","cli",raw);
+      await store.recordRetrieval(sessionId,resultId,"raw","cli",raw,undefined,{kind:"full"});
       process.stdout.write(raw);
       return;
     }
     const limit = Math.max(1, Number(maxLinesArg));
     const text=raw.split(/\r?\n/).slice(0,limit).join("\n");
-    await store.recordRetrieval(sessionId,resultId,"raw","cli",text);
+    await store.recordRetrieval(sessionId,resultId,"raw","cli",text,undefined,{kind:"raw",stream:"combined",ranges:[[0,limit]],text:raw});
     console.log(text);
     return;
   }

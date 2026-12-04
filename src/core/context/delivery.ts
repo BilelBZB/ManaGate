@@ -53,6 +53,8 @@ export interface DeliveryInfo {
   engine?: Decision;
   mode: DeliveryMode;
   rawSha256: string;
+  /** Digest of canonical text retained under this result handle. */
+  canonicalSha256?:string;
   base?: string;
   budget: number;
   tokens: number;

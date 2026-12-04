@@ -1,6 +1,7 @@
 import {promises as fs} from "node:fs";
 import type {ResultStore} from "../storage/store.js";
 import {renderObservation} from "../../reducers/native-render.js";
+import {visitRaw} from "./verified-raw.js";
 import {readResultPage} from "./page.js";
 
 /** Request a new presentation by age; visibility of earlier model context is never assumed. */
@@ -12,7 +13,9 @@ export async function previewEvidence(store:ResultStore,session:string,ref:strin
     // The existing page API returns its byte cursor and meters its emitted JSON.
     return JSON.stringify(await readResultPage(session,id,stream,0,8192,store));
   }
-  const raw=await fs.readFile(files[stream],"utf8");
+  const chunks:Buffer[]=[];
+  await visitRaw(store,session,id,(_channel,chunk)=>chunks.push(chunk),stream);
+  const raw=Buffer.concat(chunks).toString("utf8");
   let text=raw;
   if(age>=10 && stream==="stdout" && raw && (await fs.stat(files.stderr)).size===0){
     const meta=JSON.parse(await fs.readFile(files.metadata,"utf8"));

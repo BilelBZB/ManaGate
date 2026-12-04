@@ -1,3 +1,4 @@
+import {verifyRaw} from "./verified-raw.js";
 import {recordTime} from "../metrics/profile.js";
 import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
@@ -19,6 +20,7 @@ export async function searchEvidence(
   if (!words?.length || !Number.isInteger(limit) || limit < 1 || limit > 50)
     throw Error("Expected search terms and a limit of 1..50");
   const id = await store.resolveResultId(session, ref);
+  await verifyRaw(store,session,id);
   const files = store.paths(session, id);
   const { DatabaseSync } = await import("node:sqlite");
   const hits = await withFileLock(
@@ -85,7 +87,7 @@ export async function searchEvidence(
     id,
     "search",
     source,
-    JSON.stringify(output),
+    JSON.stringify(output),undefined,{kind:"search",candidates:hits.length?[id]:[]},
   );
   return output;
 }

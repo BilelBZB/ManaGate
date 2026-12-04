@@ -19,13 +19,14 @@ const mark=(s:import("node:fs").BigIntStats):FileMark=>({stamp:[s.dev,s.ino,s.si
 /** Ignore linked and generated trees. Capture metadata before execution to reject unchanged XML even with a future mtime. */
 export async function reportFiles(root:string){
   const files=new Map<string,FileMark>();
-  let unreadable=0;
+  let unreadable=0,overflow=false;
   async function entries(dir:string){
     try{return await fs.readdir(dir,{withFileTypes:true});}
     catch(e){if((e as NodeJS.ErrnoException).code!=="ENOENT")unreadable++;return [];}
   }
   async function walk(dir:string,depth:number):Promise<void>{
     for(const entry of await entries(dir)){
+      if(overflow)return;
       if(!entry.isDirectory()||entry.name.startsWith(".")||["node_modules","dist","build","out","coverage"].includes(entry.name))continue;
       const full=path.join(dir,entry.name);
       if(entry.name!=="target"){if(depth<24)await walk(full,depth+1);else unreadable++;continue;}
@@ -34,6 +35,7 @@ export async function reportFiles(root:string){
         const folder=path.join(full,reportDir.name);
         for(const entry of await entries(folder)){
           if(!entry.isFile()||!/^TEST-.*\.xml$/i.test(entry.name))continue;
+          if(files.size>=4096){overflow=true;unreadable++;files.clear();return;}
           const file=path.join(folder,entry.name);
           try{files.set(file,mark(await fs.lstat(file,{bigint:true})));}catch{unreadable++;}
         }
@@ -108,6 +110,8 @@ export async function collectReports(execution:CommandExecution,before?:Awaited<
     if(!captured)scan=await reportFiles(execution.cwd);
   }
   const unreadable=scan.unreadable+(before?.unreadable??0);
+  let projected=0;
+  const pending:{number:number;data:string}[]=[];
   const archive=path.join(path.dirname(execution.stdoutPath),"reports");
   for(const [file,m] of [...scan.files].sort(([a],[b])=>a.localeCompare(b))){
     if(before?before.files.get(file)?.stamp===m.stamp:m.mtime<Date.parse(execution.startedAt)){stale++;continue;}
@@ -124,20 +128,26 @@ export async function collectReports(execution:CommandExecution,before?:Awaited<
         const actual=await fs.realpath(file);
         if(path.relative(path.join(await fs.realpath(execution.cwd),path.relative(execution.cwd,file)),actual)!=="")throw Error("linked");
         const bytes=await fs.readFile(file);xmlSha256=createHash("sha256").update(bytes).digest("hex");
-        const xml=bytes.toString("utf8");if(mark(await fs.lstat(file,{bigint:true})).stamp!==m.stamp||/<!DOCTYPE/i.test(xml))throw Error("unusable");
+        const xml=new TextDecoder("utf-8",{fatal:true}).decode(bytes);if(mark(await fs.lstat(file,{bigint:true})).stamp!==m.stamp||/<!DOCTYPE/i.test(xml))throw Error("unusable");
         suites=projectReport(xml);
       }
       if(!suites.length)throw Error("no test suite");
     }catch{invalid++;index.push({number,source,state:"unusable",xmlSha256});continue;}
+    if(!captured){
+      projected+=Buffer.byteLength(JSON.stringify(suites));
+      if(projected>8*1024*1024){
+        return {total:{tests:0,failures:0,errors:0,skipped:0},failed:[],stale,valid:0,invalid,partial:0,unreadable:unreadable+1,index:[],indexHash:undefined};
+      }
+    }
     const data=JSON.stringify({source,xmlSha256,suites})+"\n",sha256=createHash("sha256").update(data).digest("hex");
-    await fs.mkdir(archive,{recursive:true});
-    await fs.writeFile(path.join(archive,number+".json"),data,{mode:0o600});
+    pending.push({number,data});
     index.push({number,source,state:"captured",xmlSha256,sha256});valid++;
     for(const s of suites){if(s.partial)partial++;for(const k of ["tests","failures","errors","skipped"] as const)total[k]+=s[k];failed.push(...s.cases.filter(c=>c.outcome==="failure"||c.outcome==="error"));}
   }
   let indexHash:string|undefined;
   if(index.length){
     await fs.mkdir(archive,{recursive:true});
+    for(const report of pending)await fs.writeFile(path.join(archive,report.number+".json"),report.data,{mode:0o600});
     const data=JSON.stringify(index)+"\n";indexHash=createHash("sha256").update(data).digest("hex");
     await fs.writeFile(path.join(archive,"index.json"),data,{mode:0o600});
   }
