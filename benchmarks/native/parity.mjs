@@ -6,9 +6,18 @@ import {createHash} from "node:crypto";
 import {parse} from "smol-toml";
 import {parse as yaml} from "yaml";
 import {encode} from "gpt-tokenizer/encoding/o200k_base";
-import {redactSensitiveText} from "../../dist/core/redaction/value.js";
+import {credentialRules,redactSensitiveText} from "../../dist/core/redaction/value.js";
 import {filteredBody,filterProfile,filterStreams} from "../../dist/reducers/filter-pipeline.js";
+import {redactionDigest,redactionRules} from "./policy-rules.mjs";
 const binary=process.argv[2],rows=[],failures=[];
+// The rules `value.ts` declares now, against the rules this binary was compiled with. A rule added
+// or reordered in TypeScript without rebuilding the native engine fails here rather than later.
+const declaredDigest=redactionDigest(redactionRules(credentialRules));
+const compiled=spawnSync(binary,["policy-digest"],{encoding:"utf8",timeout:30000,windowsHide:true});
+if(compiled.status!==0)throw Error("policy-digest failed: "+(compiled.error?.message??compiled.stderr));
+const compiledDigest=compiled.stdout.trim();
+if(compiledDigest!==declaredDigest)failures.push({case:"policy",criterion:
+  "native redaction policy out of date with src/core/redaction/value.ts; rebuild the native engine"});
 const counts={filterBodies:0,bpeRtk:0,redaction:0,redactionParity:0,mavenStreams:0,routes:0,additionalBpe:0,protectedStreams:0};
 function add(raw,key,extra={}){rows.push({raw,key,...extra});}
 const root="references/upstream/snapshots/rtk/src/filters";
@@ -96,5 +105,5 @@ const octets=Buffer.concat([utf8,invalid,Buffer.from(" token=hidden-"),invalid,B
 const redactedOctets=Buffer.concat([utf8,invalid,Buffer.from(" token=[REDACTED] &end "),utf8,invalid]);
 const probe=spawnSync(binary,["redact-stream"],{input:octets});
 if(probe.status!==0||!redactedOctets.equals(probe.stdout))failures.push({case:"mixed-octets",criterion:"invalid bytes and literal marker characters survive outside secrets"});
-console.log(JSON.stringify({mixedOctets:probe.status===0&&redactedOctets.equals(probe.stdout),streamCases:streamCases.length,scope:"Independent golden bodies, exact ordinary o200k, synthetic redaction, routing and memory fallback. Maven compares redacted original streams only. Structured XML/status parity is checked separately by maven-parity.ts.",corpusSha256:createHash("sha256").update(payload).digest("hex"),counts,maven,failures},null,2));
+console.log(JSON.stringify({mixedOctets:probe.status===0&&redactedOctets.equals(probe.stdout),streamCases:streamCases.length,redactionPolicyDigest:compiledDigest,redactionPolicyCurrent:compiledDigest===declaredDigest,scope:"Independent golden bodies, exact ordinary o200k, synthetic redaction, routing and memory fallback. Maven compares redacted original streams only. Structured XML/status parity is checked separately by maven-parity.ts.",corpusSha256:createHash("sha256").update(payload).digest("hex"),counts,maven,failures},null,2));
 if(failures.length)process.exitCode=1;

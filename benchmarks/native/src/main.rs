@@ -37,6 +37,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         stream::copy(io::stdin().lock(), io::stdout().lock())?;
         return Ok(());
     }
+    // Lets the parity suite prove this binary carries the rules `value.ts` currently declares.
+    if args.first().map(String::as_str) == Some("policy-digest") {
+        println!("{}", filters::policy_digest());
+        return Ok(());
+    }
     if let [op, id, stream] = args.as_slice() {
         if op == "recall" {
             let mut evidence = proof::verified(

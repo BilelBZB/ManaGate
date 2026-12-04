@@ -104,6 +104,23 @@ static SECRET: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| {
         })
         .collect()
 });
+/// Digest of the redaction rules this binary was compiled with, in order.
+///
+/// `benchmarks/native/policy-rules.mjs` computes the same digest from `credentialRules`, and the
+/// parity suite compares the two. A rule added, reordered or reworded in `value.ts` without a
+/// rebuild of this binary changes one side only, and the suite fails instead of silently
+/// redacting with a stale policy.
+pub fn policy_digest() -> String {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    for rule in &POLICY.redaction {
+        hash.update(rule.pattern.as_bytes());
+        hash.update(b"\0");
+        hash.update(rule.replacement.as_bytes());
+        hash.update(b"\0");
+    }
+    format!("{:x}", hash.finalize())
+}
 pub fn redact(raw: &str) -> String {
     let mut text = raw.to_owned();
     for (re, replace) in SECRET.iter() {
