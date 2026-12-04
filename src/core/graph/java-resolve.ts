@@ -40,7 +40,8 @@ export function resolveJava(graph:ManaGraph) {
   function variable(site:GraphNode,name:string):GraphNode[]{
     const j=site.java!,fields=bindings.get(j.owner+"#"+name.replace(/^this\./,""))??[];
     if(name.startsWith("this."))return fields;
-    const locals=bindings.get(j.callable+"#"+name)??[];
+    const offset=Number(site.id.slice(site.id.lastIndexOf(":")+1));
+    const locals=(bindings.get(j.callable+"#"+name)??[]).filter(n=>(n.java?.scopeStart??0)<=offset && offset<(n.java?.scopeEnd??Infinity));
     return locals.length?locals:fields;
   }
   function emit(site:GraphNode,relation:string,targets:GraphNode[],certain:boolean) {

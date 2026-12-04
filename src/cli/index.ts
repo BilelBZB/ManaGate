@@ -83,6 +83,7 @@ Usage:
   mana graph validate <graph.json>
   mana graph index
   mana graph map "<mission>" [token-budget]
+  mana graph select "<mission>" [token-budget]
   mana graph impact <typescript-file> <line> <column>
   mana graph search <query> [limit]
   mana graph query <graph.json> <query> [limit]
@@ -138,6 +139,10 @@ async function main(): Promise<void> {
   if (subcommand === "graph") {
     const {parseGraph,queryGraph}=await import("../core/graph/validate.js");
     const [operation, file, query, limit] = rest;
+    if (operation === "select" && file) {
+      const {selectCode}=await import("../core/graph/selection.js");
+      await emitContext((await selectCode(cwd,file,Number(query??1500))).text,"graph",cwd);return;
+    }
     if (operation === "map" && file) {
       const { workspaceGraph } = await import("../core/graph/index.js");
       const { repoMap } = await import("../core/graph/map.js");

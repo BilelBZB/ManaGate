@@ -15,6 +15,7 @@ export interface JavaInfo {
   kind:string;
   annotations?:string[];
   qualified?:string;
+  headerEndLine?:number;
   owner?:string;
   callable?:string;
   declared?:string;
@@ -28,6 +29,8 @@ export interface JavaInfo {
   static?:boolean;
   incomplete?:boolean;
   local?:boolean;
+  scopeStart?:number;
+  scopeEnd?:number;
 }
 
 /** One Lezer traversal. Resolution deliberately happens after all visible files are indexed. */
@@ -39,7 +42,10 @@ export function extractJava(file:string,source:string,graph:ManaGraph){
   const typeText=(n:Ast|null|undefined)=>text(n).replace(/\s+/g,"");
   const declared=(n:Ast|null)=>typeText(children(n).find(c=>typeSyntax.has(c.name)));
   const byAst=(n:Ast|null)=>n?ids.get(n.name+':'+n.from):undefined;
-  const ownerOf=(n:Ast)=>byAst(enclosing(n.parent,x=>types.has(x.name)));
+  const ownerOf=(n:Ast)=>{
+    const owner=enclosing(n.parent,x=>types.has(x.name)||x.name==="ClassBody"&&x.parent?.name==="ObjectCreationExpression");
+    return owner&&types.has(owner.name)?byAst(owner):undefined;
+  };
   const methodOf=(n:Ast)=>byAst(enclosing(n.parent,x=>methods.has(x.name)||types.has(x.name)));
   const declarations=children(tree.topNode);
   const pkg=declarations.find(n=>n.name==="PackageDeclaration");
@@ -72,14 +78,16 @@ export function extractJava(file:string,source:string,graph:ManaGraph){
       let info:JavaInfo|undefined;
       if(types.has(n.name)){
         const outer=owner?.java?.qualified??packageName;
-        info={kind:types.get(n.name)!,qualified:outer?outer+"."+label:label,owner:owner?.id,local:!!scope?.java?.callable||["method","constructor"].includes(scope?.java?.kind??"")||owner?.java?.local,params:parameters(n)};
+        const body=children(n).find(c=>/Body$/.test(c.name));
+        info={kind:types.get(n.name)!,headerEndLine:line(body?.from??name.to),qualified:outer?outer+"."+label:label,owner:owner?.id,local:!!scope?.java?.callable||["method","constructor"].includes(scope?.java?.kind??"")||owner?.java?.local,params:parameters(n)};
       }else if(methods.has(n.name)){
         const params=n.name==="CompactConstructorDeclaration"?owner?.java?.params??[]:parameters(n);
-        info={kind:n.name==="MethodDeclaration"?"method":"constructor",owner:owner?.id,qualified:owner?.java?.qualified+"#"+label,
+        info={kind:n.name==="MethodDeclaration"?"method":"constructor",owner:owner?.id,qualified:owner?.java?.qualified?owner.java.qualified+"#"+label:undefined,
           params,signature:label+"("+params.map(p=>p.type).join(",")+")",declared:declared(n),static:!!n.getChild("Modifiers")?.getChild("static")};
       }else if(n.name==="VariableDeclarator"||n.name==="FormalParameter"||n.name==="RecordComponent"||n.name==="TypeParameter"){
         const field=n.parent?.name==="FieldDeclaration"||n.name==="RecordComponent";
-        info={kind:field?"field":"binding",owner:owner?.id,callable:scope?.id,declared:declared(n.name==="VariableDeclarator"?n.parent:n)};
+        const lexical=enclosing(n.parent,x=>["Block","ForStatement","EnhancedForStatement","CatchClause","LambdaExpression"].includes(x.name)||methods.has(x.name));
+        info={scopeStart:field?undefined:name.to,scopeEnd:field?undefined:lexical?.to,kind:field?"field":"binding",owner:owner?.id,callable:scope?.id,declared:declared(n.name==="VariableDeclarator"?n.parent:n)};
       }
       if(info){
         const modifiers=(n.parent?.name==="FieldDeclaration"?n.parent:n).getChild("Modifiers");

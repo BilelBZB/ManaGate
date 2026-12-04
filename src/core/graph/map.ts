@@ -22,8 +22,7 @@ interface FileEntry {
 }
 
 /** Personalized file PageRank. Only cross-file edges already present in the workspace graph contribute. */
-export async function repoMap(graph: ManaGraph, query: string, budget = 256): Promise<string> {
-  if (!Number.isInteger(budget) || budget < 1 || budget > 4096) throw Error("Map budget must be 1..4096 tokens");
+function rankedEntries(graph:ManaGraph,query:string){
   if (!query.trim() || query.length > 256) throw Error("Supply 1..256 characters for the map");
   const goal = terms(query);
   const files = new Map<string, FileEntry>();
@@ -51,7 +50,7 @@ export async function repoMap(graph: ManaGraph, query: string, budget = 256): Pr
   for (const f of entries) for (const t of f.matches) frequency.set(t,(frequency.get(t) ?? 0)+1);
   for (const f of entries) for (const t of f.matches) f.affinity += Math.log1p(entries.length/frequency.get(t)!);
   const sum = entries.reduce((acc, file) => acc + file.affinity, 0);
-  if (!sum) return "";
+  if (!sum) return [];
   const seeds = entries.map(file => file.affinity / sum);
   const indices = new Map(entries.map((file, i) => [file.file, i]));
   const links = entries.map(file => {
@@ -71,8 +70,19 @@ export async function repoMap(graph: ManaGraph, query: string, budget = 256): Pr
     ranks = next;
     if (distance < 1e-8) break;
   }
-  const ranked = entries.map((entry,i) => ({entry, rank:ranks[i]!})).filter(x => x.rank > 0)
+  return entries.map((entry,i) => ({entry, rank:ranks[i]!})).filter(x => x.rank > 0)
     .sort((a,b) => b.rank - a.rank);
+}
+
+/** Ordered file identities for source selection, without rendering and re-parsing a bounded map. */
+export function rankedFiles(graph:ManaGraph,query:string,limit:number){
+  return rankedEntries(graph,query).slice(0,limit).map(r=>r.entry.file);
+}
+
+/** Render ranked files and source symbols within the requested token budget. */
+export async function repoMap(graph: ManaGraph, query: string, budget = 256): Promise<string> {
+  if (!Number.isInteger(budget) || budget < 1 || budget > 4096) throw Error("Map budget must be 1..4096 tokens");
+  const ranked=rankedEntries(graph,query);
   let result = "";
   // Quote paths and labels, preserving control characters on a single physical output line.
   for (const {entry} of ranked.slice(0,128)) {

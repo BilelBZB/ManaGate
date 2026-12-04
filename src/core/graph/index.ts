@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { promises as fs } from "node:fs";
+import { constants, accessSync, realpathSync, promises as fs } from "node:fs";
+import { redactSensitiveText } from "../redaction/value.js";
 import path from "node:path";
 import ts from "typescript";
 import { extractJava } from "./java-extract.js";
@@ -81,6 +82,30 @@ async function loadIndex(file: string): Promise<Index> {
   return index;
 }
 
+/** Enumerate the same Git-visible, nonsensitive source paths at index and retrieval time. */
+export function visibleSources(root:string):string[]{
+  // Resolve Git from an absolute host PATH entry. A project does not supply the executable or argv.
+  const exe=process.platform==="win32"?"git.exe":"git";
+  let git:string|undefined;
+  for(const entry of (process.env.PATH??"").split(path.delimiter)){
+    if(!path.isAbsolute(entry))continue;
+    try{
+      const candidate=realpathSync(path.join(entry,exe)),relative=path.relative(root,candidate);
+      if(!path.isAbsolute(relative)&&relative!==".."&&!relative.startsWith(".."+path.sep))continue;
+      accessSync(candidate,constants.X_OK);git=candidate;break;
+    }catch{continue;}
+  }
+  if(!git)throw Error("Host Git unavailable for source visibility checks");
+  const list=(flags:string[])=>execFileSync(git,["--no-optional-locks","-c","core.fsmonitor=false","-C",root,"ls-files","-z",...flags,"--exclude-standard","--","."],
+    {encoding:"utf8",maxBuffer:32*1024*1024,timeout:10000,windowsHide:true}).split("\0").filter(Boolean);
+  const files=list(["--cached","--others"]),ignored=new Set(list(["--cached","--ignored"]));
+  return [...new Set(files)].filter(file=>{
+    return !(ignored.has(file) || redactSensitiveText(file)!==file || !/\.(tsx?|java|sql)$|(?:^|\/)(?:package|tsconfig|angular)\.json$/i.test(file)
+        || /(?:^|\/)(?:\.git|\.mana[^/]*|node_modules|target|dist|build|coverage|references\/upstream|secrets?|credentials)(?:\/|$)/i.test(file)
+        || /(?:^|\/)\.[^/]+/.test(file) || /(?:secret|credential|private[-_]?key)/i.test(path.basename(file)));
+  });
+}
+
 /** Index Git-visible source files and reuse extraction only for matching content hashes. */
 export async function indexWorkspace(workspace: string, home = getManaHome()) {
   const {root,dir,index} = await storage(workspace,home);
@@ -89,16 +114,9 @@ export async function indexWorkspace(workspace: string, home = getManaHome()) {
       if (e.code !== "ENOENT") throw e;
       return {version:1, entries:{}} as Index;
     });
-    const files = execFileSync("git",["ls-files","-z","--cached","--others","--exclude-standard","--","."],
-      {cwd:root,encoding:"utf8",maxBuffer:32*1024*1024}).split("\0").filter(Boolean);
-    const ignored=new Set(execFileSync("git",["ls-files","-z","--cached","--ignored","--exclude-standard","--","."],
-      {cwd:root,encoding:"utf8",maxBuffer:32*1024*1024}).split("\0"));
     const next: Index = {version:1, entries:Object.create(null)};
     let parsed=0, reused=0, skipped=0;
-    for (const file of new Set(files)) {
-      if (ignored.has(file) || !/\.(tsx?|java|sql)$|(?:^|\/)(?:package|tsconfig|angular)\.json$/i.test(file)
-        || /(?:^|\/)(?:\.git|\.mana[^/]*|node_modules|target|dist|build|coverage|references\/upstream|secrets?|credentials)(?:\/|$)/i.test(file)
-        || /(?:^|\/)\.[^/]+/.test(file) || /(?:secret|credential|private[-_]?key)/i.test(path.basename(file))) continue;
+    for (const file of visibleSources(root)) {
       const full = path.resolve(root,file);
       const real = await fs.realpath(full).catch((e: NodeJS.ErrnoException) => {if (e.code === "ENOENT") return ""; throw e;});
       if (!real || path.relative(full,real) !== "" || path.relative(root,real).startsWith("..")) { skipped++; continue; }
@@ -106,11 +124,15 @@ export async function indexWorkspace(workspace: string, home = getManaHome()) {
       if (!stat.isFile() || stat.size > 2*1024*1024) {skipped++;continue;}
       const bytes=await fs.readFile(full), hash=digest(bytes);
       const old=previous.entries[file];
-      if (old?.hash === hash && previous.extractor==="java-spring-5") {next.entries[file]=old;reused++;}
-      else {next.entries[file]={hash,graph:extractFile(file,bytes.toString("utf8"))};parsed++;}
+      if (old?.hash === hash && previous.extractor==="java-select-6") {next.entries[file]=old;reused++;}
+      else {
+        const source=bytes.toString("utf8");
+        if(redactSensitiveText(source)!==source){skipped++;continue;}
+        next.entries[file]={hash,graph:extractFile(file,source)};parsed++;
+      }
     }
     const temp = index+"."+randomUUID()+".tmp";
-    next.extractor="java-spring-5";
+    next.extractor="java-select-6";
     await fs.writeFile(temp,JSON.stringify(next),{flag:"wx",mode:0o600});
     await fs.rename(temp,index);
     return {parsed,reused,skipped,removed:Object.keys(previous.entries).filter(f=>!next.entries[f]).length};

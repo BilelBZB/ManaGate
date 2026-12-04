@@ -11,6 +11,12 @@ export async function lookup(kind:"graph"|"skill"|"catalog"|"evidence",query:str
     return JSON.stringify(await searchEvidence(store,session,ref,query,6,"mcp",mode));
   }
   if(kind==="graph"){
+    if(query.startsWith("select:")){
+      const {selectCode}=await import("../graph/selection.js");
+      const plan=await selectCode(root,query.slice(7).trim(),1500,store.getHome());
+      await store.recordRetrieval(session,"",kind,"mcp",plan.text);
+      return plan.text;
+    }
     const {workspaceGraph}=await import("../graph/index.js");
     const {missionGraph}=await import("../graph/map.js");
     payload=await missionGraph(await workspaceGraph(root,store.getHome()),query,6);
