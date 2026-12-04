@@ -3,12 +3,13 @@ import { execFileSync } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
-import { parser as java } from "@lezer/java";
+import { extractJava } from "./java-extract.js";
+import { resolveJava } from "./java-resolve.js";
 import { withFileLock } from "../locking/file-lock.js";
 import { getManaHome } from "../storage/paths.js";
 import { parseGraph, type ManaGraph } from "./validate.js";
 import { sqlObjects } from "./sql.js";
-import { angularRoute, springRoute } from "./routes.js";
+import { angularRoute } from "./routes.js";
 
 interface Entry { hash: string; graph: ManaGraph }
 interface Index { version: 1; extractor?: string; entries: Record<string, Entry> }
@@ -28,30 +29,7 @@ export function extractFile(file: string, source: string): ManaGraph {
   if (/\.sql$/i.test(file)) {
     for (const object of sqlObjects(source)) add(object.label,object.offset,object.line,object.relation);
   } else if (/\.java$/i.test(file)) {
-    const starts = [0];
-    for (let i=0; i<source.length; i++) if (source[i] === "\n") starts.push(i+1);
-    const lineOf = (offset: number) => {
-      let lo=0, hi=starts.length;
-      while (lo+1 < hi) { const mid=(lo+hi)>>>1; if (starts[mid]! <= offset) lo=mid; else hi=mid; }
-      return lo+1;
-    };
-    const owners: {end:number; id:string}[] = [];
-    const imports=new Set<string>();
-    java.parse(source).iterate({enter(cursor) {
-      while (owners.length && owners.at(-1)!.end <= cursor.from) owners.pop();
-      if(cursor.name==="ImportDeclaration") imports.add(source.slice(cursor.from,cursor.to).replace(/^import\s+|;|\s/g,""));
-      const definition = cursor.node.getChild("Definition");
-      const target = definition ?? (cursor.name === "MethodInvocation" ? cursor.node.getChild("MethodName")
-        : cursor.name === "ImportDeclaration" ? cursor.node.getChild("ScopedIdentifier") : null);
-      if (!target) return;
-      const relation = definition ? "declares" : cursor.name === "MethodInvocation" ? "call_site" : "imports";
-      const id = add(source.slice(target.from,target.to),target.from,lineOf(target.from),relation,owners.at(-1)?.id);
-      if(cursor.name==="MethodDeclaration") {
-        const route=springRoute(cursor.node,source,imports);
-        if(route) add(route,cursor.from,lineOf(cursor.from),"handles_http",id);
-      }
-      if (definition) owners.push({end:cursor.to,id});
-    }});
+    extractJava(file,source,graph);
   } else {
     const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true,
       file.endsWith(".json") ? ts.ScriptKind.JSON : file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
@@ -128,11 +106,11 @@ export async function indexWorkspace(workspace: string, home = getManaHome()) {
       if (!stat.isFile() || stat.size > 2*1024*1024) {skipped++;continue;}
       const bytes=await fs.readFile(full), hash=digest(bytes);
       const old=previous.entries[file];
-      if (old?.hash === hash && previous.extractor==="syntax-3") {next.entries[file]=old;reused++;}
+      if (old?.hash === hash && previous.extractor==="java-4") {next.entries[file]=old;reused++;}
       else {next.entries[file]={hash,graph:extractFile(file,bytes.toString("utf8"))};parsed++;}
     }
     const temp = index+"."+randomUUID()+".tmp";
-    next.extractor="syntax-3";
+    next.extractor="java-4";
     await fs.writeFile(temp,JSON.stringify(next),{flag:"wx",mode:0o600});
     await fs.rename(temp,index);
     return {parsed,reused,skipped,removed:Object.keys(previous.entries).filter(f=>!next.entries[f]).length};
@@ -142,7 +120,10 @@ export async function indexWorkspace(workspace: string, home = getManaHome()) {
 /** Read the persisted graph of the selected workspace. */
 export async function workspaceGraph(workspace: string, home=getManaHome()): Promise<ManaGraph> {
   const index=await loadIndex((await storage(workspace,home)).index);
-  const graphs=Object.values(index.entries).map(e=>e.graph);
+  const graphs=Object.values(index.entries).map(entry=>{
+    const root=entry.graph.nodes[0];if(root)root.sha256=entry.hash;
+    return entry.graph;
+  });
   const graph={nodes:graphs.flatMap(g=>g.nodes),edges:graphs.flatMap(g=>g.edges)};
   const byId=new Map(graph.nodes.map(n=>[n.id,n]));
   const handlers=new Map<string,string[]>();
@@ -169,5 +150,6 @@ export async function workspaceGraph(workspace: string, home=getManaHome()): Pro
     for (const candidate of candidates) graph.edges.push({...edge,source:edge.target,target:"file:"+candidate,
       relation:"local_import_candidate",confidence:candidates.length===1?"INFERRED":"AMBIGUOUS"});
   }
+  resolveJava(graph);
   return parseGraph(graph);
 }

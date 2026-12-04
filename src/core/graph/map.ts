@@ -38,7 +38,7 @@ export async function repoMap(graph: ManaGraph, query: string, budget = 256): Pr
     if (!source || !target) continue;
     const owner = files.get(source.source_file)!;
     if (source.source_file !== target.source_file) {
-      const weight = edge.confidence === "EXTRACTED" ? 1 : edge.confidence === "INFERRED" ? 0.65 : 0.15;
+      const weight = ["EXTRACTED","RESOLVED"].includes(edge.confidence) ? 1 : edge.confidence === "INFERRED" ? 0.65 : 0.15;
       owner.outgoing.set(target.source_file, (owner.outgoing.get(target.source_file) ?? 0) + weight);
     } else if (["declares", "declares_table", "declares_view", "handles_http", "uses_http"].includes(edge.relation)) {
       const affinity = overlap(target.label, goal);
