@@ -4,6 +4,7 @@ import {createHash} from "node:crypto";
 import {transcriptRows,usageFromRows} from "../../dist/core/metrics/transcript.js";
 import {redactSensitiveText as mask,redactCommandArgs} from "../../dist/core/redaction/value.js";
 import ts from "typescript";
+import {cellInfo,toolInfo} from "./cells.mjs";
 
 export const hash=s=>createHash("sha256").update(s).digest("hex");
 const safeText=x=>typeof x==="string"?mask(x):"";
@@ -69,6 +70,7 @@ function outputView(value,isShell,codeMode){
   const single=blocks?texts[slot]?.text:outer;
   const wrap=s=>blocks?JSON.stringify(texts.map((b,i)=>i===slot?{...b,text:s}:b)):s;
   const base={wire:outer,partial:multimedia||clipped(outer),multimedia};
+  if(typeof value!=="string"&&!blocks)return {...base,unsupported:true};
   if(single===undefined||(!codeMode&&!isShell))return base;
   const v=object(json(single));
   if(typeof v.output==="string" && (typeof v.chunk_id==="string" || typeof v.metadata==="object")){
@@ -85,26 +87,87 @@ function outputView(value,isShell,codeMode){
   return {...base,body:single,exit:null,frame:wrap};
 }
 
-function shellInfo(p,cwd){
+/** Associate emitted chunks positionally only when the AST proves that exact emission order. */
+function bindCell(out,call){
+  if(!call.plan?.length)return;
+  const decoded=json(out.wire),blocks=Array.isArray(decoded)?decoded:null;
+  const slots=blocks?blocks.map((b,i)=>({i,text:b.text})):[{i:0,text:out.wire}];
+  const completed=blocks && slots.length===call.plan.length+1 && /^Script completed(?:\r?\n|$)/.test(slots[0].text);
+  if(completed)slots.shift();
+  if(!completed && call.plan.some(p=>p.projection==="body"))return;
+  if(slots.length!==call.plan.length)return;
+  const ids=new Set(),parts=[];
+  for(const [j,slot] of slots.entries()){
+    const command=call.plan[j],v=json(slot.text);
+    let view;
+    if(command.projection==="body")view={body:slot.text,exit:null,frame:s=>s,partial:clipped(slot.text)};
+    else{
+      if(typeof v?.chunk_id!=="string"||!v.chunk_id||ids.has(v.chunk_id)||typeof v.output!=="string")return;
+      ids.add(v.chunk_id);view=outputView(slot.text,true,true);
+    }
+    if(typeof view.body!=="string")return;
+    parts.push({...view,cmd:command.cmd,shell:true,cwd:command.cwdKnown?(command.workdir??call.cwd):"",fileRead:""});
+  }
+  function frameParts(values){
+    const framed=values.map((s,i)=>parts[i].frame(s));
+    if(!blocks)return framed[0];
+    const copy=blocks.slice();for(const [i,slot] of slots.entries())copy[slot.i]={...blocks[slot.i],text:framed[i]};
+    return JSON.stringify(copy);
+  }
+  if(frameParts(parts.map(p=>p.body))!==out.wire)return;
+  return {parts,frameParts};
+}
+
+function shellInfo(p,cwd,legacy){
   const name=String(p.name??"").replace(/^functions\./,""),type=p.type;
   const args=object(typeof p.arguments==="string"?json(p.arguments):p.arguments);
   const codeMode=type==="custom_tool_call" && name==="exec";
-  const data=codeMode?oneInvocation(p.input):type==="local_shell_call"?object(p.action):args;
+  const meta=codeMode?cellInfo(p.input):toolInfo(name,type);
+  const data=codeMode?(legacy?oneInvocation(p.input):meta.plan?.length===1?meta.plan[0]:undefined):type==="local_shell_call"?object(p.action):args;
   const cmd=data?.cmd??data?.command;
   const shell=type==="local_shell_call"||shellNames.has(name)||codeMode&&typeof cmd==="string";
   const fileRead=["read_file","Read","read"].includes(name) ? safeText(args.file_path??args.path??args.file) : "";
-  return {shell,codeMode,fileRead,cmd:Array.isArray(cmd)&&cmd.every(s=>typeof s==="string")?redactCommandArgs(cmd):safeText(cmd),
+  return {...meta,waitId:name==="wait"&&typeof args.cell_id==="string"?args.cell_id:null,shell,codeMode,fileRead,cmd:Array.isArray(cmd)&&cmd.every(s=>typeof s==="string")?redactCommandArgs(cmd):safeText(cmd),
     cwd:safeText(data?.workdir??data?.cwd??cwd)};
 }
 
 /** Read one authorized snapshot. Only masked output and literal command metadata enter volatile replay state. */
-export async function readSession(entry){
+export async function readSession(entry,{legacy=false}={}){
   const events=[],counts={malformed:0,duplicate:0,orphan:0,missing:0,partial:0,multimedia:0,calls:0,hooks:0};
+  const pendingCells=new Map();
   const calls=new Map(),outputs=new Set(),pending=new Set(),turns=new Set(),usageRows=[],requests=[];
   let cwd="",identity=null,format=false,execFormat=false,cumulative=-1,compacted=false,sessionStartHooks=0;
   let index=0,stamp=0,usageBad=false,anon=0,lastTotals;
   function observe(call,value,id){
-    const out=outputView(value,call.shell,call.codeMode);
+    // A yielded cell can be resumed by its explicit ID. An intermediate payload destroys the
+    // positional proof for a later wait. Only an untouched final emission can inherit the plan.
+    const blocks=Array.isArray(value)?value:null;
+    const header=typeof value==="string"?value:["text","input_text","output_text"].includes(blocks?.[0]?.type)?blocks[0].text:null;
+    const emptyYield=(!blocks||blocks.length===1)&&typeof header==="string"&&/^Script running with cell ID [A-Za-z0-9_-]+\r?\nWall time[: ]+[^\r\n]+\r?\nOutput:\s*$/.test(header);
+    const running=typeof header==="string"?/^Script running with cell ID ([A-Za-z0-9_-]+)\r?\nWall time[: ]/.exec(header):null;
+    const completed=typeof header==="string"&&/^Script completed\r?\nWall time[: ]/.test(header);
+    if(!legacy&&call.waitId){
+      const origin=pendingCells.get(call.waitId);
+      if(completed&&origin)call={...origin,tool:call.tool,toolType:call.toolType,continuation:true};
+      if(!running||running[1]!==call.waitId||!emptyYield)pendingCells.delete(call.waitId);
+    }else if(!legacy&&call.codeMode&&running){
+      const key=running[1];
+      if(pendingCells.has(key)||!emptyYield)pendingCells.set(key,null);
+      else pendingCells.set(key,call);
+    }
+    let out=outputView(value,call.shell,call.codeMode);
+    if(!legacy && call.codeMode){
+      const bound=bindCell(out,call);
+      if(bound){
+        const {parts,frameParts}=bound;
+        const partial=out.partial||parts.some(p=>p.partial);
+        out=parts.length===1?{...out,...parts[0],wire:out.wire,frame:s=>frameParts([s]),partial,bound:true}:
+          {...out,body:undefined,parts,frameParts,partial,bound:true};
+      }else out={...out,bound:false};
+    }
+    out.truncated=clipped(out.wire);
+    out.pending=!!running;
+    if(!legacy&&running){out.partial=true;out.bound=false;}
     const token=id?hash(JSON.stringify([id,out.wire])):null;
     if(token&&outputs.has(token)){counts.duplicate++;return;}
     if(token)outputs.add(token);
@@ -155,13 +218,13 @@ export async function readSession(entry){
       if(type==="response_item" && ["function_call","local_shell_call","custom_tool_call"].includes(p.type)){
         format=true;const id=p.call_id??p.id;
         if(id&&calls.has(id)){counts.duplicate++;continue;}
-        counts.calls++;if(id){calls.set(id,shellInfo(p,cwd));pending.add(id);}else counts.missing++;
+        counts.calls++;if(id){calls.set(id,shellInfo(p,cwd,legacy));pending.add(id);}else counts.missing++;
       }
       if(type==="response_item" && ["function_call_output","local_shell_call_output","custom_tool_call_output"].includes(p.type)){
         const id=p.call_id??p.id,call=calls.get(id);
         if(!call)counts.orphan++;
-        if(p.output==null){counts.missing++;continue;}
-        observe(call??{shell:false,codeMode:false,cmd:"",cwd:""},p.output,id);
+        if(p.output==null){if(!pending.has(id))counts.missing++;continue;}
+        observe(call??{...toolInfo(null,"unassociated"),shell:false,codeMode:false,cmd:"",cwd:""},p.output,id);
         pending.delete(id);
       }
       if(type==="item.completed"){
@@ -171,7 +234,7 @@ export async function readSession(entry){
         if(i.id)calls.set(i.id,true);
         execFormat=true;counts.calls++;const value=i.type==="command_execution"?i.aggregated_output:i.result?.content;
         if(typeof value!=="string"&&!Array.isArray(value)){counts.missing++;continue;}
-        observe({shell:i.type==="command_execution",codeMode:false,cmd:safeText(i.command),cwd},value,i.id??"anon"+ ++anon);
+        observe({...toolInfo(i.type==="command_execution"?"shell":i.tool?("mcp__"+i.server+"__"+i.tool):null,i.type),shell:i.type==="command_execution",codeMode:false,cmd:safeText(i.command),cwd},value,i.id??"anon"+ ++anon);
         if(Number.isInteger(i.exit_code))events.at(-1).exit=i.exit_code;
       }
     }
