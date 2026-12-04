@@ -1,4 +1,5 @@
 import { promises as fs } from "node:fs";
+import {withFileLock} from "../locking/file-lock.js";
 import path from "node:path";
 
 export interface RetentionPolicy {
@@ -33,6 +34,10 @@ async function directorySize(directory: string): Promise<number> {
  * Result directory mtimes are refreshed on retrieval, making the policy approximate LRU.
  */
 export async function pruneManaStore(home: string, policy: RetentionPolicy): Promise<void> {
+  return withFileLock(path.join(home,".proof-retention.lock"),()=>pruneUnlocked(home,policy));
+}
+
+async function pruneUnlocked(home:string, policy:RetentionPolicy):Promise<void> {
   const sessionsRoot = path.join(home, "sessions");
   const sessions = await fs.readdir(sessionsRoot, { withFileTypes: true }).catch(() => []);
   const now = Date.now();

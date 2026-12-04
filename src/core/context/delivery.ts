@@ -7,8 +7,8 @@ import { evidenceHash } from "./raw-delta.js";
 import { excerpt } from "./excerpt.js";
 import { tableCandidates } from "./codec.js";
 import { noveltyPreview } from "./novelty.js";
-import { isCriticalLine, scanSignals } from "./signals.js";
-import { dedupBlocks, type SpanBlock } from "./span-dedup.js";
+import { scanSignals } from "./signals.js";
+import {foldDeliveredSpans, type SpanContract} from "./span-contract.js";
 
 import {preservesIntegrity} from "../coverage/integrity.js";
 import {neededSupplement} from "./diagnostic-policy.js";
@@ -49,6 +49,7 @@ export type DeliveryMode =
   | "unchanged"
   | "table" | "raw" | "diagnostics" | "pack";
 export interface DeliveryInfo {
+  span?: SpanContract;
   mode: DeliveryMode;
   rawSha256: string;
   base?: string;
@@ -61,83 +62,6 @@ export interface DeliveryInfo {
 
 /** A span pointer must save at least this share of the delivered tokens to be worth resolving. */
 const SPAN_DEDUP_MIN_GAIN = 0.15;
-/** Earlier observations consulted as fold targets. Bounded so selection stays cheap. */
-const SPAN_DEDUP_CORPUS = 8;
-/**
- * How long a result named by a pointer is held against size-based eviction.
- *
- * The same window that makes a pointer eligible, below: past it the observation is no longer a
- * fold target, so the promise it carried has lapsed and retention may reclaim it.
- */
-const SPAN_REFERENCE_TTL_MS = 30 * 60 * 1000;
-
-/**
- * Decide whether a matched run may become a pointer, and what the pointer should disclose.
- *
- * A diagnostic keeps its right to be read in place unless the model has already been shown that
- * exact text at those exact coordinates. `dedupBlocks` only ever offers a run that matched an
- * earlier block line for line, and only blocks of the same consumer and the same compaction
- * generation reach it, so a diagnostic that is new or whose text changed can never be folded: the
- * match breaks on it. What remains possible is a run that moved, which the uniform line-number
- * shift allows; for a diagnostic that is refused too, because `mana recall --lines` addresses it by
- * coordinate. An accepted run states how many diagnostics the pointer stands in for, so the count
- * is never silently lost.
- */
-function describeFoldedSpan(span: readonly string[], delta: number): string | false {
-  const diagnostics = span.filter(isCriticalLine).length;
-  if (!diagnostics) return "";
-  if (delta !== 0) return false;
-  return diagnostics + (diagnostics === 1 ? " diagnostic" : " diagnostics");
-}
-
-/**
- * Replace runs this consumer has already been shown verbatim by a one-line pointer.
- *
- * Only observations delivered in `full` mode are consulted: their complete text is in the model's
- * context, so the pointer names something the model can actually read back. `history` is already
- * restricted to the same consumer, the same compaction generation and the last 30 minutes, so a
- * compaction (generation + 1) invalidates every pointer and the next delivery is complete again.
- * The texts folded here are the redacted ones, and a run holding a diagnostic is never folded.
- */
-async function foldDeliveredSpans(
-  text: string,
-  anchor: Anchor,
-  history: readonly Anchor[],
-  sessionId: string,
-  store: ResultStore,
-): Promise<{ text: string; base: string; referenced: string[] } | undefined> {
-  // Unverifiable targets are excluded: without the digest of what was delivered there is no way to
-  // tell the stored copy is still that text, and a pointer would be an unchecked claim.
-  const targets = history
-    .filter((old) => old.mode === "full" && old.id !== anchor.id && old.textSha)
-    .slice(0, SPAN_DEDUP_CORPUS);
-  if (!targets.length) return undefined;
-  const stored = await Promise.all(
-    targets.map(async (old): Promise<SpanBlock | undefined> => {
-      const reduced = await store.readReduced(sessionId, old.id).catch(() => undefined);
-      if (!reduced?.text || sha(reduced.text) !== old.textSha) return undefined;
-      return { text: reduced.text, label: "result " + old.id, protected: true };
-    }),
-  );
-  // Oldest first, so a pointer always names the earliest occurrence and the order stays monotonic.
-  const corpus = stored.filter((block): block is SpanBlock => block !== undefined).reverse();
-  if (!corpus.length) return undefined;
-  const { blocks, stats } = dedupBlocks([...corpus, { text, label: "result " + anchor.id }], {
-    describeSpan: describeFoldedSpan,
-  });
-  const folded = blocks.at(-1);
-  if (!stats.spansFolded || folded === undefined || folded === text) return undefined;
-  // Which results the pointers name, so the caller can hold them for as long as the promise stands.
-  const referenced = [...new Set(
-    [...folded.matchAll(/same as result ([0-9A-Z]{8})/g)].map((match) => match[1]!),
-  )];
-  return {
-    text: folded + "\nspans folded=" + stats.spansFolded + " lines=" + stats.linesRemoved + "; recall: mana result show <result>",
-    base: corpus.at(-1)!.label.slice("result ".length),
-    referenced,
-  };
-}
-
 /** Compute identity before taking the ledger lock. Volatile result handles do not form part of the content hash. */
 export async function makeAnchor(
   result: ManaResult,
@@ -222,6 +146,7 @@ export async function chooseDelivery(
     const streams=await minimalDelivery(result,execution);
     if(streams)return {text:streams.stdout+(streams.stdout&&streams.stderr&&!streams.stdout.endsWith("\n")?"\n":"")+streams.stderr,mode:"raw" as DeliveryMode,base,budget,fullTokens,cost:result.rawTokenEstimate,rawStreams:streams};
   }
+  let span:SpanContract|undefined, canonical:string|undefined;
   let score=cost;
   const offer = async (
     candidate: string,
@@ -380,12 +305,14 @@ export async function chooseDelivery(
           // Hold every result the winning pointers name for as long as a pointer stays valid.
           // Eviction removes the oldest first, which is exactly what a pointer tends to name.
           if((mode as DeliveryMode)==="spans"){
-            for(const id of folded.referenced)await store.lease(execution.sessionId,id,SPAN_REFERENCE_TTL_MS);
+            if(await store.holdTargets(execution.sessionId, folded.contract.dependencies, folded.contract.expiresAt)) {
+              span=folded.contract;canonical=foldSource;
+            } else {text=foldSource;cost=await countTokens(text);mode="full";base=undefined;}
           }
         }
         recordTime("spans",performance.now()-spanStart);
       }
     }
   }
-  return { text, mode, base, budget, fullTokens,cost,rawStreams:(mode as DeliveryMode)==="raw"?rawStreams:undefined };
+  return { text, mode, base, budget, fullTokens,cost,span,canonical,rawStreams:(mode as DeliveryMode)==="raw"?rawStreams:undefined };
 }

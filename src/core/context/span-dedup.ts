@@ -16,7 +16,7 @@
  *
  * Mana-specific: the caller decides which earlier observations are still in the model's context
  * (same consumer, same compaction generation, delivered in full) and which lines are critical.
- * A span containing a critical line is never folded, and the text reaching this module is already
+ * The policy can veto any diagnostic span. The text reaching this module is already
  * redacted, so a pointer can never resurrect a secret.
  */
 
@@ -44,6 +44,8 @@ export interface SpanStats {
 }
 
 export interface SpanDedupOptions {
+  /** Exact zero-based coordinates, reported only for an accepted fold. */
+  readonly onFold?: (match: {block: number; source: number; marker: number; length: number; delta: number}) => void;
   readonly minLines?: number;
   readonly minChars?: number;
   /**
@@ -143,6 +145,7 @@ function indexLines(lines: readonly (string | null)[], block: number, index: Ind
 }
 
 interface Match {
+  readonly source: number;
   readonly length: number;
   readonly block: number;
   readonly delta: number;
@@ -160,7 +163,7 @@ function longestMatch(
 ): Match | undefined {
   const candidates = index.get(numAndKey(current[start]!).key);
   if (!candidates) return undefined;
-  let best: Match = { length: 0, block: 0, delta: 0 };
+  let best: Match = { length: 0, block: 0, delta: 0, source: 0 };
   for (const [block, position] of candidates) {
     const lines = corpus[block]!;
     let length = 0;
@@ -178,7 +181,7 @@ function longestMatch(
       } else if (later !== earlier) break;
       length++;
     }
-    if (length > best.length) best = { length, block, delta: delta ?? 0 };
+    if (length > best.length) best = { length, block, delta: delta ?? 0, source: position };
   }
   return best.length > 0 ? best : undefined;
 }
@@ -223,6 +226,7 @@ export function dedupBlocks(
           stats.spansFolded++;
           stats.linesRemoved += match.length;
           stats.charsRemoved += Math.max(0, [...spanText].length - [...marker].length);
+          options.onFold?.({ ...match, marker: kept.length });
           kept.push(marker);
           for (let hole = 0; hole < match.length; hole++) verbatim.push(null);
           i += match.length;

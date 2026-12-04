@@ -104,6 +104,24 @@ export class ResultStore {
     }
   }
 
+  /** Pin verified targets atomically with respect to the eviction scan. Fail closed on I/O errors. */
+  public async holdTargets(session: string, deps: readonly {id:string;textSha:string}[], expiresAt:number):Promise<boolean> {
+    try {
+      return await withFileLock(path.join(this.home,".proof-retention.lock"), async()=>{
+        if (expiresAt<=Date.now() || !Number.isSafeInteger(expiresAt)) return false;
+        const dir=path.join(this.home,"sessions",session,"leases");
+        await fs.mkdir(dir,{recursive:true});
+        for (const dep of deps) {
+          if (!/^[0-9A-Z]{8}$/.test(dep.id)) return false;
+          const target=await this.readReduced(session,dep.id);
+          if (!target || createHash("sha256").update(target.text).digest("hex")!==dep.textSha) return false;
+          await fs.writeFile(path.join(dir,dep.id+"."+expiresAt),"");
+        }
+        return expiresAt>Date.now();
+      });
+    } catch {return false;}
+  }
+
   public async pruneIfDueBestEffort(intervalMs?: number): Promise<Error | undefined> {
     try {
       await this.pruneIfDue(intervalMs);

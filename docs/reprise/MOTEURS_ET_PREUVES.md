@@ -115,3 +115,7 @@ Les 50 questions et les 10 sources proviennent du corpus figé de Context Mode. 
 | Mana automatique, expérimental | 36/50 | 0,622 | 17 794 | 17 797 |
 
 Le mode automatique fournit jusqu’à trois passages pour les questions reconnues. Les mots techniques contenant des chiffres ou un souligné gardent leur orthographe. La mesure MCP inclut une découverte de schéma à 146 tokens et 50 appels sur le transport stdio, après négociation. Les résultats par requête et les périmètres figurent dans le [rapport reproductible](../../benchmarks/reports/local-retrieval-heldout.json).
+
+### Contrat de référence par segments
+
+Le champ facultatif `delivery.span` de `reduced.json` porte la version `mana.span.v1`. Chaque segment indique l’identifiant cible, la ligne source et la position du marqueur (indices à partir de zéro), la longueur et le décalage. Le reçu contient les empreintes des dépendances, du corps livré et du texte reconstitué, le consommateur, la session, la génération et l’expiration du bail. La livraison vérifie la reconstruction avant de prendre les baux. Le texte complet reste lisible par `mana result show` et les flux expurgés par `mana recall`, y compris pour les anciens résultats. Le contrat reste sur disque.
