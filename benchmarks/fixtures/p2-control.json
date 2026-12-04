@@ -1,0 +1,197 @@
+{
+  "version": 1,
+  "retrieval": {
+    "documents": [
+      [
+        "build",
+        [
+          "Worker launch accepted",
+          "QW-901 waiting for settlement",
+          "Audit field: pendingInvoiceCount",
+          "Counter value = 14",
+          "Status verified"
+        ]
+      ],
+      [
+        "schema",
+        [
+          "Change window approved",
+          "migration: refresh_ledger_index",
+          "Liquibase reports SQLSTATE 42703",
+          "column hold_reason missing",
+          "Rollback restores the index"
+        ]
+      ],
+      [
+        "web",
+        [
+          "Angular form",
+          "binding: basketItemCount",
+          "Fixture includes the empty basket",
+          "Expectation: ZERO_IS_VISIBLE",
+          "Render complete"
+        ]
+      ],
+      [
+        "spring",
+        [
+          "Endpoint calibration",
+          "handler RejectStaleHold",
+          "optimistic lock failure",
+          "HTTP 409 for conflicting revisions",
+          "Acceptance: RETRY_BY_REVISION"
+        ]
+      ],
+      [
+        "queue",
+        [
+          "Consumer diagnostics",
+          "event: RetryQueueExpired",
+          "dead letter after five retries",
+          "consumer resumed successfully"
+        ]
+      ],
+      [
+        "wrong",
+        [
+          "historical note about workers, migrations, tests and branches",
+          "No current incident",
+          "No failure here"
+        ]
+      ]
+    ],
+    "queries": [
+      [
+        "build",
+        "pending invoice count",
+        "pendingInvoiceCount"
+      ],
+      [
+        "build",
+        "QW-901",
+        "QW-901 waiting"
+      ],
+      [
+        "schema",
+        "refresh ledger index",
+        "refresh_ledger_index"
+      ],
+      [
+        "schema",
+        "erreur colonne SQLSTATE 42703",
+        "column hold_reason missing"
+      ],
+      [
+        "web",
+        "basket item count",
+        "basketItemCount"
+      ],
+      [
+        "web",
+        "panier vide ZERO_IS_VISIBLE",
+        "ZERO_IS_VISIBLE"
+      ],
+      [
+        "spring",
+        "reject stale hold",
+        "RejectStaleHold"
+      ],
+      [
+        "spring",
+        "conflit de révision 409",
+        "HTTP 409"
+      ],
+      [
+        "queue",
+        "retry queue expired",
+        "RetryQueueExpired"
+      ],
+      [
+        "queue",
+        "consumer retrise",
+        "five retries"
+      ]
+    ]
+  },
+  "skills": {
+    "profiles": [
+      [
+        "spring-contract",
+        "Spring MVC MockMvc endpoint and request validation",
+        "java spring test"
+      ],
+      [
+        "mvc-template",
+        "Render server side Thymeleaf view templates",
+        "java spring web"
+      ],
+      [
+        "angular-render",
+        "Angular template fixture DOM assertions and component test",
+        "angular typescript test"
+      ],
+      [
+        "postgres-plan",
+        "Compare PostgreSQL query plans and index selectivity",
+        "sql postgresql performance"
+      ],
+      [
+        "migration-review",
+        "Review Liquibase changeset rollback and foreign keys",
+        "liquibase sql review"
+      ],
+      [
+        "git-history",
+        "Git bisect regression history and commit archaeology",
+        "git debug"
+      ],
+      [
+        "java-style",
+        "Java code formatting and naming conventions",
+        "java style"
+      ]
+    ],
+    "queries": [
+      [
+        "MockMvc endpoint validation",
+        "spring-contract"
+      ],
+      [
+        "contrat Spring MVC MockMvc",
+        "spring-contract"
+      ],
+      [
+        "Angular component DOM test",
+        "angular-render"
+      ],
+      [
+        "index selectivity PostgreSQL",
+        "postgres-plan"
+      ],
+      [
+        "rollback Liquibase changeset",
+        "migration-review"
+      ],
+      [
+        "bisect commit history",
+        "git-history"
+      ],
+      [
+        "Thymeleaf template rendering",
+        "mvc-template"
+      ],
+      [
+        "capitalize this sentence",
+        null
+      ],
+      [
+        "donne la date du jour",
+        null
+      ],
+      [
+        "add two integers",
+        null
+      ]
+    ]
+  }
+}
