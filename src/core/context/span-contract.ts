@@ -69,10 +69,11 @@ const SPAN_REFERENCE_TTL_MS = 30 * 60 * 1000;
  * is never silently lost.
  */
 function describeFoldedSpan(span: readonly string[], delta: number): string | false {
-  const diagnostics = span.filter(isCriticalLine).length;
-  if (!diagnostics) return "";
-  if (delta !== 0) return false;
-  return diagnostics + (diagnostics === 1 ? " diagnostic" : " diagnostics");
+  const diagnostics = span.filter(isCriticalLine);
+  if (!diagnostics.length) return "";
+  // Moving a failure or embedding a long list of errors makes a pointer a worse diagnostic view.
+  if (delta !== 0 || diagnostics.length > 3 || diagnostics.some(line => line.length > 240)) return false;
+  return diagnostics.join(" | ") + "; " + diagnostics.length + (diagnostics.length === 1 ? " diagnostic" : " diagnostics");
 }
 
 /**
@@ -125,7 +126,7 @@ export async function foldDeliveredSpans(
   if (expandSpanBody(contract, folded, targetsById, {session:sessionId, consumer:contract.consumer,
       generation:contract.generation, now:Date.now()}) === undefined) return;
   return {
-    text: folded + "\nspans folded=" + stats.spansFolded + " lines=" + stats.linesRemoved + "; recall: mana result show <result>",
+    text: folded + "\nrecall: mana result show <id>",
     base: ids[0]!, contract,
   };
 }

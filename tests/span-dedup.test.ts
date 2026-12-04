@@ -196,7 +196,7 @@ test("a diagnostic becomes a reference only when it was already delivered identi
     const same = await run(["--all", "--verbose"], listing + "\n" + diagnostic + "\n");
     assert.equal(same.delivery?.mode, "spans", JSON.stringify(same.delivery));
     assert.match(same.text, /\[↑\d+L same as result [0-9A-Z]{8}:.*; \d+ diagnostics?\]/);
-    assert.ok(!same.text.includes(diagnostic), "the folded diagnostic is not repeated verbatim");
+    assert.ok(same.text.includes(diagnostic), "the critical diagnostic is readable without a recall");
 
     // A changed diagnostic cannot match, so the run breaks on it and it is read in place.
     const changed = await run(["--all", "--retry"], listing + "\nSQLSTATE 42P01 relation stock_view does not exist\n");

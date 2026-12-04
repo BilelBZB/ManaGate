@@ -23,7 +23,7 @@ test("versioned coordinates recover repeated anchors, Unicode, CRLF and shifted 
   assert.ok(folded);
   assert.equal(folded.contract.version,"mana.span.v1");
   assert.deepEqual(folded.contract.segments.map(s=>[s.source,s.length,s.delta]),[[6,12,20],[1,4,0]]);
-  const body=folded.text.slice(0,folded.text.lastIndexOf("\nspans folded="));
+  const body=folded.text.slice(0,folded.text.lastIndexOf("\nrecall:"));
   const targets=new Map([[id,(await new ResultStore(home).readReduced(session,id))!.text]]);
   const ctx={session,consumer:"editor",generation:3,now:old.at};
   assert.equal(expandSpanBody(folded.contract,body,targets,ctx),next);

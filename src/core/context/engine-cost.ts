@@ -6,7 +6,7 @@ import {withFileLock} from "../locking/file-lock.js";
 import {workspaceKey} from "../state/session.js";
 import type {ResultStore} from "../storage/store.js";
 
-export const ENGINE_POLICY="engine1.policy1.span1";
+export const ENGINE_POLICY="engine1.policy2.span1";
 const CAPACITY=128, WINDOW=4, EXPLORE_PERIOD=8, MAX_AGE=14*86400_000;
 interface Sample {id:string; raw:number; delivered:number; recall:number; envelope:number}
 interface Row {key:string; observations:number; raw:number; delivered:number; recall:number; envelope:number; at:number; recent:Sample[]}
@@ -107,7 +107,7 @@ export async function recordEngineCost(store:ResultStore,receipt:Attribution|und
       book.rows.sort((a,b)=>b.at-a.at || a.key.localeCompare(b.key));
       book.rows.length=Math.min(CAPACITY,book.rows.length);
       await store.writeJson(file,book);
-    });
+    },{timeoutMs:60_000,retryMs:5});
   }catch{/* Evidence and command status do not depend on learning being writable. */}
 }
 

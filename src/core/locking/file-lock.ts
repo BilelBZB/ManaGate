@@ -66,12 +66,23 @@ export async function withFileLock<T>(
   const deadline = Date.now() + timeoutMs;
   await fs.mkdir(path.dirname(lockPath), { recursive: true });
 
+  let sharingSince=0;
   while (true) {
     let handle;
     try { handle=await fs.open(lockPath,"wx"); }
     catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
+      // Windows can report access denied while the previous owner's lock is delete-pending.
+      // Retry only acquisition; the protected operation has not started yet.
+      if(process.platform==="win32" && (code==="EPERM" || code==="EACCES" || code==="EBUSY")){
+        sharingSince ||= Date.now();
+        if(Date.now()-sharingSince<250 && Date.now()<deadline){
+          await new Promise(resolve=>setTimeout(resolve,retryMs));
+          continue;
+        }
+      }
       if (code !== "EEXIST") throw error;
+      sharingSince=0;
       if (await clearStaleLock(lockPath, staleMs)) continue;
       if (Date.now() >= deadline) throw new Error(`Timed out waiting for lock: ${lockPath}`);
       await new Promise((resolve) => setTimeout(resolve, retryMs));
