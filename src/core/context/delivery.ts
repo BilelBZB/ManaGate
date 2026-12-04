@@ -32,6 +32,14 @@ export interface Anchor {
   /** How this observation reached the model. Only `full` puts its complete text in the context,
    * which is what makes it a sound target for a cross-turn span pointer. Absent on older state. */
   mode?:DeliveryMode;
+  /**
+   * Digest of the text actually delivered, so a pointer can be checked before it is issued.
+   *
+   * A pointer is a claim about what the model has already seen. If the stored copy no longer
+   * hashes to this, the claim cannot be verified and the observation is delivered in full.
+   * Absent on state written before this field existed, which is also treated as unverifiable.
+   */
+  textSha?:string;
 }
 export type DeliveryMode =
   | "full"
@@ -98,12 +106,17 @@ async function foldDeliveredSpans(
   sessionId: string,
   store: ResultStore,
 ): Promise<{ text: string; base: string; referenced: string[] } | undefined> {
-  const targets = history.filter((old) => old.mode === "full" && old.id !== anchor.id).slice(0, SPAN_DEDUP_CORPUS);
+  // Unverifiable targets are excluded: without the digest of what was delivered there is no way to
+  // tell the stored copy is still that text, and a pointer would be an unchecked claim.
+  const targets = history
+    .filter((old) => old.mode === "full" && old.id !== anchor.id && old.textSha)
+    .slice(0, SPAN_DEDUP_CORPUS);
   if (!targets.length) return undefined;
   const stored = await Promise.all(
     targets.map(async (old): Promise<SpanBlock | undefined> => {
       const reduced = await store.readReduced(sessionId, old.id).catch(() => undefined);
-      return reduced?.text ? { text: reduced.text, label: "result " + old.id, protected: true } : undefined;
+      if (!reduced?.text || sha(reduced.text) !== old.textSha) return undefined;
+      return { text: reduced.text, label: "result " + old.id, protected: true };
     }),
   );
   // Oldest first, so a pointer always names the earliest occurrence and the order stays monotonic.
