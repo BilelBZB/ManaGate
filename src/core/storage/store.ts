@@ -109,7 +109,7 @@ export class ResultStore {
   public async recordRetrieval(
     sessionId: string,
     resultId: string,
-    operation: "preview" | "report" | "show" | "grep" | "around" | "page" | "diagnostics" | "schema" | "state" | "pack" | "raw" | "search" | "delta" | "restore" | "skill" | "catalog" | "graph" | "bridge",
+    operation: "preview" | "report" | "show" | "grep" | "around" | "page" | "diagnostics" | "schema" | "state" | "pack" | "raw" | "search" | "delta" | "restore" | "skill" | "catalog" | "graph" | "bridge" | "continuity",
     source: "cli" | "mcp" | "internal" = "internal",
     payload?: string,
     schemaIncludesRun?: boolean,

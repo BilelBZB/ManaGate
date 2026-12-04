@@ -73,6 +73,8 @@ export async function nativeHook(
       const pack = await resumePack(session, store);
       if (!pack) return keep("session-start-empty");
       await ledger.countHook(session, client + ".session-start");
+      // What the model is actually charged for this injection, counted exactly, in the ledger.
+      await store.recordRetrieval(session, "", "continuity", "cli", pack);
       return {hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: pack}};
     }
     if (!data.prompt) return keep("prompt-empty");
@@ -80,6 +82,7 @@ export async function nativeHook(
     const pack = await promptPack(session, store, data.prompt);
     if (!pack) return keep("prompt-unmatched");
     await ledger.countHook(session, client + ".prompt-evidence");
+    await store.recordRetrieval(session, "", "continuity", "cli", pack);
     return {hookSpecificOutput: {hookEventName: "UserPromptSubmit", additionalContext: pack}};
   }
   if (
