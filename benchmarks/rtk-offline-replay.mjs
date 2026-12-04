@@ -7,7 +7,7 @@ import {createReadStream} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {inventory} from "./offline-replay.mjs";
-import {prepare,armTotals,charge} from "./replay/measure.mjs";
+import {prepare,armTotals,charge,scoreFacts,observationText} from "./replay/measure.mjs";
 import {countTokens} from "../dist/core/metrics/tokenizer.js";
 
 const destination=fileURLToPath(new URL("../.mana-replay/",import.meta.url));
@@ -69,22 +69,28 @@ export async function compareRTK(manifest,bin){
     const version=invoke(["--version"],"");
     if(version.status!==0||version.stdout.trim()!=="rtk 0.49.0")throw Error("Unexpected RTK version");
     if(invoke(["pipe"],"offline probe\n").status!==0||(await fingerprint(roots)).digest!==before.digest)throw Error("Isolation preflight failed");
-    const data=await inventory(manifest);
+    const data=await inventory(manifest,{expectedFiles:9});
     for(const [index,s] of data.sessions.entries()){
       const input=await prepare(s),t=armTotals(),routes={},times=[];
       for(const e of s.events.filter(e=>e.type==="observation")){
-        let text=e.body??e.wire,wire=e.rawTokens,body=e.sourceTokens,route="unchanged";
-        const args=e.eligible?pipeArgs(e):null;
-        if(args){
-          const start=performance.now(),proc=invoke(args,text);times.push(performance.now()-start);stages++;
-          if(proc.status===0 && typeof proc.stdout==="string"){
-            text=proc.stdout;body=await countTokens(text);wire=await countTokens(e.frame(text));route=args[2]??"auto";
-          }else route="failed-native-fallback";
+        const parts=e.eligible&&e.parts?e.parts:[e],rendered=[];
+        let changed=false,route="unchanged";
+        for(const part of parts){
+          let value=part.body??part.wire;
+          const args=e.eligible?pipeArgs(part):null;
+          if(args){
+            const start=performance.now(),proc=invoke(args,value);times.push(performance.now()-start);stages++;
+            if(proc.status===0&&typeof proc.stdout==="string"){value=proc.stdout;changed=true;route=args[2]??"auto";}
+            else route="failed-native-fallback";
+          }
+          rendered.push(value);
         }
+        const text=changed?rendered.join("\n"):observationText(e);
+        const wire=changed?await countTokens(e.parts?e.frameParts(rendered):e.frame(text)):e.rawTokens;
+        const body=changed?await countTokens(text):e.sourceTokens;
+        if(e.parts&&e.eligible)route="split";
         t.observations++;t.delivered+=wire;t.bodyTokens+=body;t.envelopeTokens+=wire-body;charge(t,wire,e.exposure);
-        t.criticalTotal+=e.critical.size;t.factsTotal+=e.facts.size;
-        for(const line of e.critical)if(text.includes(line))t.criticalPresent++;
-        for(const line of e.facts.keys())if(text.includes(line))t.factsAfterRecall++;
+        scoreFacts(t,e,text);
         const bucket=t.byFamily[e.family]??={observations:0,tokens:0,estimatedCumulative:0};
         bucket.observations++;bucket.tokens+=wire;bucket.estimatedCumulative+=wire*e.exposure.turns;
         routes[route]=(routes[route]??0)+1;

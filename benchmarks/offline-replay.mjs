@@ -17,11 +17,12 @@ export async function folderBytes(dir){
 }
 
 /** Reconcile duplicate files by session identity. Conflicting histories cannot define one ordered trial. */
-export async function inventory(manifest){
+export async function inventory(manifest,options={}){
   const {files,inventory:counts}=await listSources(path.resolve(manifest));
+  if(options.expectedFiles!==undefined&&files.length!==options.expectedFiles)throw Error("Authorized snapshot file count changed");
   const groups=new Map();
   for(const file of files){
-    const s=await readSession(file);
+    const s=await readSession(file,options);
     const signature=hash(JSON.stringify([s.events.map(e=>[e.at,e.time,e.cmd,e.wire==null?null:hash(e.wire),e.type]),s.provider,s.requests,s.counts]));
     const group=s.identity??signature;
     if(!groups.has(group))groups.set(group,{s,signature,conflict:false});
@@ -45,13 +46,13 @@ export function lockEnvironment(){
 }
 
 /** Run locally, retaining evidence exclusively under a freshly created ignored private directory. */
-export async function runReplay(manifest,destination){
+export async function runReplay(manifest,destination,options={}){
   const restore=lockEnvironment(),loader=installAblations();
   try{
     const {materialize,simulate}=await import("./replay/engines.mjs");
     await fs.mkdir(destination,{recursive:true});
     const privateRoot=await fs.mkdtemp(path.join(destination,"run-"));
-    const data=await inventory(manifest),report={version:1,inventory:data.counts,files:data.files,sessions:[]},runtime=[];
+    const data=await inventory(manifest,options),report={version:2,inventory:data.counts,files:data.files,sessions:[]},runtime=[];
     for(const [index,s] of data.sessions.entries()){
       const root=path.join(privateRoot,"session-"+index),project=path.join(root,"project");
       await fs.mkdir(path.join(project,".git"),{recursive:true});
@@ -70,12 +71,17 @@ export async function runReplay(manifest,destination){
           const key=[arm,scenario,trained?"trained":"cold"].join("/");
           row.arms[key]=res.metrics;runtime.push({index,key,...res.runtime});
         }
-        await run("N","none");
-        for(const arm of ["M","H"])for(const scenario of ["none","targeted","full"]){
-          await run(arm,scenario);
-          if(arm==="H")await run(arm,scenario,true);
+        if(options.legacy){
+          await run("H","full");
+          await run("H","full",true);
+        }else{
+          await run("N","none");
+          for(const arm of ["M","H"])for(const scenario of ["none","targeted","canonical","raw"]){
+            await run(arm,scenario);
+            if(arm==="H")await run(arm,scenario,true);
+          }
+          for(const arm of ["noHistory","noCodec","fixed"])await run(arm,"none");
         }
-        for(const arm of ["noHistory","noCodec","fixed"])await run(arm,"none");
       }finally{await observationFile.close();}
       await fs.writeFile(path.join(root,"aggregate.json"),JSON.stringify(row));
       console.log("Finished session group "+(index+1)+" of "+data.sessions.length);
@@ -88,8 +94,8 @@ export async function runReplay(manifest,destination){
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   try{
-    if(process.argv.length!==3)throw Error("Expected one explicit sources file");
-    const {privateRoot}=await runReplay(process.argv[2],path.join(repo,".mana-replay"));
+    if(process.argv.length>4||!process.argv[2]||process.argv[3]&&process.argv[3]!=="--legacy-full")throw Error("Expected explicit manifest [--legacy-full]");
+    const {privateRoot}=await runReplay(process.argv[2],path.join(repo,".mana-replay"),{expectedFiles:9,legacy:process.argv[3]==="--legacy-full"});
     console.log("Aggregate report .mana-replay/"+path.basename(privateRoot)+"/report.json");
   }catch(e){console.error("Replay failed ("+(e.code??e.name)+"); no transcript content logged.");process.exitCode=1;}
 }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {spawnSync} from "node:child_process";
+import {qualify} from "./qualification-test.mjs";
 import {pipeArgs} from "../rtk-offline-replay.mjs";
 import {explorationOf} from "./exploration.mjs";
 import {listSources} from "./sources.mjs";
@@ -40,7 +41,7 @@ const hidden=Buffer.from("synthetic-key-material-4832").toString("base64");
 const pem=["-----BEGIN PRIVATE KEY-----",hidden,"-----END PRIVATE KEY-----"].join("\n");
 const nested={chunk_id:"synthetic",exit_code:0,output:"nested credential "+secret+"\n"+pem};
 rows.push(row("response_item",{type:"custom_tool_call",name:"exec",call_id:"code",input:'text(await tools.exec_command({cmd:"git status"}))'}),
-  row("response_item",{type:"custom_tool_call_output",call_id:"code",output:[{type:"text",text:"meta"},{type:"text",text:JSON.stringify(nested)}]}));
+  row("response_item",{type:"custom_tool_call_output",call_id:"code",output:[{type:"text",text:"Script completed\nWall time: 1s"},{type:"text",text:JSON.stringify(nested)}]}));
 await fs.writeFile(transcript,rows.map(r=>JSON.stringify(r)).join("\n")+"\n{");
 const counterFile=path.join(root,"counters.jsonl");
 await fs.writeFile(counterFile,[usage(1),usage(2)].map(r=>JSON.stringify(r)).join("\n"));
@@ -57,6 +58,9 @@ const s=await readSession(list.files[0]);assert.equal(s.counts.malformed,1);asse
 assert.equal(s.events.filter(e=>e.type==="compaction").length,1);assert.equal(s.events.filter(e=>e.type==="observation").length,9);
 assert.ok(s.events.some(e=>e.codeMode&&e.body?.startsWith("nested credential")&&e.exit===0));
 assert.ok(!JSON.stringify(s).includes(secret));assert.ok(!JSON.stringify(s).includes(hidden));assert.ok(!JSON.stringify(s).includes(prompt));
+const cellManifest=await qualify(root);
+const cellTrial=await runReplay(cellManifest,path.join(root,"cell-results"));
+for(const arm of Object.values(cellTrial.report.sessions[0].arms))assert.equal(arm.observations,10);
 const dest=path.join(root,"private"),first=await runReplay(manifest,dest),second=await runReplay(manifest,dest);
 assert.deepEqual(first.report,second.report);
 const session=first.report.sessions[0],h=session.arms["H/none/cold"];
@@ -77,6 +81,6 @@ assert.equal(process.env.MANA_HOME,canary);assert.deepEqual(await fs.readdir(can
 assert.equal(await fs.readFile(path.join(canary,"sentinel"),"utf8"),"intact");
 const literal={shell:true,cwd:"C:/synthetic",cmd:"Get-Content -LiteralPath Test.java | Select-Object -First 12"};
 assert.equal(explorationOf(literal).target,explorationOf({...literal,cmd:"cat TEST.java"}).target);
-assert.equal(explorationOf({...literal,cmd:"cat A.java; cat B.java"}),null);
+assert.equal(explorationOf({...literal,cmd:"cat A.java; cat B.java"}).certainty,"probable");
 await inspect(dest);assert.ok(!await fs.stat(path.join(root,"forbidden-marker")).then(()=>true,()=>false));
 console.log("Synthetic offline replay, isolation, redaction, ordering, generations, counts and deterministic reports passed");

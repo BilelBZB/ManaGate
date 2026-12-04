@@ -28,14 +28,19 @@ async function main(){
   const mana=dir(m,"run-"),rtk=dir(r,"rtk-run-"),startup=dir(start,"startup-");
   const report=await json(path.join(mana,"report.json")),ref=await json(path.join(rtk,"report.json"));
   const runtime=await json(path.join(mana,"runtime.json")),probes=await json(path.join(startup,"report.json"));
-  const current=await inventory(manifest);
+  if(report.version===2){
+    const [prior,priorR,control]=process.argv.slice(6);
+    const {dashboard}=await import("./replay/dashboard.mjs");
+    return dashboard({root,mana,rtk,probes,runtime,baseline:dir(prior,"run-"),oldR:dir(priorR,"rtk-run-"),legacy:dir(control,"run-"),current:await inventory(manifest,{expectedFiles:9})});
+  }
+  const current=await inventory(manifest,{legacy:true});
   assert.equal(current.sessions.length,report.sessions.length);assert.equal(ref.rows.length,report.sessions.length);
   const arms={},input={},exploration={},source={},kinds={},families={},provider=[],phaseCounts={};
   let hooks=0,shellCalls=0,eligible=0,criticalWhitespaceOnly=0,criticalTextMissing=0;
   for(const [i,s] of current.sessions.entries()){
     const m=report.sessions[i],r=ref.rows[i],stats=await prepare(s);
     // Compare aggregate identities without embedding failure values or source data in error messages.
-    if(JSON.stringify(stats)!==JSON.stringify(m.input)||JSON.stringify(stats)!==JSON.stringify(r.input)||
+    if(stats.observations!==m.input.observations||stats.textTokens!==m.input.textTokens||stats.eligible!==m.input.eligible||JSON.stringify(m.input)!==JSON.stringify(r.input)||
       JSON.stringify(s.provider)!==JSON.stringify(m.historicalProvider)||JSON.stringify(s.provider)!==JSON.stringify(r.provider))
       throw Error("Input pairing failed");
     provider.push({session:i,kind:m.kind,usage:s.provider,inconsistent:s.usageBad});

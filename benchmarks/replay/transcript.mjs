@@ -127,7 +127,7 @@ function shellInfo(p,cwd,legacy){
   const cmd=data?.cmd??data?.command;
   const shell=type==="local_shell_call"||shellNames.has(name)||codeMode&&typeof cmd==="string";
   const fileRead=["read_file","Read","read"].includes(name) ? safeText(args.file_path??args.path??args.file) : "";
-  return {...meta,waitId:name==="wait"&&typeof args.cell_id==="string"?args.cell_id:null,shell,codeMode,fileRead,cmd:Array.isArray(cmd)&&cmd.every(s=>typeof s==="string")?redactCommandArgs(cmd):safeText(cmd),
+  return {...meta,cellKey:codeMode&&(p.call_id??p.id)?hash(String(p.call_id??p.id)):null,waitId:name==="wait"&&typeof args.cell_id==="string"?args.cell_id:null,shell,codeMode,fileRead,cmd:Array.isArray(cmd)&&cmd.every(s=>typeof s==="string")?redactCommandArgs(cmd):safeText(cmd),
     cwd:safeText(data?.workdir??data?.cwd??cwd)};
 }
 
