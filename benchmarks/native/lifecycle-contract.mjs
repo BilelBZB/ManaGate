@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
+import {performance} from "node:perf_hooks";
 
 const binary=path.resolve(process.argv[2]);
 const work=await fs.mkdtemp(path.join(os.tmpdir(),"mana-lifecycle-"));
@@ -19,12 +20,25 @@ const build=spawnSync("rustc",["--edition=2021",source,"-o",fake],{cwd:work,enco
 assert.equal(build.status,0,build.stderr);
 const pathKey=Object.keys(env).find(k=>k.toUpperCase()==="PATH");
 env[pathKey]=repo+path.delimiter+env[pathKey];
-const probes=[["deadline",false,false],["leader-exits",true,false]];
-if(process.platform!=="win32")probes.push(["cancel",false,true]);
-const results=await Promise.all(probes.map(async([name,early,cancel])=>{
+// `timeout` is MANA_NATIVE_TIMEOUT_MS, `grace` is MANA_NATIVE_DRAIN_MS (empty = the built-in
+// default), `descendant` is how long the inherited-pipe descendant lives, `bound` is the wall
+// clock the capture may not exceed and `survives` says whether the descendant gets to finish.
+// `drain-grace` is the probe that distinguishes the grace from the deadline: with a 30 s deadline
+// and a 2 s grace, a capture that still took ~30 s would mean the grace never fired.
+const probes=[
+  {name:"deadline",early:false,cancel:false,timeout:1500,descendant:2600,exit:124,bound:3000,survives:false},
+  {name:"leader-exits",early:true,cancel:false,timeout:1500,descendant:2600,exit:124,bound:3000,survives:false},
+  {name:"drain-grace",early:true,cancel:false,timeout:30000,grace:2000,descendant:2600,exit:124,bound:8000,survives:false},
+  {name:"short-descendant",early:true,cancel:false,timeout:30000,grace:2000,descendant:300,exit:0,bound:5000,survives:true},
+];
+if(process.platform!=="win32")probes.push({name:"cancel",early:false,cancel:true,timeout:10000,descendant:2600,exit:130,bound:12000,survives:false});
+const results=await Promise.all(probes.map(async(probe)=>{
+  const {name,early,cancel}=probe;
   const ready=path.join(work,name+"-ready"),late=path.join(work,name+"-late"),started=path.join(work,name+"-started");
+  const begin=performance.now();
   const child=spawn(binary,["capture","store","gcc","--version"],{cwd:repo,env:{...env,
-    MANA_NATIVE_TIMEOUT_MS:cancel?"10000":"1500",EARLY:early?"1":"0",STARTED:started,READY:ready,LATE:late},
+    MANA_NATIVE_TIMEOUT_MS:String(probe.timeout),...probe.grace?{MANA_NATIVE_DRAIN_MS:String(probe.grace)}:{},
+    DESCENDANT_MS:String(probe.descendant),EARLY:early?"1":"0",STARTED:started,READY:ready,LATE:late},
     stdio:["ignore","pipe","pipe"],windowsHide:true});
   let stdout="",stderr="";
   child.stdout.on("data",b=>stdout+=b);child.stderr.on("data",b=>stderr+=b);
@@ -33,19 +47,30 @@ const results=await Promise.all(probes.map(async([name,early,cancel])=>{
   assert.ok(await fs.stat(ready).catch(()=>null),name+" descendant did not start: "+stderr);
   await pruneManaStore(home,{maxAgeDays:0,maxSizeBytes:0});
   if(cancel)assert.equal(child.kill("SIGTERM"),true);
-  assert.equal(await closed,cancel?130:124,name+" "+stderr);
+  assert.equal(await closed,probe.exit,name+" "+stderr);
+  const ms=Math.round(performance.now()-begin);
+  assert.ok(ms<=probe.bound,name+" took "+ms+" ms, bound "+probe.bound+" ms");
   assert.ok(stderr.includes("SQLSTATE 42P01 token=[REDACTED]"),name+" diagnostic: "+JSON.stringify(stderr));
   assert.equal(stdout,"");assert.equal(await fs.readFile(started,"utf8"),"x");
   await delay(2800);
-  assert.equal(await fs.stat(late).catch(()=>null),null,name+" descendant survived");
-  return name;
+  const survived=Boolean(await fs.stat(late).catch(()=>null));
+  assert.equal(survived,probe.survives,name+" descendant survived="+survived);
+  return {name,ms,exit:probe.exit};
 }));
+// The absolute bounds above only rule out a wait that lasted until the 30 s deadline; process
+// start-up alone costs most of a second here. Charge the grace itself by differencing against the
+// probe that never enters it, which ran under the same load.
+const ms=Object.fromEntries(results.map(r=>[r.name,r.ms]));
+const drain=ms["drain-grace"]-ms["short-descendant"];
+assert.ok(drain<=2000+500,"drain cost "+drain+" ms above the 2000 ms grace baseline");
 const dir=path.join(home,"sessions","LIFECYCLE","results");
 const metadata=await Promise.all((await fs.readdir(dir)).map(async id=>JSON.parse(await fs.readFile(path.join(dir,id,"metadata.json"),"utf8"))));
 for(const m of metadata){
   const recall=spawnSync(binary,["recall",m.id,"stderr"],{env,encoding:"utf8"});
   assert.equal(recall.status,0,recall.stderr);assert.ok(recall.stdout.includes("SQLSTATE 42P01 token=[REDACTED]"));
 }
-assert.equal(metadata.filter(m=>m.timedOut&&m.exitCode===124).length,2);
-assert.equal(metadata.filter(m=>m.cancelled&&m.exitCode===130).length,results.includes("cancel")?1:0);
-console.log(JSON.stringify({os:process.platform,probes:results,proofs:metadata.length},null,2));
+assert.equal(metadata.filter(m=>m.timedOut&&m.exitCode===124).length,probes.filter(p=>p.exit===124).length);
+assert.equal(metadata.filter(m=>m.cancelled&&m.exitCode===130).length,probes.some(p=>p.cancel)?1:0);
+// A descendant drained inside the grace keeps the leader's own status: not timed out, not cancelled.
+assert.equal(metadata.filter(m=>!m.timedOut&&!m.cancelled&&m.exitCode===0).length,probes.filter(p=>p.exit===0).length);
+console.log(JSON.stringify({os:process.platform,probes:results,graceCostMs:drain,proofs:metadata.length},null,2));

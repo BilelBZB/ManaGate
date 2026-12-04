@@ -7,7 +7,9 @@ fn main() -> io::Result<()> {
     if std::env::args().nth(1).as_deref()==Some("descendant") {
         writeln!(io::stderr().lock(),"SQLSTATE 42P01 token=synthetic-secret")?;
         fs::write(std::env::var_os("READY").unwrap(),"1")?;
-        std::thread::sleep(Duration::from_millis(2600));
+        // DESCENDANT_MS lets a probe choose whether the descendant outlives the drain grace.
+        let ms=std::env::var("DESCENDANT_MS").ok().and_then(|v|v.parse().ok()).unwrap_or(2600);
+        std::thread::sleep(Duration::from_millis(ms));
         return fs::write(std::env::var_os("LATE").unwrap(),"orphan");
     }
     let mut started=OpenOptions::new().create(true).append(true).open(std::env::var_os("STARTED").unwrap())?;
