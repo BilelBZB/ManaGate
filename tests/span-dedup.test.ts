@@ -6,6 +6,8 @@ import path from "node:path";
 import test from "node:test";
 import { observe } from "../src/core/execution/observe.js";
 import { ResultStore } from "../src/core/storage/store.js";
+import { grepResult } from "../src/core/retrieval/read.js";
+import { readLineWindow } from "../src/core/retrieval/lines.js";
 import {
   DEFAULT_MIN_CHARS,
   DEFAULT_MIN_LINES,
@@ -214,6 +216,65 @@ test("a diagnostic becomes a reference only when it was already delivered identi
     assert.equal(before.delivery?.mode, "full", JSON.stringify(before.delivery));
     const after = await run(["--grep", "--again"], shifted + "\n182:" + diagnostic + "\n");
     assert.ok(after.text.includes(diagnostic), "a renumbered diagnostic stays verbatim: " + after.delivery?.mode);
+  } finally {
+    if (previousBudget === undefined) delete process.env.MANA_CONTEXT_BUDGET;
+    else process.env.MANA_CONTEXT_BUDGET = previousBudget;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("mana recall resolves a Headroom reference back to the folded text", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mana-spans-recall-"));
+  const previousBudget = process.env.MANA_CONTEXT_BUDGET;
+  process.env.MANA_CONTEXT_BUDGET = "16384";
+  try {
+    const store = new ResultStore(dir);
+    const session = "SPANSRECALL";
+    const run = (args: string[], stdout: string) =>
+      observe(
+        {
+          executable: "inventory-export", args, stdout, stderr: "",
+          exitCode: 0, timedOut: false,
+          startedAt: "2026-01-01T10:00:00Z", finishedAt: "2026-01-01T10:00:01Z",
+        },
+        dir, session, store,
+      );
+    const lines = Array.from({ length: 120 }, (_, i) => "component inventory key SKU-" + i + " warehouse north");
+    const first = await run(["--all"], lines.join("\n") + "\n");
+    assert.equal(first.delivery?.mode, "full", JSON.stringify(first.delivery));
+    const again = await run(["--all", "--verbose"], lines.join("\n") + "\ncomponent inventory total 120 rows\n");
+    assert.equal(again.delivery?.mode, "spans", JSON.stringify(again.delivery));
+
+    // The pointer is self-describing: how many lines it stands for, and which result holds them.
+    const pointer = /\[↑(\d+)L same as result ([0-9A-Z]{8})/.exec(again.text);
+    assert.ok(pointer, "no Headroom pointer in " + again.text.slice(0, 200));
+    const folded = Number(pointer[1]), reference = pointer[2]!;
+    assert.equal(reference, first.resultId, "the pointer names the observation that carries the text");
+
+    // `mana result show <id>`: the reduced text the model was shown, which still holds every
+    // line the pointer replaced.
+    const shown = await store.readReduced(session, reference);
+    assert.ok(shown, "the referenced result is still readable");
+    const source = shown!.text.split("\n");
+    assert.ok(source.length >= folded, "the reference claims more lines than it holds");
+    // Substituting the pointer for the lines it names rebuilds a text carrying every original line.
+    const restored = source.slice(0, folded);
+    const rebuilt = again.text
+      .split("\n")
+      .flatMap((line) => (line.startsWith("[↑") ? restored : [line]))
+      .join("\n");
+    for (const sample of [lines[0]!, lines[59]!, lines[119]!]) {
+      assert.ok(rebuilt.includes(sample), "recall lost " + sample);
+    }
+    assert.ok(rebuilt.includes("component inventory total 120 rows"), "the unfolded tail survived");
+
+    // `mana recall <id> --grep` then `--lines`: the same text addressed by coordinate in the RAW
+    // stream, which is how a diagnostic inside a folded run is read back.
+    const hit = await grepResult(session, reference, "SKU-59 ", 5, store, "cli");
+    assert.match(hit, /SKU-59 /);
+    const window = await readLineWindow(store, session, reference, "stdout", 60, 3);
+    assert.equal(window.text.split("\n")[0], lines[59]);
+    assert.ok(window.text.includes(lines[61]!), "the window covers the lines it was asked for");
   } finally {
     if (previousBudget === undefined) delete process.env.MANA_CONTEXT_BUDGET;
     else process.env.MANA_CONTEXT_BUDGET = previousBudget;
