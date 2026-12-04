@@ -17,8 +17,13 @@ async function directorySize(directory: string): Promise<number> {
   const entries = await fs.readdir(directory, { withFileTypes: true }).catch(() => []);
   for (const entry of entries) {
     const full = path.join(directory, entry.name);
-    if (entry.isDirectory()) size += await directorySize(full);
-    else size += (await fs.stat(full)).size;
+    try {
+      if (entry.isDirectory()) size += await directorySize(full);
+      else size += (await fs.stat(full)).size;
+    } catch (error) {
+      // A writer renamed or removed the entry between readdir and stat: it no longer counts.
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
   }
   return size;
 }
@@ -60,7 +65,12 @@ export async function pruneManaStore(home: string, policy: RetentionPolicy): Pro
         leasedBytes += await directorySize(full);
         continue;
       }
-      const stat = await fs.stat(full);
+      // Another prune or an evicting writer can remove the result between readdir and stat.
+      const stat = await fs.stat(full).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return undefined;
+        throw error;
+      });
+      if (!stat) continue;
       if (now - stat.mtimeMs > maxAgeMs) {
         await fs.rm(full, { recursive: true, force: true });
         continue;

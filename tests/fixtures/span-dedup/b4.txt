@@ -1,0 +1,13 @@
+diff --git a/orig.ts b/edited.ts
+index 9d99ddf..0b4dae9 100644
+--- a/orig.ts
++++ b/edited.ts
+@@ -147,7 +147,7 @@ export async function chooseDelivery(
+     if (tokens+retrievalPenalty < score) {
+       score=tokens+retrievalPenalty;
+       text = candidate;
+-      cost = tokens;
++      cost = tokens; // audit edit
+       mode = kind;
+       base = baseId;
+     }

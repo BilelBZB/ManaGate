@@ -1,0 +1,81 @@
+    64,
+    Math.floor(requested * (relevant ? 1 : recent ? 0.65 : 0.85)),
+  );
+  const lead =
+    result.kind +
+    " " +
+    result.status +
+    " exit=" +
+    (execution.exitCode ?? "unknown") +
+    " result=" +
+    anchor.id;
+  const bucket=result.kind+":"+Math.floor(Math.log2(1+result.rawTokenEstimate));
+  const minimal=process.env.MANA_CONTEXT_MODE==="minimal";
+  if(minimal){
+    const {minimalDelivery}=await import("./minimal.js");
+    const streams=await minimalDelivery(result,execution);
+    if(streams)return {text:streams.stdout+(streams.stdout&&streams.stderr&&!streams.stdout.endsWith("\n")?"\n":"")+streams.stderr,mode:"raw" as DeliveryMode,base,budget,fullTokens,cost:result.rawTokenEstimate,rawStreams:streams};
+  }
+  let score=cost;
+  const offer = async (
+    candidate: string,
+    kind: DeliveryMode,
+    baseId?: string,
+  ) => {
+    if(!preservesIntegrity(result,candidate))return;
+    const tokens = await timed("candidate."+kind,()=>countTokens(candidate));
+    const retrievalPenalty=kind==="reference" || kind==="pack" ? Math.min(fullTokens,256)*(relevant?0.65:0.20) : kind==="delta"?8:0;
+    if (tokens+retrievalPenalty < score) {
+      score=tokens+retrievalPenalty;
+      text = candidate;
+      cost = tokens;
+      mode = kind;
+      base = baseId;
+    }
+  };
+  // A Git status includes branch/merge state and paths needing action. Preserve that inventory on every call.
+  const protectedStatus =
+    result.kind === "GIT" && execution.args[0] === "status";
+  if (
+    !protectedStatus &&
+    (fullTokens >= 64 || result.rawTokenEstimate >= 256 || execution.source==="cli") &&
+    process.env.MANA_CONTEXT_MODE !== "reduce"
+  ) {
+    const paths = store.paths(execution.sessionId, anchor.id);
+    const plainEligible=execution.source==="cli" && execution.exitCode!==null && !execution.signal && !execution.timedOut && result.status!=="UNKNOWN" && !["MAVEN","LIQUIBASE"].includes(result.kind);
+    if(plainEligible && result.rawTokenEstimate<=fullTokens && result.rawTokenEstimate<=768 && (await fs.stat(paths.stdout)).size+(await fs.stat(paths.stderr)).size<=32768){
+      const [stdout,stderr]=await timed("disk.raw",()=>Promise.all([fs.readFile(paths.stdout,"utf8"),fs.readFile(paths.stderr,"utf8")]));
+      const raw=stdout+(stdout && stderr && !stdout.endsWith("\n")?"\n":"")+stderr;
+      const rawCost=await countTokens(raw);
+      const structured=raw.length>512 && raw.trimStart().startsWith("[");
+      if(raw && rawCost<=fullTokens && !prior && !structured){
+        return {text:raw,mode:"raw" as DeliveryMode,base,budget,fullTokens,cost:rawCost,rawStreams:{stdout,stderr}};
+      }
+      if(raw){await offer(raw,"raw");rawStreams={stdout,stderr};}
+    }
+    if(fullTokens<64 && result.rawTokenEstimate<256)return {text,mode,base,budget,fullTokens,cost,rawStreams:(mode as DeliveryMode)==="raw"?rawStreams:undefined};
+    const equal = history.find(
+      (old) =>
+        old.scope === anchor.scope &&
+        old.raw === anchor.raw &&
+        old.semantic === anchor.semantic,
+    );
+    const previous = equal ?? prior;
+    const oldPaths = previous && store.paths(execution.sessionId, previous.id);
+    const available =
+      oldPaths &&
+      (await Promise.all(
+        [oldPaths.stdout, oldPaths.stderr, oldPaths.reduced].map((p) =>
+          fs.access(p),
+        ),
+      )
+        .then(() => true)
+        .catch(() => false));
+    if (!minimal && equal && available && result.status==="PASS" && !result.diagnostics?.length && !(await scanSignals(paths,"",0,1)).total) {
+      await offer(
+        lead + " unchanged=" + equal.id + " sha256=" + anchor.raw,
+        "unchanged",
+        equal.id,
+      );
+    } else {
+      const normalize=(line:string)=>line.replace(/^\s*\[(?:ERROR|WARNING|WARN)\]\s*/,"").trim();

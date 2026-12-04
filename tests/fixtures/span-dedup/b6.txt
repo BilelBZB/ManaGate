@@ -1,0 +1,8 @@
+139:  const offer = async (
+173:      if(raw){await offer(raw,"raw");rawStreams={stdout,stderr};}
+194:      await offer(
+238:          await offer([lead,result.integrity?.facts,"structured_reports=none_fresh",...result.text.split("\n").filter(s=>/^(reports_|suites_partial=|diagnostics_total=)/.test(s)),...diagnosticLines].filter(Boolean).join("\n"),"diagnostics");
+249:            for(const table of tables??[])await offer(lead+"\n"+table,"table");
+268:              await offer(
+296:          await offer(compact, "reference");
+300:              if(packed.metrics.referenced.length)await offer(lead+" sha256="+anchor.raw+"\n"+packed.text,"pack");
