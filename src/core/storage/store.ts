@@ -79,7 +79,21 @@ export class ResultStore {
   /**
    * Runs retention at most once per interval so normal commands do not repeatedly
    * scan the whole cache and violate Mana's latency budget.
+   *
+   * Call `pruneIfDueBestEffort` from anywhere a command has already run: retention is housekeeping,
+   * and its failure must never be mistaken for a failure to capture evidence.
    */
+  public async pruneIfDueBestEffort(intervalMs?: number): Promise<Error | undefined> {
+    try {
+      await this.pruneIfDue(intervalMs);
+      return undefined;
+    } catch (error) {
+      const cause = error instanceof Error ? error : new Error(String(error));
+      process.stderr.write("[MANA storage] retention skipped: " + cause.message + "\n");
+      return cause;
+    }
+  }
+
   public async pruneIfDue(intervalMs = 60 * 60 * 1000): Promise<void> {
     const marker = path.join(this.home, ".last-prune");
     const lock = path.join(this.home, ".prune.lock");

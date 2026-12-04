@@ -154,11 +154,14 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
   if(streamed.stdout||streamed.stderr)throw new UnpublishedExecution(execution,"stream storage unavailable",streamed);
   try{
     await store.writeJson(resultPaths.metadata,execution);
-    await store.pruneIfDue();
   }catch(error){
     if(storageDenied(error))throw new UnpublishedExecution(execution,error);
     throw error;
   }
+  // The command has run and its metadata is committed. Tidying the store is housekeeping from here
+  // on: a failure is reported, never raised, so the caller cannot mistake it for unpublished
+  // evidence and answer by running the command a second time.
+  await store.pruneIfDueBestEffort();
   return execution;
 }
 

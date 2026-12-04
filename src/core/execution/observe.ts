@@ -29,6 +29,7 @@ export async function observe(input:unknown,cwd:string,sessionId:string,store=ne
     stdoutPath:paths.stdout,stderrPath:paths.stderr,normalizedEnvironment:{},securityClass:classifyCommand(parsed)};
   await store.writeJson(paths.metadata,execution);
   const result=await reduceExecution(execution,store);
-  await store.pruneIfDue();
+  // Housekeeping only: the observation is already reduced and stored.
+  await store.pruneIfDueBestEffort();
   return result;
 }

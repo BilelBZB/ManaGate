@@ -7,7 +7,9 @@ import {storageDenied} from "../core/process/evidence-error.js";
 const store=new ResultStore();
 try {
   const session=await resolveSessionId();
-  await store.pruneIfDue();
+  // The launcher needs its home and session whatever the state of the cache, so tidying is
+  // reported and not raised: a full disk must not leave the native path without a context.
+  await store.pruneIfDueBestEffort();
   process.stdout.write(JSON.stringify({home:path.resolve(store.getHome()),session}));
 } catch(error) {
   if(storageDenied(error))process.exitCode=73;
