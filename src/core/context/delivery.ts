@@ -55,6 +55,13 @@ export interface DeliveryInfo {
 const SPAN_DEDUP_MIN_GAIN = 0.15;
 /** Earlier observations consulted as fold targets. Bounded so selection stays cheap. */
 const SPAN_DEDUP_CORPUS = 8;
+/**
+ * How long a result named by a pointer is held against size-based eviction.
+ *
+ * The same window that makes a pointer eligible, below: past it the observation is no longer a
+ * fold target, so the promise it carried has lapsed and retention may reclaim it.
+ */
+const SPAN_REFERENCE_TTL_MS = 30 * 60 * 1000;
 
 /**
  * Decide whether a matched run may become a pointer, and what the pointer should disclose.
@@ -90,7 +97,7 @@ async function foldDeliveredSpans(
   history: readonly Anchor[],
   sessionId: string,
   store: ResultStore,
-): Promise<{ text: string; base: string } | undefined> {
+): Promise<{ text: string; base: string; referenced: string[] } | undefined> {
   const targets = history.filter((old) => old.mode === "full" && old.id !== anchor.id).slice(0, SPAN_DEDUP_CORPUS);
   if (!targets.length) return undefined;
   const stored = await Promise.all(
@@ -107,9 +114,14 @@ async function foldDeliveredSpans(
   });
   const folded = blocks.at(-1);
   if (!stats.spansFolded || folded === undefined || folded === text) return undefined;
+  // Which results the pointers name, so the caller can hold them for as long as the promise stands.
+  const referenced = [...new Set(
+    [...folded.matchAll(/same as result ([0-9A-Z]{8})/g)].map((match) => match[1]!),
+  )];
   return {
     text: folded + "\nspans folded=" + stats.spansFolded + " lines=" + stats.linesRemoved + "; recall: mana result show <result>",
     base: corpus.at(-1)!.label.slice("result ".length),
+    referenced,
   };
 }
 
@@ -352,6 +364,11 @@ export async function chooseDelivery(
           const tokens=await timed("candidate.spans",()=>countTokens(folded.text));
           // Only worth a pointer the model has to resolve when it saves a real share of the turn.
           if(tokens<=Math.floor(cost*(1-SPAN_DEDUP_MIN_GAIN)))await offer(folded.text,"spans",folded.base);
+          // Hold every result the winning pointers name for as long as a pointer stays valid.
+          // Eviction removes the oldest first, which is exactly what a pointer tends to name.
+          if((mode as DeliveryMode)==="spans"){
+            for(const id of folded.referenced)await store.lease(execution.sessionId,id,SPAN_REFERENCE_TTL_MS);
+          }
         }
         recordTime("spans",performance.now()-spanStart);
       }

@@ -52,7 +52,10 @@ export async function pruneManaStore(home: string, policy: RetentionPolicy): Pro
       throw error;
     });
     for (const marker of markers) {
-      const fields = /^([0-9A-F]{8})\.(\d{13})$/.exec(marker.name);
+      // Result ids come from `createShortId`, whose alphabet runs past F, as well as from the
+      // native proof id, which is hexadecimal. Accepting only hex silently ignored every lease
+      // written for a result the TypeScript side created.
+      const fields = /^([0-9A-Z]{8})\.(\d{13})$/.exec(marker.name);
       if (!marker.isFile() || !fields) continue;
       if (Number(fields[2]) > now) leases.add(fields[1]!);
       else await fs.unlink(path.join(leaseDir, marker.name)).catch((error: NodeJS.ErrnoException) => {

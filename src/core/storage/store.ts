@@ -83,6 +83,27 @@ export class ResultStore {
    * Call `pruneIfDueBestEffort` from anywhere a command has already run: retention is housekeeping,
    * and its failure must never be mistaken for a failure to capture evidence.
    */
+  /**
+   * Hold a result against size-based eviction for `ttlMs`.
+   *
+   * Eviction removes the oldest results first, which is exactly what a cross-turn pointer names,
+   * so anything a delivery told the model it could read back has to be held for as long as that
+   * promise stands. The marker is the same one the native capture writes,
+   * `leases/<result>.<expiry in ms>`, and retention drops it once it has expired. Best effort: a
+   * store that cannot take the lease must not fail the delivery that asked for it.
+   */
+  public async lease(sessionId: string, resultId: string, ttlMs: number): Promise<void> {
+    if (!/^[0-9A-Z]{8}$/.test(resultId) || !Number.isFinite(ttlMs) || ttlMs <= 0) return;
+    const directory = path.join(this.home, "sessions", sessionId, "leases");
+    const expiry = Date.now() + ttlMs;
+    try {
+      await fs.mkdir(directory, { recursive: true });
+      await fs.writeFile(path.join(directory, resultId + "." + expiry), "", { flag: "w" });
+    } catch (error) {
+      process.stderr.write("[MANA storage] lease skipped for " + resultId + ": " + (error as Error).message + "\n");
+    }
+  }
+
   public async pruneIfDueBestEffort(intervalMs?: number): Promise<Error | undefined> {
     try {
       await this.pruneIfDue(intervalMs);
