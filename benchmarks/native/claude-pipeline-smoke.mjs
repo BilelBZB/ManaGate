@@ -28,7 +28,10 @@ const service=http.createServer(async(req,res)=>{
   const incoming=JSON.parse(Buffer.concat(chunks).toString());
   const last=incoming.messages?.at(-1)?.content;
   sawResult ||= Array.isArray(last)&&last.some(c=>c.type==="tool_result");
-  returned ||= sawResult&&JSON.stringify(last).includes("observed stable pipeline output");
+  if(Array.isArray(last)){
+    returned ||= last.some(block=>block.type==="tool_result" && !block.is_error &&
+      (typeof block.content==="string"?block.content:Array.isArray(block.content)?block.content.map(c=>c.text??"").join(""):"").includes(sample.trimEnd()));
+  }
   const tool=turns++===0;
   if(turns>3){res.writeHead(400);res.end("{}");return;}
   const block=tool?{type:"tool_use",id:"toolu_fixture",name:"Bash",input:{command:"cat observation.txt | cat",description:"Read the synthetic fixture"}}:{type:"text",text:"finished"};
