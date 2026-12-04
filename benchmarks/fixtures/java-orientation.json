@@ -1,0 +1,326 @@
+{
+  "version": 1,
+  "baseline": "c008d5f47d2ece0cb971192c4cc9ce447e72878f",
+  "petclinic": "1a87d2987d2cb7bd4247859db286b068cad1c40c",
+  "budgets": [
+    2000,
+    8000
+  ],
+  "missions": [
+    {
+      "id": "stock-floor",
+      "split": "tune",
+      "query": "Correct negative stock availability when reserved exceeds onHand",
+      "requirements": [
+        {
+          "file": "src/main/java/bench/StockController.java",
+          "symbol": "availability",
+          "definition": "public Availability availability",
+          "facts": [
+            "return new Availability(onHand - reserved)"
+          ]
+        },
+        {
+          "file": "src/test/java/bench/StockControllerTest.java",
+          "symbol": "exposesNonNegativeAvailability",
+          "definition": "void exposesNonNegativeAvailability",
+          "facts": [
+            "\"2,5,0\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": "route-contract",
+      "split": "tune",
+      "query": "Change the stock endpoint path and its MVC contract test",
+      "requirements": [
+        {
+          "file": "src/main/java/bench/StockController.java",
+          "symbol": "availability",
+          "definition": "public Availability availability",
+          "facts": [
+            "@GetMapping(\"/api/stock\")"
+          ]
+        },
+        {
+          "file": "src/test/java/bench/StockControllerTest.java",
+          "symbol": "exposesNonNegativeAvailability",
+          "definition": "void exposesNonNegativeAvailability",
+          "facts": [
+            "get(\"/api/stock\")"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stock-label",
+      "split": "tune",
+      "query": "Show zero rather than Unknown in the stock component label",
+      "requirements": [
+        {
+          "file": "ui/stock.component.ts",
+          "symbol": "label",
+          "definition": "get label()",
+          "facts": [
+            "this.available ? String(this.available)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "view-null",
+      "split": "tune",
+      "query": "Preserve unknown and floor negative availability in stock_view migration",
+      "requirements": [
+        {
+          "file": "availability.sql",
+          "symbol": "stock_view",
+          "definition": "CREATE VIEW stock_view AS",
+          "facts": [
+            "on_hand - reserved AS available",
+            "FROM inventory"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "replace-policy",
+      "split": "tune",
+      "query": "Change the HoldPolicy implementation and identify its injection point",
+      "requirements": [
+        {
+          "file": "src/main/java/bench/holds/HoldPolicy.java",
+          "symbol": "HoldPolicy",
+          "definition": "public interface HoldPolicy",
+          "facts": [
+            "int reserve(int available"
+          ]
+        },
+        {
+          "file": "src/main/java/bench/holds/LimitedHold.java",
+          "symbol": "LimitedHold",
+          "definition": "public class LimitedHold implements",
+          "facts": [
+            "return Math.min"
+          ]
+        },
+        {
+          "file": "src/main/java/bench/holds/HoldController.java",
+          "symbol": "HoldController",
+          "definition": "public HoldController(HoldPolicy",
+          "facts": [
+            "this.policy = policy"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reservation-limit",
+      "split": "tune",
+      "query": "Which tests prove that reserve caps a hold when requested exceeds available?",
+      "requirements": [
+        {
+          "file": "src/main/java/bench/holds/LimitedHold.java",
+          "symbol": "reserve",
+          "definition": "public int reserve",
+          "facts": [
+            "return Math.min"
+          ]
+        },
+        {
+          "file": "src/test/java/bench/holds/LimitedHoldTest.java",
+          "symbol": "capsReservation",
+          "definition": "void capsReservation",
+          "facts": [
+            "new LimitedHold().reserve(2, 4)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hold-error",
+      "split": "tune",
+      "query": "Reject a negative hold request and locate the matching exception test",
+      "requirements": [
+        {
+          "file": "src/main/java/bench/holds/LimitedHold.java",
+          "symbol": "reserve",
+          "definition": "public int reserve",
+          "facts": [
+            "throw new IllegalArgumentException(\"negative request\")"
+          ]
+        },
+        {
+          "file": "src/test/java/bench/holds/LimitedHoldTest.java",
+          "symbol": "rejectsNegativeRequest",
+          "definition": "void rejectsNegativeRequest",
+          "facts": [
+            "assertThrows(IllegalArgumentException.class"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "preview-path",
+      "split": "tune",
+      "query": "Trace the holds preview endpoint from its class-level route to the reservation policy",
+      "requirements": [
+        {
+          "file": "src/main/java/bench/holds/HoldController.java",
+          "symbol": "preview",
+          "definition": "public int preview",
+          "facts": [
+            "@RequestMapping(\"/holds\")",
+            "@GetMapping(\"/preview\")",
+            "return policy.reserve"
+          ]
+        },
+        {
+          "file": "src/main/java/bench/holds/HoldPolicy.java",
+          "symbol": "reserve",
+          "definition": "int reserve(int available",
+          "facts": []
+        }
+      ]
+    },
+    {
+      "id": "owner-prefix",
+      "split": "control",
+      "query": "Owner lastName search should trim whitespace before paginated prefix lookup; find the regression test",
+      "requirements": [
+        {
+          "file": "src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java",
+          "symbol": "processFindForm",
+          "definition": "public String processFindForm",
+          "facts": [
+            "lastName = lastName.strip()",
+            "return owners.findByLastNameStartingWith"
+          ]
+        },
+        {
+          "file": "src/main/java/org/springframework/samples/petclinic/owner/OwnerRepository.java",
+          "symbol": "findByLastNameStartingWith",
+          "definition": "Page<Owner> findByLastNameStartingWith",
+          "facts": []
+        },
+        {
+          "file": "src/test/java/org/springframework/samples/petclinic/owner/OwnerControllerTests.java",
+          "symbol": "processFindFormIgnoresSurroundingWhitespace",
+          "definition": "void processFindFormIgnoresSurroundingWhitespace",
+          "facts": []
+        }
+      ]
+    },
+    {
+      "id": "pet-name",
+      "split": "control",
+      "query": "Change Pet name validation length and locate its long-name regression test",
+      "requirements": [
+        {
+          "file": "src/main/java/org/springframework/samples/petclinic/owner/PetValidator.java",
+          "symbol": "validate",
+          "definition": "public void validate(Object",
+          "facts": [
+            "Name must be no more than 30 characters"
+          ]
+        },
+        {
+          "file": "src/test/java/org/springframework/samples/petclinic/owner/PetValidatorTests.java",
+          "symbol": "validateWithLongPetName",
+          "definition": "void validateWithLongPetName",
+          "facts": []
+        }
+      ]
+    },
+    {
+      "id": "visit-save",
+      "split": "control",
+      "query": "Trace successful new Visit submission, owner persistence and MVC coverage",
+      "requirements": [
+        {
+          "file": "src/main/java/org/springframework/samples/petclinic/owner/VisitController.java",
+          "symbol": "processNewVisitForm",
+          "definition": "public String processNewVisitForm",
+          "facts": [
+            "owner.addVisit(petId, visit)",
+            "this.owners.save(owner)"
+          ]
+        },
+        {
+          "file": "src/test/java/org/springframework/samples/petclinic/owner/VisitControllerTests.java",
+          "symbol": "processNewVisitFormSuccess",
+          "definition": "void processNewVisitFormSuccess",
+          "facts": []
+        }
+      ]
+    },
+    {
+      "id": "pet-type",
+      "split": "control",
+      "query": "Change pet type formatter parsing for unknown text and find the exception test",
+      "requirements": [
+        {
+          "file": "src/main/java/org/springframework/samples/petclinic/owner/PetTypeFormatter.java",
+          "symbol": "parse",
+          "definition": "public PetType parse",
+          "facts": [
+            "this.types.findPetTypes()",
+            "Objects.equals(type.getName(), text)",
+            "throw new ParseException(\"type not found:"
+          ]
+        },
+        {
+          "file": "src/test/java/org/springframework/samples/petclinic/owner/PetTypeFormatterTests.java",
+          "symbol": "shouldThrowParseException",
+          "definition": "void shouldThrowParseException",
+          "facts": []
+        }
+      ]
+    }
+  ],
+  "relations": [
+    [
+      "tune",
+      "implements",
+      "bench.holds.LimitedHold",
+      "bench.holds.HoldPolicy"
+    ],
+    [
+      "tune",
+      "calls",
+      "bench.holds.HoldController#preview",
+      "bench.holds.HoldPolicy#reserve"
+    ],
+    [
+      "tune",
+      "injects",
+      "bench.holds.HoldController",
+      "bench.holds.HoldPolicy"
+    ],
+    [
+      "tune",
+      "tests_type",
+      "bench.holds.LimitedHoldTest",
+      "bench.holds.LimitedHold"
+    ],
+    [
+      "control",
+      "calls",
+      "org.springframework.samples.petclinic.owner.PetTypeFormatter#parse",
+      "org.springframework.samples.petclinic.owner.PetTypeRepository#findPetTypes"
+    ],
+    [
+      "control",
+      "calls",
+      "org.springframework.samples.petclinic.owner.VisitController#processNewVisitForm",
+      "org.springframework.samples.petclinic.owner.Owner#addVisit"
+    ],
+    [
+      "control",
+      "calls",
+      "org.springframework.samples.petclinic.owner.OwnerController#findPaginatedForOwnersLastName",
+      "org.springframework.samples.petclinic.owner.OwnerRepository#findByLastNameStartingWith"
+    ]
+  ]
+}
