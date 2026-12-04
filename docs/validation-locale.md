@@ -77,3 +77,17 @@ Après préparation du cache de recherche existant, lancer `node scripts/validat
 Le profil `research` compare aussi Context Mode à la recherche Mana sur les mêmes 50 questions. Il lance trois serveurs MCP locaux successifs et conserve les compteurs par appel dans `retrieval-heldout.json`. En utilisation courante, `mana context search <id> "texte"` retourne les lignes et `mana context search <id> --passages "texte"` ajoute leur voisinage. Pour choisir le comportement de `mana_lookup`, définir `MANA_RETRIEVAL_MODE` dans l’environnement du serveur MCP puis le relancer. Les valeurs sont `line` (par défaut), `passage` et `auto` (expérimental).
 
 Avec `MANA_MCP_PROFILE=auto`, une nouvelle connexion commence avec le profil de recherche tant que la session manque de mesures sur des commandes MCP et de coût observé pour une liste exposant `mana_run`. Les profils explicites `developer` et `full` permettent de recueillir ces mesures. `mana session policy` indique le motif, le gain local global et la part attribuable au MCP. Les compteurs MCP sont inclus dans le total de session.
+
+## Échéance Unix et flux hérités
+
+La capture native rend 124 à l’échéance et 130 sur annulation. Sous Unix, une fois la fin du processus principal confirmée, la disparition de son groupe (ESRCH) permet de terminer la capture. Les lecteurs stdout et stderr écoutent un descripteur de réveil privé. Sa fermeture leur permet de finaliser le préfixe capturé avec les règles d’expurgation habituelles. Un descendant ayant appelé `setsid` peut continuer sa propre exécution après le retour de Mana.
+
+Pour reproduire sur Linux avec `sh` et `setsid` (util-linux), utiliser une réserve locale de dépendances Rust, puis lancer depuis le worktree les commandes ci-dessous. Le profil `processes` teste aussi le binaire réel avec un descendant détaché qui conserve les flux au-delà de l’échéance. Le chronométrage inclut la fin des deux lecteurs.
+
+```sh
+node scripts/validate.mjs processes
+export MANA_LAB_POLICY="$PWD/.tmp-dist/local-validation/policy.json"
+cargo test --manifest-path native/Cargo.toml --locked --offline --release --no-default-features --features prebuilt --lib lifecycle::tests::
+```
+
+Le poste Windows de cette reprise dispose de WSL sans distribution installée. Les tests conditionnés par `cfg(unix)` restent à exécuter sur un hôte Linux local.

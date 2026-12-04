@@ -1,6 +1,6 @@
 //! Bound the lifetime of an owned process tree, including descendants that inherit the pipes.
 use process_wrap::std::{ChildWrapper, CommandWrap};
-use std::io;
+use std::io::{self, Read};
 use std::process::{Command, ExitStatus};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
@@ -41,6 +41,88 @@ pub fn spawn(command: Command) -> io::Result<Box<dyn ChildWrapper>> {
     wrapped.spawn()
 }
 
+/// Poll the child pipe together with a private wakeup descriptor. The capture controller
+/// closes the peer after finish(), including on error. Both readers then finalize the
+/// already-captured prefix and drop their pipe handles, even if a writer escaped the group.
+#[cfg(unix)]
+struct PipeReader<'a, R> {
+    input: R,
+    wake: &'a std::os::unix::net::UnixStream,
+}
+
+#[cfg(unix)]
+impl<R: Read + std::os::fd::AsFd> Read for PipeReader<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        use nix::errno::Errno;
+        use nix::poll::{poll, PollFd, PollFlags, PollTimeout};
+        use std::os::fd::AsFd;
+
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        loop {
+            let mut watched = [
+                PollFd::new(self.wake.as_fd(), PollFlags::POLLIN),
+                PollFd::new(self.input.as_fd(), PollFlags::POLLIN),
+            ];
+            match poll(&mut watched, PollTimeout::NONE) {
+                Err(Errno::EINTR) => continue,
+                Err(error) => return Err(error.into()),
+                Ok(_) if watched[0].any() != Some(false) => return Ok(0),
+                Ok(_) => match self.input.read(buf) {
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    result => return result,
+                },
+            }
+        }
+    }
+}
+
+/// Own the child, its two pipe readers and their shutdown order for one capture.
+pub(crate) fn capture_pipes<A: Send, B: Send>(
+    command: Command,
+    deadline: Instant,
+    read_stdout: impl FnOnce(&mut dyn Read) -> A + Send,
+    read_stderr: impl FnOnce(&mut dyn Read) -> B + Send,
+) -> io::Result<(A, B, Completion)> {
+    #[cfg(unix)]
+    let (signal, wake) = std::os::unix::net::UnixStream::pair()?;
+    let mut child = spawn(command)?;
+    let stdout = child.stdout().take().expect("piped stdout");
+    let stderr = child.stderr().take().expect("piped stderr");
+    #[cfg(unix)]
+    let (stdout, stderr) = (
+        PipeReader {
+            input: stdout,
+            wake: &wake,
+        },
+        PipeReader {
+            input: stderr,
+            wake: &wake,
+        },
+    );
+    let (sent, closed) = std::sync::mpsc::channel();
+    let other = sent.clone();
+    std::thread::scope(|scope| {
+        let out = scope.spawn(move || {
+            let mut pipe = stdout;
+            let result = read_stdout(&mut pipe);
+            let _ = sent.send(());
+            result
+        });
+        let err = scope.spawn(move || {
+            let mut pipe = stderr;
+            let result = read_stderr(&mut pipe);
+            let _ = other.send(());
+            result
+        });
+        let completion = finish(child.as_mut(), closed, deadline);
+        #[cfg(unix)]
+        drop(signal);
+        Ok((out.join().unwrap(), err.join().unwrap(), completion?))
+    })
+}
+
 pub struct Completion {
     pub status: ExitStatus,
     pub interrupted: Option<i32>,
@@ -72,7 +154,7 @@ fn drain_grace() -> Duration {
 /// descendant that inherited stdout or stderr can no longer hold the capture until the deadline.
 /// Once the leader has exited and the grace has elapsed, the remaining tree is stopped **once**
 /// (Job Object on Windows, process group on Unix, as `spawn` set up) and the loop keeps draining
-/// until both readers reach end of file, so the caller's reader threads always join.
+/// until EOF or the absolute deadline. capture_pipes wakes Unix readers before joining them.
 ///
 /// Contract kept from `benchmarks/native/lifecycle-contract.mjs`: a descendant still holding a
 /// pipe when the leader is gone yields exit 124; a short descendant inside the grace keeps the
@@ -114,10 +196,20 @@ pub fn finish(
         let remaining = deadline.saturating_duration_since(Instant::now());
         let cancel = CANCEL.load(Ordering::SeqCst);
         if cancel || remaining.is_zero() {
-            child.start_kill()?;
-            let status = match exited {
-                Some((status, _)) => status,
-                None => child.wait()?,
+            let status = match child.start_kill() {
+                Ok(()) => match exited {
+                    Some((status, _)) => status,
+                    None => child.wait()?,
+                },
+                // killpg can find an empty group when the last writer has called setsid.
+                // Recheck the leader if it exited between the poll and the signal.
+                #[cfg(unix)]
+                Err(e) if e.raw_os_error() == Some(nix::errno::Errno::ESRCH as i32) => match exited
+                {
+                    Some((status, _)) => status,
+                    None => child.try_wait()?.ok_or(e)?,
+                },
+                Err(e) => return Err(e),
             };
             return Ok(Completion {
                 status,
@@ -151,23 +243,16 @@ mod tests {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let mut child = spawn(command).unwrap();
-        let mut out = child.stdout().take().unwrap();
-        let mut err = child.stderr().take().unwrap();
-        let (sender, closed) = std::sync::mpsc::channel();
-        let other = sender.clone();
         let started = Instant::now();
-        let done = std::thread::scope(|scope| {
-            scope.spawn(move || {
-                let _ = io::copy(&mut out, &mut io::sink());
-                let _ = sender.send(());
-            });
-            scope.spawn(move || {
-                let _ = io::copy(&mut err, &mut io::sink());
-                let _ = other.send(());
-            });
-            finish(child.as_mut(), closed, Instant::now() + deadline).unwrap()
-        });
+        let (out, err, done) = capture_pipes(
+            command,
+            started + deadline,
+            |pipe| io::copy(pipe, &mut io::sink()),
+            |pipe| io::copy(pipe, &mut io::sink()),
+        )
+        .unwrap();
+        out.unwrap();
+        err.unwrap();
         (done, started.elapsed())
     }
 
@@ -210,17 +295,34 @@ mod tests {
     fn a_descendant_outside_the_group_falls_back_to_the_deadline() {
         let (done, elapsed) = run("setsid sleep 5 & echo hi", Duration::from_millis(900));
         assert_eq!(done.interrupted, Some(124));
-        // Past the 2 s grace: the wait ran to the deadline, not to the grace.
+        // This deadline precedes the default grace and the escaped writer keeps both pipes.
         assert!(elapsed >= Duration::from_millis(800), "{elapsed:?}");
-        assert!(elapsed < Duration::from_secs(4), "{elapsed:?}");
+        assert!(elapsed < Duration::from_millis(1650), "{elapsed:?}");
     }
 
     /// A stop that cannot be delivered must not turn into a hang either.
     #[test]
     fn a_stop_that_changes_nothing_still_ends_at_the_deadline() {
-        // `sh` has already gone, so there is no tree left to signal; the readers decide the end.
-        let (done, elapsed) = run("exec sleep 5", Duration::from_millis(600));
+        // Keep the reader notifications open even though the entire process group is gone.
+        // This exercises ESRCH both after the default grace and at the absolute deadline.
+        let mut command = Command::new("sh");
+        command.args(["-c", "exit 7"]);
+        let mut child = spawn(command).unwrap();
+        let (writers, closed) = std::sync::mpsc::channel();
+        let started = Instant::now();
+        let done = finish(
+            child.as_mut(),
+            closed,
+            started + Duration::from_millis(2400),
+        )
+        .unwrap();
+        drop(writers);
+        assert_eq!(done.status.code(), Some(7));
         assert_eq!(done.interrupted, Some(124));
-        assert!(elapsed < Duration::from_secs(4), "{elapsed:?}");
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed >= Duration::from_millis(2400) && elapsed < Duration::from_millis(3150),
+            "{elapsed:?}"
+        );
     }
 }

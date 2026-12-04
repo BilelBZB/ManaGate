@@ -511,6 +511,7 @@ dependencies = [
  "bpe-openai",
  "crossterm",
  "ctrlc",
+ "nix 0.31.4",
  "process-wrap",
  "ratatui",
  "regex",

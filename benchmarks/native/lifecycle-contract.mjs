@@ -76,7 +76,7 @@ const escape=await (async()=>{
   // would otherwise show up among the proofs the assertions below describe.
   const child=spawn(binary,["capture","store","gcc","--version"],{cwd:repo,env:{...env,
     MANA_HOME:path.join(work,"escape-store"),MANA_NATIVE_SESSION:"ESCAPE",
-    MANA_NATIVE_TIMEOUT_MS:"8000",MANA_NATIVE_DRAIN_MS:"1000",DESCENDANT_MS:"5000",EARLY:"1",ESCAPE:"1",
+    MANA_NATIVE_TIMEOUT_MS:process.platform==="win32"?"8000":"1800",MANA_NATIVE_DRAIN_MS:process.platform==="win32"?"1000":"300",DESCENDANT_MS:"5000",EARLY:"1",ESCAPE:"1",
     STARTED:path.join(work,"escape-started"),READY:ready,LATE:late},stdio:["ignore","pipe","pipe"],windowsHide:true});
   let stderr="";
   child.stderr.on("data",b=>stderr+=b);
@@ -88,6 +88,12 @@ const escape=await (async()=>{
   if(process.platform==="win32"){
     assert.ok(refused,"the job object allowed a breakaway: the drain bound is now conditional. "+stderr);
     assert.ok(ms<8000,"the capture waited for the deadline instead of failing fast: "+ms+" ms");
+  } else {
+    assert.equal(refused,false,"the Unix fixture must detach successfully");
+    assert.equal(exit,124,"an escaped pipe writer must time out");
+    assert.ok(ms>=1700 && ms<4500,"escaped writer held the reader joins: "+ms+" ms");
+    assert.ok(stderr.includes("SQLSTATE 42P01 token=[REDACTED]"),"lost pre-timeout diagnostic");
+    assert.equal(survived,true,"the escaped writer must have remained outside the group");
   }
   // Wherever breakaway is allowed, the capture must still end and leave nothing of ours running.
   assert.ok(ms<12000,"escape probe took "+ms+" ms");

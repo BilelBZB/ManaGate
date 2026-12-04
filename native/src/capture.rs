@@ -120,26 +120,22 @@ pub fn run_scoped(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = lifecycle::spawn(launch)?;
-    let out = child.stdout().take().unwrap();
-    let err = child.stderr().take().unwrap();
-    let left = (policy == "store").then(|| reservation.take(0)).flatten();
-    let right = (policy == "store").then(|| reservation.take(1)).flatten();
     let spill = (policy == "auto").then_some(&reservation);
     let limit = if cli && policy == "memory" { 0 } else { LIMIT };
-    let (sent, closed) = std::sync::mpsc::channel();
-    let (a, b, exit) = std::thread::scope(|scope| {
-        let a = scope.spawn(|| {
-            let result = if cli {
+    let (a, b, completion) = lifecycle::capture_pipes(
+        launch,
+        deadline,
+        |out| {
+            let left = (policy == "store").then(|| reservation.take(0)).flatten();
+            if cli {
                 collect(out, io::stdout().lock(), limit, left, spill.map(|r| (r, 0)))
             } else {
                 collect(out, io::sink(), limit, left, spill.map(|r| (r, 0)))
-            };
-            let _ = sent.send(());
-            result
-        });
-        let b = scope.spawn(|| {
-            let result = if cli {
+            }
+        },
+        |err| {
+            let right = (policy == "store").then(|| reservation.take(1)).flatten();
+            if cli {
                 collect(
                     err,
                     io::stderr().lock(),
@@ -149,16 +145,11 @@ pub fn run_scoped(
                 )
             } else {
                 collect(err, io::sink(), limit, right, spill.map(|r| (r, 1)))
-            };
-            let _ = sent.send(());
-            result
-        });
-        let exit = lifecycle::finish(child.as_mut(), closed, deadline);
-        (a.join().unwrap(), b.join().unwrap(), exit)
-    });
+            }
+        },
+    )?;
     let (out, streamed_out, mut left) = a?;
     let (err, streamed_err, mut right) = b?;
-    let completion = exit?;
     let status = completion.status;
     #[cfg(unix)]
     let code = {

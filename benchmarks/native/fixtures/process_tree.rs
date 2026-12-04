@@ -1,4 +1,4 @@
-//! Synthetic executable used only as a stand-in for gcc --version on hosted runners.
+//! Local lifecycle fixture standing in for gcc --version.
 use std::fs::{self,OpenOptions};
 use std::io::{self,Write};
 use std::process::{Command,Stdio};
@@ -26,7 +26,16 @@ fn main() -> io::Result<()> {
             command.creation_flags(CREATE_BREAKAWAY_FROM_JOB);
         }
         #[cfg(unix)]
-        command.process_group(0);
+        {
+            use std::os::unix::process::CommandExt;
+            // The fixture is compiled with plain rustc. setsid is async-signal-safe after fork.
+            unsafe extern "C" { fn setsid() -> i32; }
+            unsafe {
+                command.pre_exec(|| {
+                    if setsid() == -1 { Err(io::Error::last_os_error()) } else { Ok(()) }
+                });
+            }
+        }
     }
     let mut child=match command.spawn() {
         Ok(child) => child,
