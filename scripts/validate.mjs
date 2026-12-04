@@ -95,7 +95,7 @@ try {
     "rust-tests"(){run("rust-tests","cargo",["test",...nativeArgs]);},
     parity(){suite("filter-token-redaction","parity");suite("developer-reducers","reducer-contract");},
     maven(){compileTests();node("maven-liquibase",[path.join(testDir,"benchmarks/native/maven-parity.js"),lab],"maven-liquibase.json");},
-    processes(){suite("child-lifecycle","lifecycle-contract");},
+    processes(){suite("child-lifecycle","lifecycle-contract");node("pipeline-streams",["benchmarks/native/pipeline-contract.mjs",bin,"--check-only"],"pipeline-streams.json");},
     proofs(){diskBudget();suite("proofs","contract");},
     explore(){suite("explore","explore-contract");},
     compare(){

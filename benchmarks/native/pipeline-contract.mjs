@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import {performance} from "node:perf_hooks";
 
+const contractOnly=process.argv[3]==="--check-only";
 const bin=path.resolve(process.argv[2]);
 const dir=fs.mkdtempSync(path.join(process.env.MANA_VALIDATION_DIR??os.tmpdir(),"pipeline-contract-"));
 const project=path.join(dir,"fixture with spaces");
@@ -59,6 +60,7 @@ for(const kind of kinds){
   assert.match(redact.stdout.toString(),/\[REDACTED\]/);
   assert.equal(redact.stdout.includes("synthetic-blue"),false);
   assert.equal(mana(kind,kind==="bash"?"sleep 5 | cat":"Start-Sleep -Seconds 5 | Out-Null",{MANA_NATIVE_TIMEOUT_MS:"250"}).status,124);
+  if(contractOnly){rows.push({kind,byteComparisons:fixtures[kind].length,launches:1,timeout:124});continue;}
   const body=kind==="bash"?"printf 'pipeline\\n' | cat":"'pipeline' | Select-Object -First 1";
   const pairs=[];
   for(let i=0;i<9;i++){
