@@ -1,7 +1,10 @@
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+
+const gitProcess=promisify(execFile);
 
 /** Evidence that identifies the workspace revision at an explicit checkpoint. */
 export interface RevisionEvidence {
@@ -13,9 +16,9 @@ export interface RevisionEvidence {
 /** Hash only explicitly nominated regular files within the workspace. */
 export async function revisionEvidence(cwd: string, names: readonly string[]): Promise<RevisionEvidence> {
   const root=await fs.realpath(cwd);
-  const git=(args:string[])=>execFileSync("git",args,{cwd:root,encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();
-  const commit=git(["rev-parse","--verify","HEAD"]);
-  const branch=git(["rev-parse","--abbrev-ref","HEAD"]);
+  const git=async(args:string[])=>(await gitProcess("git",args,{cwd:root,encoding:"utf8",windowsHide:true})).stdout.trim();
+  const commit=await git(["rev-parse","--verify","HEAD"]);
+  const branch=await git(["rev-parse","--abbrev-ref","HEAD"]);
   if (names.length>64) throw new Error("At most 64 checkpoint files");
   const files:Record<string,string>=Object.create(null);
   for (const name of names) {

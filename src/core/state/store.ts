@@ -234,10 +234,13 @@ export class SessionStateStore {
 
   /** Save a deterministic snapshot of explicit facts in the existing session ledger. */
   public async checkpoint(sessionId: string, cwd: string, files: readonly string[]) {
+    // The session lock protects the state commit. Git, workspace files and native receipts
+    // have independent writers and are sampled before taking that lock.
+    const [evidence,native]=await Promise.all([revisionEvidence(cwd,files),checkpointReceipts(this.home,sessionId)]);
     return withFileLock(this.lockPath(sessionId), async () => {
       const current = await this.readStored(sessionId);
       const checkpoint = {createdAt:new Date().toISOString(), goal:current.goal, lastBuild:current.lastBuild,
-        native:await checkpointReceipts(this.home,sessionId),evidence:await revisionEvidence(cwd,files)};
+        native,evidence};
       await this.writeStored({...current, revision:current.revision+1, generation:(current.generation??0)+1,presentations:{},deliveredState:undefined, checkpoint});
       return checkpoint;
     });

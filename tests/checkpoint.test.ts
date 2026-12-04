@@ -27,3 +27,33 @@ test("checkpoint survives restart, retains a concurrent goal, and detects edits 
     assert.deepEqual((await fresh.resume("S123",cwd)).changedFiles,["example.ts"]);
   } finally { await fs.rm(temp,{recursive:true,force:true}); }
 });
+
+test("slow workspace evidence does not hold the session lock against a goal update", async t => {
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),"mana-checkpoint-evidence-"));
+  const home=path.join(temp,"home"), cwd=path.join(temp,"repo");
+  await fs.mkdir(cwd);
+  const git=(...args:string[])=>execFileSync("git",args,{cwd,stdio:"ignore"});
+  git("init","-b","main");
+  git("-c","user.name=Fixture","-c","user.email=fixture@example.invalid","commit","--allow-empty","-m","fixture");
+  const original=fs.realpath.bind(fs);
+  let enter!:()=>void, finish!:()=>void;
+  const entered=new Promise<void>(resolve=>{enter=resolve;});
+  const release=new Promise<void>(resolve=>{finish=resolve;});
+  t.mock.method(fs,"realpath",async (p:string,...args:[])=>{
+    if(p===cwd){enter();await release;}
+    return original(p,...args);
+  });
+  const store=new SessionStateStore(home);
+  const pending=store.checkpoint("S123",cwd,[]);
+  try{
+    await entered;
+    // The delay is controlled by a handshake. Check immediately, without a timing threshold.
+    const exists=await fs.stat(path.join(home,"sessions","S123",".state.lock")).then(()=>true,(e:NodeJS.ErrnoException)=>{
+      if(e.code==="ENOENT")return false;throw e;
+    });
+    assert.equal(exists,false,"checkpoint held the session lock during workspace evidence");
+    await store.setGoal("S123","updated during capture");
+  }finally{finish();await pending;}
+  assert.equal((await store.read("S123")).goal,"updated during capture");
+  assert.equal((await pending).goal,"updated during capture");
+});

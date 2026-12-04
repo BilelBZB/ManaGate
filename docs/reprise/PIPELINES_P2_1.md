@@ -2,6 +2,8 @@
 
 Le candidat intégré de P2.0b contient le commit de fusion `2b4db89` et le correctif Windows `f272ac6`. La sonde de temporisation historique échouait 2 fois en 20 essais isolés avant que le descendant ait signalé son démarrage. Avec un acquittement explicite, elle a réussi 20 essais sur 20. Le contrôle distinct sur le chemin distribué garde son échéance absolue de 1 500 ms et sa limite de 3 000 ms. Le reçu historique en échec reste consultable.
 
+Le premier candidat P2.1 a rencontré un délai de verrou pendant le test de checkpoint concurrent. Une reproduction par signal a confirmé que la collecte des preuves Git et fichiers occupait le verrou de session. Le correctif collecte ces preuves avant le verrou et exécute Git de façon asynchrone. La lecture de l’objectif courant, la génération et l’écriture atomique du checkpoint restent dans la section protégée.
+
 ## Utilisation
 
 Le binaire plateforme accepte un seul argument contenant le pipeline complet. Depuis PowerShell, les apostrophes extérieures empêchent l'expansion par le shell appelant.
