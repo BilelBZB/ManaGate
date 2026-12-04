@@ -112,3 +112,16 @@ test("a Bridge mission is shared only when MANA_MISSION_ID is set", async () => 
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("Claude Bash retains both streams of compound observations with the current client shape", async () => {
+  const {root, store, home}=await workspace();
+  const event=bashEvent(root,"compound-fixture","SYNTH");
+  const tool_response={...event.tool_response,stderr:"fixture diagnostic",noOutputExpected:false};
+  const compound={...event,tool_input:{command:"cat fixture | cat"},tool_response};
+  assert.deepEqual(await nativeHook("claude",compound,root,store),{});
+  assert.deepEqual(await nativeHook("claude",{...event,tool_response},root,store),{});
+  const [session]=await sessions(home);
+  const state=await fs.readFile(path.join(home,"sessions",session!,"state.json"),"utf8");
+  assert.match(state,/claude\.pipeline-preserve-source/);
+  assert.match(state,/claude\.nonempty-stderr/);
+});

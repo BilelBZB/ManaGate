@@ -26,8 +26,9 @@ const event = z.object({
 const shell = z
   .object({
     stdout: z.string(),
-    stderr: z.literal(""),
+    stderr: z.string(),
     isImage: z.literal(false).optional(),
+    noOutputExpected: z.literal(false).optional(),
     interrupted: z.literal(false),
     exitCode: z.number().int().optional(),
   })
@@ -107,6 +108,7 @@ export async function nativeHook(
     }
     ({executable, args} = verdict.reducer);
   }
+  if(response.data.stderr !== "")return keep("nonempty-stderr");
   if (!executable || commandRoute({executable,args,cwd:root}).mode==="native") return keep("unregistered-command");
   const ended = Date.now();
   const observation = await observe(
