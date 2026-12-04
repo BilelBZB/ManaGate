@@ -34,7 +34,8 @@ async function directorySize(directory: string): Promise<number> {
  * Result directory mtimes are refreshed on retrieval, making the policy approximate LRU.
  */
 export async function pruneManaStore(home: string, policy: RetentionPolicy): Promise<void> {
-  return withFileLock(path.join(home,".proof-retention.lock"),()=>pruneUnlocked(home,policy));
+  await withFileLock(path.join(home,".proof-retention.lock"),()=>pruneUnlocked(home,policy));
+  await (await import("../context/engine-cost.js")).pruneEngineCosts(home);
 }
 
 async function pruneUnlocked(home:string, policy:RetentionPolicy):Promise<void> {

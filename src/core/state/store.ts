@@ -1,3 +1,4 @@
+import {recordEngineCost} from "../context/engine-cost.js";
 import {targetsStillPresented} from "../context/span-contract.js";
 import {timed} from "../metrics/profile.js";
 import { createHash } from "node:crypto";
@@ -117,7 +118,8 @@ export class SessionStateStore {
         ? [state.goal && "goal="+state.goal,build && result.kind!=="MAVEN" && "last_build="+build.status+" result="+build.resultId].filter(Boolean).join("\n") : "";
       const text=header ? header+"\n"+chosen.text : chosen.text;
       const tokens=header?await countTokens(text):chosen.cost;
-      const delivery={mode:chosen.mode,span:chosen.span,rawSha256:anchor.raw,base:chosen.base,budget:chosen.budget,tokens,
+      const engine=chosen.engine && {...chosen.engine,estimatedNet:chosen.engine.estimatedNet-(tokens-chosen.cost)};
+      const delivery={mode:chosen.mode,engine,span:chosen.span,rawSha256:anchor.raw,base:chosen.base,budget:chosen.budget,tokens,
         headerTokens:tokens-chosen.cost,fullTokens:chosen.fullTokens,
         representationPreserved:result.integrity?(await import("../coverage/integrity.js")).preservesIntegrity(result,text):undefined};
       await timed("disk.reduced",()=>store.writeJson(store.paths(result.sessionId,result.resultId).reduced,{...result,text:chosen.canonical ?? (chosen.mode==="full"?chosen.text:result.text),delivery}));
@@ -127,6 +129,11 @@ export class SessionStateStore {
         revision:state.revision+(result.kind==="MAVEN"?1:0),
         observations:[{...anchor,presented:chosen.mode!=="raw",mode:chosen.mode,
           textSha:createHash("sha256").update(chosen.text).digest("hex")},...history].slice(0,128)});
+      if(engine){
+        const encoded=execution.source==="mcp" ? JSON.stringify({content:[{type:"text",text}]}) : chosen.rawStreams ? text : text+"\n";
+        const envelope=Math.max(0,await countTokens(encoded)-tokens);
+        await recordEngineCost(store,engine,result.sessionId+"/"+result.resultId,{raw:result.rawTokenEstimate,delivered:tokens,envelope});
+      }
       return {...result,text,rawStreams:chosen.rawStreams && {stdout:(header?header+"\n":"")+chosen.rawStreams.stdout,stderr:chosen.rawStreams.stderr},returnedTokenEstimate:tokens,delivery,lossy:chosen.mode==="raw" || chosen.mode==="table" ? false : result.lossy || chosen.mode!=="full"};
     });
   }

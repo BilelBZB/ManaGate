@@ -12,7 +12,7 @@ import {foldDeliveredSpans, type SpanContract} from "./span-contract.js";
 
 import {preservesIntegrity} from "../coverage/integrity.js";
 import {neededSupplement} from "./diagnostic-policy.js";
-import {tryRepresentation} from "./engine-cost.js";
+import {engineScope,expectedCost,decisionFor,type Decision} from "./engine-cost.js";
 import {timed,recordTime} from "../metrics/profile.js";
 import {packObservations} from "./pack.js";
 import {randomUUID} from "node:crypto";
@@ -50,6 +50,7 @@ export type DeliveryMode =
   | "table" | "raw" | "diagnostics" | "pack";
 export interface DeliveryInfo {
   span?: SpanContract;
+  engine?: Decision;
   mode: DeliveryMode;
   rawSha256: string;
   base?: string;
@@ -139,7 +140,6 @@ export async function chooseDelivery(
     (execution.exitCode ?? "unknown") +
     " result=" +
     anchor.id;
-  const bucket=result.kind+":"+Math.floor(Math.log2(1+result.rawTokenEstimate));
   const minimal=process.env.MANA_CONTEXT_MODE==="minimal";
   if(minimal){
     const {minimalDelivery}=await import("./minimal.js");
@@ -147,7 +147,8 @@ export async function chooseDelivery(
     if(streams)return {text:streams.stdout+(streams.stdout&&streams.stderr&&!streams.stdout.endsWith("\n")?"\n":"")+streams.stderr,mode:"raw" as DeliveryMode,base,budget,fullTokens,cost:result.rawTokenEstimate,rawStreams:streams};
   }
   let span:SpanContract|undefined, canonical:string|undefined;
-  let score=cost;
+  const scope=await engineScope(store,result,execution);
+  let score=expectedCost(scope,mode,cost,0);
   const offer = async (
     candidate: string,
     kind: DeliveryMode,
@@ -156,8 +157,9 @@ export async function chooseDelivery(
     if(!preservesIntegrity(result,candidate))return;
     const tokens = await timed("candidate."+kind,()=>countTokens(candidate));
     const retrievalPenalty=kind==="reference" || kind==="pack" ? Math.min(fullTokens,256)*(relevant?0.65:0.20) : kind==="spans"?8:0;
-    if (tokens+retrievalPenalty < score) {
-      score=tokens+retrievalPenalty;
+    const predicted=expectedCost(scope,kind,tokens,retrievalPenalty);
+    if (predicted < score) {
+      score=predicted;
       text = candidate;
       cost = tokens;
       mode = kind;
@@ -179,8 +181,8 @@ export async function chooseDelivery(
       const raw=stdout+(stdout && stderr && !stdout.endsWith("\n")?"\n":"")+stderr;
       const rawCost=await countTokens(raw);
       const structured=raw.length>512 && raw.trimStart().startsWith("[");
-      if(raw && rawCost<=fullTokens && !prior && !structured){
-        return {text:raw,mode:"raw" as DeliveryMode,base,budget,fullTokens,cost:rawCost,rawStreams:{stdout,stderr}};
+      if(raw && rawCost<=fullTokens && !prior && !structured && !scope?.rows.length && preservesIntegrity(result,raw)){
+        return {text:raw,mode:"raw" as DeliveryMode,base,budget,fullTokens,cost:rawCost,engine:decisionFor(scope,"raw",result.rawTokenEstimate,rawCost),rawStreams:{stdout,stderr}};
       }
       if(raw){await offer(raw,"raw");rawStreams={stdout,stderr};}
     }
@@ -246,7 +248,8 @@ export async function chooseDelivery(
             "; mana result diagnostics " +
             anchor.id +
             " 0";
-          score=cost = await countTokens(text);
+          cost=await countTokens(text);
+          score=expectedCost(scope,mode,cost,0);
           foldSource = text;
         }
         if(firstFrameworkFrame && ![...diagnosticLines].some(line=>/^at /.test(line)))diagnosticLines.add(firstFrameworkFrame);
@@ -260,11 +263,8 @@ export async function chooseDelivery(
           (await fs.stat(paths.stdout)).size <= 2 * 1024 * 1024 &&
           (await fs.stat(paths.stderr)).size === 0
         ) {
-          await tryRepresentation("codec:"+bucket,async()=>{
-            const tables=await timed("codec",async()=>tableCandidates(await fs.readFile(paths.stdout,"utf8")));
-            for(const table of tables??[])await offer(lead+"\n"+table,"table");
-            return (mode as DeliveryMode)==="table";
-          });
+          const tables=await timed("codec",async()=>tableCandidates(await fs.readFile(paths.stdout,"utf8")));
+          for(const table of tables??[])await offer(lead+"\n"+table,"table");
         }
         if (cost > budget && !base) {
           const prefix = noveltyPreview(
@@ -283,11 +283,8 @@ export async function chooseDelivery(
           ].join("\n");
           await offer(compact, "reference");
           if(!inventory.relevant.length && result.status==="PASS"){
-            await tryRepresentation("pack:"+bucket,async()=>{
-              const packed=await timed("pack",()=>packObservations([result],budget,{},goal));
-              if(packed.metrics.referenced.length)await offer(lead+" sha256="+anchor.raw+"\n"+packed.text,"pack");
-              return (mode as DeliveryMode)==="pack";
-            });
+            const packed=await timed("pack",()=>packObservations([result],budget,{},goal));
+            if(packed.metrics.referenced.length)await offer(lead+" sha256="+anchor.raw+"\n"+packed.text,"pack");
           }
         }
       }
@@ -307,12 +304,12 @@ export async function chooseDelivery(
           if((mode as DeliveryMode)==="spans"){
             if(await store.holdTargets(execution.sessionId, folded.contract.dependencies, folded.contract.expiresAt)) {
               span=folded.contract;canonical=foldSource;
-            } else {text=foldSource;cost=await countTokens(text);mode="full";base=undefined;}
+            } else {text=foldSource;cost=await countTokens(text);mode="full";base=undefined;score=expectedCost(scope,mode,cost,0);}
           }
         }
         recordTime("spans",performance.now()-spanStart);
       }
     }
   }
-  return { text, mode, base, budget, fullTokens,cost,span,canonical,rawStreams:(mode as DeliveryMode)==="raw"?rawStreams:undefined };
+  return { text, mode, base, budget, fullTokens,cost,span,canonical,engine:decisionFor(scope,mode,result.rawTokenEstimate,score),rawStreams:(mode as DeliveryMode)==="raw"?rawStreams:undefined };
 }

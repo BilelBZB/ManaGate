@@ -15,7 +15,7 @@ interface SessionPointer {
 const DEFAULT_IDLE_MS = 2 * 60 * 60 * 1000;
 
 /** Returns a stable filesystem key for one workspace path. */
-function workspaceKey(cwd: string): string {
+export function workspaceKey(cwd: string): string {
   const resolved = path.resolve(cwd);
   const normalized = process.platform === "win32" ? resolved.toLowerCase() : resolved;
   return createHash("sha256").update(normalized).digest("hex").slice(0, 16);

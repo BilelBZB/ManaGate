@@ -7,9 +7,10 @@ import { ResultStore } from "../storage/store.js";
 export interface SessionStats {
   /** MCP command bodies, channel costs and recalls of MCP proofs, included in the session totals. */
   readonly mcpBudget: { observations: number; gross: number; overhead: number; runSchemaCost?: number };
+  readonly engineDecisions?:Record<string,{observations:number;estimatedNet:number;explorations:number}>;
   readonly hooks:Record<string,number>;
   readonly byReducer: Record<string,{observations:number;raw:number;delivered:number}>;
-  readonly history?: {id:string;kind:string;mode:string;raw:number;delivered:number}[];
+  readonly history?: {id:string;kind:string;mode:string;raw:number;delivered:number;decision?:import("../context/engine-cost.js").Decision}[];
   readonly sessionId: string;
   readonly executions: number;
   readonly mcpExecutions: number;
@@ -41,6 +42,7 @@ export async function collectSessionStats(sessionId: string, store = new ResultS
   const mcpBudget: { observations: number; gross: number; overhead: number; runSchemaCost?: number } =
     { observations: 0, gross: 0, overhead: 0 };
   const mcpResults = new Set<string>();
+  const engineDecisions:NonNullable<SessionStats["engineDecisions"]>=Object.create(null);
   let executions = 0;
   let mcpExecutions = 0;
   let cliExecutions = 0;
@@ -86,7 +88,12 @@ export async function collectSessionStats(sessionId: string, store = new ResultS
       }
       const row=byReducer[result.kind]??={observations:0,raw:0,delivered:0};
       row.observations++; row.raw+=result.rawTokenEstimate; row.delivered+=delivered;
-      if(includeHistory)history.push({id:entry.name,kind:result.kind,mode:result.delivery?.mode??"historic",raw:result.rawTokenEstimate,delivered});
+      if(includeHistory)history.push({id:entry.name,kind:result.kind,mode:result.delivery?.mode??"historic",decision:result.delivery?.engine,raw:result.rawTokenEstimate,delivered});
+      const decision=result.delivery?.engine;
+      if(decision){
+        const row=engineDecisions[decision.group+"/"+decision.engine]??={observations:0,estimatedNet:0,explorations:0};
+        row.observations++; row.estimatedNet+=decision.estimatedNet; row.explorations+=Number(decision.exploring);
+      }
       rawTokens += result.rawTokenEstimate;
       returnedTokens += result.delivery?.tokens ?? result.returnedTokenEstimate;
       headerTokens += result.delivery?.headerTokens ?? 0;
@@ -133,7 +140,7 @@ export async function collectSessionStats(sessionId: string, store = new ResultS
   const savedTokens = rawTokens - returnedTokens - retrievalTokens - schemaTokens - contextTokens;
   return {
     sessionId,
-    mcpBudget,
+    engineDecisions,mcpBudget,
     executions,
     mcpExecutions,
     cliExecutions,

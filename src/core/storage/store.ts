@@ -179,6 +179,14 @@ export class ResultStore {
         "utf8",
       );
     });
+    if(resultId && tokens!==undefined && source!=="internal"){
+      const receipt=await this.readReduced(sessionId,resultId).then(r=>r?.delivery?.engine,()=>undefined);
+      if(receipt){
+        const {recordEngineCost}=await import("../context/engine-cost.js");
+        const recall=source==="mcp" ? await countTokens(JSON.stringify({content:[{type:"text",text:payload}]})) : tokens;
+        await recordEngineCost(this,receipt,sessionId+"/"+resultId,{recall});
+      }
+    }
   }
 
   /** Resolves an exact or unique-prefix result ID, including the `last` alias. */
