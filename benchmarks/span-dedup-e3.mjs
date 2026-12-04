@@ -36,23 +36,29 @@ const today=[raw[0],raw[1],raw[2],raw[3],
   lead+" base_result=IJKLMNOP\n"+JSON.stringify(makeRawDelta(stream(raw[0]),stream(raw[4]))),
   lead+" unchanged=IJKLMNOP sha256="+"f".repeat(64)];
 const sequence=raw.map((text,i)=>({text,label:"result B"+(i+1)}));
-// As delivered: a run holding a line the diagnostic classifier flags is never folded. On a source
-// listing that classifier fires on ordinary words such as `Error`, which is why this column is the
-// conservative one. Mana only offers span folding for observations with no critical line at all,
-// so in the delivery path the guard cannot refuse a fold; it is insurance for any other caller.
-const {blocks:folded,stats}=dedupBlocks(sequence,{isProtectedLine:isCriticalLine});
+// As delivered: a matched run may stand in for a diagnostic, because it was shown verbatim in this
+// same generation, and the pointer states how many it covers. A run whose line numbers moved is
+// refused when it carries a diagnostic, since `mana recall --lines` addresses one by coordinate.
+// This is the same rule `delivery.ts` applies, kept in step by hand.
+const describeSpan=(span,delta)=>{
+  const diagnostics=span.filter(isCriticalLine).length;
+  if(!diagnostics)return "";
+  if(delta!==0)return false;
+  return diagnostics+(diagnostics===1?" diagnostic":" diagnostics");
+};
+const {blocks:folded,stats}=dedupBlocks(sequence,{describeSpan});
 // The mechanism alone, which is what Headroom measures and what the parity fixture pins.
 const {blocks:unguarded,stats:unguardedStats}=dedupBlocks(sequence);
 
-const keys=["raw","today","usable","spans","spansUnguarded"];
+const keys=["raw","today","usable","delivered","mechanism"];
 const rows=[];
 const totals=Object.fromEntries(keys.map(key=>[key,0]));
 for(let i=0;i<6;i++){
   const row={block:names[i],
     raw:await countTokens(raw[i]),
     today:await countTokens(today[i]),
-    spans:await countTokens(folded[i]),
-    spansUnguarded:await countTokens(unguarded[i])};
+    delivered:await countTokens(folded[i]),
+    mechanism:await countTokens(unguarded[i])};
   // A byte delta is not readable by the model: charge the block at its raw cost.
   row.usable=i===4?row.raw:row.today;
   rows.push(row);
@@ -64,6 +70,6 @@ console.log(JSON.stringify({
   sequence:dir.startsWith(root)?path.relative(root,dir).split(path.sep).join("/"):"external",
   rows,totals,
   reductionPercent:Object.fromEntries(keys.slice(1).map(key=>[key,share(totals[key])])),
-  stats,unguardedStats,
+  deliveredStats:stats,mechanismStats:unguardedStats,
   byteDeltaDelivered:false,
 },null,2));

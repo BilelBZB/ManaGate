@@ -71,12 +71,32 @@ test("a unicode anchor is cut on characters and quoted like Python", () => {
   assert.equal(out[1], "[↑3L same as msg 1: '" + "é".repeat(17) + "...']");
 });
 
-test("a span holding a critical line is never folded", () => {
-  const clean = "listing one\nlisting two\nlisting three\nlisting four";
-  const withError = "listing one\nlisting two\nSQLSTATE 42P01 relation absent\nlisting four";
-  const isProtectedLine = (line: string) => /SQLSTATE/.test(line);
-  assert.ok(dedupBlocks(blocks([clean, clean]), { isProtectedLine }).blocks[1]!.includes("same as msg 1"));
-  assert.equal(dedupBlocks(blocks([withError, withError]), { isProtectedLine }).blocks[1], withError);
+test("describeSpan can refuse a fold or have its note carried in the pointer", () => {
+  const body = "listing one\nlisting two\nlisting three\nlisting four";
+  const refuse = dedupBlocks(blocks([body, body]), { describeSpan: () => false });
+  assert.equal(refuse.blocks[1], body, "a refused span stays verbatim");
+  assert.equal(refuse.stats.spansFolded, 0);
+  const noted = dedupBlocks(blocks([body, body]), { describeSpan: () => "2 diagnostics" });
+  assert.equal(noted.blocks[1], "[↑4L same as msg 1: 'listing one'; 2 diagnostics]");
+  // An empty note leaves the pointer exactly as Headroom writes it.
+  assert.equal(
+    dedupBlocks(blocks([body, body]), { describeSpan: () => "" }).blocks[1],
+    dedupBlocks(blocks([body, body])).blocks[1],
+  );
+});
+
+test("describeSpan sees the lines and the shift it has to judge", () => {
+  const a = "10:aaaa line one here\n11:bbbb line two here\n12:cccc line three here";
+  const b = "12:aaaa line one here\n13:bbbb line two here\n14:cccc line three here";
+  const seen: { lines: number; delta: number }[] = [];
+  dedupBlocks(blocks([a, b]), {
+    minChars: 10,
+    describeSpan: (span, delta) => {
+      seen.push({ lines: span.length, delta });
+      return "";
+    },
+  });
+  assert.deepEqual(seen, [{ lines: 3, delta: 2 }]);
 });
 
 test("the recorded agent sequence matches Headroom fd5e1f5 byte for byte", async () => {
@@ -139,6 +159,61 @@ test("a repeated listing is delivered as span pointers instead of a byte delta",
       again.delivery!.tokens <= Math.floor(again.delivery!.fullTokens * 0.85),
       "span delivery saved " + again.delivery!.tokens + " of " + again.delivery!.fullTokens,
     );
+  } finally {
+    if (previousBudget === undefined) delete process.env.MANA_CONTEXT_BUDGET;
+    else process.env.MANA_CONTEXT_BUDGET = previousBudget;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a diagnostic becomes a reference only when it was already delivered identically", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mana-spans-critical-"));
+  const previousBudget = process.env.MANA_CONTEXT_BUDGET;
+  process.env.MANA_CONTEXT_BUDGET = "16384";
+  try {
+    const store = new ResultStore(dir);
+    const session = "SPANSCRIT";
+    const run = (args: string[], stdout: string) =>
+      observe(
+        {
+          executable: "inventory-export", args, stdout, stderr: "",
+          exitCode: 1, timedOut: false,
+          startedAt: "2026-01-01T10:00:00Z", finishedAt: "2026-01-01T10:00:01Z",
+        },
+        dir, session, store,
+      );
+    const listing = Array.from(
+      { length: 120 },
+      (_, i) => "component inventory key SKU-" + i + " warehouse north",
+    ).join("\n");
+    const diagnostic = "SQLSTATE 42P01 relation availability_view does not exist";
+    const first = await run(["--all"], listing + "\n" + diagnostic + "\n");
+    assert.equal(first.delivery?.mode, "full", JSON.stringify(first.delivery));
+
+    // Same bytes, same coordinates: the pointer may stand in for the diagnostic and says so.
+    const same = await run(["--all", "--verbose"], listing + "\n" + diagnostic + "\n");
+    assert.equal(same.delivery?.mode, "spans", JSON.stringify(same.delivery));
+    assert.match(same.text, /\[↑\d+L same as result [0-9A-Z]{8}:.*; \d+ diagnostics?\]/);
+    assert.ok(!same.text.includes(diagnostic), "the folded diagnostic is not repeated verbatim");
+
+    // A changed diagnostic cannot match, so the run breaks on it and it is read in place.
+    const changed = await run(["--all", "--retry"], listing + "\nSQLSTATE 42P01 relation stock_view does not exist\n");
+    assert.ok(changed.text.includes("relation stock_view"), "a changed diagnostic stays verbatim");
+    assert.ok(!changed.text.includes("relation availability_view"), "the old wording is not resurrected");
+
+    // A new diagnostic appended after a run that does match is likewise kept.
+    const added = await run(["--all", "--more"], listing + "\n" + diagnostic + "\nSQLSTATE 23505 duplicate key value\n");
+    assert.ok(added.text.includes("SQLSTATE 23505 duplicate key value"), "a new diagnostic stays verbatim");
+
+    // Numbered output renumbered: the text is identical but `mana recall --lines` addresses it by
+    // coordinate, so the shift makes it ineligible even though the span itself still matches.
+    // Long enough that the plain-raw shortcut does not pre-empt the choice of representation.
+    const numbered = Array.from({ length: 160 }, (_, i) => i + 10 + ":component inventory key SKU-" + i + " warehouse north").join("\n");
+    const shifted = Array.from({ length: 160 }, (_, i) => i + 12 + ":component inventory key SKU-" + i + " warehouse north").join("\n");
+    const before = await run(["--grep"], numbered + "\n180:" + diagnostic + "\n");
+    assert.equal(before.delivery?.mode, "full", JSON.stringify(before.delivery));
+    const after = await run(["--grep", "--again"], shifted + "\n182:" + diagnostic + "\n");
+    assert.ok(after.text.includes(diagnostic), "a renumbered diagnostic stays verbatim: " + after.delivery?.mode);
   } finally {
     if (previousBudget === undefined) delete process.env.MANA_CONTEXT_BUDGET;
     else process.env.MANA_CONTEXT_BUDGET = previousBudget;

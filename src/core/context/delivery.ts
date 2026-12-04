@@ -57,6 +57,25 @@ const SPAN_DEDUP_MIN_GAIN = 0.15;
 const SPAN_DEDUP_CORPUS = 8;
 
 /**
+ * Decide whether a matched run may become a pointer, and what the pointer should disclose.
+ *
+ * A diagnostic keeps its right to be read in place unless the model has already been shown that
+ * exact text at those exact coordinates. `dedupBlocks` only ever offers a run that matched an
+ * earlier block line for line, and only blocks of the same consumer and the same compaction
+ * generation reach it, so a diagnostic that is new or whose text changed can never be folded: the
+ * match breaks on it. What remains possible is a run that moved, which the uniform line-number
+ * shift allows; for a diagnostic that is refused too, because `mana recall --lines` addresses it by
+ * coordinate. An accepted run states how many diagnostics the pointer stands in for, so the count
+ * is never silently lost.
+ */
+function describeFoldedSpan(span: readonly string[], delta: number): string | false {
+  const diagnostics = span.filter(isCriticalLine).length;
+  if (!diagnostics) return "";
+  if (delta !== 0) return false;
+  return diagnostics + (diagnostics === 1 ? " diagnostic" : " diagnostics");
+}
+
+/**
  * Replace runs this consumer has already been shown verbatim by a one-line pointer.
  *
  * Only observations delivered in `full` mode are consulted: their complete text is in the model's
@@ -84,8 +103,7 @@ async function foldDeliveredSpans(
   const corpus = stored.filter((block): block is SpanBlock => block !== undefined).reverse();
   if (!corpus.length) return undefined;
   const { blocks, stats } = dedupBlocks([...corpus, { text, label: "result " + anchor.id }], {
-    // A run holding a line the diagnostic classifier flags is never replaced by a pointer.
-    isProtectedLine: isCriticalLine,
+    describeSpan: describeFoldedSpan,
   });
   const folded = blocks.at(-1);
   if (!stats.spansFolded || folded === undefined || folded === text) return undefined;
@@ -323,9 +341,10 @@ export async function chooseDelivery(
           }
         }
       }
-      // Cross-turn span folding applies to a failure as well as a success: the pointer only ever
-      // replaces ordinary lines, because `isCriticalLine` protects any run holding a diagnostic
-      // and `preservesIntegrity` rejects a candidate that dropped a required fact.
+      // Cross-turn span folding applies to a failure as well as a success. A diagnostic only
+      // becomes a reference when it was already delivered at the same coordinates in this
+      // generation, see `describeFoldedSpan`, and `preservesIntegrity` still rejects a candidate
+      // that dropped a required fact.
       if (result.kind !== "MAVEN" && result.kind !== "LIQUIBASE") {
         const spanStart=performance.now();
         const folded=await foldDeliveredSpans(foldSource,anchor,history,execution.sessionId,store);

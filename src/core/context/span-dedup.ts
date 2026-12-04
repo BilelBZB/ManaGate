@@ -46,8 +46,15 @@ export interface SpanStats {
 export interface SpanDedupOptions {
   readonly minLines?: number;
   readonly minChars?: number;
-  /** A span containing a line this accepts is never folded. */
-  readonly isProtectedLine?: (line: string) => boolean;
+  /**
+   * Last word on a candidate span, given its lines and the uniform line-number shift found.
+   *
+   * Return `false` to refuse the fold and keep the lines verbatim, or a short note to accept it
+   * and have that note carried inside the pointer. An empty note accepts the fold and leaves the
+   * pointer byte-identical to Headroom's, which is what the parity fixture pins; omitting the
+   * option entirely does the same.
+   */
+  readonly describeSpan?: (span: readonly string[], delta: number) => string | false;
 }
 
 interface Keyed {
@@ -109,15 +116,16 @@ function pythonRepr(value: string): string {
   return out + quote;
 }
 
-/** One line naming the earlier observation, its run length and the line-number shift. */
-function pointer(span: readonly string[], label: string, delta: number): string {
+/** One line naming the earlier observation, its run length, the line-number shift and any note. */
+function pointer(span: readonly string[], label: string, delta: number, note: string): string {
   // Headroom: content (after any line number) of the first span line that is not blank.
   const lead = span.find((line) => line.trim());
   const raw = lead === undefined ? "" : numAndKey(lead).content.trim();
   const characters = [...raw];
   const anchor = characters.length > 20 ? characters.slice(0, 17).join("") + "..." : raw;
   const shift = delta === 0 ? "" : " " + (delta > 0 ? "+" : "") + delta + "L";
-  return "[↑" + span.length + "L same as " + label + shift + ": " + pythonRepr(anchor) + "]";
+  const suffix = note ? "; " + note : "";
+  return "[↑" + span.length + "L same as " + label + shift + ": " + pythonRepr(anchor) + suffix + "]";
 }
 
 /** Line key to the earlier `[block, line]` positions that carry it, in first-seen order. */
@@ -209,9 +217,9 @@ export function dedupBlocks(
       if (match && match.length >= minLines) {
         const span = lines.slice(i, i + match.length);
         const spanText = span.join("\n");
-        const marker = pointer(span, blocks[match.block]!.label, match.delta);
-        const foldable = !options.isProtectedLine || !span.some(options.isProtectedLine);
-        if (foldable && [...spanText].length >= minChars && marker.length < spanText.length) {
+        const note = options.describeSpan ? options.describeSpan(span, match.delta) : "";
+        const marker = note === false ? "" : pointer(span, blocks[match.block]!.label, match.delta, note);
+        if (note !== false && [...spanText].length >= minChars && marker.length < spanText.length) {
           stats.spansFolded++;
           stats.linesRemoved += match.length;
           stats.charsRemoved += Math.max(0, [...spanText].length - [...marker].length);
