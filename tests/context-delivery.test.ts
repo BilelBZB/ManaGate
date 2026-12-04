@@ -70,7 +70,7 @@ test("table codec preserves nulls, keys, whitespace and rejects rounded integers
   ])
     assert.equal(encodeTable(s), undefined);
 });
-test("context chooses references and deltas, BM25 and repeated recall consume measured tokens", async () => {
+test("context chooses references and span pointers, BM25 and repeated recall consume measured tokens", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mana-delivery-"));
   try {
     const store = new ResultStore(dir),
@@ -102,7 +102,9 @@ test("context chooses references and deltas, BM25 and repeated recall consume me
     assert.ok(first.text.includes("mana result show "+first.resultId));
     assert.ok(first.text.includes(first.delivery.rawSha256));
     assert.equal(next.delivery?.mode, "unchanged");
-    assert.equal(changed.delivery?.mode, "delta");
+    // A byte delta is no longer delivered (D7): it survives only as an explicit recall format.
+    assert.notEqual(changed.delivery?.mode, "delta");
+    assert.ok(!/"version":\s*[12]\s*,\s*"base"/.test(changed.text), changed.text.slice(0, 200));
     const hits = await searchEvidence(store, sid, changed.resultId, "unusual");
     assert.equal(hits.hits[0]?.line, 231);
     const {findEvidence}=await import("../src/core/retrieval/find.js");

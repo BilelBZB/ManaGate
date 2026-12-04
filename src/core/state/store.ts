@@ -121,7 +121,7 @@ export class SessionStateStore {
         representationPreserved:result.integrity?(await import("../coverage/integrity.js")).preservesIntegrity(result,text):undefined};
       await timed("disk.reduced",()=>store.writeJson(store.paths(result.sessionId,result.resultId).reduced,{...result,delivery}));
       await this.writeStored({...state,lastBuild:build,deliveredState:signature,
-        revision:state.revision+(result.kind==="MAVEN"?1:0),observations:[{...anchor,presented:chosen.mode!=="raw"},...history].slice(0,128)});
+        revision:state.revision+(result.kind==="MAVEN"?1:0),observations:[{...anchor,presented:chosen.mode!=="raw",mode:chosen.mode},...history].slice(0,128)});
       return {...result,text,rawStreams:chosen.rawStreams && {stdout:(header?header+"\n":"")+chosen.rawStreams.stdout,stderr:chosen.rawStreams.stderr},returnedTokenEstimate:tokens,delivery,lossy:chosen.mode==="raw" || chosen.mode==="table" ? false : result.lossy || chosen.mode!=="full"};
     });
   }

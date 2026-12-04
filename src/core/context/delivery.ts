@@ -3,16 +3,12 @@ import { promises as fs } from "node:fs";
 import type { CommandExecution, ManaResult } from "../../domain/types.js";
 import { countTokens } from "../metrics/tokenizer.js";
 import type { ResultStore } from "../storage/store.js";
-import {
-  deltaInput,
-  evidenceHash,
-  makeRawDelta,
-  restoreRawDelta,
-} from "./raw-delta.js";
+import { evidenceHash } from "./raw-delta.js";
 import { excerpt } from "./excerpt.js";
 import { tableCandidates } from "./codec.js";
 import { noveltyPreview } from "./novelty.js";
-import { scanSignals } from "./signals.js";
+import { isCriticalLine, scanSignals } from "./signals.js";
+import { dedupBlocks, type SpanBlock } from "./span-dedup.js";
 
 import {preservesIntegrity} from "../coverage/integrity.js";
 import {neededSupplement} from "./diagnostic-policy.js";
@@ -33,11 +29,15 @@ export interface Anchor {
   consumer?:string;
   generation?:number;
   presented?:boolean;
+  /** How this observation reached the model. Only `full` puts its complete text in the context,
+   * which is what makes it a sound target for a cross-turn span pointer. Absent on older state. */
+  mode?:DeliveryMode;
 }
 export type DeliveryMode =
   | "full"
   | "reference"
   | "delta"
+  | "spans"
   | "unchanged"
   | "table" | "raw" | "diagnostics" | "pack";
 export interface DeliveryInfo {
@@ -49,6 +49,50 @@ export interface DeliveryInfo {
   headerTokens: number;
   representationPreserved?:boolean;
   fullTokens: number;
+}
+
+/** A span pointer must save at least this share of the delivered tokens to be worth resolving. */
+const SPAN_DEDUP_MIN_GAIN = 0.15;
+/** Earlier observations consulted as fold targets. Bounded so selection stays cheap. */
+const SPAN_DEDUP_CORPUS = 8;
+
+/**
+ * Replace runs this consumer has already been shown verbatim by a one-line pointer.
+ *
+ * Only observations delivered in `full` mode are consulted: their complete text is in the model's
+ * context, so the pointer names something the model can actually read back. `history` is already
+ * restricted to the same consumer, the same compaction generation and the last 30 minutes, so a
+ * compaction (generation + 1) invalidates every pointer and the next delivery is complete again.
+ * The texts folded here are the redacted ones, and a run holding a diagnostic is never folded.
+ */
+async function foldDeliveredSpans(
+  text: string,
+  anchor: Anchor,
+  history: readonly Anchor[],
+  sessionId: string,
+  store: ResultStore,
+): Promise<{ text: string; base: string } | undefined> {
+  const targets = history.filter((old) => old.mode === "full" && old.id !== anchor.id).slice(0, SPAN_DEDUP_CORPUS);
+  if (!targets.length) return undefined;
+  const stored = await Promise.all(
+    targets.map(async (old): Promise<SpanBlock | undefined> => {
+      const reduced = await store.readReduced(sessionId, old.id).catch(() => undefined);
+      return reduced?.text ? { text: reduced.text, label: "result " + old.id, protected: true } : undefined;
+    }),
+  );
+  // Oldest first, so a pointer always names the earliest occurrence and the order stays monotonic.
+  const corpus = stored.filter((block): block is SpanBlock => block !== undefined).reverse();
+  if (!corpus.length) return undefined;
+  const { blocks, stats } = dedupBlocks([...corpus, { text, label: "result " + anchor.id }], {
+    // A run holding a line the diagnostic classifier flags is never replaced by a pointer.
+    isProtectedLine: isCriticalLine,
+  });
+  const folded = blocks.at(-1);
+  if (!stats.spansFolded || folded === undefined || folded === text) return undefined;
+  return {
+    text: folded + "\nspans folded=" + stats.spansFolded + " lines=" + stats.linesRemoved + "; recall: mana result show <result>",
+    base: corpus.at(-1)!.label.slice("result ".length),
+  };
 }
 
 /** Compute identity before taking the ledger lock. Volatile result handles do not form part of the content hash. */
@@ -143,7 +187,7 @@ export async function chooseDelivery(
   ) => {
     if(!preservesIntegrity(result,candidate))return;
     const tokens = await timed("candidate."+kind,()=>countTokens(candidate));
-    const retrievalPenalty=kind==="reference" || kind==="pack" ? Math.min(fullTokens,256)*(relevant?0.65:0.20) : kind==="delta"?8:0;
+    const retrievalPenalty=kind==="reference" || kind==="pack" ? Math.min(fullTokens,256)*(relevant?0.65:0.20) : kind==="spans"?8:0;
     if (tokens+retrievalPenalty < score) {
       score=tokens+retrievalPenalty;
       text = candidate;
@@ -221,6 +265,9 @@ export async function chooseDelivery(
         (result.status !== "PASS" && !clientStatusUnknown) ||
         !!result.diagnostics?.length;
       // Never replace a first failure with a preview. Include missing critical samples and a cursor when needed.
+      // `foldSource` is the canonical text a span pointer may shorten: the reducer output plus any
+      // critical line added below, never one of the alternative representations offered after it.
+      let foldSource = text;
       if (critical) {
         if (missing.length && (mode as DeliveryMode)!=="raw") {
           text +=
@@ -232,6 +279,7 @@ export async function chooseDelivery(
             anchor.id +
             " 0";
           score=cost = await countTokens(text);
+          foldSource = text;
         }
         if(firstFrameworkFrame && ![...diagnosticLines].some(line=>/^at /.test(line)))diagnosticLines.add(firstFrameworkFrame);
         if(!execution.timedOut && !execution.signal && execution.exitCode!==null && result.kind==="MAVEN" && result.text.includes("structured_reports=none_fresh") && diagnosticLines.size){
@@ -249,34 +297,6 @@ export async function chooseDelivery(
             for(const table of tables??[])await offer(lead+"\n"+table,"table");
             return (mode as DeliveryMode)==="table";
           });
-        }
-        if (
-          prior &&
-          available &&
-          result.kind !== "MAVEN" &&
-          result.kind !== "LIQUIBASE"
-        ) {
-          const deltaStart=performance.now();
-          const [old, now] = await Promise.all([
-            deltaInput(oldPaths!).catch((e:NodeJS.ErrnoException)=>{if(e.code==="ENOENT")return undefined;throw e;}),
-            deltaInput(paths),
-          ]);
-          if (old && now) {
-            const patch = makeRawDelta(old, now);
-            if (patch.base === prior.raw && patch.target === anchor.raw) {
-              restoreRawDelta(old, patch);
-              await offer(
-                lead +
-                  " base_result=" +
-                  prior.id +
-                  "\n" +
-                  JSON.stringify(patch),
-                "delta",
-                prior.id,
-              );
-            }
-          }
-          recordTime("delta",performance.now()-deltaStart);
         }
         if (cost > budget && !base) {
           const prefix = noveltyPreview(
@@ -302,6 +322,19 @@ export async function chooseDelivery(
             });
           }
         }
+      }
+      // Cross-turn span folding applies to a failure as well as a success: the pointer only ever
+      // replaces ordinary lines, because `isCriticalLine` protects any run holding a diagnostic
+      // and `preservesIntegrity` rejects a candidate that dropped a required fact.
+      if (result.kind !== "MAVEN" && result.kind !== "LIQUIBASE") {
+        const spanStart=performance.now();
+        const folded=await foldDeliveredSpans(foldSource,anchor,history,execution.sessionId,store);
+        if(folded){
+          const tokens=await timed("candidate.spans",()=>countTokens(folded.text));
+          // Only worth a pointer the model has to resolve when it saves a real share of the turn.
+          if(tokens<=Math.floor(cost*(1-SPAN_DEDUP_MIN_GAIN)))await offer(folded.text,"spans",folded.base);
+        }
+        recordTime("spans",performance.now()-spanStart);
       }
     }
   }
