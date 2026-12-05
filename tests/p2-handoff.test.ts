@@ -25,7 +25,7 @@ test("shared events survive revision, transfer and restart with explicit trust, 
   assert.deepEqual(parseMission(decodeTransfer(serializeMission(doc,"md"))),doc);
   assert.deepEqual(applyDelta(initial,decodeTransfer((await bridge.diff(a.id,1,3)).payload)),doc);
   const text=await reader.handoff(a.id,"rotation");
-  assert.match(text,/test; bytes verified/);assert.match(text,/hypothesis; declared/);
+  assert.match(text,/test; evidence unchanged/);assert.match(text,/hypothesis; declared/);
   assert.equal(text.match(/<<<end-mana-evidence>>>/g)?.length,1);assert.ok(await countTokens(text)<=600);
   assert.ok(!(await reader.handoff(b.id,"rotation")).includes("rotation"));
   const foreign=new ManaBridge(otherDir,store);await assert.rejects(foreign.handoff(a.id,"rotation"));
