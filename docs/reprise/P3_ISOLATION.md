@@ -46,6 +46,8 @@ Le propriétaire a retenu **mana-bench** pour les cellules successives et **mana
 .\benchmarks\p3\windows\Initialize-P3Accounts.ps1
 ```
 
+Après contrôle de l’empreinte de l’archive Windows qualifiée, le propriétaire peut exécuter `Initialize-P3Stage.ps1` depuis le même dossier. Le script exige une destination neuve `C:\ManaGate-P3`. Il prépare les outils et le cache sous des ACL dédiées. En cas d’interruption, conserver le dossier et examiner l’état du staging. `Review-P3GraderFirewall.ps1` affiche les règles proposées pour le SID du correcteur. Seul l’opérateur peut les appliquer avec `-Apply`. Un refus réseau réel du correcteur reste à vérifier. Les deux connexions par abonnement doivent avoir lieu dans une session Windows `mana-bench`, puis l’opérateur ferme cette session avant la recette.
+
 Le témoin de confiance atteste l’existence et l’identité physique de chaque cible. Depuis le compte testé, la sonde doit pouvoir ouvrir le POM et lire un artefact du cache. Son ouverture en écriture doit échouer. La lecture des sentinelles ou l’énumération du coffre invalide la cellule. Un chemin manquant ou une erreur de partage laisse la qualification en suspens. Le contrôle porte aussi sur le dépôt, son historique et les cellules antérieures.
 
 Le superviseur doit attendre la fin du client **et des descendants**, puis retirer les droits sur le dossier dédié avant d’ouvrir une autre cellule. Le contrat local de Windows Job vérifie le cas d’un descendant détaché et sa terminaison à l’échéance. Le collecteur de proposition exige les empreintes exactes des éventuelles instructions du traitement et remet uniquement les sources autorisées au correcteur.
