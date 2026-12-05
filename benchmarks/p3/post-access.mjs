@@ -46,8 +46,12 @@ export async function runAudited(bin,args,trial,treatment,output,packageRoot,slo
   if(slot!==undefined&&!/^(?:[AB][1-3]|Q[1-4]|S[12])$/.test(slot))throw Error("Invalid journal slot");
   const journal=path.join(output,"journal-"+(slot?"codex-"+slot:randomUUID())+".jsonl");
   const script=fileURLToPath(new URL("./windows/OwnerCell.ps1",import.meta.url));
+  const operatorEnv=clientEnv();
+  for(const name of ["MANA_PROVIDER_APPROVED_CELL","MANA_P3_CODEX","MANA_P3_SUBSCRIPTION"]){
+    if(slot&&process.env[name])operatorEnv[name]=process.env[name];
+  }
   const r=spawnSync("powershell.exe",["-NoProfile","-NonInteractive","-File",script],{
-    input:JSON.stringify({bin,args,cwd:trial.dir,env:treatment.env,journal})+"\n",env:clientEnv(),
+    input:JSON.stringify({bin,args,cwd:trial.dir,env:treatment.env,journal,slot,controller:process.pid})+"\n",env:operatorEnv,
     encoding:"utf8",windowsHide:true,maxBuffer:65536
   });
   let job;try{job=JSON.parse(r.stdout);}catch{}
@@ -67,7 +71,9 @@ export async function runAudited(bin,args,trial,treatment,output,packageRoot,slo
 export async function boundUsage(bin,events,trial,prompt){
   const starts=events.filter(e=>e.type==="thread.started");
   if(starts.length!==1)return null;
-  const id=starts[0].thread_id,file=await inspectAccount(bin,id);
+  const id=starts[0].thread_id;
+  if(typeof id!=="string"||!/^[-0-9a-f]{36}$/i.test(id))return null;
+  const file=await inspectAccount(bin,id);
   if(!path.isAbsolute(file)||!path.basename(file).endsWith("-"+id+".jsonl"))return null;
   const real=await fs.realpath(file),stat=await fs.stat(real);
   if(stat.size>64*1024**2)return null;

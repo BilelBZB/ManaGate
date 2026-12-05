@@ -42,6 +42,8 @@ L’audit examine les événements du client. Une cible externe identifiée inva
 
 Le relevé initial était de 28,60 Gio libres. La commande de précontrôle `node benchmarks/p3/owner-preflight.mjs` rend 2 si l’assertion manque et expose les empreintes avant/après. Le témoin hors sandbox sert uniquement au diagnostic du banc.
 
+L’entrée réelle A1 s’est arrêtée avant réservation. Le reçu privé `preflight-A1-2f0ff69f-862f-4159-9411-7f6251f0b818.json` indique `readOnly=true`, `unchanged=true`, `business=false` et `javac-resource-close`. Le SHA-256 du cache est identique avant et après, `ef79e56fcee7b0c7ecf2a2b36bca339a6df0e0a888cc4e34291c36f79c2e2524`. La reprise du pilote dépend d’une compilation de la fixture qui atteigne l’assertion publique sous les permissions normales du client.
+
 | Client | N / R / H0 | Sessions de cette campagne | Entrée, cache, sortie, raisonnement | Vérification métier, latence, adoption |
 |---|---|---:|---|---|
 | Codex | Aucun lancement | 0 / 12 | Aucune consommation de cellule | Non mesurés |
@@ -50,6 +52,10 @@ Le relevé initial était de 28,60 Gio libres. La commande de précontrôle `nod
 La connexion ChatGPT de Codex et la connexion Pro de Claude Code ont été observées. Les métadonnées de connexion Claude disponibles n’établissent pas l’exclusion des crédits supplémentaires. La porte OJ1 refuse la promotion en l’absence d’évaluation. Aucun gain fournisseur ne peut être calculé. [Facturation des crédits Claude](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans)
 
 ## Reproduction et retour arrière
+
+Sur `bc172c13d9925007848347f937c183b1479f92d1`, le reçu Windows `2026-12-05T20-49-28.776Z-31008` donne 21 contrôles réussis. Les 25 contrats P3 et les 29 fixtures passent. La suite Node générale compte 199 tests réussis et un ignoré (privilège de lien symbolique). Le noyau Rust compte 19 tests réussis et un ignoré (capture de terminal interactif).
+
+La répétition `dry-1796504064281.json` couvre les cinq cas prescrits sur ce même SHA. Le correcteur accepte H0 sans adoption et refuse le correctif H1 incomplet. Les coûts locaux permanents mesurés sont 0 token pour N, 291 pour les instructions R, 500 pour les schémas H0, 535 pour H1 et 500 pour H2. L’indication conditionnelle H2 coûte 20 tokens dans ce cas. Le delta d’instructions et de schémas introduit par OJ1 est nul. Ces mesures proviennent d’un agent factice.
 
 Les sources OJ0 sont au commit `5c0fc8f`. Les tests ciblés s’exécutent après la compilation TypeScript par `node --test benchmarks/p3/qualification.test.mjs benchmarks/p3/f14.test.mjs`. Le contrôle d’ensemble utilise `node scripts/validate.mjs full` avec la toolchain locale. Les reçus horodatés sont conservés sous `.mana-validation/`. Les comptes, tâches et travaux Windows d’isolation restent indépendants de ce protocole.
 

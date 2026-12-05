@@ -3,12 +3,35 @@ import fs from "node:fs/promises";
 import readline from "node:readline";
 import {spawn} from "node:child_process";
 import {pathToFileURL} from "node:url";
+import path from "node:path";
+import {repo} from "./storage.mjs";
+import {providerLedger} from "./budget.mjs";
 import {redactSensitiveText} from "../../dist/core/redaction/value.js";
+
+/** A worker cannot start a real client using an old receipt or an arbitrary ticket on stdin. */
+async function admitted({slot,controller,bin,args,journal}){
+  if(slot===undefined){
+    if(bin!==process.execPath||args.length!==3||args[0]!=="-e"||args[1]!=="process.stdout.write(process.argv[1])")
+      throw Error("Unreserved worker only replays fixed synthetic stdout");
+    return;
+  }
+  if(!/^(?:[AB][1-3]|Q[1-4]|S[12])$/.test(slot)||process.env.MANA_PROVIDER_APPROVED_CELL!==slot||
+    process.env.MANA_P3_SUBSCRIPTION!=="included"||bin!==process.env.MANA_P3_CODEX||args[0]!=="exec"||
+    path.resolve(journal)!==path.join(repo,".mana-validation","p3","journal-codex-"+slot+".jsonl"))
+    throw Error("Unapproved worker ticket");
+  const ledger=JSON.parse(await fs.readFile(providerLedger(),"utf8"));
+  const pending=ledger.launches.filter(r=>r.state==="reserved");
+  if(pending.length!==1||pending[0].client!=="codex"||pending[0].id!==slot||
+    pending[0].pid!==controller||pending[0].protocol!=="post-access-v1")
+    throw Error("Worker has no matching funded reservation");
+}
 
 async function worker(){
   const control=readline.createInterface({input:process.stdin,crlfDelay:Infinity});
   const [line]=await Array.fromAsync(control);
-  const {bin,args,cwd,env,journal}=JSON.parse(line);
+  const ticket=JSON.parse(line);
+  await admitted(ticket);
+  const {bin,args,cwd,env,journal}=ticket;
   const file=await fs.open(journal,"wx",0o600);
   try{
     const child=spawn(bin,args,{cwd,env,stdio:["ignore","pipe","ignore"],windowsHide:true});

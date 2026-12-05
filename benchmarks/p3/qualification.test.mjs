@@ -9,6 +9,22 @@ import path from "node:path";
 import {createHash} from "node:crypto";
 import {runAudited,gradeStopped} from "./post-access.mjs";
 import {clientEnv} from "./env.mjs";
+import {reserve,settle} from "./budget.mjs";
+
+test("post-access pilot accounts independently by client and blocks repetitions after an invalid pilot",async()=>{
+  const file=path.join(await fs.mkdtemp(path.join(os.tmpdir(),"oj-slots-")),"ledger.json");
+  const ok={allow:true,accountVerified:true,quotaSafe:true,protocol:"post-access-v1",auditReady:true};
+  await assert.rejects(reserve(file,"A1","A1",{...ok,auditReady:false}),/Preflight/);
+  for(const client of ["codex","claude"]){
+    for(const id of ["A1","A2","A3"]){
+      await reserve(file,id,id,{...ok,client});
+      await settle(file,id,{client,valid:id!=="A1",tokens:id==="A1"?null:100});
+    }
+    await assert.rejects(reserve(file,"A1","A1",{...ok,client}),/spent/);
+    await assert.rejects(reserve(file,"B1","B1",{...ok,client}),/comparable/);
+  }
+  assert.equal(JSON.parse(await fs.readFile(file,"utf8")).launches.length,6);
+});
 test("OJ0: every pinned OpenJarvis blob agrees with its published byte counts and hashes",async()=>{
   const root=new URL("../../references/upstream/",import.meta.url);
   const lock=JSON.parse(await fs.readFile(new URL("research.lock.json",root))).repositories["open-jarvis/OpenJarvis"];
@@ -85,5 +101,9 @@ test("owner job drains the whole synthetic cell and stores a masked event journa
     {dir},{env:clientEnv()},logs,pkg);
   assert.equal(r.drained,true);assert.equal(r.complete,true);assert.ok(r.processes>=2);
   assert.ok(!JSON.stringify(r.events).includes(marker));assert.equal(r.access.status,"OK");
+  const markerFile=path.join(dir,"unfunded-launch");
+  const refused=await runAudited(process.execPath,["-e","require('node:fs').writeFileSync(process.argv[1],'started')",markerFile],{dir},{env:clientEnv()},logs,pkg);
+  assert.equal(refused.drained,true);assert.equal(refused.complete,false);
+  await assert.rejects(fs.stat(markerFile),{code:"ENOENT"});assert.equal((await fs.readdir(logs)).length,1);
   await assert.rejects(gradeStopped({dir},"freight",null,null,false),/descendants have not stopped/);
 });
