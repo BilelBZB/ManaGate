@@ -1,0 +1,59 @@
+import {usageFromRows} from "../../dist/core/metrics/transcript.js";
+import {explorationOf} from "../replay/exploration.mjs";
+
+/** Aggregate events from one fresh exec stream. Only tool invocation fields can establish adoption. */
+export async function measure(rows,cwd,synthetic=false){
+  const activity={shell:0,mcp:0,mana:0,rtk:0,graph:0,passages:0,skill:0,recallTargeted:0,recallFull:0,recallGrouped:0,resume:0,
+    fileEdits:0,reads:0,windowed:0,repeatedReads:0,searches:0,unclassified:0,toolErrors:0,retries:0};
+  const paths=new Set(),commands=new Set(),ids=new Set();
+  for(const row of rows){
+    if(row.type!=="item.completed")continue;
+    const i=row.item??{};
+    if(i.id){if(ids.has(i.id))return {activity,provider:null,syntheticUsage:null,reason:"duplicate-item"};ids.add(i.id);}
+    if(i.type==="file_change"){activity.fileEdits++;continue;}
+    if(i.type==="mcp_tool_call"){
+      activity.mcp++;if(i.status==="failed")activity.toolErrors++;
+      if(i.server!=="mana")continue;
+      activity.mana++;
+      const kind=i.arguments?.kind,tool=i.tool;
+      if(tool==="mana_lookup"&&kind==="graph")activity.graph++;
+      if(tool==="mana_lookup"&&kind==="skill")activity.skill++;
+      if(tool==="mana_lookup"&&(kind==="evidence"||String(i.arguments?.query).startsWith("select:")))activity.passages++;
+      if(["mana_result_grep","mana_result_around"].includes(tool))activity.recallTargeted++;
+      continue;
+    }
+    if(i.type!=="command_execution")continue;
+    activity.shell++;if(i.exit_code)activity.toolErrors++;
+    const cmd=i.command??"";
+    if(commands.has(cmd))activity.retries++;commands.add(cmd);
+    const e=explorationOf({shell:true,cmd,cwd});
+    if(e?.type==="read"){activity.reads++;if(e.range)activity.windowed++;
+      if(e.target&&paths.has(e.target))activity.repeatedReads++;if(e.target)paths.add(e.target);}
+    if(e?.type==="search")activity.searches++;
+    // A shell wrapper containing dynamic or compound code is deliberately unattributed.
+    const normalized=cmd.replace(/^(?:"[^"]*(?:powershell|pwsh)(?:\.exe)?"|\S*(?:powershell|pwsh)(?:\.exe)?)\s+(?:-NoProfile\s+)?-Command\s+"([^"]+)"$/i,"$1").trim();
+    if(/[;&|$\r\n]/.test(normalized)){activity.unclassified++;continue;}
+    const match=normalized.match(/^(mana|rtk)(?:\.exe|\.cmd)?\s+([a-z-]+)\b(.*)$/i);
+    if(!match){if(!e)activity.unclassified++;continue;}
+    const name=match[1].toLowerCase(),op=match[2].toLowerCase(),rest=match[3];activity[name]++;
+    if(name!=="mana")continue;
+    if(op==="graph")activity.graph++;
+    if(op==="skill"||op==="skills")activity.skill++;
+    if(op==="resume"||op==="bridge")activity.resume++;
+    if(op==="recall"||op==="result"&&/^\s+show\b/.test(rest)){
+      if(/--(?:lines|around|grep)\b/.test(rest))activity.recallTargeted++;else activity.recallFull++;
+    }
+  }
+  let u;try{u=await usageFromRows(rows);}catch(e){return {activity,provider:null,syntheticUsage:null,reason:/no cumulative/.test(e.message)?"missing-counters":"inconsistent-counters"};}
+  const usage={input:u.input,cached:u.cached,uncached:u.uncached,output:u.output,reasoning:u.reasoning,total:u.providerTotal,
+    turns:u.turns,requests:u.usageEvents.length&&u.usageEvents.every(e=>e.singleRequest)?u.usageEvents.length:null,
+    compactions:u.compactionMarkers,models:u.models,efforts:u.efforts,localOutputTokens:u.execCoverage?.localOutputTokens??null};
+  return {activity,provider:synthetic?null:usage,syntheticUsage:synthetic?usage:null,reason:null};
+}
+
+/** Treat a valid agent's refusal to use an available treatment as data. */
+export function verdict(arm,{metrics,verification,available,activated,interrupted=false,denied=false,cacheIntact=true}){
+  const reason=!available?"dependency-unavailable":!activated?"activation-failed":!cacheIntact?"cache-changed":interrupted?"interrupted":denied?"permission-denied":metrics.reason??verification.environmentFailure??null;
+  return {available,activated,observed:arm==="N"?null:metrics.activity[arm==="R"?"rtk":"mana"]>0,
+    functionalSuccess:verification.passed??null,valid:!reason,reason,verification};
+}

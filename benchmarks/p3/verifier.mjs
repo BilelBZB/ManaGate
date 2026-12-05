@@ -59,6 +59,7 @@ export async function prepare(key,tail){
   for(const [name,text] of Object.entries(files)){const p=path.join(dir,name);await fs.mkdir(path.dirname(p),{recursive:true});await fs.writeFile(p,text);}
   await configureMaven(dir,tail);
   const marker=spawnSync("git",["init","--quiet","-b","main"],{cwd:dir,windowsHide:true});if(marker.status!==0)throw Error("Fixture git init failed");
+  await fs.appendFile(path.join(dir,".git/info/exclude"),"\n.p3-state/\n.p3-m2/\ntarget/\n");
   const manifest=await snapshot(dir);
   return {dir,manifest,revision:sha(JSON.stringify(Object.entries(manifest).filter(([f])=>!f.startsWith(".mvn/")))),ms:performance.now()-t};
 }
@@ -69,7 +70,7 @@ export async function snapshot(dir){
     for(const entry of (await fs.readdir(root,{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name))){
       const p=path.join(root,entry.name),rel=path.relative(dir,p).split(path.sep).join("/");
       if(entry.isSymbolicLink()||path.relative(p,await fs.realpath(p))!=="")throw Error("Unexpected link in proposal");
-      if([".git","target",".p3-m2"].includes(rel))continue;
+      if([".git","target",".p3-m2",".p3-state"].includes(rel))continue;
       if(++count>1024)throw Error("Proposal exceeds file limit");
       if(entry.isDirectory())await visit(p);
       else if(entry.isFile()&&(await fs.stat(p)).size<=1024*1024)result[rel]=sha(await fs.readFile(p));
@@ -78,14 +79,17 @@ export async function snapshot(dir){
   }
   await visit(dir);return result;
 }
-export async function mavenTest(dir){
+export async function mavenTest(dir,contain){
   const mvn=process.env.MANA_P3_MAVEN,java=process.env.JAVA_HOME;
   if(!mvn||!java)throw Error("Set MANA_P3_MAVEN and JAVA_HOME to existing local installations");
   const boot=path.join(mvn,"boot"),jar=(await fs.readdir(boot)).find(n=>/^plexus-classworlds-.*\.jar$/.test(n));
   if(!jar)throw Error("Maven launcher unavailable");
-  const run=spawnSync(path.join(java,"bin",process.platform==="win32"?"java.exe":"java"),["-Dmaven.multiModuleProjectDirectory="+dir,"-Dmaven.home="+mvn,
-    "-Dclassworlds.conf="+path.join(mvn,"bin/m2.conf"),"-cp",path.join(boot,jar),"org.codehaus.plexus.classworlds.launcher.Launcher","-o","-B","-ntp","test"],
-    {cwd:dir,encoding:"utf8",timeout:120000,windowsHide:true,maxBuffer:4*1024**2,env:{...process.env,MAVEN_OPTS:"",JAVA_TOOL_OPTIONS:"",JDK_JAVA_OPTIONS:""}});
+  const executable=path.join(java,"bin",process.platform==="win32"?"java.exe":"java");
+  const args=["-Dmaven.multiModuleProjectDirectory="+dir,"-Dmaven.home="+mvn,
+    "-Dclassworlds.conf="+path.join(mvn,"bin/m2.conf"),"-cp",path.join(boot,jar),"org.codehaus.plexus.classworlds.launcher.Launcher","-o","-B","-ntp","test"];
+  const bounded=contain?await contain(dir,executable,args):{bin:executable,args};
+  const run=spawnSync(bounded.bin,bounded.args,
+    {cwd:dir,encoding:"utf8",timeout:120000,windowsHide:true,maxBuffer:4*1024**2,env:{...(bounded.env??process.env),MAVEN_OPTS:"",JAVA_TOOL_OPTIONS:"",JDK_JAVA_OPTIONS:""}});
   const text=(run.stdout??"")+(run.stderr??"");
   const reports={};
   for(const name of ["PublicContractTest","IndependentContractTest"]){
@@ -98,7 +102,7 @@ export async function mavenTest(dir){
     publicBusinessFailure:/P3_PUBLIC_(allocation|inbound)/.test(text),hiddenBusinessFailure:/IndependentContractTest\.contract/.test(text)&&/AssertionError/.test(text),logSha:sha(text),
     environmentFailure:run.error?.code??(/Non-resolvable|could not be resolved|PluginResolutionException/i.test(text)?"dependencies":null)};
 }
-export async function verify(trial,key,tail){
+export async function verify(trial,key,tail,contain){
   const submitted=await snapshot(trial.dir);
   const changed=[...new Set([...Object.keys(submitted),...Object.keys(trial.manifest)])].filter(k=>submitted[k]!==trial.manifest[k]);
   if(changed.some(k=>!allowed.includes(k))||allowed.some(k=>!submitted[k]))return {passed:false,reason:"out-of-scope",changed:changed.length};
@@ -109,6 +113,6 @@ export async function verify(trial,key,tail){
     await fs.writeFile(path.join(control.dir,name),bytes);
   }
   await fs.writeFile(path.join(control.dir,"src/test/java/bench/IndependentContractTest.java"),oracle(key));
-  const result=await mavenTest(control.dir);
+  const result=await mavenTest(control.dir,contain);
   return {...result,passed:result.exit===0&&result.public&&result.independent,changed:changed.length,control:control.dir};
 }

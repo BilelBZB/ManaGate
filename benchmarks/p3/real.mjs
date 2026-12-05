@@ -1,0 +1,106 @@
+/** Owner-approved, single-cell entry. The dry runner never imports this module. */
+import fs from "node:fs/promises";
+import path from "node:path";
+import {spawn,spawnSync} from "node:child_process";
+import readline from "node:readline";
+import {randomUUID} from "node:crypto";
+import {repo,fingerprint} from "./storage.mjs";
+import {prepare,verify,mavenTest} from "./verifier.mjs";
+import {missions} from "./missions.mjs";
+import {activate} from "./treatment.mjs";
+import {providerLedger,matrix,reserve,settle} from "./budget.mjs";
+import {measure,verdict} from "./metrics.mjs";
+import {probeIsolation} from "./isolation.mjs";
+import {inspectAccount} from "./account.mjs";
+import {clientEnv} from "./env.mjs";
+
+const id=process.argv[2],slot=matrix.find(m=>m.id===id);
+if(process.argv.length!==3||!slot||process.env.MANA_PROVIDER_APPROVED_CELL!==id||process.env.MANA_P3_SUBSCRIPTION!=="included")throw Error("One approved matrix cell and an included-subscription budget are required");
+const ledgerFile=providerLedger(),output=path.join(repo,".mana-validation/p3"),tail=process.env.MANA_P3_TAIL,bin=process.env.MANA_P3_CODEX;
+const controlEnv=clientEnv();
+const old=await fs.readFile(ledgerFile,"utf8").then(JSON.parse).catch(e=>{if(e.code==="ENOENT")return {launches:[]};throw e;});
+const replacement=slot.arm==="reserve"?old.launches.find(r=>r.id===process.env.MANA_P3_REPLACES&&r.reason==="harness-failure"&&!r.valid):null;
+const mission=slot.mission??replacement?.mission,improved=process.env.MANA_P3_IMPROVED;
+const arm=slot.arm==="reserve"?replacement?.arm:slot.arm==="HX"?improved:slot.arm;
+const trial=await prepare(mission,tail);
+const iso=await probeIsolation(bin,trial.dir,tail);
+await fs.writeFile(path.join(output,"preflight-"+id+"-"+randomUUID()+".json"),JSON.stringify({passed:iso.passed,checks:iso.checks,exit:iso.exit}));
+if(!iso.passed)throw Error("Cell blocked before reservation: external private sentinels must be unreadable");
+await requireQualification();
+const cli=process.env.MANA_P3_INSTALLED_CLI;
+if(!cli||!path.isAbsolute(cli))throw Error("Supply the qualified extracted CLI");
+const packageRoot=await fs.realpath(path.join(path.dirname(cli),"../.."));
+if(await fs.stat(path.join(packageRoot,"benchmarks/p3/verifier.mjs")).then(()=>true).catch(e=>{if(e.code==="ENOENT")return false;throw e;}))throw Error("An evaluated client must not see the verifier package");
+const tools=[packageRoot,path.dirname(process.env.MANA_P3_RTK)];
+const challenge=await probeIsolation(bin,(await prepare(mission,tail)).dir,tail,tools);
+if(!challenge.passed)throw Error("Treatment paths invalidate confinement");
+const profile=challenge.profile;
+function confined(dir,exe,args){return {bin,args:["sandbox","--include-managed-config","-C",dir,...profile,"-P","p3","--",exe,...args],env:controlEnv};}
+const dependencyCheck=await mavenTest(trial.dir,confined);
+if(!dependencyCheck.publicBusinessFailure||dependencyCheck.environmentFailure)throw Error("Public Maven test failed for an environmental reason");
+const login=spawnSync(bin,["login","status"],{env:controlEnv,encoding:"utf8",timeout:10000,windowsHide:true});
+if(login.status!==0||!/logged in using chatgpt/i.test(login.stdout+login.stderr))throw Error("ChatGPT login required");
+const account=await inspectAccount(bin),model=process.env.MANA_P3_MODEL,effort="medium";
+if(account.account!=="chatgpt"||account.creditsAvailable!==false||!account.models.some(m=>m.model===model&&m.efforts?.includes(effort)))throw Error("Included quota, model or effort not established");
+if(!account.windows.length||account.windows.some(w=>w.remainingPercent<35))throw Error("Insufficient verified quota reserve for qualification");
+const before=await fingerprint(tail),treatment=await activate(arm,trial,{cli}),events=[];
+let reserved=false,usage=null,finished=false,start=0;
+try{
+  const args=["exec","--ephemeral","--json","--ignore-user-config","-C",trial.dir,"-m",model,...profile,
+    "-c",'model_reasoning_effort="medium"',"-c",'features.memories=false',"-c",'agents.enabled=false'];
+  if(arm.startsWith("H")){
+    const mcp=confined(trial.dir,process.execPath,[cli,"mcp"]);
+    args.push("-c","mcp_servers.mana.command="+JSON.stringify(bin),"-c","mcp_servers.mana.args="+JSON.stringify(mcp.args));
+    for(const k of ["MANA_HOME","MANA_MCP_PROFILE","MANA_MCP_ROOT","MANA_CONTEXT_ID","MANA_P3_DISCOVERY"]){
+      if(treatment.env[k])args.push("-c","mcp_servers.mana.env."+k+"="+JSON.stringify(treatment.env[k]));
+    }
+  }
+  args.push(missions[mission].prompt);
+  await reserve(ledgerFile,id,process.env.MANA_PROVIDER_APPROVED_CELL,{allow:true,accountVerified:true,quotaSafe:true,isolated:true,improved,replaces:replacement?.id});
+  reserved=true;start=performance.now();
+  const child=spawn(bin,args,{cwd:trial.dir,env:treatment.env,stdio:["ignore","pipe","ignore"],windowsHide:true});
+  const exit=new Promise((resolve,reject)=>{child.on("error",reject);child.on("close",resolve);});exit.catch(()=>{});
+  const timer=setTimeout(()=>child.kill(),15*60*1000),lines=readline.createInterface({input:child.stdout});
+  let sum=0,bytes=0,interrupted=false,denied=false,invalid=false;
+  try{
+    for await(const line of lines){
+      bytes+=Buffer.byteLength(line);if(bytes>32*1024**2){interrupted=true;child.kill();break;}
+      let event;try{event=JSON.parse(line);}catch{invalid=true;continue;}
+      if(event.type==="turn.completed"){sum+=(event.usage?.input_tokens??0)+(event.usage?.output_tokens??0);
+        if(sum>=400000){interrupted=true;child.kill();}}
+      if(event.type==="turn.failed"||event.type==="error"){interrupted=true;if(/permission|denied/i.test(JSON.stringify(event)))denied=true;}
+      events.push(event);
+    }
+    const code=await exit;if(code!==0)interrupted=true;
+  }finally{clearTimeout(timer);lines.close();if(child.exitCode===null&&child.signalCode===null)child.kill();await exit.catch(()=>{});}
+  const metrics=await measure(events,trial.dir);usage=metrics.provider?.total??null;
+  if(invalid)metrics.reason="inconsistent-transcript";
+  if(metrics.provider&&(!metrics.provider.models.includes(model)||!metrics.provider.efforts.includes(effort)))metrics.reason??="served-configuration-unverified";
+  await treatment.close();finished=true;
+  const verification=await verify(trial,mission,tail,confined);
+  const cacheIntact=before.sha256===(await fingerprint(tail)).sha256;
+  const result=verdict(arm,{metrics,verification,available:true,activated:true,denied,interrupted,cacheIntact});
+  const {armEvidence}=await import("../arm-evidence.mjs");
+  const local=await armEvidence(arm==="N"?"A":arm==="R"?"B":"E",treatment.home);
+  const receipt={format:"mana.p3.v1",kind:"provider",id,arm,mission,requested:{model,effort},version:spawnSync(bin,["--version"],{encoding:"utf8",env:controlEnv}).stdout?.trim(),
+    revision:trial.revision,wallMs:performance.now()-start,metrics,result,quotaBefore:account.windows,
+    costs:{instructionTokens:treatment.instructionTokens,schemaTokens:treatment.schemaTokens,retrievalTokens:local.retrievalTokens??null,observations:local.observations?.length??null}};
+  await fs.writeFile(path.join(output,"provider-"+id+".json"),JSON.stringify(receipt,null,2),{flag:"wx",mode:0o600});
+  await settle(ledgerFile,id,{tokens:usage,valid:result.valid,reason:result.reason});reserved=false;
+  console.log(JSON.stringify({id,valid:result.valid,success:result.functionalSuccess,observed:result.observed,tokens:usage}));
+}finally{
+  try{if(!finished)await treatment.close();}finally{if(reserved)await settle(ledgerFile,id,{tokens:usage,valid:false,reason:"harness-failure"});}
+}
+
+/** A reservation needs a clean full receipt for this source revision and a complete five-arm rehearsal. */
+async function requireQualification(){
+  const base=path.join(repo,".mana-validation"),safe="safe.directory="+path.resolve(repo).replaceAll("\\","/");
+  const git=(...args)=>{const r=spawnSync("git",["-c",safe,"-C",repo,...args],{encoding:"utf8"});if(r.status!==0)throw Error("Git check failed");return r.stdout.trim();};
+  if(git("status","--porcelain"))throw Error("Qualification requires clean sources");
+  const head=git("rev-parse","HEAD");let full=false,dry=false;
+  for(const entry of await fs.readdir(base,{withFileTypes:true})){if(!entry.isDirectory()||!/^20/.test(entry.name))continue;
+    const r=await fs.readFile(path.join(base,entry.name,"report.json"),"utf8").then(JSON.parse).catch(()=>null);if(r?.profile==="full"&&r.status==="passed"&&r.head===head&&!r.dirty){full=true;break;}}
+  for(const f of await fs.readdir(output)){if(!/^dry-\d+\.json$/.test(f))continue;const r=JSON.parse(await fs.readFile(path.join(output,f),"utf8"));
+    if(r.kind==="synthetic"&&["N","R","H0","H1","H2"].every(a=>r.cells.some(c=>c.arm===a&&c.cacheIntact&&c.result.valid&&c.result.functionalSuccess===(c.mode!=="partial")))){dry=true;break;}}
+  if(!full||!dry)throw Error("Missing qualification receipts");
+}

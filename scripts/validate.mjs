@@ -88,7 +88,8 @@ try {
       node("typescript",[tsc,"-p","tsconfig.json",...buildFlags]);
       node("token-index",["scripts/build-token-index.mjs"]);
     },
-    unit(){compileTests();const files=fs.readdirSync("tests",{recursive:true}).filter(p=>p.endsWith(".test.ts")).sort().map(p=>path.join(testDir,"tests",p.replace(/\.ts$/,".js")));
+    unit(){
+      node("p3-contracts",["--test","benchmarks/p3/contracts.test.mjs"]);compileTests();const files=fs.readdirSync("tests",{recursive:true}).filter(p=>p.endsWith(".test.ts")).sort().map(p=>path.join(testDir,"tests",p.replace(/\.ts$/,".js")));
       if(!files.length)throw Error("No unit tests");node("unit",["--test",...files]);},
     fixtures(){compileTests();node("fixtures",[path.join(testDir,"benchmarks/run-fixtures.js")]);},
     rust(){diskBudget();node("native-policy",["benchmarks/native/export-policy.mjs",env.MANA_LAB_POLICY]);run("rust-version","rustc",["-vV"]);run("cargo-fmt","cargo",["fmt","--manifest-path","native/Cargo.toml","--all","--check"]);run("rust-build","cargo",["build",...nativeArgs]);},

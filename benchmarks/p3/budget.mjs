@@ -1,0 +1,57 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import {execFileSync} from "node:child_process";
+import {randomUUID} from "node:crypto";
+import {withFileLock} from "../../dist/core/locking/file-lock.js";
+import {repo} from "./storage.mjs";
+
+/** All linked worktrees spend the same twelve slots. */
+export function providerLedger(){
+  const common=execFileSync("git",["-c","safe.directory="+path.resolve(repo).replaceAll("\\","/"),"-C",repo,"rev-parse","--path-format=absolute","--git-common-dir"],{encoding:"utf8"}).trim();
+  return path.join(path.dirname(common),".mana-validation/p3/provider-ledger.json");
+}
+export const matrix=[
+  ["A1","N"],["A2","R"],["A3","H0"],["B1","H0"],["B2","R"],["B3","N"],
+  ["Q1","H0"],["Q2","HX"],["Q3","HX"],["Q4","H0"],["S1","reserve"],["S2","reserve"]
+].map(([id,arm],i)=>({id,arm,mission:i<6?"allocation":i<10?"inbound":null}));
+const limit=12,alert=400000,total=4000000;
+async function edit(file,update){
+  return withFileLock(file+".lock",async()=>{
+    let log;try{log=JSON.parse(await fs.readFile(file,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;log={version:1,launches:[]};}
+    if(log.version!==1||!Array.isArray(log.launches)||new Set(log.launches.map(x=>x.id)).size!==log.launches.length)throw Error("Invalid budget ledger");
+    const result=update(log);const tmp=file+"."+randomUUID()+".tmp";
+    await fs.writeFile(tmp,JSON.stringify(log,null,2)+"\n",{flag:"wx",mode:0o600});await fs.rename(tmp,file);return result;
+  });
+}
+
+/** Reserve once, under a lock, before spawning. A crash or spawn failure still consumes the slot. */
+export async function reserve(file,id,approval,controls){
+  if(approval!==id||!matrix.some(m=>m.id===id)||controls.allow!==true)throw Error("Cell is not authorised");
+  return edit(file,log=>{
+    const rows=log.launches,entry=matrix.find(m=>m.id===id);
+    if(rows.length>=limit||rows.some(r=>r.id===id||r.state==="reserved"))throw Error("Slot spent or unresolved reservation");
+    if(!controls.accountVerified||!controls.isolated||!controls.quotaSafe)throw Error("Preflight failed");
+    if(rows.reduce((s,r)=>s+(r.tokens??alert),0)+alert>total)throw Error("Insufficient token envelope");
+    let arm=entry.arm,mission=entry.mission,replaces=null;
+    if(arm==="reserve"){
+      const failed=rows.find(r=>r.id===controls.replaces&&r.valid===false&&r.reason==="harness-failure");
+      if(!failed||rows.some(r=>r.replaces===failed.id))throw Error("Reserve requires a unique invalid harness cell");
+      arm=failed.arm;mission=failed.mission;replaces=failed.id;
+    }else{
+      const prior=matrix.slice(0,matrix.indexOf(entry));
+      if(prior.some(p=>!rows.some(r=>(r.id===p.id||r.replaces===p.id)&&r.state==="finished"&&r.valid===true)))throw Error("Missing comparable preceding cell");
+      if(id[0]==="Q"&&!["H1","H2"].includes(controls.improved))throw Error("Document a selected experimental variant first");
+      if(arm==="HX")arm=controls.improved;
+      if(id[0]==="Q"&&rows.some(r=>r.id.startsWith("Q")&&r.improved!==controls.improved))throw Error("Adoption variant changed");
+    }
+    const row={id,arm,mission,replaces,improved:id[0]==="Q"?controls.improved:null,state:"reserved",pid:process.pid,at:new Date().toISOString()};
+    rows.push(row);return row;
+  });
+}
+export async function settle(file,id,data){
+  if(data.tokens!==null&&(!Number.isSafeInteger(data.tokens)||data.tokens<0))throw Error("Invalid token count");
+  return edit(file,log=>{
+    const row=log.launches.find(r=>r.id===id&&r.state==="reserved");if(!row)throw Error("No pending reservation");
+    Object.assign(row,{state:"finished",tokens:data.tokens,valid:data.valid===true,reason:data.reason??null,finished:new Date().toISOString()});
+  });
+}

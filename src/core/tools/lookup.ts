@@ -19,7 +19,10 @@ export async function lookup(kind:"graph"|"skill"|"catalog"|"evidence",query:str
     }
     const {workspaceGraph}=await import("../graph/index.js");
     const {missionGraph}=await import("../graph/map.js");
-    payload=await missionGraph(await workspaceGraph(root,store.getHome()),query,6);
+    const matches=await missionGraph(await workspaceGraph(root,store.getHome()),query,6);
+    payload=process.env.MANA_P3_DISCOVERY==="contextual" && matches.totalMatches>1
+      ? {...matches,readNext:"For source passages, use this graph lookup with select: followed by the task."}
+      : matches;
   }else if(kind==="skill"){
     const {findSkills}=await import("./skills.js");
     payload=query.startsWith("discover:")?await (await import("./local-skills.js")).discoverSkills(root,query.slice(9).trim()):findSkills(query);
