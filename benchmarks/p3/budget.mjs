@@ -18,7 +18,7 @@ const limit=12,alert=400000,total=4000000;
 async function edit(file,update){
   return withFileLock(file+".lock",async()=>{
     let log;try{log=JSON.parse(await fs.readFile(file,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;log={version:1,launches:[]};}
-    if(log.version!==1||!Array.isArray(log.launches)||new Set(log.launches.map(x=>x.id)).size!==log.launches.length)throw Error("Invalid budget ledger");
+    if(log.version!==1||!Array.isArray(log.launches)||new Set(log.launches.map(x=>(x.client??"codex")+":"+x.id)).size!==log.launches.length)throw Error("Invalid budget ledger");
     const result=update(log);const tmp=file+"."+randomUUID()+".tmp";
     await fs.writeFile(tmp,JSON.stringify(log,null,2)+"\n",{flag:"wx",mode:0o600});await fs.rename(tmp,file);return result;
   });
@@ -28,10 +28,12 @@ async function edit(file,update){
 export async function reserve(file,id,approval,controls){
   if(approval!==id||!matrix.some(m=>m.id===id)||controls.allow!==true)throw Error("Cell is not authorised");
   return edit(file,log=>{
-    const rows=log.launches,entry=matrix.find(m=>m.id===id);
-    if(rows.length>=limit||rows.some(r=>r.id===id||r.state==="reserved"))throw Error("Slot spent or unresolved reservation");
-    if(!controls.accountVerified||!controls.isolated||!controls.quotaSafe)throw Error("Preflight failed");
-    if(rows.reduce((s,r)=>s+(r.tokens??alert),0)+alert>total)throw Error("Insufficient token envelope");
+    const client=controls.client??"codex",audited=controls.protocol==="post-access-v1",entry=matrix.find(m=>m.id===id);
+    if(!["claude","codex"].includes(client)||client==="claude"&&!/^[AB][123]$/.test(id))throw Error("Unauthorised client or slot");
+    const rows=log.launches.filter(r=>(r.client??"codex")===client);
+    if(rows.length>=(client==="claude"?6:limit)||rows.some(r=>r.id===id)||log.launches.some(r=>r.state==="reserved"))throw Error("Slot spent or unresolved reservation");
+    if(!controls.accountVerified||!(controls.isolated||audited&&controls.auditReady===true)||!controls.quotaSafe)throw Error("Preflight failed");
+    if(log.launches.reduce((s,r)=>s+(r.tokens??alert),0)+alert>total)throw Error("Insufficient token envelope");
     let arm=entry.arm,mission=entry.mission,replaces=null;
     if(arm==="reserve"){
       const failed=rows.find(r=>r.id===controls.replaces&&r.valid===false&&r.reason==="harness-failure");
@@ -39,19 +41,20 @@ export async function reserve(file,id,approval,controls){
       arm=failed.arm;mission=failed.mission;replaces=failed.id;
     }else{
       const prior=matrix.slice(0,matrix.indexOf(entry));
-      if(prior.some(p=>!rows.some(r=>(r.id===p.id||r.replaces===p.id)&&r.state==="finished"&&r.valid===true)))throw Error("Missing comparable preceding cell");
+      const pilot=audited&&id.startsWith("A");
+      if(prior.some(p=>!rows.some(r=>(r.id===p.id||r.replaces===p.id)&&r.state==="finished"&&(pilot?r.protocol===controls.protocol:r.valid===true))))throw Error("Missing comparable preceding cell");
       if(id[0]==="Q"&&!["H1","H2"].includes(controls.improved))throw Error("Document a selected experimental variant first");
       if(arm==="HX")arm=controls.improved;
       if(id[0]==="Q"&&rows.some(r=>r.id.startsWith("Q")&&r.improved!==controls.improved))throw Error("Adoption variant changed");
     }
-    const row={id,arm,mission,replaces,improved:id[0]==="Q"?controls.improved:null,state:"reserved",pid:process.pid,at:new Date().toISOString()};
-    rows.push(row);return row;
+    const row={id,client,protocol:controls.protocol??"isolation",arm,mission,replaces,improved:id[0]==="Q"?controls.improved:null,state:"reserved",pid:process.pid,at:new Date().toISOString()};
+    log.launches.push(row);return row;
   });
 }
 export async function settle(file,id,data){
   if(data.tokens!==null&&(!Number.isSafeInteger(data.tokens)||data.tokens<0))throw Error("Invalid token count");
   return edit(file,log=>{
-    const row=log.launches.find(r=>r.id===id&&r.state==="reserved");if(!row)throw Error("No pending reservation");
+    const row=log.launches.find(r=>(r.client??"codex")===(data.client??"codex")&&r.id===id&&r.state==="reserved");if(!row)throw Error("No pending reservation");
     Object.assign(row,{state:"finished",tokens:data.tokens,valid:data.valid===true,reason:data.reason??null,finished:new Date().toISOString()});
   });
 }

@@ -54,8 +54,9 @@ export async function activate(arm,trial,options={}){
       const c=await connect();const result=await c.callTool({name:"mana_lookup",arguments:{kind,query}});
       if(result.isError||typeof result.content?.[0]?.text!=="string")throw Error("Lookup unavailable ("+kind+"): "+String(result.content?.[0]?.text??"").slice(-500));return result.content[0].text;
     },
-    async close(){
+    async close({retain=false}={}){
       if(mcp)await mcp.close();
+      if(retain)return; // Keep project-local evidence in this single-use fixture.
       for(const [name,text] of privateFiles){
         const f=path.join(trial.dir,name);if(sha(await fs.readFile(f))!==sha(text))throw Error("Treatment instructions modified");
         await fs.unlink(f);

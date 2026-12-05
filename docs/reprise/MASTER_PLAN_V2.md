@@ -449,6 +449,10 @@ Les paliers Retrieval, Skills & Tools, Runtime, Context, Memory & Bridge, Codec 
 
 Les missions Spring, la matrice appariée, les seuils de budget et les recettes locales sont décrits dans [la qualification P3](P3_READINESS.md). Les cinq traitements à blanc sont vérifiés. La première cellule réelle dépend de la confidentialité du vérificateur dans le sandbox. P4 peut avancer sur le terminal et le paquet Windows depuis ce jalon local.
 
+## OpenJarvis
+
+OJ0 et OJ1 ajoutent la provenance sélective et la qualification des cellules au banc P3. OJ2 à OJ7 restent dans la feuille de route, en attente d’une comparaison fournisseur exploitable. [Intégration et résultats](OPENJARVIS_INTEGRATION_OJ0_OJ1.md)
+
 ## Alpha terminal P4
 
 La navigation, les sources de données et la mise à jour réversible de l’alpha Windows sont décrites dans [Terminal et distribution](TERMINAL_P4.md). La campagne P3 reste subordonnée à son propre contrôle de confinement.

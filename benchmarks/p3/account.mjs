@@ -4,7 +4,7 @@ import readline from "node:readline";
 import {pathToFileURL} from "node:url";
 import path from "node:path";
 import {clientEnv} from "./env.mjs";
-export async function inspectAccount(bin){
+export async function inspectAccount(bin,threadId){
   const child=spawn(bin,["app-server","--listen","stdio://"],{windowsHide:true,stdio:["pipe","pipe","ignore"],env:clientEnv()});
   const waiters=new Map();let seq=0;
   const lines=readline.createInterface({input:child.stdout});
@@ -16,6 +16,12 @@ export async function inspectAccount(bin){
   try{
     await request("initialize",{clientInfo:{name:"mana-readiness",version:"1"},capabilities:{experimentalApi:true}});
     child.stdin.write(JSON.stringify({method:"initialized"})+"\n");
+    if(threadId!==undefined){
+      if(typeof threadId!=="string"||!/^[-0-9a-f]{36}$/i.test(threadId))throw Error("Invalid cell thread");
+      const {thread}=await request("thread/read",{threadId,includeTurns:false});
+      if(thread?.id!==threadId||typeof thread.path!=="string")throw Error("No bound rollout");
+      return thread.path;
+    }
     const account=await request("account/read",{refreshToken:false});
     const limits=await request("account/rateLimits/read",{}),models=await request("model/list",{limit:100});
     const v=limits.rateLimits;

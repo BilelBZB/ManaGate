@@ -13,7 +13,7 @@ function identity(file,cwd){
   return createHash("sha256").update(os===path.win32?p.toLowerCase():p).digest("hex");
 }
 /** Tokenize for measurement only. Retain active separators; quoted pipes and semicolons are data. */
-function tokenize(command,ps){
+export function tokenize(command,ps){
   const segments=[];let args=[],word="",open="",started=false,uncertain=false;
   const emit=()=>{if(started)args.push(word);word="";started=false;};
   const segment=sep=>{emit();if(args.length)segments.push({args,sep,uncertain});args=[];uncertain=false;};

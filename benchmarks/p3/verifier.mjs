@@ -107,7 +107,8 @@ export async function mavenTest(dir,contain){
   }
   return {exit:run.status,public:reports.PublicContractTest,independent:reports.IndependentContractTest,
     publicBusinessFailure:/P3_PUBLIC_(allocation|inbound|freight|downtime)/.test(text) && /AssertionFailedError/.test(text),hiddenBusinessFailure:/IndependentContractTest\.contract/.test(text)&&/AssertionError/.test(text),logSha:sha(text),
-    environmentFailure:run.error?.code??(/Non-resolvable|could not be resolved|PluginResolutionException/i.test(text)?"dependencies":null)};
+    environmentFailure:run.error?.code??(/Fatal Error: Cannot close compiler resources/i.test(text)?"javac-resource-close":
+      /Non-resolvable|could not be resolved|PluginResolutionException/i.test(text)?"dependencies":null)};
 }
 export async function verify(trial,key,tail,contain){
   const submitted=await snapshot(trial.dir);
