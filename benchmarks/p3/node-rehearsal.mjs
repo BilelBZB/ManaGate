@@ -26,11 +26,13 @@ async function exportFixture(dir){
   for(const [name,text] of files)await fs.writeFile(path.join(dir,name),text,{flag:"wx"});
 }
 async function checkTests(dir,tests){
+  await outsideProfile(dir);
+  await snapshot(dir); // Only physical fixture files may use the literal ESM paths below.
   const tmp=path.join(dir,".tmp"),cache=path.join(tmp,"npm-cache");
   await fs.mkdir(cache,{recursive:true});await fs.mkdir(path.join(tmp,"home"),{recursive:true});
   const env=clientEnv({TEMP:tmp,TMP:tmp,npm_config_cache:cache,npm_config_offline:"true",PATH:[path.dirname(node),path.join(process.env.SystemRoot,"System32")].join(path.delimiter)});
   delete env.JAVA_HOME;
-  const cmd=confinedBuild(command,dir,node,["--test","--test-reporter=tap",...tests],env);
+  const cmd=confinedBuild(command,dir,node,["--preserve-symlinks","--preserve-symlinks-main","--test","--test-reporter=tap",...tests],env);
   const r=spawnSync(cmd.bin,cmd.args,{cwd:dir,env:cmd.env,encoding:"utf8",timeout:30000,windowsHide:true});
   const output=r.stdout??"",n=tests.length;
   if(r.error||!new RegExp("^# tests "+n+"\\s*$","m").test(output)||!/^# skipped 0\s*$/m.test(output)||

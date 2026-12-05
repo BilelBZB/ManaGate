@@ -55,6 +55,8 @@ La connexion ChatGPT de Codex et la connexion Pro de Claude Code ont été obser
 
 ### Diagnostic Maven du pilote Windows
 
+La tentative ultérieure avec le JDK hors profil atteint l’assertion publique. Le point bloquant du pilote est désormais le confinement du correcteur. [Qualification Maven et mission Node pour revue](P3_JDK_ET_REVUE_NODE.md)
+
 La reproduction hors fournisseur utilise la fixture publique `freight`, Maven hors ligne et le même profil Codex que le pilote. Les quatre exécutions ci-dessous échouent pendant la fermeture des ressources de javac, avant Surefire.
 
 | Essai | Résultat observé |

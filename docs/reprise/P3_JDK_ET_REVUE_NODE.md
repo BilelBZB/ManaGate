@@ -17,6 +17,8 @@ node benchmarks/p3/dry.mjs
 
 ## Correcteur et décision fournisseur
 
+Sur l’installation provisionnée, le premier préfixe refusé par `Path.toRealPath()` est `C:\ManaGate-P3\tools`. Le fichier `ct.sym` reste directement lisible. Dans la copie sous `C:\ManaGate-Cells\tools\jdk`, la sonde vérifie le chemin physique de l’exécutable et de l’archive, puis monte et ferme celle-ci.
+
 Le correcteur demande le profil Codex avec réseau désactivé, un seul espace de travail inscriptible et les outils de compilation en lecture seule. La sonde tente de lire et d’ouvrir en écriture un témoin dans un dossier frère, d’ouvrir en écriture un fichier de la chaîne de compilation et de joindre un serveur éphémère sur la boucle locale après un contrôle positif depuis l’hôte.
 
 Sur le poste testé, le fichier frère est lisible et la connexion TCP locale aboutit. Les écritures témoins sont refusées. Ce résultat suffit à suspendre le pilote avant réservation. La connectivité Internet n’a pas été testée. Une erreur ou une preuve incomplète produit également `HARNESS_ERROR`. La sonde est répétée dans le dossier du correcteur avant toute exécution de soumission. Le contrôle a posteriori des journaux de l’agent reste expérimental. L’absence d’accès détecté ne prouve pas l’isolation.
@@ -28,3 +30,5 @@ La mission publique `benchmarks/p3/fixtures/occupancy` demande de produire un ra
 La commande `node benchmarks/p3/node-rehearsal.mjs` accepte uniquement les cas synthétiques prédéfinis sur un commit propre. Elle reconstruit un projet de correction neuf, vérifie le manifeste public et les deux fichiers modifiables, puis lance les tests publics et indépendants avec le Node provisionné. Le cache npm et le temporaire sont propres à chaque dossier. Aucun paquet npm n’est nécessaire. Les cinq cas couvrent la base en échec métier, le correctif partiel, la référence complète, la modification du test public et une modification inconnue. Les deux derniers sont refusés avant exécution du code proposé. Le reçu privé `node-dry-*.json` contient le SHA et les verdicts.
 
 Revue attendue dans l’ordre ChatGPT puis Claude. Vérifier la représentativité de la mission, le périmètre des modifications, le scellement de l’oracle et les verdicts de la répétition. La mission reste absente de la matrice fournisseur. Le confinement du correcteur reste une condition préalable pour mesurer une soumission réelle, y compris en Node.
+
+Pour les fichiers de test Node, le banc vérifie que le répertoire et les fichiers sont physiques et utilise `--preserve-symlinks` et `--preserve-symlinks-main`. Dans le dossier privé, le chargement ESM ordinaire tentait un `lstat` sur un répertoire parent inaccessible. Le reçu incomplet de ce premier essai est conservé. Les options de résolution n’accordent aucun droit supplémentaire.
