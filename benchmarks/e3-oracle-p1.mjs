@@ -79,6 +79,23 @@ export async function replay(surface,scenario,experiment){
         }
       }
       for(const id of new Set(refs)){
+        if(experiment?.grouped && scenario==="B" && !isMcp){
+          const missing=required.filter(f=>!has([text,...extras].join("\n"),f)&&!cache.has(id+"/"+f.needle));
+          const requested=missing.map(f=>[locations.get(kind+"/"+f.needle),f]).sort((a,b)=>a[0]-b[0]);
+          if(requested.length>1&&requested.every(([line],i)=>line>0&&(!i||requested[i-1][0]<line))){
+            const spec=requested.map(([line])=>line).join(",");
+            const args=["recall",id,"--ranges","stdout",spec];
+            const reply=command(process.execPath,[program,...args],dir,environment),bundle=JSON.parse(reply);
+            for(const [index,[line,f]] of requested.entries()){
+              assert.equal(bundle.ranges[index][0],line);
+              assert.ok(has(bundle.ranges[index][1],f));
+              cache.set(id+"/"+f.needle,bundle.ranges[index][1]);
+            }
+            const tokens=await countTokens(reply);
+            calls.push({target:id,tokens,payload:await countTokens(JSON.stringify(bundle))});
+            recallRequests+=await countTokens("mana "+args.join(" "));recallResponses+=tokens;
+          }
+        }
         for(const fact of required){
           if(scenario==="A" || (scenario==="B" && has([text,...extras].join("\n"),fact)))continue;
           const key=id+"/"+(scenario==="C"?"all":fact.needle);

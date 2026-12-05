@@ -1,10 +1,10 @@
 import {countTokens} from "../../dist/core/metrics/tokenizer.js";
-import {readLineWindow} from "../../dist/core/retrieval/lines.js";
+import {readLineRanges,readLineWindow} from "../../dist/core/retrieval/lines.js";
 import {showReduced} from "../../dist/core/retrieval/reduced.js";
 import {readCombined} from "../../dist/core/retrieval/verified-raw.js";
 
 /** Resolve only omitted evidence through existing retrieval entry points, once per target/range per generation. */
-export async function recalls(scenario,r,e,session,store,cache){
+export async function recalls(scenario,r,e,session,store,cache,grouped=false){
   const bodies=[],requests=[],responses=[],kinds=[];
   async function get(id,range,raw=false){
     kinds.push(raw?"raw":id===e.id?"canonical-self":"canonical-dependency");
@@ -60,6 +60,25 @@ export async function recalls(scenario,r,e,session,store,cache){
       const k=id+"/"+raw,b=groups.get(k)??{id,raw,lines:new Set()};b.lines.add(n);groups.set(k,b);
     }
     for(const {id,raw,lines} of groups.values()){
+      const sorted=[...lines].sort((a,b)=>a-b);
+      if(grouped && raw && sorted.length>=2 && sorted.length<=200){
+        const groups=[];
+        for(const n of sorted){const prev=groups.at(-1);if(prev&&prev[1]+1===n)prev[1]=n;else groups.push([n,n]);}
+        const ready=groups.every(r=>!cache.has([id,r.join("-"),true].join("/")));
+        const spec=groups.map(([a,b])=>a===b?String(a):a+"-"+b).join(",");
+        // Conservative byte admission from recorded RAW lengths; all evidence still comes from the real retrieval API.
+        if(ready&&groups.length>1&&groups.length<=32&&spec.length<=500&&id===e.id&&
+          Buffer.byteLength(e.body)<=16384){
+          const bundle=await readLineRanges(store,session,id,"stdout",spec);
+          kinds.push("raw-group");
+          requests.push(await countTokens("mana recall "+id+" --ranges stdout "+spec));
+          responses.push(await countTokens(JSON.stringify(bundle)));
+          for(const [i,[,text]] of bundle.ranges.entries()){
+            cache.set([id,groups[i].join("-"),true].join("/"),text);bodies.push(text);
+          }
+          continue;
+        }
+      }
       let start=0,end=0;
       for(const n of [...lines].sort((a,b)=>a-b)){
         if(start && (end+1!==n||n-start>=200)){await get(id,[start,end],raw);start=0;}

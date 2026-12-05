@@ -34,3 +34,36 @@ export async function readLineWindow(store:ResultStore,session:string,id:string,
   await store.recordRetrieval(session,resolved,"page","cli",JSON.stringify(result),undefined,{kind:"raw",stream,ranges:body.length?[[start-1,Math.min(start+count-1,line)]]:[]});
   return result;
 }
+
+/** Retrieve disjoint one-based inclusive ranges in a single verified scan and one attributed ledger event. */
+export async function readLineRanges(store:ResultStore,session:string,id:string,stream:"stdout"|"stderr",spec:string){
+  if(spec.length>500||!/^\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$/.test(spec))throw Error("Expected comma-separated line ranges");
+  const ranges=spec.split(",").map(token=>{
+    const [a,b]=token.split("-").map(Number);return {first:a!,last:b??a!,parts:[] as Buffer[],seen:0};
+  });
+  let last=0,count=0;
+  for(const r of ranges){
+    if(!Number.isSafeInteger(r.first)||!Number.isSafeInteger(r.last)||r.first<=last||r.last<r.first)throw Error("Expected ordered disjoint positive ranges");
+    last=r.last;count+=r.last-r.first+1;
+  }
+  if(ranges.length>32||count>200)throw Error("Grouped recall exceeds 32 ranges or 200 lines");
+  const resolved=await store.resolveResultId(session,id);
+  if(!(await store.readReduced(session,resolved))?.delivery?.rawSha256)throw Error("Grouped recall requires verified RAW evidence");
+  let row=1,cursor=0,bytes=0;
+  await visitRaw(store,session,resolved,(_,chunk)=>{
+    for(let i=0;i<chunk.length&&cursor<ranges.length;){
+      const newline=chunk.indexOf(10,i),end=newline<0?chunk.length:newline+1,r=ranges[cursor]!;
+      if(row>=r.first){
+        bytes+=end-i;if(bytes>16384)throw Error("Grouped recall exceeds 16 KiB; request a smaller window");
+        r.parts.push(chunk.subarray(i,end));r.seen=row;
+      }
+      if(newline>=0){row++;if(row>r.last)cursor++;}
+      i=end;
+    }
+  },stream);
+  if(ranges.some(r=>r.seen!==r.last))throw Error("Requested range exceeds available lines");
+  const output={stream,ranges:ranges.map(r=>[r.first,Buffer.concat(r.parts).toString("utf8")] as const)};
+  await store.recordRetrieval(session,resolved,"page","cli",JSON.stringify(output),undefined,
+    {kind:"raw",stream,ranges:ranges.map(r=>[r.first-1,r.last])});
+  return output;
+}

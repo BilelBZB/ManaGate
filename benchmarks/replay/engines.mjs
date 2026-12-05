@@ -35,7 +35,7 @@ export async function materialize(s,root){
 }
 
 /** Run ordered observations under one generation-aware consumer and one project-scoped engine book. */
-export async function simulate(s,{root,source,project,arm,scenario,trained=false,onObservation,projectUnit,measure}){
+export async function simulate(s,{root,source,project,arm,scenario,trained=false,onObservation,projectUnit,measure,grouped=false}){
   const session=trained?"TRAINED":"COLD",home=path.join(root,arm,scenario);
   const store=new ReplayStore(home,source),ledger=new SessionStateStore(home),cache=new Map(),t=armTotals(),times=[];
   process.env.MANA_CONTEXT_MODE=arm==="M"?"minimal":"adaptive";
@@ -69,7 +69,7 @@ export async function simulate(s,{root,source,project,arm,scenario,trained=false
         mode=r.delivery.mode;
         const decision=r.delivery.engine;
         if(decision){t.estimatedNet+=decision.estimatedNet;t.explorations+=Number(decision.exploring);}
-        const recall=await recalls(scenario,r,e,session,store,cache);
+        const recall=await recalls(scenario,r,e,session,store,cache,grouped);
         rendered.push(r.text);modes.push(mode);extra.push(...recall.bodies);
         request+=recall.requests.reduce((a,b)=>a+b,0);response+=recall.responses.reduce((a,b)=>a+b,0);
         if(measure)units.push({text:r.text,extra:recall.bodies,request:recall.requests.reduce((a,b)=>a+b,0),response:recall.responses.reduce((a,b)=>a+b,0)});

@@ -279,6 +279,10 @@ async function main(): Promise<void> {
       process.stdout.write(await previewEvidence(store,sessionId,id,offset,Number(budget)));
     }
     else if(stream==="--grep" && rest[2]) console.log(await grepResult(sessionId,id,rest[2],200,store,"cli"));
+    else if(stream==="--ranges" && (offset==="stdout"||offset==="stderr") && rest.length===4){
+      const {readLineRanges}=await import("../core/retrieval/lines.js");
+      console.log(JSON.stringify(await readLineRanges(store,sessionId,id,offset,budget)));
+    }
     else if(stream==="--lines" && (offset==="stdout"||offset==="stderr") && rest.length===5){
       const {readLineWindow}=await import("../core/retrieval/lines.js");
       console.log(JSON.stringify(await readLineWindow(store,sessionId,id,offset,Number(budget),Number(rest[4]))));
