@@ -54,6 +54,7 @@
     "references/upstream/notices/**",
     "references/upstream/snapshots/public-apis/README.md",
     "references/upstream/snapshots/ecc/skills/**/SKILL.md",
+    "references/upstream/snapshots/ecc/scripts/lib/context-retrieval.cjs",
     "references/upstream/snapshots/anthropic-skills/skills/webapp-testing/SKILL.md",
     "references/upstream/snapshots/claude-plugins/plugins/code-review/commands/code-review.md",
     "references/upstream/snapshots/**/LICENSE*",

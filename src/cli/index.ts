@@ -119,6 +119,11 @@ async function main(): Promise<void> {
   }
   if (subcommand === "skills") {
     const {findSkills,readSkill} = await import("../core/tools/skills.js");
+    if(rest[0]==="discover"||rest[0]==="open-local"){
+      const {discoverSkills,openSkill}=await import("../core/tools/local-skills.js");
+      const text=rest[0]==="discover"?JSON.stringify(await discoverSkills(cwd,rest.slice(1).join(" "))):await openSkill(cwd,rest[1]??"",rest[2]??"");
+      await emitContext(text+"\n","skill",cwd);return;
+    }
     if (rest[0] === "search") await emitContext(JSON.stringify(findSkills(rest.slice(1).join(" ")))+"\n","skill",cwd);
     else if (rest[0] === "show" && rest[1]) await emitContext(await readSkill(rest[1]),"skill",cwd);
     else usage();

@@ -22,7 +22,7 @@ export async function lookup(kind:"graph"|"skill"|"catalog"|"evidence",query:str
     payload=await missionGraph(await workspaceGraph(root,store.getHome()),query,6);
   }else if(kind==="skill"){
     const {findSkills}=await import("./skills.js");
-    payload=findSkills(query);
+    payload=query.startsWith("discover:")?await (await import("./local-skills.js")).discoverSkills(root,query.slice(9).trim()):findSkills(query);
   }else{
     const {parseCatalog,searchCatalog}=await import("./catalog.js");
     const {readFile}=await import("node:fs/promises");
