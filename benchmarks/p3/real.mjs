@@ -6,11 +6,12 @@ import readline from "node:readline";
 import {randomUUID} from "node:crypto";
 import {repo,fingerprint} from "./storage.mjs";
 import {prepare,verify,mavenTest} from "./verifier.mjs";
-import {missions} from "./missions.mjs";
 import {activate} from "./treatment.mjs";
 import {providerLedger,matrix,reserve,settle} from "./budget.mjs";
 import {measure,verdict} from "./metrics.mjs";
 import {probeIsolation} from "./isolation.mjs";
+import {isSealed,publicInputs} from "./sealed.mjs";
+import {qualifiesRehearsal} from "./rehearsal-plan.mjs";
 import {inspectAccount} from "./account.mjs";
 import {clientEnv} from "./env.mjs";
 
@@ -22,11 +23,17 @@ const old=await fs.readFile(ledgerFile,"utf8").then(JSON.parse).catch(e=>{if(e.c
 const replacement=slot.arm==="reserve"?old.launches.find(r=>r.id===process.env.MANA_P3_REPLACES&&r.reason==="harness-failure"&&!r.valid):null;
 const mission=slot.mission??replacement?.mission,improved=process.env.MANA_P3_IMPROVED;
 const arm=slot.arm==="reserve"?replacement?.arm:slot.arm==="HX"?improved:slot.arm;
+if(!isSealed(mission))throw Error("Public historical missions are retired from provider trials");
+// This combined launcher shares its OS identity with the evaluated client. The private
+// rehearsal and Git history are readable to that identity even with a workspace write sandbox.
+if(await fs.lstat(path.join(repo,".git")).then(()=>true).catch(e=>{if(e.code==="ENOENT")return false;throw e;})){
+  throw Error("Provider blocked: separate cell identity and isolated post-cell grader required");
+}
+await requireQualification();
 const trial=await prepare(mission,tail);
 const iso=await probeIsolation(bin,trial.dir,tail);
 await fs.writeFile(path.join(output,"preflight-"+id+"-"+randomUUID()+".json"),JSON.stringify({passed:iso.passed,checks:iso.checks,exit:iso.exit}));
 if(!iso.passed)throw Error("Cell blocked before reservation: external private sentinels must be unreadable");
-await requireQualification();
 const cli=process.env.MANA_P3_INSTALLED_CLI;
 if(!cli||!path.isAbsolute(cli))throw Error("Supply the qualified extracted CLI");
 const packageRoot=await fs.realpath(path.join(path.dirname(cli),"../.."));
@@ -61,7 +68,7 @@ try{
   if(reviewed.status!==0)throw Error("Could not verify cell MCP exposure");
   const servers=JSON.parse(reviewed.stdout).filter(s=>s.enabled!==false).map(s=>s.name);
   if(JSON.stringify(servers)!==JSON.stringify(arm.startsWith("H")?["mana"]:[]))throw Error("Unexpected active MCP servers");
-  args.push(missions[mission].prompt);
+  args.push((await publicInputs(mission))["MISSION.md"]);
   await reserve(ledgerFile,id,process.env.MANA_PROVIDER_APPROVED_CELL,{allow:true,accountVerified:true,quotaSafe:true,isolated:true,improved,replaces:replacement?.id});
   reserved=true;start=performance.now();
   const child=spawn(bin,args,{cwd:trial.dir,env:treatment.env,stdio:["ignore","pipe","ignore"],windowsHide:true});
@@ -107,6 +114,6 @@ async function requireQualification(){
   for(const entry of await fs.readdir(base,{withFileTypes:true})){if(!entry.isDirectory()||!/^20/.test(entry.name))continue;
     const r=await fs.readFile(path.join(base,entry.name,"report.json"),"utf8").then(JSON.parse).catch(()=>null);if(r?.profile==="full"&&r.status==="passed"&&r.head===head&&!r.dirty){full=true;break;}}
   for(const f of await fs.readdir(output)){if(!/^dry-\d+\.json$/.test(f))continue;const r=JSON.parse(await fs.readFile(path.join(output,f),"utf8"));
-    if(r.kind==="synthetic"&&r.head===head&&r.dirty===false&&r.complete===true&&["N","R","H0","H1","H2"].every(a=>r.cells.some(c=>c.arm===a&&c.cacheIntact&&c.result.valid&&c.result.functionalSuccess===(c.mode!=="partial")))){dry=true;break;}}
+    if(qualifiesRehearsal(r,head)){dry=true;break;}}
   if(!full||!dry)throw Error("Missing qualification receipts");
 }

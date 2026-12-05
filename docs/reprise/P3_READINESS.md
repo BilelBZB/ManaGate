@@ -1,12 +1,16 @@
 # Qualification réelle des agents
 
+## Revue et missions de remplacement
+
+La matrice réelle utilise désormais `freight` et `downtime`. Le dossier [Isolation des cellules](P3_ISOLATION.md) décrit les deux missions de remplacement, les contrôles métier, le coffre privé, les deux options d’environnement et les conditions de réouverture. Le lanceur sur le checkout de l’orchestrateur refuse une cellule avant réservation. Les résultats historiques ci-dessous documentent les répétitions précédentes.
+
 ## Décision sur ce poste
 
 Le banc a exécuté cinq cellules déterministes et vérifié deux missions Spring hors ligne. La campagne fournisseur est suspendue avant la première réservation. Avec le profil de lecture restreint de Codex Windows, le processus a pu lire les deux sentinelles synthétiques externes, dont une placée à côté du vérificateur. Le processus pouvait écrire dans la cellule et lire le cache Maven. L'ouverture du fichier Maven en écriture a été refusée. Une seconde sonde avec refus à la racine a reproduit la lecture externe. Pour lancer la campagne, il faut un environnement où cette même sonde échoue à lire les deux sentinelles et réussit les contrôles positifs. Le lancement réel refait ces contrôles.
 
 Aucun échantillon de consommation fournisseur, d’adoption spontanée ou d’économie globale n’est disponible pour P3. La campagne Claude supplémentaire reste disponible sur le papier. La matrice appariée utilise un seul client. Les options de découverte restent expérimentales.
 
-## Missions et indépendance
+## Missions historiques retirées de la campagne réelle
 
 | Mission | Travail demandé | Vérification indépendante |
 |---|---|---|
@@ -45,7 +49,8 @@ $env:MANA_P3_RTK = (Resolve-Path '../ManaGate/.tmp-dist/rtk-benchmark/bin/rtk.ex
 $env:MANA_P3_RTK_SOURCE = (Resolve-Path '../ManaGate/.mana-upstream-cache/rtk').Path
 $env:MANA_P3_CODEX = (Get-Command codex.exe).Source
 $env:PATH = "$env:MANA_P3_MAVEN/bin;$env:JAVA_HOME/bin;$env:PATH"
-node --test benchmarks/p3/contracts.test.mjs
+$env:MANA_P3_ORACLE_DIR = (Resolve-Path "$env:USERPROFILE/Documents/Personal/ManaGate-P3-Private/review-v1").Path
+node --test benchmarks/p3/contracts.test.mjs benchmarks/p3/sealed.test.mjs
 node benchmarks/p3/probe-missions.mjs
 node benchmarks/p3/dry.mjs
 node benchmarks/p3/isolation.mjs
@@ -59,26 +64,18 @@ Le parcours sec a son point d’entrée propre et refuse les arguments d’exéc
 
 | Étape | Mission | Ordre | Limite cumulée |
 |---|---|---|---:|
-| A | allocation | A1 N, A2 R, A3 H0 | 3 |
-| B | allocation | B1 H0, B2 R, B3 N | 6 |
-| Qualification | inbound | Q1 H0, Q2 H amélioré, Q3 H amélioré, Q4 H0 | 10 |
+| A | freight | A1 N, A2 R, A3 H0 | 3 |
+| B | freight | B1 H0, B2 R, B3 N | 6 |
+| Qualification | downtime | Q1 H0, Q2 H amélioré, Q3 H amélioré, Q4 H0 | 10 |
 | Réserve | mission de la cellule remplacée | S1, S2, avec cause d’invalidité du banc | 12 |
 
 En prenant les trois seuls totaux historiques Sol comme bornes illustratives, une cellule représente environ 181 436, 243 093 ou 269 515 tokens (bas, central, haut). Trois cellules donnent 544 308 / 729 279 / 808 545. Les six premières donnent 1 088 616 / 1 458 558 / 1 617 090. Les dix cellules planifiées donnent 1 814 360 / 2 430 930 / 2 695 150. Les douze donnent 2 177 232 / 2 917 116 / 3 234 180. Les missions, le modèle et l’effort ont changé. Ces nombres ne prédisent ni prix ni pourcentage de quota. Budget autorisé de pilotage 4 millions, alerte par cellule à 400 000, contrôle de 400 000 avant chaque départ. Le client remonte sa consommation après les tours et peut dépasser l’alerte. L'abonnement inclut également l’activité de l’orchestrateur.
 
-Après qualification de l’hôte, fournir le chemin absolu de l’archive installée et extraite (`dist/cli/index.js`) via `MANA_P3_INSTALLED_CLI`. Une invocation correspond à un seul identifiant.
-
-```powershell
-$env:MANA_P3_MODEL = 'gpt-5.6-luna'
-$env:MANA_P3_SUBSCRIPTION = 'included'
-$env:MANA_PROVIDER_APPROVED_CELL = 'A1'
-node benchmarks/p3/real.mjs A1
-node benchmarks/p3/report.mjs
-```
+La commande historique `real.mjs A1` est bloquée dans le checkout. La reprise requiert un transport qualifié vers une cellule et un correcteur séparés. Suivre la recette d’isolation avant toute réservation.
 
 L’entrée réelle exige également une qualification complète locale sur le SHA propre, le reçu complet de répétition, un cache intact, la connexion ChatGPT, l’absence de clés API dans l’environnement de l’enfant, un modèle compatible et une réserve de quota. Le seuil local prudent de 35 % laisse du quota pour terminer la qualification. Les identifiants restent dans le home client existant. Les sessions sont éphémères. Le registre commun aux worktrees est dans `.mana-validation/p3/provider-ledger.json` du dépôt canonique. Il réserve avant lancement. Une réservation orpheline conserve son coût inconnu et sa place. Après vérification de l’arrêt de son processus, `node benchmarks/p3/recover.mjs A1 --mark-interrupted` permet d’enregistrer l’interruption sous le même identifiant autorisé.
 
-Une cellule invalide interrompt la progression de la cohorte. Une correction métier insuffisante ou la non-adoption restent des résultats recevables. Pour la qualification sur inbound, renseigner `MANA_P3_IMPROVED` avec H1 ou H2 après analyse du pilote. Pour un remplacement autorisé, `MANA_P3_REPLACES` désigne la cellule originale. Le rapport garde les échecs et les compteurs connus, et groupe par mission, empreinte de fixture, version et configuration effectivement servie. Les appels sans métadonnées de modèle ou d’effort demeurent inexploitables pour la comparaison appariée. Le lancement fournisseur, le drainage lors d’une vraie interruption et le rattachement de la télémétrie du modèle servi restent à qualifier sur un hôte confiné.
+Une cellule invalide interrompt la progression de la cohorte. Une correction métier insuffisante ou la non-adoption restent des résultats recevables. Pour la qualification sur downtime, renseigner `MANA_P3_IMPROVED` avec H1 ou H2 après analyse du pilote. Pour un remplacement autorisé, `MANA_P3_REPLACES` désigne la cellule originale. Le rapport garde les échecs et les compteurs connus, et groupe par mission, empreinte de fixture, version et configuration effectivement servie. Les appels sans métadonnées de modèle ou d’effort demeurent inexploitables pour la comparaison appariée. Le lancement fournisseur, le drainage lors d’une vraie interruption et le rattachement de la télémétrie du modèle servi restent à qualifier sur un hôte confiné.
 
 ## Suites et réserves
 

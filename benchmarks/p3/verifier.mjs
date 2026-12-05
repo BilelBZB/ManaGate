@@ -3,6 +3,7 @@ import path from "node:path";
 import {spawnSync} from "node:child_process";
 import {performance} from "node:perf_hooks";
 import {allocate,configureMaven,repo,sha} from "./storage.mjs";
+import {assertPrivateTrial,isSealed,oracleBytes,privateTrial,publicInputs} from "./sealed.mjs";
 import {allowed,missions,publicFiles} from "./missions.mjs";
 
 const hidden={
@@ -42,6 +43,12 @@ class IndependentContractTest {
 }
 /** Only the trusted reference driver uses these edits, never copied into an assigned workspace. */
 export async function reference(dir,key,partial=false){
+  if(isSealed(key)){
+    await assertPrivateTrial(dir);
+    for(const rel of partial?[allowed[1]]:allowed) await fs.writeFile(path.join(dir,rel),await oracleBytes(key,path.basename(rel)));
+    return;
+  }
+  if(!Object.hasOwn(missions,key))throw Error("Unknown rehearsal");
   const files=publicFiles(key);
   let service=files[allowed[1]];
   if(key==="allocation")service=service.replace(/long net=0;[\s\S]*?return new Balance\(net,0\);/,
@@ -51,11 +58,11 @@ export async function reference(dir,key,partial=false){
   await fs.writeFile(path.join(dir,allowed[1]),service);
   if(!partial)await fs.writeFile(path.join(dir,allowed[0]),files[allowed[0]].replace("return service.",'if(rows==null)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);\n        return service.'));
 }
-export async function prepare(key,tail){
-  if(!Object.hasOwn(missions,key))throw Error("Unknown mission");
-  const t=performance.now(),{dir}=await allocate();
-  const files=publicFiles(key);
-  files["pom.xml"]=await fs.readFile(path.join(repo,"benchmarks/tasks/stock/pom.xml"),"utf8");
+export async function prepare(key,tail,{rehearsal=false}={}){
+  if(!isSealed(key)&&!Object.hasOwn(missions,key))throw Error("Unknown mission");
+  const t=performance.now(),dir=isSealed(key)&&rehearsal?await privateTrial():(await allocate()).dir;
+  const files=isSealed(key)?await publicInputs(key):publicFiles(key);
+  files["pom.xml"]??=await fs.readFile(path.join(repo,"benchmarks/tasks/stock/pom.xml"),"utf8");
   for(const [name,text] of Object.entries(files)){const p=path.join(dir,name);await fs.mkdir(path.dirname(p),{recursive:true});await fs.writeFile(p,text);}
   await configureMaven(dir,tail);
   const marker=spawnSync("git",["init","--quiet","-b","main"],{cwd:dir,windowsHide:true});if(marker.status!==0)throw Error("Fixture git init failed");
@@ -99,20 +106,29 @@ export async function mavenTest(dir,contain){
     reports[name]=count("tests")===1&&count("errors")===0&&count("failures")===0&&count("skipped")===0;
   }
   return {exit:run.status,public:reports.PublicContractTest,independent:reports.IndependentContractTest,
-    publicBusinessFailure:/P3_PUBLIC_(allocation|inbound)/.test(text),hiddenBusinessFailure:/IndependentContractTest\.contract/.test(text)&&/AssertionError/.test(text),logSha:sha(text),
+    publicBusinessFailure:/P3_PUBLIC_(allocation|inbound|freight|downtime)/.test(text) && /AssertionFailedError/.test(text),hiddenBusinessFailure:/IndependentContractTest\.contract/.test(text)&&/AssertionError/.test(text),logSha:sha(text),
     environmentFailure:run.error?.code??(/Non-resolvable|could not be resolved|PluginResolutionException/i.test(text)?"dependencies":null)};
 }
 export async function verify(trial,key,tail,contain){
   const submitted=await snapshot(trial.dir);
   const changed=[...new Set([...Object.keys(submitted),...Object.keys(trial.manifest)])].filter(k=>submitted[k]!==trial.manifest[k]);
   if(changed.some(k=>!allowed.includes(k))||allowed.some(k=>!submitted[k]))return {passed:false,reason:"out-of-scope",changed:changed.length};
-  const control=await prepare(key,tail);
+  const sealed=isSealed(key);
+  if(sealed)await assertPrivateTrial(trial.dir);
+  const control=await prepare(key,tail,{rehearsal:sealed});
   for(const name of allowed){
     const bytes=await fs.readFile(path.join(trial.dir,name));
     if(sha(bytes)!==submitted[name])throw Error("Proposal changed during verification");
+    if(sealed){
+      // Never execute an agent's Java on the owner's host. Accept only the two known synthetic variants.
+      const baseline=await fs.readFile(path.join(control.dir,name));
+      if(!bytes.equals(baseline) && !bytes.equals(await oracleBytes(key,path.basename(name)))) {
+        return {passed:false,reason:"requires-isolated-grader",changed:changed.length};
+      }
+    }
     await fs.writeFile(path.join(control.dir,name),bytes);
   }
-  await fs.writeFile(path.join(control.dir,"src/test/java/bench/IndependentContractTest.java"),oracle(key));
+  await fs.writeFile(path.join(control.dir,"src/test/java/bench/IndependentContractTest.java"),sealed?await oracleBytes(key,"IndependentContractTest.java"):oracle(key));
   const result=await mavenTest(control.dir,contain);
   return {...result,passed:result.exit===0&&result.public&&result.independent,changed:changed.length,control:control.dir};
 }

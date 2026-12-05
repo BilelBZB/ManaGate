@@ -13,7 +13,7 @@ export function providerLedger(){
 export const matrix=[
   ["A1","N"],["A2","R"],["A3","H0"],["B1","H0"],["B2","R"],["B3","N"],
   ["Q1","H0"],["Q2","HX"],["Q3","HX"],["Q4","H0"],["S1","reserve"],["S2","reserve"]
-].map(([id,arm],i)=>({id,arm,mission:i<6?"allocation":i<10?"inbound":null}));
+].map(([id,arm],i)=>({id,arm,mission:i<6?"freight":i<10?"downtime":null}));
 const limit=12,alert=400000,total=4000000;
 async function edit(file,update){
   return withFileLock(file+".lock",async()=>{

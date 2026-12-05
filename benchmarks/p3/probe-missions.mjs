@@ -5,8 +5,8 @@ import {prepare,reference,verify} from "./verifier.mjs";
 import {fingerprint} from "./storage.mjs";
 const tail=process.env.MANA_P3_TAIL;
 const before=await fingerprint(tail),rows=[];
-for(const key of ["allocation","inbound"]){
-  const trial=await prepare(key,tail);
+for(const key of ["freight","downtime"]){
+  const trial=await prepare(key,tail,{rehearsal:true});
   for(const mode of ["initial","partial","reference","tamper"]){
     if(mode==="partial"||mode==="reference")await reference(trial.dir,key,mode==="partial");
     if(mode==="tamper")await fs.appendFile(path.join(trial.dir,"pom.xml"),"<!-- changed -->");

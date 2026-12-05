@@ -7,13 +7,14 @@ import {pathToFileURL} from "node:url";
 import {fingerprint,repo} from "./storage.mjs";
 import {prepare,reference,verify} from "./verifier.mjs";
 import {activate} from "./treatment.mjs";
+import {cases} from "./rehearsal-plan.mjs";
 import {measure,verdict} from "./metrics.mjs";
 import {armEvidence} from "../arm-evidence.mjs";
 import {countTokens} from "../../dist/core/metrics/tokenizer.js";
 
 export async function dryCell(arm,mission,mode="reference"){
   const t=performance.now(),cpu=process.cpuUsage(),tail=process.env.MANA_P3_TAIL;
-  const before=await fingerprint(tail),trial=await prepare(mission,tail);
+  const before=await fingerprint(tail),trial=await prepare(mission,tail,{rehearsal:true});
   const a=await activate(arm,trial);const events=[];
   const item=data=>events.push({type:"item.completed",item:{...data,id:"i"+events.length}});
   let hintTokens=0,verification,metrics;
@@ -56,11 +57,11 @@ if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.m
   const git=(...a)=>execFileSync("git",["-c","safe.directory="+path.resolve(repo).replaceAll("\\","/"),"-C",repo,...a],{encoding:"utf8"}).trim();
   const head=git("rev-parse","HEAD"),dirty=git("status","--porcelain")!=="";
   const cells=[],name="dry-"+Date.now()+".json";
-  for(const [arm,key,mode] of [["N","allocation","reference"],["R","allocation","reference"],["H0","allocation","no-adoption"],
-    ["H1","inbound","partial"],["H2","inbound","reference"]]){
+  for(const [arm,key,mode] of cases){
     const cell=await dryCell(arm,key,mode);cells.push(cell);await fs.writeFile(path.join(out,name),JSON.stringify({format:"mana.p3.v1",kind:"synthetic",head,dirty,complete:false,cells},null,2));
     console.log(JSON.stringify({arm,mode,valid:cell.result.valid,passed:cell.result.functionalSuccess,observed:cell.result.observed,costs:cell.costs,file:name}));
     if(!cell.result.valid||cell.result.functionalSuccess!==(mode!=="partial")||arm==="H0"&&cell.result.observed)throw Error("Dry contract failed");
   }
+  if(dirty||git("rev-parse","HEAD")!==head||git("status","--porcelain"))throw Error("Sources changed during rehearsal");
   await fs.writeFile(path.join(out,name),JSON.stringify({format:"mana.p3.v1",kind:"synthetic",head,dirty,complete:true,cells},null,2));
 }
