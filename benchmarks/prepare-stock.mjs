@@ -1,12 +1,13 @@
 import {execFileSync} from "node:child_process";
 import {promises as fs} from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import {fileURLToPath} from "node:url";
 const project=fileURLToPath(new URL("../",import.meta.url));
 const seed=path.join(project,"benchmarks/tasks/stock");
 const cache=path.join(project,".tmp-dist");
 await fs.mkdir(cache,{recursive:true});
-const trial=await fs.mkdtemp(path.join(cache,"stock-"));
+const trial=await fs.mkdtemp(path.join(process.argv.includes("--external")?os.tmpdir():cache,"stock-"));
 const files=[".gitignore","pom.xml","src/main/java/bench/StockController.java","src/test/java/bench/StockControllerTest.java",
   "ui/stock.component.ts","ui/acceptance.mjs","ui/package.json","ui/package-lock.json","ui/tsconfig.json","availability.sql","ui/sql-acceptance.mjs","check.mjs"];
 for(const file of files){
@@ -18,7 +19,7 @@ const git=(...args)=>execFileSync("git",args,{cwd:trial,encoding:"utf8",stdio:["
 git("init","-b","main");git("-c","core.autocrlf=false","add",".");
 git("-c","user.name=Mana benchmark","-c","user.email=fixture@example.invalid","commit","-m","Stock acceptance seed");
 if(process.argv.includes("--share-deps")){
-  const deps=path.join(seed,"ui/node_modules");await fs.access(deps);
+  const deps=process.env.MANA_BENCH_READONLY_NODE??path.join(seed,"ui/node_modules");await fs.access(deps);
   await fs.symlink(deps,path.join(trial,"ui/node_modules"),process.platform==="win32"?"junction":"dir");
 }
 // Only the independent positive control receives a known correction.

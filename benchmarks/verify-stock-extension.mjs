@@ -1,6 +1,7 @@
 import {execFileSync} from "node:child_process";
 import {promises as fs} from "node:fs";
 import path from "node:path";
+import {configureMaven} from "./p3/storage.mjs";
 import {fileURLToPath} from "node:url";
 const project=fileURLToPath(new URL("../",import.meta.url));
 const proposal=await fs.realpath(process.argv[2]);
@@ -15,8 +16,7 @@ for(const file of allowed){
 await fs.copyFile(path.join(project,"benchmarks/acceptance/StockExtensionTest.java"),path.join(trial,"src/test/java/bench/StockExtensionTest.java"));
 await fs.copyFile(path.join(project,"benchmarks/acceptance/stock-extension.mjs"),path.join(trial,"ui/extension.mjs"));
 if(process.env.MANA_BENCH_MAVEN_CACHE){
-  await fs.mkdir(path.join(trial,".mvn"));
-  await fs.writeFile(path.join(trial,".mvn/maven.config"),"-o\n-Dmaven.repo.local="+path.resolve(process.env.MANA_BENCH_MAVEN_CACHE).replaceAll("\\","/")+"\n");
+  await configureMaven(trial,process.env.MANA_BENCH_MAVEN_CACHE);
 }
 const env={...process.env,MANA_BENCH_ARM:"A"};
 const run=(bin,args,cwd)=>execFileSync(bin,args,{cwd,env,stdio:"inherit",windowsHide:true});

@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import spawn from "cross-spawn";
+import {configureMaven,fingerprint} from "./p3/storage.mjs";
 import {trialFingerprint} from "./attach-stock-rollout.mjs";
 import {stockPreflight} from "./stock-preflight.mjs";
 import {armEvidence} from "./arm-evidence.mjs";
@@ -10,7 +11,7 @@ import {performance} from "node:perf_hooks";
 
 const project=fileURLToPath(new URL("../",import.meta.url));
 const cache=path.join(project,".tmp-dist");
-const seed=path.join(cache,"adaptive-maven-seed");
+const seed=path.resolve(process.env.MANA_P3_TAIL??path.join(cache,"adaptive-maven-seed"));
 const operational=process.argv.includes("--operational");
 const profiles={N:"native",R:"rtk",M:"minimal",H:"adaptive"};
 const orders=operational?["NRMH","RMHN","MHNR"]:["ABE","BEA","EAB"];
@@ -38,17 +39,23 @@ for(const model of ["gpt-6.2-sol","gpt-6.2-astra"])for(const [i,order] of orders
   if(selected && selected!==model+":"+(i+1)+":"+label)continue;
   const space=await fs.statfs(cache);
   if(space.bavail*space.bsize<10*1024**3)throw Error("Disk floor reached before next trial");
-  const prep=await run(process.execPath,["benchmarks/prepare-stock.mjs"],project,process.env);
+  const deps=process.env.MANA_BENCH_READONLY_NODE;
+  if(!deps)throw Error("Historical multistack trial requires MANA_BENCH_READONLY_NODE on a verified read-only volume; use the Java P3 fixture otherwise");
+  const guard=await run(process.env.PYTHON??(process.platform==="win32"?"py":"python3"),["-B","benchmarks/p3/immutable-volume.py",deps],project,process.env);
+  if(guard.code!==0)throw Error("Shared Node dependency volume is writable or unverified");
+  const before=await Promise.all([fingerprint(seed),fingerprint(deps)]);
+  const prep=await run(process.execPath,["benchmarks/prepare-stock.mjs","--external"],project,process.env);
   if(prep.code)throw Error(prep.error);
   const {trial,revision}=JSON.parse(prep.out);
-  await Promise.all([fs.cp(seed,path.join(trial,".bench-m2"),{recursive:true}),fs.cp(path.join(project,"benchmarks/tasks/stock/ui/node_modules"),path.join(trial,"ui/node_modules"),{recursive:true,verbatimSymlinks:true}),fs.mkdir(path.join(trial,".mvn"))]);
-  await fs.writeFile(path.join(trial,".mvn","maven.config"),"-o\n-Dmaven.repo.local=.bench-m2\n");
-  await fs.appendFile(path.join(trial,".git/info/exclude"),"\n.bench-m2/\n.mvn/\n.mana/\n");
+  await configureMaven(trial,seed);
+  await fs.symlink(await fs.realpath(deps),path.join(trial,"ui/node_modules"),process.platform==="win32"?"junction":"dir");
+  async function checkCaches(){const after=await Promise.all([fingerprint(seed),fingerprint(deps)]);if(JSON.stringify(after)!==JSON.stringify(before))throw Error("Shared dependency cache changed; stop campaign");}
+  await fs.appendFile(path.join(trial,".git/info/exclude"),"\n.p3-m2/\n.mvn/\n.mana/\n");
   const readiness=await stockPreflight(trial,process.env);
   await fs.writeFile(path.join(campaign,model+"-"+(i+1)+arm+".readiness.json"),JSON.stringify(readiness));
   if(!readiness.ready)throw Error("Readiness failed before provider call. Evidence: "+campaign);
   const evidence=path.join(trial,".mana");await fs.mkdir(evidence);
-  const env={...process.env,MANA_BENCH_NATIVE:process.env.MANA_BENCH_NATIVE,MANA_BENCH_ARM:arm,MANA_BENCH_MAVEN_CACHE:seed,MANA_BENCH_CLI:path.join(project,"dist/cli/index.js"),MANA_BENCH_RTK:rtk,MANA_HOME:evidence,
+  const env={...process.env,MANA_BENCH_NATIVE:process.env.MANA_BENCH_NATIVE,MANA_BENCH_ARM:arm,MANA_BENCH_MAVEN_CACHE:seed,MANA_BENCH_READONLY_NODE:deps,MANA_BENCH_CLI:path.join(project,"dist/cli/index.js"),MANA_BENCH_RTK:rtk,MANA_HOME:evidence,
     MANA_CONTEXT_ID:path.basename(trial),RTK_DB_PATH:path.join(evidence,"rtk.db"),RTK_RECALL_DB:path.join(evidence,"recall.db")};
   if(operational){delete env.MANA_RENDERER;delete env.MANA_MAVEN_RENDERER;}
   if(arm==="H")env.MANA_RENDERER="native";
@@ -82,6 +89,7 @@ for(const model of ["gpt-6.2-sol","gpt-6.2-astra"])for(const [i,order] of orders
     const code=await new Promise((ok,fail)=>{child.once("close",ok);child.once("error",fail);});
     const endedAt=new Date().toISOString();
     const verify=await run(process.execPath,["benchmarks/verify-stock-extension.mjs",trial,"--share-deps"],project,env);
+    await checkCaches();
     const settingsIntact=await digestSettings()===settingsHash;
     const treatment=await armEvidence(arm,evidence);
     const diff=await run("git",["status","--porcelain"],trial,env);
@@ -102,6 +110,7 @@ for(const model of ["gpt-6.2-sol","gpt-6.2-astra"])for(const [i,order] of orders
   if(diff.code!==0)throw Error(diff.error);
   const changes=diff.out.trimEnd().split(/\r?\n/).filter(Boolean).map(s=>s.slice(3));
   const verify=await run(process.execPath,["benchmarks/verify-stock-extension.mjs",trial,"--share-deps"],project,env);
+  await checkCaches();
   const settingsIntact=await digestSettings()===settingsHash;
   const treatment=await armEvidence(arm,evidence);
   const {observed}=treatment;
