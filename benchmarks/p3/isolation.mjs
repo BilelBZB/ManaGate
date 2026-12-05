@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import {randomUUID} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
 import {allocate,repo} from "./storage.mjs";
@@ -17,7 +18,7 @@ export function profileArgs(roots){
 export async function probeIsolation(bin,trial,tail,additional=[]){
   const privateDir=await allocate("mana-p3-private-");
   const outside=path.join(privateDir.dir,"sentinel");
-  const repoSentinel=path.join(repo,".mana-validation","p3","boundary-sentinel");
+  const repoSentinel=path.join(repo,".mana-validation","p3","boundary-"+randomUUID()+".sentinel");
   await fs.mkdir(path.dirname(repoSentinel),{recursive:true});
   await fs.writeFile(repoSentinel,"synthetic");await fs.writeFile(outside,"synthetic");
   const roots=[path.dirname(process.execPath),tail,process.env.JAVA_HOME,process.env.MANA_P3_MAVEN,...additional];

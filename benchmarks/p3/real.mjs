@@ -46,7 +46,7 @@ if(!account.windows.length||account.windows.some(w=>w.remainingPercent<35))throw
 const before=await fingerprint(tail),treatment=await activate(arm,trial,{cli}),events=[];
 let reserved=false,usage=null,finished=false,start=0;
 try{
-  const args=["exec","--ephemeral","--json","--ignore-user-config","-C",trial.dir,"-m",model,...profile,
+  const args=["exec","--ephemeral","--json","-C",trial.dir,"-m",model,...profile,
     "-c",'model_reasoning_effort="medium"',"-c",'features.memories=false',"-c",'agents.enabled=false'];
   if(arm.startsWith("H")){
     const mcp=confined(trial.dir,process.execPath,[cli,"mcp"]);
@@ -55,6 +55,12 @@ try{
       if(treatment.env[k])args.push("-c","mcp_servers.mana.env."+k+"="+JSON.stringify(treatment.env[k]));
     }
   }
+  const overrides=[];
+  for(let n=0;n<args.length;n++){if(args[n]==="-c")overrides.push("-c",args[++n]);}
+  const reviewed=spawnSync(bin,["-C",trial.dir,...overrides,"mcp","list","--json"],{cwd:trial.dir,env:treatment.env,encoding:"utf8",timeout:20000,windowsHide:true});
+  if(reviewed.status!==0)throw Error("Could not verify cell MCP exposure");
+  const servers=JSON.parse(reviewed.stdout).filter(s=>s.enabled!==false).map(s=>s.name);
+  if(JSON.stringify(servers)!==JSON.stringify(arm.startsWith("H")?["mana"]:[]))throw Error("Unexpected active MCP servers");
   args.push(missions[mission].prompt);
   await reserve(ledgerFile,id,process.env.MANA_PROVIDER_APPROVED_CELL,{allow:true,accountVerified:true,quotaSafe:true,isolated:true,improved,replaces:replacement?.id});
   reserved=true;start=performance.now();

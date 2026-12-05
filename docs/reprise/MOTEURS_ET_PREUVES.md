@@ -149,3 +149,7 @@ La sélection sur demande fournit les coordonnées et empreintes des passages pa
 ## P2 · Options livrées et qualification
 
 La recherche hybride FTS5, le classement ECC des skills locaux, les fenêtres RAW groupées et le relais explicite d’événements de mission partagent les moteurs et reçus existants. Les résultats, conditions de reproduction, coûts et exclusions sont consignés dans [Finalisation P2](FINALISATION_P2.md). Les mesures privées restent dans le journal local de qualification. Le worker natif et les schémas MCP conservent leurs contrats.
+
+### Qualification P3 des traitements
+
+Le banc sépare activation, usage observé, réussite métier et validité méthodologique. Le jeu Spring comporte deux missions et un correctif partiel qui passe les tests publics mais échoue aux contrôles indépendants. Les preuves synthétiques, le coût des schémas et la limite du sandbox Windows sont détaillés dans [P3_READINESS.md](P3_READINESS.md).

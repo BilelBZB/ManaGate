@@ -444,3 +444,7 @@ La priorité est de prouver la valeur sur Maven, pas de multiplier prématuréme
 ## État après qualification locale P2
 
 Les paliers Retrieval, Skills & Tools, Runtime, Context, Memory & Bridge, Codec et qualification sont consignés dans [Finalisation P2](FINALISATION_P2.md). Priorité de recherche suivante : orientation au coût total et récupération des faits neutres. La cohorte fournisseur P3 exige un budget et une autorisation propres. Le terminal UX reste un chantier ultérieur.
+
+## Qualification P3
+
+Les missions Spring, la matrice appariée, les seuils de budget et les recettes locales sont décrits dans [la qualification P3](P3_READINESS.md). Les cinq traitements à blanc sont vérifiés. La première cellule réelle dépend de la confidentialité du vérificateur dans le sandbox. P4 peut avancer sur le terminal et le paquet Windows depuis ce jalon local.
