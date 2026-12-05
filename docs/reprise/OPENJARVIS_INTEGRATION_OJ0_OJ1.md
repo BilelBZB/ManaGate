@@ -53,6 +53,25 @@ La connexion ChatGPT de Codex et la connexion Pro de Claude Code ont été obser
 
 ## Reproduction et retour arrière
 
+### Diagnostic Maven du pilote Windows
+
+La reproduction hors fournisseur utilise la fixture publique `freight`, Maven hors ligne et le même profil Codex que le pilote. Les quatre exécutions ci-dessous échouent pendant la fermeture des ressources de javac, avant Surefire.
+
+| Essai | Résultat observé |
+|---|---|
+| Environnement historique | Maven sort avec le code 1 avant l’assertion publique. |
+| `TEMP`, `TMP`, `MAVEN_OPTS` et `JAVA_TOOL_OPTIONS` dirigés vers `.tmp` dans la cellule | La JVM crée son fichier temporaire au bon endroit. La compilation échoue toujours. |
+| Même environnement avec `-Dmaven.compiler.fork=false` | Même échec avec le compilateur dans le processus Maven. |
+| Seul `.tmp` est inscriptible, projet placé sous `.tmp/work` | Le témoin à côté de `.tmp` refuse l’ouverture en écriture. Même échec Maven. |
+
+Le banc utilise désormais un répertoire temporaire physique par cellule et par correcteur. Il remplace les options JVM héritées et exclut le contenu temporaire des modifications soumises. Le profil de permissions reste identique.
+
+`node benchmarks/p3/owner-preflight.mjs --diagnose-javac` rejoue le contrôle Maven, puis teste deux archives dans ce même sandbox, un JAR synthétique créé par Java et un JAR Spring lu dans le cache. Avec Corretto 21.0.10, la lecture ZIP et le montage réussissent pour les deux. La résolution du chemin physique et la fermeture du système de fichiers ZIP lèvent chacune `AccessDeniedException`. Le code du JDK appelle `Path.toRealPath()` pendant la fermeture et examine les composants du chemin sous Windows. L’identité du premier composant refusé reste inconnue. [ZipFileSystemProvider du JDK 21](https://github.com/openjdk/jdk21u/blob/master/src/jdk.zipfs/share/classes/jdk/nio/zipfs/ZipFileSystemProvider.java)
+
+Les trois essais gardent les 855 fichiers du cache en lecture seule et la même empreinte SHA-256 avant et après. Le précontrôle reste rouge tant que Maven n’atteint pas l’assertion publique avec ce profil. Les sessions fournisseur consommées pour ces essais sont au nombre de zéro.
+
+### Qualifications précédentes
+
 Sur `bc172c13d9925007848347f937c183b1479f92d1`, le reçu Windows `2026-12-05T20-49-28.776Z-31008` donne 21 contrôles réussis. Les 25 contrats P3 et les 29 fixtures passent. La suite Node générale compte 199 tests réussis et un ignoré (privilège de lien symbolique). Le noyau Rust compte 19 tests réussis et un ignoré (capture de terminal interactif).
 
 La répétition `dry-1796504064281.json` couvre les cinq cas prescrits sur ce même SHA. Le correcteur accepte H0 sans adoption et refuse le correctif H1 incomplet. Les coûts locaux permanents mesurés sont 0 token pour N, 291 pour les instructions R, 500 pour les schémas H0, 535 pour H1 et 500 pour H2. L’indication conditionnelle H2 coûte 20 tokens dans ce cas. Le delta d’instructions et de schémas introduit par OJ1 est nul. Ces mesures proviennent d’un agent factice.

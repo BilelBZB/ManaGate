@@ -5,6 +5,7 @@ import {Client} from "@modelcontextprotocol/sdk/client/index.js";
 import {StdioClientTransport} from "@modelcontextprotocol/sdk/client/stdio.js";
 import {countTokens} from "../../dist/core/metrics/tokenizer.js";
 import {clientEnv} from "./env.mjs";
+import {mavenScratchEnv} from "./maven-scratch.mjs";
 import {repo,sha} from "./storage.mjs";
 
 const h1="For unfamiliar symbols, try the project graph. Select source passages for edits, recall specific lines for evidence, look up skills for unfamiliar workflows, and resume the mission after interruption.\n";
@@ -20,9 +21,9 @@ export async function activate(arm,trial,options={}){
   if(!["N","R","H0","H1","H2"].includes(arm))throw Error("Unknown arm");
   const home=path.join(trial.dir,".p3-state"),cli=options.cli??path.join(repo,"dist/cli/index.js");
   await fs.mkdir(home);
-  const env=clientEnv({MANA_HOME:home,MANA_CONTEXT_ID:path.basename(trial.dir),MANA_MCP_ROOT:trial.dir,
+  const env=await mavenScratchEnv(trial.dir,clientEnv({MANA_HOME:home,MANA_CONTEXT_ID:path.basename(trial.dir),MANA_MCP_ROOT:trial.dir,
     MANA_MCP_PROFILE:"full",RTK_DB_PATH:path.join(home,"rtk.db"),RTK_RECALL_DB:path.join(home,"recall.db"),
-    RTK_TELEMETRY_DISABLED:"1",RTK_TEE:"0",RTK_TEE_DIR:home,RTK_RECALL:"0"});
+    RTK_TELEMETRY_DISABLED:"1",RTK_TEE:"0",RTK_TEE_DIR:home,RTK_RECALL:"0"}));
   if(arm==="H2")env.MANA_P3_DISCOVERY="contextual";
   const privateFiles=new Map();
   async function add(name,text){await fs.writeFile(path.join(trial.dir,name),text,{flag:"wx"});privateFiles.set(name,text);}

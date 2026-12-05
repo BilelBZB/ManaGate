@@ -7,10 +7,24 @@ import os from "node:os";
 import {repo} from "./storage.mjs";
 import {reserve,settle,matrix} from "./budget.mjs";
 import {clientEnv} from "./env.mjs";
+import {mavenScratchEnv} from "./maven-scratch.mjs";
+import {snapshot} from "./verifier.mjs";
 import {measure,verdict} from "./metrics.mjs";
 const ok={allow:true,accountVerified:true,quotaSafe:true,isolated:true};
 const usage={type:"turn.completed",usage:{input_tokens:100,output_tokens:25,reasoning_output_tokens:5,cached_input_tokens:80}};
 const row=(command,id)=>({type:"item.completed",item:{type:"command_execution",command,id,exit_code:0}});
+test("cell Maven scratch replaces inherited JVM settings and stays outside the proposal",async()=>{
+  const root=await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()),"mana p3 scratch "));
+  const env=await mavenScratchEnv(root,{Path:"known",Tmp:"host",Temp:"host",_JAVA_OPTIONS:"untrusted",Jdk_Java_Options:"untrusted",maven_opts:"untrusted",Java_Tool_Options:"untrusted"});
+  const tmp=path.join(root,".tmp");
+  assert.deepEqual(env,{Path:"known",TMP:tmp,TEMP:tmp,JAVA_TOOL_OPTIONS:'"-Djava.io.tmpdir='+tmp.split(path.sep).join("/")+'"',MAVEN_OPTS:'"-Djava.io.tmpdir='+tmp.split(path.sep).join("/")+'"'});
+  await fs.writeFile(path.join(tmp,"scratch.txt"),"synthetic");
+  assert.deepEqual(await snapshot(root),{});
+  const child=path.join(root,"other");await fs.mkdir(child);
+  await fs.symlink(tmp,path.join(child,".tmp"),process.platform==="win32"?"junction":"dir");
+  await assert.rejects(mavenScratchEnv(child,{}),/Linked/);
+  await assert.rejects(snapshot(child),/link/);
+});
 test("synthetic usage, subsets, repeated reads and actual tool invocation",async()=>{
   const m=await measure([row("echo mana graph",1),row("cat src/Stock.java",2),row("cat src/Stock.java",3),row("mana recall A --lines 2:5",4),usage],"/fixture",true);
   assert.equal(m.provider,null);assert.equal(m.syntheticUsage.total,125);assert.equal(m.syntheticUsage.uncached,20);

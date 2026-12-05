@@ -7,6 +7,7 @@ import {profileArgs} from "./isolation.mjs";
 import {fingerprint} from "./storage.mjs";
 import {mavenTest,prepare} from "./verifier.mjs";
 import {pathToFileURL} from "node:url";
+import {mavenScratchEnv} from "./maven-scratch.mjs";
 
 export function sandbox(dir,exe,args){
   const roots=[path.dirname(process.execPath),process.env.MANA_P3_TAIL,process.env.JAVA_HOME,process.env.MANA_P3_MAVEN];
@@ -27,7 +28,21 @@ export async function preflight(trial,tail,contain=sandbox){
   return {ready:readOnly&&unchanged&&business,readOnly,unchanged,cache:{before:before.sha256,after:after.sha256,bytes:before.bytes,files:before.files},probeExit:r.status,business,result};
 }
 if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url){
+  if(process.argv.length>3||(process.argv[2]&&process.argv[2]!=="--diagnose-javac"))throw Error("Expected optional --diagnose-javac");
   const tail=process.env.MANA_P3_TAIL,t=await prepare("freight",tail);
   const check=await preflight(t,tail);
+  if(process.argv[2]==="--diagnose-javac"){
+    const env=await mavenScratchEnv(t.dir,clientEnv());
+    const source=path.join(env.TMP,"ArchiveCloseProbe.java");
+    await fs.copyFile(new URL("./probes/ArchiveCloseProbe.java",import.meta.url),source,fs.constants.COPYFILE_EXCL);
+    let jar;
+    for await(const rel of fs.glob("org/springframework/boot/spring-boot/*/*.jar",{cwd:tail})){jar=path.join(tail,rel);break;}
+    if(!jar)throw Error("Missing public Spring JAR");
+    const java=path.join(process.env.JAVA_HOME,"bin",process.platform==="win32"?"java.exe":"java");
+    const cmd=sandbox(t.dir,java,[source,env.TMP,jar]);
+    const run=spawnSync(cmd.bin,cmd.args,{cwd:t.dir,env,encoding:"utf8",timeout:30000,windowsHide:true});
+    const lines=(run.stdout??"").split(/\r?\n/).filter(s=>/^(?:T(?:EMP|MP)|javaTemp|(?:scratch|cache)\.(?:read|realpath|mounted|close))=(?:true|false|ok|[A-Za-z]+Exception)$/.test(s));
+    check.archiveProbe={exit:run.status,checks:Object.fromEntries(lines.map(line=>line.split("=")))};
+  }
   console.log(JSON.stringify(check));if(!check.ready)process.exitCode=2;
 }
