@@ -41,8 +41,8 @@ export class StreamingRedactor extends Transform {
       const text=typeof chunk==="string"?chunk:this.decoder.write(chunk);
       for(let i=0;i<text.length;i+=16384){this.buffer+=text.slice(i,i+16384);this.drain(false);}
       callback();
-    } catch (error) {
-      callback(error as Error);
+    } catch {
+      callback(new Error("Output redaction failed"));
     }
   }
 
@@ -51,8 +51,8 @@ export class StreamingRedactor extends Transform {
       this.buffer += this.decoder.end();
       this.drain(true);
       callback();
-    } catch (error) {
-      callback(error as Error);
+    } catch {
+      callback(new Error("Output redaction failed"));
     }
   }
 

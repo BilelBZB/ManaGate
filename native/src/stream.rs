@@ -290,6 +290,11 @@ fn drain(buf: &mut String, state: &mut State, done: bool, out: &mut impl Write) 
     Ok(())
 }
 pub fn copy(mut input: impl Read, target: impl Write) -> io::Result<()> {
+    copy_masked(&mut input, target)
+        .map_err(|error| io::Error::new(error.kind(), "output redaction failed"))
+}
+
+fn copy_masked(mut input: impl Read, target: impl Write) -> io::Result<()> {
     let mut out = crate::octet::Decode::new(target);
     let mut chunk = [0; 16384];
     let mut fragment = Vec::with_capacity(chunk.len() + 4);
@@ -374,6 +379,26 @@ impl<W: Write> Write for Tee<'_, W> {
 #[cfg(test)]
 mod pem_tests {
     use super::*;
+
+    #[test]
+    fn redaction_io_failure_never_exports_the_input_or_error_payload() {
+        struct Broken(bool);
+        impl Read for Broken {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                let text = b"password=synthetic-f14-marker";
+                if self.0 {
+                    return Err(io::Error::other("synthetic-f14-marker"));
+                }
+                self.0 = true;
+                buf[..text.len()].copy_from_slice(text);
+                Ok(text.len())
+            }
+        }
+        let mut output = Vec::new();
+        let err = copy(Broken(false), &mut output).unwrap_err();
+        assert!(!err.to_string().contains("synthetic-f14-marker"));
+        assert!(!String::from_utf8_lossy(&output).contains("synthetic-f14-marker"));
+    }
 
     /// Feed `text` through `copy` in fixed-size reads, as a pipe would deliver it.
     fn run(text: &str, size: usize) -> String {

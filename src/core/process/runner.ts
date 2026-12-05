@@ -103,6 +103,10 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
   const stdoutRedactor = new StreamingRedactor();
   const stderrRedactor = new StreamingRedactor();
 
+  // Drain the child on masking failure; neither the stream nor a storage fallback may receive its input.
+  for(const [input,mask,sink] of [[child.stdout,stdoutRedactor,stdoutFile],[child.stderr,stderrRedactor,stderrFile]] as const){
+    mask.once("error",()=>{input.unpipe(mask);input.resume();sink.destroy(new Error("Output redaction failed"));});
+  }
   child.stdout.pipe(stdoutRedactor).pipe(stdoutFile);
   child.stderr.pipe(stderrRedactor).pipe(stderrFile);
   stdoutFile.once("error",()=>stdoutRedactor.resume());
