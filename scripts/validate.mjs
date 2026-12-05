@@ -36,7 +36,7 @@ const output=path.join(home,runId),work=path.join(scratch,runId);
 const free=p=>{const s=fs.statfsSync(p);return s.bsize*s.bavail;};
 try {
   fs.mkdirSync(output);fs.mkdirSync(work);
-  const env=localEnvironment(root,work);
+  const env=localEnvironment(root,work,profile === "release");
   const samples=Number(options[0]?.split("=")[1]??10);
   const report={profile,runId,head,dirty:dirty(),os:process.platform,arch:process.arch,node:process.version,
     root:path.resolve(root),scratch:work,cargoTarget:env.CARGO_TARGET_DIR,freeBefore:free(root),steps:[],status:"running"};

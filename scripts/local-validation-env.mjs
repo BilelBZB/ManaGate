@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import {spawnSync} from "node:child_process";
 
 /** Select the existing toolchain and a shared Cargo target on this host. Never install dependencies. */
-export function localEnvironment(root, work) {
+export function localEnvironment(root, work, release = false) {
   const env={...process.env};
   for(const name of ["TMPDIR","TEMP","TMP"])env[name]=work;
   env.MANA_VALIDATION_DIR=work;
@@ -24,5 +25,17 @@ export function localEnvironment(root, work) {
   env.CARGO_NET_OFFLINE="true";
   env.CARGO_BUILD_JOBS??="2";
   env.MANA_LAB_POLICY=portable?path.join(cache,"policy.json"):path.join(root,".tmp-dist","local-validation","policy.json");
+  if (release) {
+    const prior = env.CARGO_ENCODED_RUSTFLAGS?.split("\x1f") ?? (env.RUSTFLAGS ?? "").split(/\s+/).filter(Boolean);
+    const roots = [[os.homedir(), "/build/home"], [env.CARGO_HOME, "/build/cargo"],
+      [env.RUSTUP_HOME, "/build/rustup"], [root, "/build/mana"]];
+    for (const [source, replacement] of roots) {
+      if (!source) continue;
+      for (const spelling of new Set([path.resolve(source), path.resolve(source).replaceAll("\\", "/")])) {
+        prior.push("--remap-path-prefix=" + spelling + "=" + replacement);
+      }
+    }
+    env.CARGO_ENCODED_RUSTFLAGS = prior.join("\x1f");
+  }
   return env;
 }
