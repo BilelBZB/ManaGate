@@ -145,3 +145,7 @@ Le lanceur natif prend en charge les pipelines explicites PowerShell et Bash. Le
 ### Orientation Java et Spring
 
 La sélection sur demande fournit les coordonnées et empreintes des passages par la CLI et par l’outil MCP existant. Les mesures de contrôle et les limites de résolution figurent dans [la qualification Graph Java P2.2](GRAPH_JAVA_P2_2.md).
+
+## P2 · Options livrées et qualification
+
+La recherche hybride FTS5, le classement ECC des skills locaux, les fenêtres RAW groupées et le relais explicite d’événements de mission partagent les moteurs et reçus existants. Les résultats, conditions de reproduction, coûts et exclusions sont consignés dans [Finalisation P2](FINALISATION_P2.md). Les mesures privées restent dans le journal local de qualification. Le worker natif et les schémas MCP conservent leurs contrats.

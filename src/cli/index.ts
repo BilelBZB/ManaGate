@@ -52,7 +52,7 @@ Usage:
   mana activate <codex|claude|gemini> [--prompt-evidence] | deactivate <codex|claude|gemini>
   mana doctor [--context] | mcp
   mana hook <codex|claude|gemini>
-  mana context search <id> [--passages] <query>
+  mana context search <id> [--passages|--hybrid] <query>
   mana context find <query>
   mana codec decode <file>
   mana benchmark <runs.jsonl>
@@ -60,7 +60,7 @@ Usage:
   mana discover <codex|claude> <transcript>
   mana session [codex|claude transcript]
   mana result show <id> [first-last]  (one-based canonical lines)
-  mana recall <id> [stdout|stderr [offset [bytes]] | --preview <stream> <age-in-turns> | --grep <pattern> | --lines <stream> <start> <count>]
+  mana recall <id> [stdout|stderr [offset [bytes]] | --preview <stream> <age-in-turns> | --grep <pattern> | --lines <stream> <start> <count> | --ranges <stream> <ranges>]
   mana result report <id> [report-number [byte-offset]]
   mana result diagnostics <id> [offset]
   mana result delta <base> <target>
@@ -73,10 +73,14 @@ Usage:
   mana state resume
   mana skills search <terms>
   mana skills show <id>
+  mana skills discover <terms>
+  mana skills open-local <id> <revision>
   mana bridge import <mission.md|mission.json|delta.json>
   mana bridge export <id> <md|json> [version]
   mana bridge diff <id> <base-version> [target-version]
   mana bridge context <id> <query>
+  mana bridge record <id> <base-sha> <event.json>
+  mana bridge handoff <id> <terms>
   mana bridge report <id> [result-id...]
   mana bridge verify <id> <report.json>
   mana session hook                  # JSON on stdin; prints a scoped session ID

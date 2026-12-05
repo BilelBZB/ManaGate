@@ -440,3 +440,7 @@ La priorité est de prouver la valeur sur Maven, pas de multiplier prématuréme
 **Propositions de ce document :** arborescence cible, contrat JSON détaillé, noms des outils MCP, politiques de stockage, seuil exploratoire de réduction, ordre des phases, extensions de recherche et protocole complet de benchmark. Elles ne sont pas présentées comme des décisions déjà implémentées.
 
 **Principe directeur :** réduire le contexte transmis sans réduire la capacité de l'agent à résoudre correctement la tâche. Toute optimisation doit être réversible, observable et démontrable.
+
+## État après qualification locale P2
+
+Les paliers Retrieval, Skills & Tools, Runtime, Context, Memory & Bridge, Codec et qualification sont consignés dans [Finalisation P2](FINALISATION_P2.md). Priorité de recherche suivante : orientation au coût total et récupération des faits neutres. La cohorte fournisseur P3 exige un budget et une autorisation propres. Le terminal UX reste un chantier ultérieur.
