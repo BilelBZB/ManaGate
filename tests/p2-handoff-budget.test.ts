@@ -41,9 +41,9 @@ test("mandatory part over budget fails explicitly instead of returning an incomp
 test("an oversized entry is skipped without blocking a shorter one that follows",async()=>{
   const {bridge,head:first}=await fixture(["Small constraint"]);
   let head=await bridge.record(first.id,first.hash,{kind:"issue",text:"rotator short fact"});
-  head=await bridge.record(head.id,head.hash,{kind:"issue",text:"rotator "+"verbose ".repeat(60)+"tail"});
+  head=await bridge.record(head.id,head.hash,{kind:"issue",text:"rotator "+Array.from({length:120},(_,i)=>(i*7919+104729).toString(36)).join("~").slice(0,480)});
   const pack=await bridge.handoff(head.id,"rotator",200);
-  assert.ok(!pack.includes("verbose verbose"));
+  assert.ok(!pack.includes("~"));
   assert.match(pack,/rotator short fact/);
 });
 

@@ -2,7 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {performance} from "node:perf_hooks";
-import {spawnSync} from "node:child_process";
+import {execFileSync,spawnSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
 import {fingerprint,repo} from "./storage.mjs";
 import {prepare,reference,verify} from "./verifier.mjs";
@@ -52,11 +52,15 @@ export async function dryCell(arm,mission,mode="reference"){
 if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url){
   if(process.argv.slice(2).length)throw Error("Dry rehearsal accepts no client or command argument");
   const out=path.join(repo,".mana-validation/p3");await fs.mkdir(out,{recursive:true});
+  // Bind the rehearsal to the exact source revision it qualified, like the full receipt.
+  const git=(...a)=>execFileSync("git",["-c","safe.directory="+path.resolve(repo).replaceAll("\\","/"),"-C",repo,...a],{encoding:"utf8"}).trim();
+  const head=git("rev-parse","HEAD"),dirty=git("status","--porcelain")!=="";
   const cells=[],name="dry-"+Date.now()+".json";
   for(const [arm,key,mode] of [["N","allocation","reference"],["R","allocation","reference"],["H0","allocation","no-adoption"],
     ["H1","inbound","partial"],["H2","inbound","reference"]]){
-    const cell=await dryCell(arm,key,mode);cells.push(cell);await fs.writeFile(path.join(out,name),JSON.stringify({format:"mana.p3.v1",kind:"synthetic",cells},null,2));
+    const cell=await dryCell(arm,key,mode);cells.push(cell);await fs.writeFile(path.join(out,name),JSON.stringify({format:"mana.p3.v1",kind:"synthetic",head,dirty,complete:false,cells},null,2));
     console.log(JSON.stringify({arm,mode,valid:cell.result.valid,passed:cell.result.functionalSuccess,observed:cell.result.observed,costs:cell.costs,file:name}));
     if(!cell.result.valid||cell.result.functionalSuccess!==(mode!=="partial")||arm==="H0"&&cell.result.observed)throw Error("Dry contract failed");
   }
+  await fs.writeFile(path.join(out,name),JSON.stringify({format:"mana.p3.v1",kind:"synthetic",head,dirty,complete:true,cells},null,2));
 }

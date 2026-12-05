@@ -47,7 +47,11 @@
   "files": [
     "dist",
     "README.md",
-    "docs",
+    "docs/benchmark-protocol.md",
+    "docs/bridge-example.md",
+    "docs/mana-bridge.md",
+    "docs/security.md",
+    "docs/validation-locale.md",
     "assets/branding/",
     "benchmarks/reports/native-alpha-validation.json",
     "benchmarks/reports/native-alpha-release-profiles.json",

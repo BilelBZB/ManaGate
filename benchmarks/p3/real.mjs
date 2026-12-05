@@ -98,7 +98,7 @@ try{
   try{if(!finished)await treatment.close();}finally{if(reserved)await settle(ledgerFile,id,{tokens:usage,valid:false,reason:"harness-failure"});}
 }
 
-/** A reservation needs a clean full receipt for this source revision and a complete five-arm rehearsal. */
+/** A reservation needs a clean full receipt and a complete five-arm rehearsal, both for this exact source revision. */
 async function requireQualification(){
   const base=path.join(repo,".mana-validation"),safe="safe.directory="+path.resolve(repo).replaceAll("\\","/");
   const git=(...args)=>{const r=spawnSync("git",["-c",safe,"-C",repo,...args],{encoding:"utf8"});if(r.status!==0)throw Error("Git check failed");return r.stdout.trim();};
@@ -107,6 +107,6 @@ async function requireQualification(){
   for(const entry of await fs.readdir(base,{withFileTypes:true})){if(!entry.isDirectory()||!/^20/.test(entry.name))continue;
     const r=await fs.readFile(path.join(base,entry.name,"report.json"),"utf8").then(JSON.parse).catch(()=>null);if(r?.profile==="full"&&r.status==="passed"&&r.head===head&&!r.dirty){full=true;break;}}
   for(const f of await fs.readdir(output)){if(!/^dry-\d+\.json$/.test(f))continue;const r=JSON.parse(await fs.readFile(path.join(output,f),"utf8"));
-    if(r.kind==="synthetic"&&["N","R","H0","H1","H2"].every(a=>r.cells.some(c=>c.arm===a&&c.cacheIntact&&c.result.valid&&c.result.functionalSuccess===(c.mode!=="partial")))){dry=true;break;}}
+    if(r.kind==="synthetic"&&r.head===head&&r.dirty===false&&r.complete===true&&["N","R","H0","H1","H2"].every(a=>r.cells.some(c=>c.arm===a&&c.cacheIntact&&c.result.valid&&c.result.functionalSuccess===(c.mode!=="partial")))){dry=true;break;}}
   if(!full||!dry)throw Error("Missing qualification receipts");
 }
