@@ -12,9 +12,17 @@ const spec = z.object({
   title: line, objective: z.string().trim().min(1).max(12000),
   decisions: list, constraints: list, acceptance: list.min(1), instructions: list,
 }).strict();
+/** Explicitly shared mission events. A descriptive claim never proves its own correctness. */
+const event = z.object({
+  kind:z.enum(["objective","decision","hypothesis","proposal","task","state","file","symbol","test","issue","criterion"]),
+  text:z.string().trim().min(1).max(512),
+  proof:z.object({result:z.string().regex(/^[A-F0-9A-Z]{8}$/),sha256:digest}).strict().optional()
+}).strict();
+const events=z.array(event).max(64);
+export const eventRequest=event.omit({proof:true}).extend({result:z.string().regex(/^[A-Z0-9]{8}$/).optional()}).strict();
 const document = z.object({
   schema:z.literal("mana.mission.v1"), id:missionId.optional(), version:z.number().int().min(1).default(1),
-  parent:digest.optional(), spec,
+  parent:digest.optional(), spec, events:events.optional(),
 }).strict();
 export type MissionDocument = z.infer<typeof document> & {id:string};
 type Spec = z.infer<typeof spec>;
@@ -23,7 +31,7 @@ const scalarKeys=["title","objective"] as const;
 const splice = z.object({at:z.number().int().nonnegative(), remove:z.number().int().nonnegative(), insert:list}).strict();
 const delta = z.object({
   schema:z.literal("mana.mission.delta.v1"), id:missionId, from:z.number().int().min(1), to:z.number().int().min(1),
-  base:digest, target:digest, targetParent:digest, changes:z.object({
+  base:digest, target:digest, targetParent:digest, events:events.optional(), changes:z.object({
     title:line.optional(), objective:z.string().min(1).max(12000).optional(),
     decisions:splice.optional(),constraints:splice.optional(),acceptance:splice.optional(),instructions:splice.optional(),
   }).strict(),
@@ -41,12 +49,14 @@ export function parseMission(input:unknown):MissionDocument {
   const fields:Spec={...d.spec};
   for (const k of scalarKeys) fields[k]=safeText(fields[k]);
   for (const k of listKeys) fields[k]=fields[k].map(safeText);
-  return {...d,id:d.id??randomUUID(),spec:fields};
+  const shared=d.events?.map(e=>({...e,text:safeText(e.text)}));
+  const {events:_events,...base}=d;
+  return {...base,id:d.id??randomUUID(),spec:fields,...(shared?.length?{events:shared}:{})};
 }
 
 /** Canonical digest for checking the exact version held by the receiving agent. */
 export function missionHash(d:MissionDocument) {
-  return createHash("sha256").update(JSON.stringify([d.id,d.version,d.parent??null,d.spec.title,d.spec.objective,...listKeys.map(k=>d.spec[k])])).digest("hex");
+  return createHash("sha256").update(JSON.stringify([d.id,d.version,d.parent??null,d.spec.title,d.spec.objective,...listKeys.map(k=>d.spec[k]),...(d.events?.length?[d.events]:[])])).digest("hex");
 }
 
 export function serializeMission(d:MissionDocument, format:"json"|"md") {
@@ -115,6 +125,7 @@ export function missionDelta(base:MissionDocument,target:MissionDocument):Missio
     changes[k]={at:start,remove:a.length-start-suffix,insert:b.slice(start,b.length-suffix)};
   }
   return {schema:"mana.mission.delta.v1",id:base.id,from:base.version,to:target.version,base:missionHash(base),
+    ...(JSON.stringify(base.events)!==JSON.stringify(target.events)?{events:target.events??[]} : {}),
     target:missionHash(target),targetParent:target.parent,changes};
 }
 
@@ -130,7 +141,7 @@ export function applyDelta(base:MissionDocument,input:unknown):MissionDocument {
     if(op.at+op.remove>fields[k].length) throw new Error("Invalid list edit");
     fields[k]=fields[k].toSpliced(op.at,op.remove,...op.insert);
   }
-  const doc=parseMission({schema:"mana.mission.v1",id:d.id,version:d.to,parent:d.targetParent,spec:fields});
+  const doc=parseMission({schema:"mana.mission.v1",id:d.id,version:d.to,parent:d.targetParent,spec:fields,events:d.events??base.events});
   if(missionHash(doc)!==d.target) throw new Error("Mission target hash mismatch");
   return doc;
 }

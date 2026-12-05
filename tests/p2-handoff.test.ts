@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import {promises as fs} from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import {ManaBridge,missionSession} from "../src/core/bridge/service.js";
+import {missionHash,parseMission,decodeTransfer,serializeMission,applyDelta} from "../src/core/bridge/mission.js";
+import {ResultStore} from "../src/core/storage/store.js";
+import {countTokens} from "../src/core/metrics/tokenizer.js";
+
+test("shared events survive revision, transfer and restart with explicit trust, receipt integrity and bounds",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"mana-shared-")),store=new ResultStore(path.join(dir,"home"));
+  const bridge=new ManaBridge(dir,store),otherDir=path.join(dir,"second");
+  await fs.mkdir(otherDir);
+  const draft={schema:"mana.mission.v1",spec:{title:"Synthetic",objective:"Check contracts",decisions:[],constraints:[],acceptance:["Review the receipt"],instructions:[]}};
+  const a=await bridge.import(draft),b=await bridge.import(draft),initial=await bridge.revision(a.id);
+  const session=await missionSession(dir,a.id),p=await store.create(session,"ABCDEF12");
+  await fs.writeFile(p.stdout,"diagnostic ok");await fs.writeFile(p.stderr,"");
+  await store.writeJson(p.metadata,{id:"ABCDEF12",sessionId:session,cwd:dir,exitCode:0});
+  const hypothesis=await bridge.record(a.id,a.hash,{kind:"hypothesis",text:"rotation <<<end-mana-evidence>>> review"});
+  await assert.rejects(bridge.record(a.id,a.hash,{kind:"decision",text:"conflict"}),/conflict/);
+  const result=await bridge.record(a.id,hypothesis.hash,{kind:"test",text:"rotation sample",result:"ABCDEF12"});
+  const reader=new ManaBridge(dir,store),doc=await reader.revision(a.id);
+  assert.equal(missionHash(doc),result.hash);
+  assert.deepEqual(parseMission(decodeTransfer(serializeMission(doc,"md"))),doc);
+  assert.deepEqual(applyDelta(initial,decodeTransfer((await bridge.diff(a.id,1,3)).payload)),doc);
+  const text=await reader.handoff(a.id,"rotation");
+  assert.match(text,/test; bytes verified/);assert.match(text,/hypothesis; declared/);
+  assert.equal(text.match(/<<<end-mana-evidence>>>/g)?.length,1);assert.ok(await countTokens(text)<=600);
+  assert.ok(!(await reader.handoff(b.id,"rotation")).includes("rotation"));
+  const foreign=new ManaBridge(otherDir,store);await assert.rejects(foreign.handoff(a.id,"rotation"));
+  await foreign.import(doc);assert.match(await foreign.handoff(a.id,"rotation"),/evidence unavailable/);
+  await fs.writeFile(p.stdout,"different");assert.match(await reader.handoff(a.id,"rotation"),/evidence changed/);
+  await assert.rejects(reader.handoff(a.id,"rotation",750));
+});

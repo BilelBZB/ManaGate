@@ -112,6 +112,10 @@ async function main(): Promise<void> {
       await emitContext(payload,"bridge",cwd,id);
       console.error(JSON.stringify(metrics));
     } else if (operation === "context" && arg) await emitContext(JSON.stringify(await bridge.context(id,rest.slice(2).join(" ")))+"\n","bridge",cwd,id);
+    else if (operation === "record" && arg && version && rest.length===4)
+      console.log(JSON.stringify(await bridge.record(id,arg,JSON.parse(await readLocalText(version,8192)))));
+    else if (operation === "handoff" && arg)
+      await emitContext(await bridge.handoff(id,rest.slice(2).join(" "))+"\n","bridge",cwd,id);
     else if (operation === "report") await emitContext(JSON.stringify(await bridge.report(id,rest.slice(2)))+"\n","bridge",cwd,id);
     else if (operation === "verify" && arg) console.log(JSON.stringify(await bridge.verify(id,JSON.parse(await readLocalText(arg,256*1024)))));
     else usage();

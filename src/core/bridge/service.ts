@@ -84,6 +84,24 @@ export class ManaBridge {
       acceptance:doc.spec.acceptance.map(criterion=>({criterion,status:"unassessed"}))};
   }
 
+  /** Append one explicitly shared claim or evidence handle against the supplied mission revision. */
+  async record(id:string,base:string,input:unknown) {
+    const doc=await this.revision(id);
+    if(missionHash(doc)!==base)throw Error("Mission conflict: reload the latest revision");
+    const {parseEventRequest,pinnedEvidence}=await import("./handoff.js");
+    const {kind,text,result}=parseEventRequest(input);
+    const proof=result?await pinnedEvidence(this,id,result):undefined;
+    const updated=parseMission({...doc,version:doc.version+1,parent:base,
+      events:[...(doc.events??[]),{kind,text,...(proof?{proof}:{})}]});
+    return {id,...await this.memory.putMission(await missionSession(this.cwd,id),updated,base)};
+  }
+
+  /** Render only this explicitly shared mission, with source checks against the receiving project. */
+  async handoff(id:string,query:string,budget?:number) {
+    const {handoffPack}=await import("./handoff.js");
+    return handoffPack(this,await this.revision(id),query,budget);
+  }
+
   /** Recompute the pinned report from this project's local evidence, including both redacted streams. */
   async verify(id:string,input:unknown) {
     if (!input || typeof input!=="object") throw new Error("Invalid report");
