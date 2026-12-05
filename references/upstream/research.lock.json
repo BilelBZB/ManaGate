@@ -480,6 +480,102 @@
           "size": 3595
         }
       ]
+    },
+    "open-jarvis/OpenJarvis": {
+      "revision": "bffb8bbc1cfc7496887df7485c36c2f089e22411",
+      "license": "Apache-2.0",
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha": "7d8b094eda9393e9ac5fcaa34fe276ee947f61bd",
+          "size": 10773,
+          "sha256": "ac617ecddb7ffeb27a239c6c9c8145212306baa90e23ee694849bf3cefb10743"
+        },
+        {
+          "path": "src/openjarvis/learning/spec_search/gate/benchmark_gate.py",
+          "sha": "d067e2dbbe7491290651c5b57247cf1830cc8f2d",
+          "size": 3948,
+          "sha256": "f761aaf767603bee87e90b8501a59add6de301d35095c12f199fda8820765d7d"
+        },
+        {
+          "path": "src/openjarvis/learning/spec_search/gate/regression.py",
+          "sha": "ce2014454bc16d6f860ea7eb8ec7b034ed67e9b1",
+          "size": 1718,
+          "sha256": "53292f5abc455d245d115488b4e196a202c2b5995df01b46068ec4a673513cba"
+        },
+        {
+          "path": "src/openjarvis/learning/spec_search/gate/cold_start.py",
+          "sha": "40ca7e6e32a6055519c827a946c6e1e57b74fd66",
+          "size": 2958,
+          "sha256": "c6005dacc19b6125c7ac96f38c41e6a3a4b35f3e1c329d534a67f25a464c3596"
+        },
+        {
+          "path": "src/openjarvis/learning/spec_search/plan/risk_tier.py",
+          "sha": "ae452b32bad418529c64fb0a6ddbebad9cd5f3d4",
+          "size": 2293,
+          "sha256": "031eed035a8edc96907e733f89d50ef7a8c38ca59e541b143db196c3825b1f58"
+        },
+        {
+          "path": "src/openjarvis/learning/optimize/optimizer.py",
+          "sha": "82a4ca4b6dc211b2f20de079e7e22b9d9c06212b",
+          "size": 16050,
+          "sha256": "25acf0cde16ca1e1d6e958871728df843f949b7f7a32255bdafd25586dc56ae2"
+        },
+        {
+          "path": "rust/crates/openjarvis-learning/src/optimize/engine.rs",
+          "sha": "a3e8af9f151de6581d302627161cb8b89cb60cc5",
+          "size": 16006,
+          "sha256": "9114acf3c898084ae2fe679171e7715d709290990cf111dd63eada0b73d86850"
+        },
+        {
+          "path": "src/openjarvis/evals/core/types.py",
+          "sha": "1beaf33768bc628a02690dd9d759e4ce93e2698e",
+          "size": 11198,
+          "sha256": "a1c6349f133fc40d2b47e0ed27815f9060c7cf67139fa23846b03a41cd0816ca"
+        },
+        {
+          "path": "src/openjarvis/evals/core/splits.py",
+          "sha": "3561e6d25e9a8dfd9288ee4da039b6cbe7016c2c",
+          "size": 1170,
+          "sha256": "67fa47768e9cd653d732f47f2861485d04fb19bf475363ae0f558d489e8bd763"
+        },
+        {
+          "path": "tests/evals/core/test_splits.py",
+          "sha": "d1244d43049f8a0450fcfa571adf89c41bee80a9",
+          "size": 2352,
+          "sha256": "f21815a8dcc8399d9eddba25162ed366231368451b78986b293d456a4c6977f8"
+        },
+        {
+          "path": "tests/learning/spec_search/test_benchmark_gate.py",
+          "sha": "aeeb6dec63b3457d7f0aecec9d9aa03e9e05eb99",
+          "size": 4951,
+          "sha256": "a4598ea138e4f74dd920110c2c191a4aabdfc608e1d9682082ab2013753b10b4"
+        },
+        {
+          "path": "tests/learning/spec_search/test_cold_start.py",
+          "sha": "6514830ef4f9c139abdfc8670768424a7f5c3f96",
+          "size": 3380,
+          "sha256": "061a8a64a1162957d7aeb38fb433eff880f0fa93ce02e22241e31cb73545db9a"
+        },
+        {
+          "path": "tests/learning/spec_search/test_regression.py",
+          "sha": "610262f5eb4bf6808a788476044e455e710d96b7",
+          "size": 3536,
+          "sha256": "f203f2baa3a9b4cc4747cf94ef26573d392bc4fa583ce3d82538428f784a162b"
+        },
+        {
+          "path": "tests/learning/spec_search/test_risk_tier.py",
+          "sha": "e058fb5a59715191ad5cc23efa0a288d080a31f3",
+          "size": 4885,
+          "sha256": "6ab9f09ecedef32c1ea890a164db998d04b7693187bf539bec2b779f5ff90634"
+        },
+        {
+          "path": "tests/learning/test_optimizer_engine.py",
+          "sha": "c624c674c5d5835af7e0c5b903e0d0fd74238a12",
+          "size": 25334,
+          "sha256": "48f08e7261005ed5efd006b5f822fb772d8ff1c8567dd3799cff43a2ba5cf65d"
+        }
+      ]
     }
   }
 }
