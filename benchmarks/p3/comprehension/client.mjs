@@ -29,5 +29,9 @@ export function clientArgs(trial,arm,config,treatment,model){
   const enabled=readServers(opts).filter(s=>s.enabled!==false).map(s=>s.name);
   if(JSON.stringify(enabled)!==JSON.stringify(arm==="H0"?["mana"]:[]))throw Error("Unexpected active MCP servers");
   if(!path.isAbsolute(trial.dir))throw Error("Absolute cell required");
-  return ["exec","--ignore-user-config","--skip-git-repo-check","--json","-C",trial.dir,"-m",model,...opts,"-P","p3",prompt];
+  // exec selects the named permission policy through default_permissions. -P is sandbox-only.
+  const args=["exec","--ignore-user-config","--skip-git-repo-check","--json","-C",trial.dir,"-m",model,...opts];
+  const help=spawnSync(config.bin,[...args,"--help"],{cwd:trial.dir,env:clientEnv(),encoding:"utf8",timeout:15000,windowsHide:true});
+  if(help.status!==0||!help.stdout.includes("Usage: codex exec"))throw Error("Installed client rejects launch options");
+  return [...args,prompt];
 }

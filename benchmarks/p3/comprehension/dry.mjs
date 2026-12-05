@@ -22,7 +22,7 @@ try{
     const trial=await createCell(source);
     const b=await boundary(trial,arm,{synthetic:true});
     try{
-      // Assemble and inventory the same client configuration without ever spawning exec.
+      // Inventory MCP and parse the exact options with --help. No prompt or provider turn.
       clientArgs(trial,arm,b.config,b.treatment,process.env.MANA_P3_MODEL??"synthetic-model");
       report.boundaries.push(b.receipt);
       const measured=grade(JSON.stringify(response),source.files,source.oracle.questions);

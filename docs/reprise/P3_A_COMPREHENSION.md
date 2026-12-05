@@ -42,6 +42,8 @@ node scripts/validate.mjs full
 node benchmarks/p3/comprehension/report.mjs
 ~~~
 
+Exécuter les validations générales depuis le shell de développement habituel. Réserver les variables de cellule à la commande de répétition : le contrat historique qui teste un dossier temporaire sous le profil échoue si `MANA_P3_CELL_ROOT` est exporté dans le processus général. Le reçu de cet essai a été conservé. Le lanceur vérifie les arguments du client installé avec `exec --help` avant réservation. Le profil de `exec` est sélectionné par `default_permissions`.
+
 Les reçus privés `.mana-validation/p3/comprehension-dry-*.json` lient les verdicts, la sonde, la fixture et l’oracle au SHA courant. Après une revue indépendante et uniquement si le coffre devient qualifié, l’entrée réelle s’utilise **une cellule à la fois**. `MANA_P3A_REVIEWED_HEAD` est le SHA exact approuvé, `MANA_P3_MODEL` le modèle commun disponible, `MANA_P3_SUBSCRIPTION=included` et `MANA_PROVIDER_APPROVED_CELL` le créneau autorisé. Par exemple, la commande pour A1 est `node benchmarks/p3/comprehension/launch.mjs A1`. Une répétition à blanc verte sur le coffre et un `full` vert doivent correspondre au SHA. Le lanceur défend de nouveau le coffre avant chaque cellule. Aucun essai fournisseur ne fait partie de cette soumission à revue.
 
 ## Points de revue
