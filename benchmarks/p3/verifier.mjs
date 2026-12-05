@@ -7,6 +7,7 @@ import {assertPrivateTrial,isSealed,oracleBytes,privateTrial,publicInputs} from 
 import {allowed,missions,publicFiles} from "./missions.mjs";
 import {mavenScratchEnv} from "./maven-scratch.mjs";
 import {clientEnv} from "./env.mjs";
+import {confinedBuild} from "./grader-sandbox.mjs";
 
 const hidden={
   allocation:`var bins=List.of(new StockRepository.Bin(8,2,true),new StockRepository.Bin(1,4,true),new StockRepository.Bin(700,0,false));
@@ -97,9 +98,10 @@ export async function mavenTest(dir,contain){
   const executable=path.join(java,"bin",process.platform==="win32"?"java.exe":"java");
   const args=["-Dmaven.multiModuleProjectDirectory="+dir,"-Dmaven.home="+mvn,
     "-Dclassworlds.conf="+path.join(mvn,"bin/m2.conf"),"-cp",path.join(boot,jar),"org.codehaus.plexus.classworlds.launcher.Launcher","-o","-B","-ntp","test"];
-  const bounded=contain?await contain(dir,executable,args):{bin:executable,args};
+  const env=await mavenScratchEnv(dir,clientEnv());
+  const bounded=contain?(process.env.MANA_P3_CELL_ROOT?confinedBuild(contain,dir,executable,args,env):await contain(dir,executable,args)):{bin:executable,args};
   const run=spawnSync(bounded.bin,bounded.args,
-    {cwd:dir,encoding:"utf8",timeout:120000,windowsHide:true,maxBuffer:4*1024**2,env:await mavenScratchEnv(dir,bounded.env??clientEnv())});
+    {cwd:dir,encoding:"utf8",timeout:120000,windowsHide:true,maxBuffer:4*1024**2,env:{...bounded.env,...env}});
   const text=(run.stdout??"")+(run.stderr??"");
   const reports={};
   for(const name of ["PublicContractTest","IndependentContractTest"]){

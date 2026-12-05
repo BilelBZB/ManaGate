@@ -9,10 +9,20 @@ import {reserve,settle,matrix} from "./budget.mjs";
 import {clientEnv} from "./env.mjs";
 import {mavenScratchEnv} from "./maven-scratch.mjs";
 import {snapshot} from "./verifier.mjs";
+import {graderChecksPass} from "./grader-sandbox.mjs";
 import {measure,verdict} from "./metrics.mjs";
 const ok={allow:true,accountVerified:true,quotaSafe:true,isolated:true};
 const usage={type:"turn.completed",usage:{input_tokens:100,output_tokens:25,reasoning_output_tokens:5,cached_input_tokens:80}};
 const row=(command,id)=>({type:"item.completed",item:{type:"command_execution",command,id,exit_code:0}});
+test("unknown submissions require positive evidence for each grader boundary",()=>{
+  const sound={inside:true,outerReadDenied:true,outerWriteDenied:true,toolWriteDenied:true,network:"EACCES"};
+  assert.ok(graderChecksPass(sound));
+  for(const key of ["inside","outerReadDenied","outerWriteDenied","toolWriteDenied"]){
+    assert.equal(graderChecksPass({...sound,[key]:false}),false);
+  }
+  for(const network of ["connected","timeout","ECONNREFUSED",undefined])assert.equal(graderChecksPass({...sound,network}),false);
+  assert.equal(graderChecksPass(null),false);
+});
 test("cell Maven scratch replaces inherited JVM settings and stays outside the proposal",async()=>{
   const root=await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()),"mana p3 scratch "));
   const env=await mavenScratchEnv(root,{Path:"known",Tmp:"host",Temp:"host",_JAVA_OPTIONS:"untrusted",Jdk_Java_Options:"untrusted",maven_opts:"untrusted",Java_Tool_Options:"untrusted"});

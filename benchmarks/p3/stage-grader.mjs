@@ -5,7 +5,7 @@ import path from "node:path";
 import {pathToFileURL} from "node:url";
 import {allowed} from "./missions.mjs";
 import {snapshot} from "./verifier.mjs";
-import {oracleBytes,privateRoot,publicInputs} from "./sealed.mjs";
+import {oracleBytes,privateWorkRoot,publicInputs} from "./sealed.mjs";
 import {sha} from "./storage.mjs";
 
 export async function collectProposal(key, cell, presentation = {}) {
@@ -33,7 +33,7 @@ export async function collectProposal(key, cell, presentation = {}) {
 export async function stageGrader(key,cell,presentation = {}) {
   const files=await collectProposal(key,cell,presentation);
   files["src/test/java/bench/IndependentContractTest.java"]=await oracleBytes(key,"IndependentContractTest.java");
-  const out=await fs.mkdtemp(path.join(await privateRoot(),"grading-"));
+  const out=await fs.mkdtemp(path.join(await privateWorkRoot(),"grading-"));
   for(const [rel,bytes] of Object.entries(files)){
     const dest=path.join(out,rel);
     await fs.mkdir(path.dirname(dest),{recursive:true});

@@ -5,6 +5,7 @@ import os from "node:os";
 import {createHash} from "node:crypto";
 import {fileURLToPath} from "node:url";
 import {performance} from "node:perf_hooks";
+import {outsideProfile} from "./windows-layout.mjs";
 
 export const repo=fileURLToPath(new URL("../../",import.meta.url));
 export const sha=data=>createHash("sha256").update(data).digest("hex");
@@ -29,7 +30,7 @@ export async function fingerprint(root){
 
 /** Allocate an empty, retained trial outside the repository. No dependencies are copied. */
 export async function allocate(prefix="mana-p3-"){
-  const t=performance.now(),parent=await fs.realpath(os.tmpdir()),disk=await fs.statfs(parent);
+  const t=performance.now(),parent=process.env.MANA_P3_CELL_ROOT?await outsideProfile(process.env.MANA_P3_CELL_ROOT):await fs.realpath(os.tmpdir()),disk=await fs.statfs(parent);
   if(disk.bsize*disk.bavail<10*1024**3)throw Error("Disk floor");
   if(path.relative(repo,parent).split(path.sep)[0]!==".."&&!path.isAbsolute(path.relative(repo,parent)))throw Error("Trial temp directory inside repository");
   const dir=await fs.mkdtemp(path.join(parent,prefix));
@@ -40,6 +41,12 @@ export async function configureMaven(trial,tail){
   tail=await fs.realpath(tail);const head=path.join(trial,".p3-m2");
   await fs.mkdir(head,{recursive:true});await fs.mkdir(path.join(trial,".mvn"),{recursive:true});
   if(/[\r\n]/.test(tail))throw Error("Invalid Maven tail");
-  await fs.writeFile(path.join(trial,".mvn","maven.config"),["-o","-Dmaven.repo.local=.p3-m2","-Dmaven.repo.local.tail="+tail.replaceAll("\\","/")].join("\n")+"\n");
+  const config=["-o","-Dmaven.repo.local=.p3-m2","-Dmaven.repo.local.tail="+tail.replaceAll("\\","/")];
+  if(process.env.MANA_P3_CELL_ROOT){
+    await outsideProfile(trial);await outsideProfile(tail);
+    await fs.writeFile(path.join(trial,".mvn","p3-settings.xml"),'<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"><offline>true</offline></settings>\n',{flag:"wx"});
+    config.push("--settings",".mvn/p3-settings.xml");
+  }
+  await fs.writeFile(path.join(trial,".mvn","maven.config"),config.join("\n")+"\n");
   return head;
 }

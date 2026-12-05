@@ -11,6 +11,7 @@ import {cases} from "./rehearsal-plan.mjs";
 import {measure,verdict} from "./metrics.mjs";
 import {armEvidence} from "../arm-evidence.mjs";
 import {countTokens} from "../../dist/core/metrics/tokenizer.js";
+import {qualifyPrivateWork} from "./sealed.mjs";
 
 export async function dryCell(arm,mission,mode="reference"){
   const t=performance.now(),cpu=process.cpuUsage(),tail=process.env.MANA_P3_TAIL;
@@ -56,12 +57,17 @@ if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.m
   // Bind the rehearsal to the exact source revision it qualified, like the full receipt.
   const git=(...a)=>execFileSync("git",["-c","safe.directory="+path.resolve(repo).replaceAll("\\","/"),"-C",repo,...a],{encoding:"utf8"}).trim();
   const head=git("rev-parse","HEAD"),dirty=git("status","--porcelain")!=="";
+  const layout=process.env.MANA_P3_CELL_ROOT?"off-profile-v1":"legacy";
+  if(layout==="off-profile-v1"){
+    const probe=await prepare("freight",process.env.MANA_P3_TAIL);
+    await qualifyPrivateWork(probe.dir);
+  }
   const cells=[],name="dry-"+Date.now()+".json";
   for(const [arm,key,mode] of cases){
-    const cell=await dryCell(arm,key,mode);cells.push(cell);await fs.writeFile(path.join(out,name),JSON.stringify({format:"mana.p3.v1",kind:"synthetic",head,dirty,complete:false,cells},null,2));
+    const cell=await dryCell(arm,key,mode);cells.push(cell);await fs.writeFile(path.join(out,name),JSON.stringify({format:"mana.p3.v1",kind:"synthetic",head,layout,dirty,complete:false,cells},null,2));
     console.log(JSON.stringify({arm,mode,valid:cell.result.valid,passed:cell.result.functionalSuccess,observed:cell.result.observed,costs:cell.costs,file:name}));
     if(!cell.result.valid||cell.result.functionalSuccess!==(mode!=="partial")||arm==="H0"&&cell.result.observed)throw Error("Dry contract failed");
   }
   if(dirty||git("rev-parse","HEAD")!==head||git("status","--porcelain"))throw Error("Sources changed during rehearsal");
-  await fs.writeFile(path.join(out,name),JSON.stringify({format:"mana.p3.v1",kind:"synthetic",head,dirty,complete:true,cells},null,2));
+  await fs.writeFile(path.join(out,name),JSON.stringify({format:"mana.p3.v1",kind:"synthetic",head,layout,dirty,complete:true,cells},null,2));
 }

@@ -12,7 +12,8 @@ import {measure,verdict} from "./metrics.mjs";
 import {probeIsolation,profileArgs} from "./isolation.mjs";
 import {preflight} from "./owner-preflight.mjs";
 import {boundUsage,gradeStopped,runAudited} from "./post-access.mjs";
-import {isSealed,publicInputs} from "./sealed.mjs";
+import {isSealed,publicInputs,qualifyPrivateWork} from "./sealed.mjs";
+import {graderPreflight} from "./grader-sandbox.mjs";
 import {qualifiesRehearsal} from "./rehearsal-plan.mjs";
 import {inspectAccount} from "./account.mjs";
 import {clientEnv} from "./env.mjs";
@@ -34,6 +35,13 @@ if(!audited&&await fs.lstat(path.join(repo,".git")).then(()=>true).catch(e=>{if(
 }
 const head=await requireQualification();
 const trial=await prepare(mission,tail);
+if(audited){
+  if(!process.env.MANA_P3_CELL_ROOT)throw Error("Owner campaign requires the qualified off-profile layout");
+  const boundary=await graderPreflight(trial.dir);
+  await fs.writeFile(path.join(output,"grader-boundary-"+id+"-"+randomUUID()+".json"),JSON.stringify(boundary),{flag:"wx"});
+  if(!boundary.passed)throw Error("HARNESS_ERROR before reservation: grader confinement not qualified");
+  await qualifyPrivateWork(trial.dir);
+}
 if(!audited){
   const iso=await probeIsolation(bin,trial.dir,tail);
   if(!iso.passed)throw Error("Cell blocked before reservation: external private sentinels must be unreadable");
@@ -42,10 +50,11 @@ const cli=process.env.MANA_P3_INSTALLED_CLI;
 if(!cli||!path.isAbsolute(cli))throw Error("Supply the qualified extracted CLI");
 const packageRoot=await fs.realpath(path.join(path.dirname(cli),"../.."));
 if(await fs.stat(path.join(packageRoot,"benchmarks/p3/verifier.mjs")).then(()=>true).catch(e=>{if(e.code==="ENOENT")return false;throw e;}))throw Error("An evaluated client must not see the verifier package");
-const tools=[packageRoot,path.dirname(process.env.MANA_P3_RTK)];
+const tools=[packageRoot,process.env.MANA_P3_RTK];
 const challenge=audited?null:await probeIsolation(bin,(await prepare(mission,tail)).dir,tail,tools);
 if(challenge&&!challenge.passed)throw Error("Treatment paths invalidate confinement");
-const profile=challenge?.profile??profileArgs([path.dirname(process.execPath),tail,process.env.JAVA_HOME,process.env.MANA_P3_MAVEN,...tools]);
+const node=process.env.MANA_P3_NODE??process.execPath;
+const profile=challenge?.profile??profileArgs([node,tail,process.env.JAVA_HOME,process.env.MANA_P3_MAVEN,...tools]);
 function confined(dir,exe,args){return {bin,args:["sandbox","--include-managed-config","-C",dir,...profile,"-P","p3","--",exe,...args],env:controlEnv};}
 const check=await preflight(trial,tail,confined);
 await fs.writeFile(path.join(output,"preflight-"+id+"-"+randomUUID()+".json"),JSON.stringify(check),{flag:"wx"});
@@ -60,8 +69,11 @@ let reserved=false,usage=null,finished=false,start=0;
 try{
   const args=["exec",...(audited?[]:["--ephemeral"]),"--json","-C",trial.dir,"-m",model,...profile,
     "-c",'model_reasoning_effort="medium"',"-c",'features.memories=false',"-c",'agents.enabled=false'];
+  if(audited)for(const key of ["PATH","JAVA_HOME","MAVEN_OPTS","JAVA_TOOL_OPTIONS","MAVEN_SKIP_RC","TEMP","TMP"]){
+    args.push("-c","shell_environment_policy.set."+key+"="+JSON.stringify(treatment.env[key]));
+  }
   if(arm.startsWith("H")){
-    const mcp=confined(trial.dir,process.execPath,[cli,"mcp"]);
+    const mcp=confined(trial.dir,node,[cli,"mcp"]);
     args.push("-c","mcp_servers.mana.command="+JSON.stringify(bin),"-c","mcp_servers.mana.args="+JSON.stringify(mcp.args));
     for(const k of ["MANA_HOME","MANA_MCP_PROFILE","MANA_MCP_ROOT","MANA_CONTEXT_ID","MANA_P3_DISCOVERY"]){
       if(treatment.env[k])args.push("-c","mcp_servers.mana.env."+k+"="+JSON.stringify(treatment.env[k]));
@@ -163,7 +175,7 @@ async function requireQualification(){
   for(const entry of await fs.readdir(base,{withFileTypes:true})){if(!entry.isDirectory()||!/^20/.test(entry.name))continue;
     const r=await fs.readFile(path.join(base,entry.name,"report.json"),"utf8").then(JSON.parse).catch(()=>null);if(r?.profile==="full"&&r.status==="passed"&&r.head===head&&!r.dirty){full=true;break;}}
   for(const f of await fs.readdir(output)){if(!/^dry-\d+\.json$/.test(f))continue;const r=JSON.parse(await fs.readFile(path.join(output,f),"utf8"));
-    if(qualifiesRehearsal(r,head)){dry=true;break;}}
+    if(qualifiesRehearsal(r,head)&&(!audited||r.layout==="off-profile-v1")){dry=true;break;}}
   if(!full||!dry)throw Error("Missing qualification receipts");
   return head;
 }

@@ -11,6 +11,7 @@ import {stageGrader} from "./stage-grader.mjs";
 import {mavenTest,snapshot} from "./verifier.mjs";
 import {auditAccess} from "./access-audit.mjs";
 import {clientEnv} from "./env.mjs";
+import {graderPreflight,graderCommand} from "./grader-sandbox.mjs";
 import {inspectAccount} from "./account.mjs";
 import {transcriptRows,usageFromRows} from "../../dist/core/metrics/transcript.js";
 
@@ -36,7 +37,9 @@ export async function gradeStopped(trial,mission,tail,contain,drained){
   }
   const grade=await stageGrader(mission,staged);
   await configureMaven(grade,tail);
-  const r=await mavenTest(grade,contain);
+  const boundary=await graderPreflight(grade);
+  if(!boundary.passed)return {passed:null,environmentFailure:"grader-confinement",boundary};
+  const r=await mavenTest(grade,graderCommand);
   return {...r,passed:r.exit===0&&r.public&&r.independent};
 }
 
