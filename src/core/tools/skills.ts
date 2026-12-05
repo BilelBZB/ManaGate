@@ -1,12 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-/** Expose selected source instructions only on explicit request. */
-const profiles = [
-  {id:"springboot-tdd",tags:"java spring maven unit tests",file:"ecc/skills/springboot-tdd/SKILL.md"},
-  {id:"postgres-patterns",tags:"postgresql sql database migrations",file:"ecc/skills/postgres-patterns/SKILL.md"},
-  {id:"webapp-testing",tags:"angular typescript browser tests playwright",file:"anthropic-skills/skills/webapp-testing/SKILL.md"},
-  {id:"code-review",tags:"git debug review pull request",file:"claude-plugins/plugins/code-review/commands/code-review.md"},
-];
+import profiles from "./skill-profiles.json" with {type:"json"};
 
 /** Return metadata only, without executing any upstream instructions. */
 export function findSkills(query:string) {

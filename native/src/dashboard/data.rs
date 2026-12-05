@@ -2,6 +2,7 @@ use crate::project;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
+    collections::BTreeMap,
     env, fs,
     io::{self, Read},
     path::{Path, PathBuf},
@@ -43,6 +44,11 @@ pub struct Snapshot {
     pub delivered: i64,
     pub overhead: i64,
     pub unknown: usize,
+    pub retrievals: usize,
+    pub modes: BTreeMap<String, usize>,
+    pub graph: String,
+    pub skills: String,
+    pub validation: String,
     pub recent: Vec<(String, String)>,
     pub provider: Vec<(String, String)>,
     pub notices: Vec<String>,
@@ -63,6 +69,11 @@ impl Snapshot {
             delivered: 0,
             overhead: 0,
             unknown: 0,
+            retrievals: 0,
+            modes: BTreeMap::new(),
+            graph: String::new(),
+            skills: String::new(),
+            validation: "No local receipt selected".into(),
             recent: Vec::new(),
             provider: Vec::new(),
             notices: Vec::new(),
@@ -72,6 +83,36 @@ impl Snapshot {
         } else {
             s.project.clone()
         };
+        let graph = s
+            .home
+            .join("graphs")
+            .join(format!("{:x}", Sha256::digest(key.as_bytes())))
+            .join("index.json");
+        s.graph = match fs::symlink_metadata(&graph) {
+            Ok(m) if m.is_file() => format!("Index on disk · {} KiB", m.len().div_ceil(1024)),
+            Ok(_) => "Unavailable · nonregular index".into(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => "No index for this project".into(),
+            Err(e) => format!("Unavailable · {e}"),
+        };
+        let profiles: Vec<Value> =
+            serde_json::from_str(include_str!("../../../src/core/tools/skill-profiles.json"))
+                .expect("packaged skill catalog");
+        s.skills = profiles
+            .iter()
+            .filter_map(|p| p["id"].as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        if let Some(selected) = env::var_os("MANA_VALIDATION_REPORT") {
+            s.validation = match json(Path::new(&selected), 256 * 1024) {
+                Ok(v) if v["steps"].is_array() && v["status"].is_string() => format!(
+                    "{} · {} · {} checks",
+                    string(&v["profile"]),
+                    string(&v["status"]),
+                    v["steps"].as_array().map_or(0, Vec::len)
+                ),
+                _ => "Unreadable or unrecognised receipt".into(),
+            }
+        }
         let activation = s
             .home
             .join("activations")
@@ -96,7 +137,14 @@ impl Snapshot {
                 Ok(data) => {
                     for row in data.split(|c| *c == b'\n').filter(|l| !l.is_empty()) {
                         let v = serde_json::from_slice::<Value>(row).ok();
-                        if let Some(n) = v.and_then(|r| r["tokens"].as_i64()).filter(|n| *n >= 0) {
+                        if let Some(n) = v
+                            .as_ref()
+                            .and_then(|r| r["tokens"].as_i64())
+                            .filter(|n| *n >= 0)
+                        {
+                            if v.as_ref().and_then(|r| r["operation"].as_str()) != Some("schema") {
+                                s.retrievals += 1;
+                            }
                             s.overhead = s.overhead.saturating_add(n)
                         } else {
                             s.unknown += 1;
@@ -179,6 +227,11 @@ impl Snapshot {
                                 .or(r["returnedTokenEstimate"].as_i64()),
                         ) {
                             if a >= 0 && b >= 0 {
+                                let mode = r["delivery"]["mode"].as_str().unwrap_or("unreported");
+                                *self
+                                    .modes
+                                    .entry(mode.chars().take(32).collect())
+                                    .or_default() += 1;
                                 self.measured += 1;
                                 self.raw = self.raw.saturating_add(a);
                                 self.delivered = self.delivered.saturating_add(b);
@@ -208,6 +261,7 @@ impl Snapshot {
                 row("Project", self.project.clone()),
                 row("Session", sid.into()),
                 row("Recorded commands", self.commands.to_string()),
+                row("Project graph", self.graph.clone()),
                 row("Measured outputs", self.measured.to_string()),
                 row(
                     "Latest execution",
@@ -240,6 +294,19 @@ impl Snapshot {
                     (i128::from(self.raw) - i128::from(self.delivered) - i128::from(self.overhead))
                         .to_string(),
                 ),
+                row("Recovery / lookup events", self.retrievals.to_string()),
+                row(
+                    "Delivery modes",
+                    if self.modes.is_empty() {
+                        "No measured deliveries".into()
+                    } else {
+                        self.modes
+                            .iter()
+                            .map(|(k, n)| format!("{k} {n}"))
+                            .collect::<Vec<_>>()
+                            .join(" · ")
+                    },
+                ),
                 row("Unmeasured records", self.unknown.to_string()),
                 row(
                     "Provider usage",
@@ -249,9 +316,17 @@ impl Snapshot {
             4 => vec![
                 row("Session", sid.into()),
                 row("Goal", string(&self.state["goal"])),
+                row("Project graph", self.graph.clone()),
+                row("Bundled skills", self.skills.clone()),
+                row(
+                    "Inspect source",
+                    "mana graph select <task> · mana skills discover <terms>".into(),
+                ),
                 row(
                     "Revision",
-                    self.state["revision"].as_u64().unwrap_or(0).to_string(),
+                    self.state["revision"]
+                        .as_u64()
+                        .map_or_else(|| "Unavailable".into(), |v| v.to_string()),
                 ),
                 row("Changed files", count(&self.state["changedFiles"])),
                 row("Checkpoint", string(&self.state["checkpoint"]["createdAt"])),
@@ -270,6 +345,14 @@ impl Snapshot {
                         row("Acceptance criteria", count(&m["spec"]["acceptance"])),
                     ]);
                 }
+                if rows.len() == 2 {
+                    rows.push(row(
+                        "Handoff",
+                        "No mission recorded for this session".into(),
+                    ));
+                } else {
+                    rows.push(row("Handoff", "mana bridge handoff <id> <terms>".into()));
+                }
                 rows
             }
             6 => self.provider.clone(),
@@ -283,6 +366,15 @@ impl Snapshot {
                     "Storage policy",
                     env::var("MANA_STORAGE").unwrap_or_else(|_| "auto".into()),
                 ),
+                row(
+                    "Store directory",
+                    if self.home.is_dir() {
+                        "Present".into()
+                    } else {
+                        "Missing or inaccessible".into()
+                    },
+                ),
+                row("Validation", self.validation.clone()),
                 row("Token counter", "o200k_base".into()),
                 row("TypeScript runtime", "mana doctor".into()),
             ],
@@ -299,6 +391,52 @@ fn journal(installed: bool) -> String {
 }
 fn provider_rows(data: &[u8]) -> io::Result<Vec<(String, String)>> {
     let v = serde_json::from_slice::<Value>(data).ok();
+    if let Some(r) = v.as_ref().filter(|r| r["format"] == "mana.p3.v1") {
+        let mut rows = Vec::new();
+        if r["kind"] == "synthetic" {
+            let cells = r["cells"]
+                .as_array()
+                .ok_or_else(|| io::Error::other("missing dry cells"))?;
+            rows.push((
+                "Source".into(),
+                "Offline rehearsal · synthetic counters".into(),
+            ));
+            for c in cells.iter().take(12) {
+                rows.push((
+                    format!("{} · {}", string(&c["arm"]), string(&c["mission"])),
+                    format!(
+                        "{} · instructions {} · schema {}",
+                        if c["result"]["functionalSuccess"] == true {
+                            "verified"
+                        } else {
+                            "unsolved"
+                        },
+                        c["costs"]["instructionTokens"],
+                        c["costs"]["schemaTokens"]
+                    ),
+                ));
+            }
+        } else if r["kind"] == "provider" {
+            rows.push((
+                "Provider cell".into(),
+                format!("{} · {}", string(&r["id"]), string(&r["arm"])),
+            ));
+            rows.push((
+                "Provider tokens".into(),
+                r["metrics"]["provider"]["total"]
+                    .as_u64()
+                    .map_or_else(|| "Unavailable".into(), |v| v.to_string()),
+            ));
+            rows.push(("Validity".into(), r["result"]["valid"].to_string()));
+            rows.push((
+                "Functional success".into(),
+                r["result"]["functionalSuccess"].to_string(),
+            ));
+        } else {
+            return Err(io::Error::other("unknown P3 measurement kind"));
+        }
+        return Ok(rows);
+    }
     let trials: Vec<Value> = if let Some(arr) = v.as_ref().and_then(|v| v["rows"].as_array()) {
         arr.clone()
     } else {
@@ -335,4 +473,21 @@ fn provider_rows(data: &[u8]) -> io::Result<Vec<(String, String)>> {
         return Err(io::Error::other("no trials"));
     }
     Ok(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn p3_sources_keep_synthetic_and_provider_usage_separate() {
+        let dry = serde_json::json!({"format":"mana.p3.v1","kind":"synthetic","cells":[{"arm":"H0","mission":"allocation","metrics":{"syntheticUsage":{"total":1430}},"result":{"functionalSuccess":true},"costs":{"schemaTokens":500,"instructionTokens":0}}]});
+        let rows = provider_rows(&serde_json::to_vec(&dry).unwrap()).unwrap();
+        assert!(rows[0].1.contains("synthetic"));
+        assert!(!format!("{rows:?}").contains("1430"));
+        let paid = serde_json::json!({"format":"mana.p3.v1","kind":"provider","arm":"H0","id":"A3","metrics":{"provider":{"total":125}},"result":{"valid":true,"functionalSuccess":false}});
+        let rows = provider_rows(&serde_json::to_vec(&paid).unwrap()).unwrap();
+        assert!(rows
+            .iter()
+            .any(|(k, v)| k == "Provider tokens" && v == "125"));
+    }
 }
