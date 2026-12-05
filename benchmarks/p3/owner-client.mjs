@@ -22,7 +22,7 @@ async function admitted({slot,controller,bin,args,journal}){
   const ledger=JSON.parse(await fs.readFile(providerLedger(),"utf8"));
   const pending=ledger.launches.filter(r=>r.state==="reserved");
   if(pending.length!==1||pending[0].client!=="codex"||pending[0].id!==slot||
-    pending[0].pid!==controller||pending[0].protocol!=="post-access-v1")
+    pending[0].pid!==controller||!["post-access-v1","comprehension-v1"].includes(pending[0].protocol))
     throw Error("Worker has no matching funded reservation");
 }
 

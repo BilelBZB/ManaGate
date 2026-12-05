@@ -28,13 +28,16 @@ async function edit(file,update){
 export async function reserve(file,id,approval,controls){
   if(approval!==id||!matrix.some(m=>m.id===id)||controls.allow!==true)throw Error("Cell is not authorised");
   return edit(file,log=>{
-    const client=controls.client??"codex",audited=controls.protocol==="post-access-v1",entry=matrix.find(m=>m.id===id);
+    const client=controls.client??"codex",comprehension=controls.protocol==="comprehension-v1";
+    const audited=comprehension||controls.protocol==="post-access-v1",entry=matrix.find(m=>m.id===id);
+    if(comprehension&&(client!=="codex"||!/^[AB][123]$/.test(id)||controls.vaultPassed!==true))throw Error("Comprehension cell is not qualified");
     if(!["claude","codex"].includes(client)||client==="claude"&&!/^[AB][123]$/.test(id))throw Error("Unauthorised client or slot");
     const rows=log.launches.filter(r=>(r.client??"codex")===client);
     if(rows.length>=(client==="claude"?6:limit)||rows.some(r=>r.id===id)||log.launches.some(r=>r.state==="reserved"))throw Error("Slot spent or unresolved reservation");
     if(!controls.accountVerified||!(controls.isolated||audited&&controls.auditReady===true)||!controls.quotaSafe)throw Error("Preflight failed");
     if(log.launches.reduce((s,r)=>s+(r.tokens??alert),0)+alert>total)throw Error("Insufficient token envelope");
-    let arm=entry.arm,mission=entry.mission,replaces=null;
+    let arm=entry.arm,mission=comprehension?"initializr-comprehension-v1":entry.mission,replaces=null;
+    if(comprehension&&rows.some(r=>r.protocol!==controls.protocol||r.mission!==mission))throw Error("Cannot mix protocol cohorts");
     if(arm==="reserve"){
       const failed=rows.find(r=>r.id===controls.replaces&&r.valid===false&&r.reason==="harness-failure");
       if(!failed||rows.some(r=>r.replaces===failed.id))throw Error("Reserve requires a unique invalid harness cell");
