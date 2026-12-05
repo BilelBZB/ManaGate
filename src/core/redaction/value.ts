@@ -54,10 +54,14 @@ export const credentialRules:{pattern:RegExp;replacement:string;requires?:string
  * matches `filters::redact` in Rust, which applies the same policy and the same state machine.
  */
 export function redactSensitiveText(value: string): string {
-  for(const {pattern,replacement,requires} of credentialRules){
-    if(!requires||value.toLowerCase().includes(requires.toLowerCase()))value=value.replace(pattern,replacement);
+  try{
+    for(const {pattern,replacement,requires} of credentialRules){
+      if(!requires||value.toLowerCase().includes(requires.toLowerCase()))value=value.replace(pattern,replacement);
+    }
+    return redactPrivateKeys(value);
+  }catch{
+    throw new Error("Output redaction failed");
   }
-  return redactPrivateKeys(value);
 }
 /**
  * Redacts an argv vector while preserving its shape for debugging metadata.
