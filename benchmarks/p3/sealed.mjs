@@ -29,7 +29,7 @@ const publicFiles = {
 /** Construct the whole cell-facing project from a positive list. No host configuration or history travels. */
 export async function publicInputs(key) {
   if (!isSealed(key)) throw Error("Mission retired or unknown");
-  const source = path.join(repo, "benchmarks/fixtures/p3", key);
+  const source = path.join(repo, "benchmarks/p3/fixtures", key);
   const files = {"pom.xml": await fs.readFile(path.join(repo, "benchmarks/tasks/stock/pom.xml"), "utf8")};
   for (const [file, dest] of Object.entries(publicFiles)) files[dest] = await fs.readFile(path.join(source, file), "utf8");
   return files;
