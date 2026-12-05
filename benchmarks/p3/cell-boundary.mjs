@@ -3,6 +3,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
 
+export {challenge, witness} from "./windows/boundary.mjs";
+
 async function forbidden(file) {
   try {
     const handle = await fs.open(file, "r");

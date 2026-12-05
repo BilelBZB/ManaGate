@@ -8,10 +8,16 @@ import {snapshot} from "./verifier.mjs";
 import {oracleBytes,privateRoot,publicInputs} from "./sealed.mjs";
 import {sha} from "./storage.mjs";
 
-export async function collectProposal(key, cell) {
+export async function collectProposal(key, cell, presentation = {}) {
   if(!(await fs.lstat(cell)).isDirectory()||path.relative(path.resolve(cell),await fs.realpath(cell))!=="")throw Error("Use a physical cell root");
   const clean=await publicInputs(key);
   const files=await snapshot(cell);
+  for (const [name, expected] of Object.entries(presentation)) {
+    if (!["RTK.md", "AGENTS.md"].includes(name) || files[name] !== sha(expected)) {
+      throw Error("Treatment metadata changed");
+    }
+    delete files[name];
+  }
   if(Object.keys(files).length!==Object.keys(clean).length)throw Error("Submission changed the public manifest");
   for(const [rel,content] of Object.entries(clean)){
     if(!Object.hasOwn(files,rel)||(!allowed.includes(rel)&&files[rel]!==sha(content)))throw Error("Out-of-scope change");
@@ -24,8 +30,8 @@ export async function collectProposal(key, cell) {
   return clean;
 }
 
-export async function stageGrader(key,cell) {
-  const files=await collectProposal(key,cell);
+export async function stageGrader(key,cell,presentation = {}) {
+  const files=await collectProposal(key,cell,presentation);
   files["src/test/java/bench/IndependentContractTest.java"]=await oracleBytes(key,"IndependentContractTest.java");
   const out=await fs.mkdtemp(path.join(await privateRoot(),"grading-"));
   for(const [rel,bytes] of Object.entries(files)){

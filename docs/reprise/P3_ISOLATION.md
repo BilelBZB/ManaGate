@@ -38,23 +38,23 @@ node benchmarks/p3/stage-grader.mjs freight $celluleRetournee
 
 Le dossier produit contient les sources soumises et la suite indépendante. Seul un **second environnement jetable de correction**, hors réseau et sans identifiants, peut l’exécuter. Ne jamais le remettre à la cellule. Le correcteur ne monte ni le coffre, ni les corrigés de référence, ni le dépôt. Rapatrier uniquement le verdict et les compteurs via le collecteur de confiance. La qualification d’un transport sous identités séparées et de ce collecteur sur la solution choisie reste à effectuer. Le lanceur historique depuis le checkout refuse avant réservation.
 
-## Option proposée au propriétaire : compte Windows standard
+## Deux comptes Windows standard
 
-1. **Décision propriétaire** : approuver la création d’une identité standard, le stockage dédié et la séparation des cellules. Dans PowerShell 64 bits administrateur, créer le compte avec une saisie interactive, puis vérifier ses groupes. Utiliser un nom disponible. Aucune commande ci-dessous n’est automatisée par Mana.
+Le propriétaire a retenu **mana-bench** pour les cellules successives et **mana-grader** pour la correction hors réseau. Les deux identités doivent appartenir uniquement au groupe local Utilisateurs (SID `S-1-5-32-545`). La préparation des comptes se fait dans Windows PowerShell 64 bits, avec un mot de passe saisi dans l’invite sécurisée pour chaque compte.
 
-   ```powershell
-   $u = New-LocalUser -Name 'mana-bench' -Password (Read-Host 'Mot de passe local' -AsSecureString)
-   $users = Get-LocalGroup -SID 'S-1-5-32-545'
-   if ($u.SID.Value -notin (Get-LocalGroupMember $users).SID.Value) { Add-LocalGroupMember -Group $users -Member $u }
-   Get-LocalGroupMember (Get-LocalGroup -SID 'S-1-5-32-544')
-   ```
+```powershell
+.\benchmarks\p3\windows\Initialize-P3Accounts.ps1
+```
 
-2. Ouvrir une vraie session Windows sous cette identité. Le propriétaire connecte personnellement Codex et Claude avec ses abonnements. Vérifier le mode d’authentification dans chaque client. Ne transférer ni fichier d’authentification, ni profil Git du propriétaire. Ne connecter aucun service personnel, connecteur distant, dépôt GitHub privé ni serveur MCP généraliste. Qualifier aussi les historiques et accès distants de l’abonnement sous le profil évalué.
-3. Placer les outils publics hors du profil du propriétaire, sous un chemin dédié administré en lecture seule. La cellule écrit exclusivement dans son espace et sa tête Maven. Utiliser des SID différents par cellule et pour le correcteur, ou une image propre restaurée avec l’accord du propriétaire. Réutiliser un profil de cellule contenant les traces précédentes invalide la comparaison. Un partage modifiable ou une jonction ne qualifie pas le cache. Tout changement d’ACL dédié au staging fait partie de la décision, aucun changement sur le profil personnel.
-4. Dimensionnement Windows mesuré sur les installations de départ : JDK 343 539 177 octets, Maven 10 869 833, cache hors ligne 46 162 897, RTK 10 023 424, Node 85 800 448. L’ancien paquet extrait pesait 186 093 886 octets. Ensemble environ 651 Mio logiques pour ces éléments. Ajouter clients, profils, correcteur, espace temporaire et traces. Prévoir **2 à 4 Gio** pour une première installation dédiée, estimation à vérifier avant d’approuver plus d’une cellule. Des profils indépendants conservés accroissent ce besoin.
-5. Retour arrière conservatoire : fermer les clients, vérifier l’arrêt des descendants et déconnecter le compte. Le propriétaire peut le désactiver avec `Disable-LocalUser -Name 'mana-bench'`. Conserver le profil, les reçus et le coffre. Leur retrait nécessiterait une autre autorisation.
+Le témoin de confiance atteste l’existence et l’identité physique de chaque cible. Depuis le compte testé, la sonde doit pouvoir ouvrir le POM et lire un artefact du cache. Son ouverture en écriture doit échouer. La lecture des sentinelles ou l’énumération du coffre invalide la cellule. Un chemin manquant ou une erreur de partage laisse la qualification en suspens. Le contrôle porte aussi sur le dépôt, son historique et les cellules antérieures.
 
-Documentation Microsoft : [New-LocalUser](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.localaccounts/new-localuser).
+Le superviseur doit attendre la fin du client **et des descendants**, puis retirer les droits sur le dossier dédié avant d’ouvrir une autre cellule. Le contrat local de Windows Job vérifie le cas d’un descendant détaché et sa terminaison à l’échéance. Le collecteur de proposition exige les empreintes exactes des éventuelles instructions du traitement et remet uniquement les sources autorisées au correcteur.
+
+Les seuls dossiers d’historique transférables par l’opérateur sont les sessions et archives de sessions Codex et les dossiers de projets Claude qui contiennent uniquement des transcripts. Un lien, un fichier partagé avec un autre chemin, une base résiduelle ou un mélange avec des mémoires impose un examen privé. L’autorisation ne couvre aucun transfert de jetons, d’identifiants, de sauvegardes ni de configuration.
+
+Le budget disque doit être mesuré avant le staging puis à chaque essai. Les outils de base occupaient environ 651 Mio avant les clients, les profils et les preuves. À la fin, fermer les clients, vérifier leurs descendants et déconnecter les deux comptes. Le propriétaire garde la décision de désactiver les comptes et de conserver ou de retirer les profils.
+
+Les tests de ces contrats se lancent avec `node --test benchmarks/p3/windows.test.mjs`. La recette sous les deux identités, le contrôle du correcteur hors réseau et les lectures via les clients et MCP sont des preuves supplémentaires exigées avant toute cellule fournisseur.
 
 ## Autre option : WSL 2 sous une identité Windows dédiée
 
