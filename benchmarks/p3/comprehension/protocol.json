@@ -1,0 +1,28 @@
+{
+  "format": "mana.p3a.v1",
+  "source": "https://github.com/spring-io/initializr",
+  "revision": "f5016362d39dbb9227b735d0380aa26a5f9b474c",
+  "license": "Apache-2.0",
+  "oracleSha256": "eb964bd14bb6e17b55bd0b1c494eebbc890847b77a94074c71d8230176f83ad3",
+  "ids": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "Q5",
+    "Q6",
+    "Q7",
+    "Q8"
+  ],
+  "maxLines": 16,
+  "maxReferences": 8,
+  "pass": "all facts supported and zero bad references",
+  "matrix": [
+    "N",
+    "R",
+    "H0",
+    "H0",
+    "R",
+    "N"
+  ]
+}
