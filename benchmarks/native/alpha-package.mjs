@@ -1,3 +1,4 @@
+import {qualifyProduct} from "./installed-product.mjs";
 import {qualifyInstalledMaven} from "./installed-maven-p1.mjs";
 import {qualifyRenderSession} from "./renderer-session.mjs";
 import assert from "node:assert/strict";
@@ -68,6 +69,7 @@ const fresh=path.join(work,"unpacked alpha package");await fs.mkdir(fresh);
 execFileSync("tar",["-xzf",archive,"-C",fresh]);
 const installed=path.join(fresh,"mana",launcher);
 await verifyInstallation(installed,work);
+const dailyUse=await qualifyProduct(installed,work);
 const renderSession=await qualifyRenderSession(installed);
 const maven=await qualifyInstalledMaven(installed,work);
 if(process.platform!=="win32"){
@@ -76,4 +78,4 @@ if(process.platform!=="win32"){
 }
 await fs.writeFile(path.join(out,"qualification.json"),JSON.stringify({platform:process.platform,arch:process.arch,
   source:sourceCommit,sha256,archiveBytes:(await fs.stat(archive)).size,nativeGitMemory:2,
-  renderSession,maven,terminalPty:process.platform!=="win32",adaptiveRecall:true,agedRecall:true,corruptionRejected:true,warmNative:true,fallbackExecutions:1,explicitFormatFallback:true,memoryCreatedEvidence:false,storedProofVerified:true},null,2));
+  dailyUse,renderSession,maven,terminalPty:process.platform!=="win32",adaptiveRecall:true,agedRecall:true,corruptionRejected:true,warmNative:true,fallbackExecutions:1,explicitFormatFallback:true,memoryCreatedEvidence:false,storedProofVerified:true},null,2));

@@ -48,6 +48,7 @@
     "dist",
     "README.md",
     "docs",
+    "assets/branding/",
     "benchmarks/reports/native-alpha-validation.json",
     "benchmarks/reports/native-alpha-release-profiles.json",
     "references/internal/claude-code/provenance.json",

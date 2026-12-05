@@ -448,3 +448,7 @@ Les paliers Retrieval, Skills & Tools, Runtime, Context, Memory & Bridge, Codec 
 ## Qualification P3
 
 Les missions Spring, la matrice appariée, les seuils de budget et les recettes locales sont décrits dans [la qualification P3](P3_READINESS.md). Les cinq traitements à blanc sont vérifiés. La première cellule réelle dépend de la confidentialité du vérificateur dans le sandbox. P4 peut avancer sur le terminal et le paquet Windows depuis ce jalon local.
+
+## Alpha terminal P4
+
+La navigation, les sources de données et la mise à jour réversible de l’alpha Windows sont décrites dans [Terminal et distribution](TERMINAL_P4.md). La campagne P3 reste subordonnée à son propre contrôle de confinement.
