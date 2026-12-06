@@ -98,3 +98,20 @@ test("external OJ1 join binds the answer and never approves a different or withh
   for(const bad of [{id:"A2"},{answerSha256:"x"},{protocolSha256:"x"},{supported:7},{badReferences:1}])assert.throws(()=>attachGrade(r,{...g,...bad}));
   assert.throws(()=>attachGrade({...r,answerPublic:false},g));
 });
+
+import {startupFailure} from "./packet-v2.mjs";
+
+test("only a matching pre-stream refusal can explain an early campaign stop",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"mana-p3a-start-")),file=path.join(dir,"journal-codex-A1.jsonl");
+  const receipt={id:"A1",complete:false,timedOut:false,journalSha:sha("")};
+  await fs.writeFile(file,"");
+  assert.equal(await startupFailure(dir,receipt),null);
+  const event={type:"client-start-failed",exit:1,diagnostic:"thread/start failed: cannot enforce split filesystem read restrictions directly"};
+  const data=JSON.stringify(event)+"\n";
+  await fs.writeFile(file,data);
+  await assert.rejects(startupFailure(dir,receipt),/digest/);
+  assert.equal(await startupFailure(dir,{...receipt,journalSha:sha(data)}),"client-refused-filesystem-policy");
+  const mixed='{"type":"thread.started"}\n'+data;
+  await fs.writeFile(file,mixed);
+  assert.equal(await startupFailure(dir,{...receipt,journalSha:sha(mixed)}),null);
+});

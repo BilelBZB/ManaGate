@@ -6,6 +6,7 @@ import {mission,protocol,protocolSha256} from "./external.mjs";
 import {reconcile,benchmarkGate,pareto} from "../qualification.mjs";
 import {providerLedger} from "../budget.mjs";
 import {repo} from "../storage.mjs";
+import {startupFailure} from "./packet-v2.mjs";
 
 export function attachGrade(receipt,grade){
   if(!grade||grade.id!==receipt.id||grade.protocolSha256!==protocolSha256||grade.oracleSha256!==protocol.oracleSha256||
@@ -18,12 +19,14 @@ export function attachGrade(receipt,grade){
 }
 
 if(import.meta.url===pathToFileURL(process.argv[1]??"").href){
-  const pathGrades=process.argv[2],grades=JSON.parse(await fs.readFile(pathGrades,"utf8"));
+  const pathGrades=process.argv[2],grades=pathGrades?JSON.parse(await fs.readFile(pathGrades,"utf8")):[];
   if(!Array.isArray(grades)||new Set(grades.map(g=>g.id)).size!==grades.length)throw Error("Expected unique external verdicts");
   const log=JSON.parse(await fs.readFile(providerLedger(),"utf8")),local=path.join(repo,".mana-validation/p3");
   const records=[];
   for(const name of (await fs.readdir(local)).filter(n=>/^external-codex-[AB][123]\.json$/.test(n))){
     const r=JSON.parse(await fs.readFile(path.join(local,name))),g=grades.find(v=>v.id===r.id);
+    const failure=await startupFailure(local,r);
+    if(failure)r.verification.environmentFailure=failure;
     records.push(g?attachGrade(r,g):r);
   }
   if(grades.some(g=>!records.some(r=>r.id===g.id)))throw Error("Unknown graded slot");

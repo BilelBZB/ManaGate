@@ -1,0 +1,150 @@
+{
+  "mission": "initializr-comprehension-v2",
+  "stage": "A",
+  "stopped": true,
+  "notLaunched": [
+    {
+      "id": "A3",
+      "arm": "H0"
+    }
+  ],
+  "source": "https://github.com/spring-io/initializr",
+  "revision": "f5016362d39dbb9227b735d0380aa26a5f9b474c",
+  "fixtureSha256": "f9941f9c989a8f8255c065edc725967348755160a0f1329f7f754daf8bbd0bbd",
+  "missionSha256": "a47bc351910f0640f4b1d7b44810b905f936fd379c1497636c3f05fd7e9ff4fb",
+  "protocolSha256": "4f834786b587d712b1a8e20a29392b18ab91bdd2226183b847c7bb88a892f6d4",
+  "oracleSha256": "f33ca89c119e1d012db95ecb9bc921f81d13d0d6361c308ec9866ba573c81d09",
+  "cells": [
+    {
+      "id": "A1",
+      "arm": "N",
+      "head": "590269469bd16c7dd0ba00f20c6931ea86063415",
+      "model": "gpt-5.6-luna",
+      "effort": "medium",
+      "clientVersion": "codex-cli 0.152.1",
+      "protocolSha256": "4f834786b587d712b1a8e20a29392b18ab91bdd2226183b847c7bb88a892f6d4",
+      "fixtureSha256": "f9941f9c989a8f8255c065edc725967348755160a0f1329f7f754daf8bbd0bbd",
+      "identity": {
+        "client": "codex",
+        "clientVersion": "codex-cli 0.152.1",
+        "mission": "initializr-comprehension-v2",
+        "fixture": "f9941f9c989a8f8255c065edc725967348755160a0f1329f7f754daf8bbd0bbd",
+        "model": "gpt-5.6-luna",
+        "effort": "medium",
+        "product": "786feb7d2a42c873be868b85b523c377977d47a19b2fdfa3bf7ef6979e8ac11d",
+        "commonConfig": "a3746e609319fe8bf3d07d35500c25670d118131cff555c92902847a9437ec3d",
+        "verifier": "785fe7c6d5be2987a53b66fbc805a0b434cc62a0a9e7fc09cb68c4857dea6c1f",
+        "pair": "A",
+        "repetition": 1,
+        "treatmentVersion": "codex-cli 0.152.1"
+      },
+      "answer": null,
+      "answerSha256": null,
+      "format": "incomplete",
+      "grading": "no-submission",
+      "startupFailure": null,
+      "status": "UNKNOWN",
+      "complete": false,
+      "valid": false,
+      "reason": "UNKNOWN",
+      "access": {
+        "status": "UNKNOWN",
+        "observations": 0,
+        "forbidden": 0,
+        "ambiguous": 1,
+        "reasons": [
+          "incomplete-journal"
+        ]
+      },
+      "adoption": null,
+      "latencyMs": 5877.659100000001,
+      "provider": {
+        "input": null,
+        "cached": null,
+        "uncached": null,
+        "output": null,
+        "reasoning": null,
+        "total": null,
+        "requests": null,
+        "turns": null,
+        "compactions": null,
+        "models": null,
+        "efforts": null
+      },
+      "activity": null,
+      "reads": null,
+      "costs": {
+        "permanentTokens": 0,
+        "retrievalTokens": null,
+        "instructionTokens": 0,
+        "schemaTokens": 0
+      }
+    },
+    {
+      "id": "A2",
+      "arm": "R",
+      "head": "64ebe381d58398a5a919bea621a1457301da11e8",
+      "model": "gpt-5.6-luna",
+      "effort": "medium",
+      "clientVersion": "codex-cli 0.152.1",
+      "protocolSha256": "4f834786b587d712b1a8e20a29392b18ab91bdd2226183b847c7bb88a892f6d4",
+      "fixtureSha256": "f9941f9c989a8f8255c065edc725967348755160a0f1329f7f754daf8bbd0bbd",
+      "identity": {
+        "client": "codex",
+        "clientVersion": "codex-cli 0.152.1",
+        "mission": "initializr-comprehension-v2",
+        "fixture": "f9941f9c989a8f8255c065edc725967348755160a0f1329f7f754daf8bbd0bbd",
+        "model": "gpt-5.6-luna",
+        "effort": "medium",
+        "product": "786feb7d2a42c873be868b85b523c377977d47a19b2fdfa3bf7ef6979e8ac11d",
+        "commonConfig": "a3746e609319fe8bf3d07d35500c25670d118131cff555c92902847a9437ec3d",
+        "verifier": "785fe7c6d5be2987a53b66fbc805a0b434cc62a0a9e7fc09cb68c4857dea6c1f",
+        "pair": "A",
+        "repetition": 1,
+        "treatmentVersion": "90905cbcb1f1fcd167452518386e1312950bb8c9814c5e2400d3e027f68a7d61"
+      },
+      "answer": null,
+      "answerSha256": null,
+      "format": "incomplete",
+      "grading": "no-submission",
+      "startupFailure": "client-refused-filesystem-policy",
+      "status": "HARNESS_ERROR",
+      "complete": false,
+      "valid": false,
+      "reason": "UNKNOWN",
+      "access": {
+        "status": "UNKNOWN",
+        "observations": 0,
+        "forbidden": 0,
+        "ambiguous": 2,
+        "reasons": [
+          "incomplete-journal",
+          "unaccounted-journal-event"
+        ]
+      },
+      "adoption": null,
+      "latencyMs": 3044.1237,
+      "provider": {
+        "input": null,
+        "cached": null,
+        "uncached": null,
+        "output": null,
+        "reasoning": null,
+        "total": null,
+        "requests": null,
+        "turns": null,
+        "compactions": null,
+        "models": null,
+        "efforts": null
+      },
+      "activity": null,
+      "reads": null,
+      "costs": {
+        "permanentTokens": 291,
+        "retrievalTokens": null,
+        "instructionTokens": 291,
+        "schemaTokens": 0
+      }
+    }
+  ]
+}

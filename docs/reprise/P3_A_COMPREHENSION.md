@@ -12,6 +12,20 @@ Après un `full` vert et la répétition à blanc sur la même révision, `node 
 
 Claude peut noter les réponses publiées avec le correcteur historique `score.mjs` et son oracle privé. Le fichier de verdicts est un tableau JSON. Pour chaque cellule il contient `id`, `protocolSha256`, `fixtureSha256`, `oracleSha256`, `answerSha256`, `supported` (0 à 8), `badReferences` et `passed`. La commande `node benchmarks/p3/comprehension/grades-v2.mjs <verdicts.json>` rapproche ces verdicts des reçus privés et des réservations OJ1. Une cellule invalide conserve son coût. La vérification finale de l’engagement se fait hors du poste testé sur les octets originaux de l’oracle.
 
+### Pilote Windows du 6 décembre 2026
+
+Deux emplacements Codex sur douze ont été réservés et soldés. Le client a confirmé un compte ChatGPT, l’absence de crédits disponibles et la disponibilité de `gpt-5.6-luna` à l’effort `medium`. Le modèle effectivement servi et les tokens consommés sont inconnus pour les deux tentatives. Aucun client Claude Code n’a été lancé.
+
+| Cellule | Collecte | Temps du lanceur | Verdict OJ1 |
+|---|---|---:|---|
+| A1 natif | Journal vide, aucune réponse ; cause exacte inconnue | 5,878 s | UNKNOWN |
+| A2 RTK | Le client a refusé la création du fil en chargeant les instructions du projet | 3,044 s | HARNESS_ERROR |
+| A3 Mana H0 | Arrêt avant réservation | — | Non lancée |
+
+Codex CLI 0.152.1 indique que son jeton Windows restreint ne peut appliquer directement les restrictions de lecture du profil. Le client a refusé de démarrer sans cette protection. La répétition à blanc avait validé la lecture de la fixture, les restrictions MCP et la collecte dans le Job Windows ; la création d’un fil réel relève d’un autre contrôle. Le refus est confirmé pour A2 seulement.
+
+Le dossier A contient les compteurs masqués et les empreintes des éléments publics. Les champs inconnus sont à `null`. Aucun texte de réponse n’a été reçu pour la notation externe. Les emplacements B1–B3 restent disponibles au registre, mais la condition de validité méthodologique du pilote empêche la répétition. La comparaison de qualité, d’adoption, de latence de résolution et de consommation reste ouverte. [Dossier du pilote](../../benchmarks/results/p3a-v2/A/metrics.json)
+
 ## Archive de la campagne v1
 
 ### Décision historique de lancement
