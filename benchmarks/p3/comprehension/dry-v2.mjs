@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
+import http from "node:http";
 import {execFileSync,spawn,spawnSync} from "node:child_process";
 import {repo,sha} from "../storage.mjs";
 import {createCell} from "./fixture.mjs";
@@ -12,7 +13,12 @@ import {runAudited} from "../post-access.mjs";
 /** Run the same executable and argv without an account. All model traffic terminates at an unusable loopback address. */
 async function offlineThread(trial,b,args){
   const home=await fs.mkdtemp(path.join(b.treatment.home,"anonymous-"));
-  const endpoint="http://127.0.0.1:0";
+  // A short-lived loopback transport refuses the anonymous request without logging its body.
+  const sink=http.createServer((req,res)=>{req.resume();res.writeHead(401,{connection:"close"});res.end();});
+  sink.on("upgrade",(_req,conn)=>conn.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"));
+  await new Promise((ok,fail)=>{sink.once("error",fail);sink.listen(0,"127.0.0.1",ok);});
+  try{
+  const endpoint="http://127.0.0.1:"+sink.address().port;
   await fs.writeFile(path.join(home,"config.toml"),['cli_auth_credentials_store = "file"',
     'openai_base_url = "'+endpoint+'/v1"','chatgpt_base_url = "'+endpoint+'"','[analytics]','enabled = false'].join("\n"));
   const env={...b.treatment.env,CODEX_HOME:home,OPENAI_BASE_URL:endpoint+"/v1",HTTP_PROXY:endpoint,
@@ -28,18 +34,19 @@ async function offlineThread(trial,b,args){
     const killed=spawnSync("taskkill.exe",["/PID",String(child.pid),"/T","/F"],{windowsHide:true,timeout:10000});
     if(killed.status!==0)unexpected=true;
   };
-  const timer=setTimeout(stop,45000);
+  const timer=setTimeout(()=>{unexpected=true;stop();},60000);
   child.stderr.setEncoding("utf8");child.stderr.on("data",s=>{diagnostic=(diagnostic+s).slice(-1000);});
   const lines=readline.createInterface({input:child.stdout});
   lines.on("line",s=>{
     try{const row=JSON.parse(s);
-      if(row.type==="thread.started"&&typeof row.thread_id==="string"){started=true;stop();}
+      if(row.type==="thread.started"&&typeof row.thread_id==="string"){started=true;}
       if(row.type==="turn.completed"||row.type==="item.completed")unexpected=true;
     }catch{unexpected=true;stop();}
   });
   try{await done;}finally{clearTimeout(timer);lines.close();}
   if(!started||unexpected)console.error(JSON.stringify({started,unexpected,diagnostic:diagnostic.replaceAll(process.env.USERPROFILE,"<profile>")}));
   return started&&!unexpected;
+  }finally{sink.closeAllConnections();await new Promise(ok=>sink.close(ok));}
 }
 
 const git=(...args)=>execFileSync("git",args,{cwd:repo,encoding:"utf8"}).trim();
