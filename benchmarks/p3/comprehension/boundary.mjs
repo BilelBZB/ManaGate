@@ -57,6 +57,7 @@ export async function externalBoundary(trial,arm){
 async function treatmentBoundary(trial,arm,config,shell,shellPassed,outsideDir,outsideFile,synthetic){
   const treatment=await activate(arm,trial,{cli:config.cli,sourceOnly:true,mcpTransport:config.mcpTransport});
   try{
+    if(config.standard&&arm==="H0")treatment.env.PATH=config.packageRoot+path.delimiter+treatment.env.PATH;
     let mcp=null;
     if(arm==="H0"){
       const checks={};

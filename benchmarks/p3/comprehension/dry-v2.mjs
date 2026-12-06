@@ -15,6 +15,7 @@ async function offlineThread(trial,b,args){
   const home=await fs.mkdtemp(path.join(b.treatment.home,"anonymous-"));
   // A short-lived loopback transport refuses the anonymous request without logging its body.
   const sink=http.createServer((req,res)=>{req.resume();res.writeHead(401,{connection:"close"});res.end();});
+  sink.on("connection",socket=>socket.on("error",()=>socket.destroy()));
   sink.on("connect",(_req,conn)=>conn.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"));
   sink.on("upgrade",(_req,conn)=>conn.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"));
   await new Promise((ok,fail)=>{sink.once("error",fail);sink.listen(0,"127.0.0.1",ok);});
