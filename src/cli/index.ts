@@ -73,7 +73,8 @@ Usage:
   mana state checkpoint [files...]
   mana state resume
   mana skills search <terms>
-  mana skills show <id>
+  mana skills sections <id>
+  mana skills show <id> [--section <line> <sha256>]
   mana skills discover <terms>
   mana skills open-local <id> <revision>
   mana bridge import <mission.md|mission.json|delta.json>
@@ -134,7 +135,10 @@ async function main(): Promise<void> {
       await emitContext(text+"\n","skill",cwd);return;
     }
     if (rest[0] === "search") await emitContext(JSON.stringify(findSkills(rest.slice(1).join(" ")))+"\n","skill",cwd);
-    else if (rest[0] === "show" && rest[1]) await emitContext(await readSkill(rest[1]),"skill",cwd);
+    else if(rest[1] && (rest[0]==="sections"||rest[0]==="show"&&rest.length>2)){
+      const {skillExcerpt}=await import("../core/tools/skill-sections.js");
+      await emitContext(skillExcerpt(await readSkill(rest[1]),rest[0],rest.slice(2)),"skill",cwd);
+    }else if (rest[0] === "show" && rest[1]) await emitContext(await readSkill(rest[1]),"skill",cwd);
     else usage();
     return;
   }

@@ -29,6 +29,12 @@ Pour un workflow spécialisé, essayez `mana skills search "java spring"`. Un ch
 
 Pour observer la rentabilité d’une commande sans ajouter de texte à sa sortie, utilisez `mana run --observe -- git status`. Pour les sorties Bash prises en charge par le hook Claude, désactivez d’abord le profil existant puis lancez `mana activate claude --observe`. Ce profil installe uniquement le hook de projet. Dans `mana gain`, `simulation` présente le potentiel avant rappels par famille. Le shell natif Codex reste hors de portée de ce hook.
 
+### Approbation du projet de recette
+
+1. Ouvrez `codex` à la racine du projet activé, examinez la demande de confiance, acceptez-la pour ce projet et vérifiez `/mcp`.
+2. Ouvrez `claude` dans le même projet, examinez le serveur de projet `mana`, approuvez-le et vérifiez `/mcp`.
+3. Dans une session habituelle de chaque client, demandez un appel à `mana_state`, puis consultez `mana doctor` dans le projet.
+
 ## Désactiver
 
 Dans le même dépôt, lancez `mana deactivate codex` ou `mana deactivate claude`, selon le client activé. Vérifiez le résultat avec `mana doctor`. Si une configuration a été modifiée entre-temps, consultez le conflit signalé avant de l’éditer.
