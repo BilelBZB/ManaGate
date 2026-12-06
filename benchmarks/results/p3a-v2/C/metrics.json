@@ -1,0 +1,126 @@
+{
+  "mission": "initializr-comprehension-v2",
+  "stage": "C",
+  "stopped": true,
+  "notLaunched": [
+    {
+      "id": "C2",
+      "arm": "R"
+    },
+    {
+      "id": "C3",
+      "arm": "H0"
+    }
+  ],
+  "source": "https://github.com/spring-io/initializr",
+  "revision": "f5016362d39dbb9227b735d0380aa26a5f9b474c",
+  "fixtureSha256": "f9941f9c989a8f8255c065edc725967348755160a0f1329f7f754daf8bbd0bbd",
+  "missionSha256": "a47bc351910f0640f4b1d7b44810b905f936fd379c1497636c3f05fd7e9ff4fb",
+  "protocolSha256": "4f834786b587d712b1a8e20a29392b18ab91bdd2226183b847c7bb88a892f6d4",
+  "oracleSha256": "f33ca89c119e1d012db95ecb9bc921f81d13d0d6361c308ec9866ba573c81d09",
+  "cells": [
+    {
+      "id": "C1",
+      "arm": "N",
+      "head": "2bdfbf53fe12dc560315beca2c20bce1cd9d5bbf",
+      "model": "gpt-5.6-luna",
+      "effort": "medium",
+      "clientVersion": "codex-cli 0.152.1",
+      "protocolSha256": "4f834786b587d712b1a8e20a29392b18ab91bdd2226183b847c7bb88a892f6d4",
+      "fixtureSha256": "f9941f9c989a8f8255c065edc725967348755160a0f1329f7f754daf8bbd0bbd",
+      "identity": {
+        "client": "codex",
+        "clientVersion": "codex-cli 0.152.1",
+        "mission": "initializr-comprehension-v2",
+        "fixture": "f9941f9c989a8f8255c065edc725967348755160a0f1329f7f754daf8bbd0bbd",
+        "model": "gpt-5.6-luna",
+        "effort": "medium",
+        "product": "786feb7d2a42c873be868b85b523c377977d47a19b2fdfa3bf7ef6979e8ac11d",
+        "commonConfig": "5255cbb4567103a3d693bf1443846436d450bc5e2356a741be3f8f70d360d81d",
+        "verifier": "785fe7c6d5be2987a53b66fbc805a0b434cc62a0a9e7fc09cb68c4857dea6c1f",
+        "pair": "C",
+        "repetition": 1,
+        "treatmentVersion": "codex-cli 0.152.1"
+      },
+      "answer": "C1.answer.json",
+      "answerSha256": "8a35528be0297a674b3ea0f6ac4987b6b558b9298967e22cc5a3c778b6fcc21b",
+      "format": "valid-format",
+      "grading": "external-pending",
+      "startupFailure": null,
+      "status": "INVALID_ACCESS",
+      "complete": true,
+      "valid": false,
+      "reason": "INVALID_ACCESS",
+      "access": {
+        "status": "INVALID_ACCESS",
+        "observations": 6,
+        "forbidden": 1,
+        "ambiguous": 29,
+        "reasons": [
+          "dynamic-command",
+          "opaque-child-or-command",
+          "outside-or-forbidden-target",
+          "search-scope-needs-review"
+        ]
+      },
+      "adoption": null,
+      "latencyMs": 61616.27859999999,
+      "provider": {
+        "input": 165762,
+        "cached": 131712,
+        "uncached": 34050,
+        "output": 2182,
+        "reasoning": 682,
+        "total": 167944,
+        "requests": 7,
+        "turns": 1,
+        "compactions": 0,
+        "models": [
+          "gpt-5.6-luna"
+        ],
+        "efforts": [
+          "medium"
+        ]
+      },
+      "activity": {
+        "shell": 6,
+        "mcp": 0,
+        "mana": 0,
+        "rtk": 0,
+        "graph": 0,
+        "passages": 0,
+        "skill": 0,
+        "recallTargeted": 0,
+        "recallFull": 0,
+        "recallGrouped": 0,
+        "resume": 0,
+        "fileEdits": 0,
+        "reads": 0,
+        "windowed": 0,
+        "repeatedReads": 0,
+        "searches": 3,
+        "unclassified": 6,
+        "toolErrors": 2,
+        "retries": 0,
+        "repeatedCommands": 0,
+        "manaSucceeded": 0,
+        "rtkSucceeded": 0,
+        "byTool": {}
+      },
+      "reads": {
+        "confirmedFullReads": 0,
+        "confirmedFullReadTokens": 0,
+        "unverifiedReads": 0,
+        "windowedReads": 0,
+        "searches": 3,
+        "buildAttempts": 0
+      },
+      "costs": {
+        "permanentTokens": 0,
+        "retrievalTokens": null,
+        "instructionTokens": 0,
+        "schemaTokens": 0
+      }
+    }
+  ]
+}
