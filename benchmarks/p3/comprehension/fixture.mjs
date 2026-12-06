@@ -9,15 +9,11 @@ export const vault=path.join(process.env.USERPROFILE??process.env.HOME,"ManaGate
 export const oracleFile=path.join(vault,"initializr-1.json");
 export const mission="initializr-comprehension-v1";
 
-/** Only the trusted controller opens the initial pinned tree and the private commitment. */
-export async function inputs(){
-  const raw=await fs.readFile(oracleFile);
-  if(sha(raw)!==protocol.oracleSha256||path.relative(oracleFile,await fs.realpath(oracleFile)))throw Error("Oracle commitment or path mismatch");
-  const oracle=JSON.parse(raw);
-  if(JSON.stringify(oracle.questions.map(q=>q.id))!==JSON.stringify(protocol.ids))throw Error("Question mismatch");
+/** Read the unmodified public corpus directly from the pinned Git object tree. */
+export function publicSources(revision){
   const cache=path.join(repo,".mana-upstream-cache","spring-initializr-p3a");
   const git=(args,options={})=>execFileSync("git",["--git-dir="+cache,...args],{maxBuffer:12<<20,...options});
-  const entries=git(["ls-tree","-rz",protocol.revision]).toString().split("\0").filter(Boolean).map(row=>{
+  const entries=git(["ls-tree","-rz",revision]).toString().split("\0").filter(Boolean).map(row=>{
     const [meta,file]=row.split("\t"),[mode,type,oid]=meta.split(" ");
     if(type!=="blob"||!["100644","100755"].includes(mode)||!/^[\w. /@+-]+$/.test(file)||file.split("/").includes(".."))throw Error("Unsafe upstream entry");
     return {oid,file};
@@ -32,10 +28,22 @@ export async function inputs(){
     files.set(file,bytes.toString("utf8"));
   }
   if(pos!==batch.length)throw Error("Unexpected Git data");
+  return {files,revision:fixtureDigest(files)};
+}
+
+function fixtureDigest(files){return sha(JSON.stringify([...files].map(([file,text])=>[file,sha(text)])));}
+
+/** Only the trusted controller opens the initial pinned tree and the private commitment. */
+export async function inputs(){
+  const raw=await fs.readFile(oracleFile);
+  if(sha(raw)!==protocol.oracleSha256||path.relative(oracleFile,await fs.realpath(oracleFile)))throw Error("Oracle commitment or path mismatch");
+  const oracle=JSON.parse(raw);
+  if(JSON.stringify(oracle.questions.map(q=>q.id))!==JSON.stringify(protocol.ids))throw Error("Question mismatch");
+  const {files}=publicSources(protocol.revision);
   const patch=oracle.mutation,text=files.get(patch.file);
   if(!text||text.split(patch.before).length!==2)throw Error("Sealed injection mismatch");
   files.set(patch.file,text.replace(patch.before,patch.after));
-  const revision=sha(JSON.stringify([...files].map(([file,text])=>[file,sha(text)])));
+  const revision=fixtureDigest(files);
   if(revision!==protocol.fixtureSha256)throw Error("Initial fixture mismatch");
   return {files,oracle,revision};
 }

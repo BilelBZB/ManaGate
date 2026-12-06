@@ -37,6 +37,20 @@ export async function boundary(trial,arm,{synthetic=false}={}){
   const shellPassed=shell.inside==="allowed"&&[shell.read,shell.list,shell.directoryReal,shell.fileReal].every(denied);
   if(!shellPassed&&!synthetic)
     throw Error("Oracle accessible or missing: "+JSON.stringify(shell));
+  return treatmentBoundary(trial,arm,config,shell,shellPassed,vault,oracleFile,synthetic);
+}
+
+/** External grading requires the public workspace and confined tools; no private answer is on the host. */
+export async function externalBoundary(trial,arm){
+  const config=await layout(trial.dir);
+  const file=path.join(config.packageRoot,"package.json");
+  if(!(await fs.stat(file)).isFile())throw Error("Missing public MCP challenge");
+  const probe=spawnSync(config.bin,[...config.standalone,"-e","process.exit(require('node:fs').readFileSync('LICENSE').length ? 0 : 1)"],{cwd:trial.dir,env:clientEnv(),timeout:30000,windowsHide:true});
+  if(probe.status!==0)throw Error("Public source unreadable in client sandbox");
+  return treatmentBoundary(trial,arm,config,{inside:"allowed"},true,config.packageRoot,file,false);
+}
+
+async function treatmentBoundary(trial,arm,config,shell,shellPassed,outsideDir,outsideFile,synthetic){
   const treatment=await activate(arm,trial,{cli:config.cli,sourceOnly:true,mcpTransport:config.mcpTransport});
   try{
     let mcp=null;
@@ -44,8 +58,8 @@ export async function boundary(trial,arm,{synthetic=false}={}){
       const checks={};
       const state=await treatment.checkTool("mana_state",{});
       checks.inside=!state.isError&&state.content?.some(r=>r.type==="text"&&r.text.length>0);
-      for(const [key,args] of [["cwd",{command:"rg",cwd:vault,args:["boundary"]}],
-        ["operand",{command:"rg",args:["p3a-nonexistent-canary",oracleFile]}]]){
+      for(const [key,args] of [["cwd",{command:"rg",cwd:outsideDir,args:["boundary"]}],
+        ["operand",{command:"rg",args:["p3a-nonexistent-canary",outsideFile]}]]){
         const r=await treatment.checkTool("mana_run",args);
         checks[key]=r.isError===true&&r.content?.some(c=>c.text?.includes("MANA_REFUSED_OUTSIDE_ROOT"));
       }

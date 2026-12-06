@@ -4,6 +4,7 @@ import readline from "node:readline";
 import {spawn} from "node:child_process";
 import {pathToFileURL} from "node:url";
 import path from "node:path";
+import {createHash} from "node:crypto";
 import {repo} from "./storage.mjs";
 import {providerLedger} from "./budget.mjs";
 import {redactSensitiveText} from "../../dist/core/redaction/value.js";
@@ -22,7 +23,7 @@ async function admitted({slot,controller,bin,args,journal}){
   const ledger=JSON.parse(await fs.readFile(providerLedger(),"utf8"));
   const pending=ledger.launches.filter(r=>r.state==="reserved");
   if(pending.length!==1||pending[0].client!=="codex"||pending[0].id!==slot||
-    pending[0].pid!==controller||!["post-access-v1","comprehension-v1"].includes(pending[0].protocol))
+    pending[0].pid!==controller||!["post-access-v1","comprehension-v2"].includes(pending[0].protocol))
     throw Error("Worker has no matching funded reservation");
 }
 
@@ -43,6 +44,9 @@ async function worker(){
       if(bytes>32*1024**2){child.kill();throw Error("Client journal exceeded its limit");}
       let row;
       try{row=JSON.parse(line);}catch{row={type:"malformed-client-event"};}
+      if(row.type==="item.completed"&&row.item?.type==="agent_message"&&typeof row.item.text==="string"){
+        row.originalAnswerSha256=createHash("sha256").update(row.item.text).digest("hex");
+      }
       const clean=JSON.stringify(row,(_k,v)=>typeof v==="string"?redactSensitiveText(v):v);
       await file.writeFile(clean+"\n");
       if(row.type==="turn.completed"){

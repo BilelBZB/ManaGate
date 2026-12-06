@@ -1,6 +1,20 @@
 # P3-A · Revue du benchmark de compréhension
 
-## Décision de lancement
+## Campagne v2 avec notation externe
+
+La campagne active porte sur les huit questions de Claude concernant le packaging WAR dans Spring Initializr. Le manifeste fixe la révision publique, le SHA-256 des 706 fichiers filtrés, celui de la consigne originale et l’engagement de Claude sur l’oracle. Le contrôleur lit directement les blobs Git sans les modifier. La v1 est retirée du registre des lancements. Ses preuves et son correcteur restent disponibles pour relire les résultats historiques. [Manifeste v2](../../benchmarks/p3/comprehension/protocol-v2.json) · [Consigne originale](../../benchmarks/p3/comprehension/mission-v2.md)
+
+Sur le poste de campagne, `node benchmarks/p3/comprehension/dry-v2.mjs` exerce chaque traitement et la collecte dans le Job Windows avec un client synthétique. Le reçu lie le code propre, les empreintes et trois verdicts de forme (JSON conforme, JSON invalide, référence extérieure). Le contrôle de format vérifie les coordonnées sur la fixture initiale. Claude seul vérifie les réponses et leurs citations. Le contrôle MCP emploie le manifeste public existant du paquet installé comme cible hors projet.
+
+Après un `full` vert et la répétition à blanc sur la même révision, `node benchmarks/p3/comprehension/launch-v2.mjs A1` lance une cellule sous le profil client existant. Le contrôleur exige la révision qualifiée dans `MANA_P3A_REVIEWED_HEAD`, l’identifiant exact dans `MANA_PROVIDER_APPROVED_CELL`, `MANA_P3_SUBSCRIPTION=included`, une connexion ChatGPT vérifiée, une fenêtre de quota suffisante et l’absence de crédits disponibles. Ordre du pilote A1 natif, A2 RTK, A3 Mana H0. La répétition B1 H0, B2 RTK, B3 natif exige trois cellules valides. Une cible indéterminée dans les journaux garde le statut UNKNOWN. Les accès interdits gardent INVALID_ACCESS. La détection après exécution laisse subsister les limites de visibilité des journaux.
+
+À chaque palier, `node benchmarks/p3/comprehension/packet-v2.mjs A` (ou B) crée un dossier sous `benchmarks/results/p3a-v2/`. Chaque réponse partageable conserve ses octets UTF-8 et son empreinte avant masquage. Une réponse que la collecte ou le contrôle de confidentialité ne permettent pas de publier est signalée dans le manifeste. Les journaux, chemins locaux et paramètres des outils restent dans les preuves privées. Le compteur de tokens en lecture complète ne porte que sur les sorties observables identiques au fichier initial.
+
+Claude peut noter les réponses publiées avec le correcteur historique `score.mjs` et son oracle privé. Le fichier de verdicts est un tableau JSON. Pour chaque cellule il contient `id`, `protocolSha256`, `fixtureSha256`, `oracleSha256`, `answerSha256`, `supported` (0 à 8), `badReferences` et `passed`. La commande `node benchmarks/p3/comprehension/grades-v2.mjs <verdicts.json>` rapproche ces verdicts des reçus privés et des réservations OJ1. Une cellule invalide conserve son coût. La vérification finale de l’engagement se fait hors du poste testé sur les octets originaux de l’oracle.
+
+## Archive de la campagne v1
+
+### Décision historique de lancement
 
 Le correcteur évalue un objet JSON à partir du texte initial de la fixture. La campagne de développement P3-B reste suspendue. La mission `occupancy` reste un contrôle synthétique. La revue de Claude, le feu vert du propriétaire et des contrôles de coffre verts au même SHA sont nécessaires avant la première réservation.
 

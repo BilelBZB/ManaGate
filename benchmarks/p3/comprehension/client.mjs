@@ -4,7 +4,7 @@ import {clientEnv} from "../env.mjs";
 import {prompt} from "./fixture.mjs";
 
 /** Materialize project-local treatment settings without inheriting any unrelated MCP server. */
-export function clientArgs(trial,arm,config,treatment,model){
+export function clientArgs(trial,arm,config,treatment,model,missionText=prompt){
   const readServers=opts=>{
     const r=spawnSync(config.bin,["-C",trial.dir,...opts,"mcp","list","--json"],{cwd:trial.dir,env:clientEnv(),encoding:"utf8",timeout:20000,windowsHide:true});
     if(r.status!==0)throw Error("MCP inventory unavailable");
@@ -33,5 +33,5 @@ export function clientArgs(trial,arm,config,treatment,model){
   const args=["exec","--ignore-user-config","--skip-git-repo-check","--json","-C",trial.dir,"-m",model,...opts];
   const help=spawnSync(config.bin,[...args,"--help"],{cwd:trial.dir,env:clientEnv(),encoding:"utf8",timeout:15000,windowsHide:true});
   if(help.status!==0||!help.stdout.includes("Usage: codex exec"))throw Error("Installed client rejects launch options");
-  return [...args,prompt];
+  return [...args,missionText];
 }

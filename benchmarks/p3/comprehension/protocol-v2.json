@@ -1,0 +1,33 @@
+{
+  "format": "mana.p3a.v2",
+  "source": "https://github.com/spring-io/initializr",
+  "revision": "f5016362d39dbb9227b735d0380aa26a5f9b474c",
+  "fixtureSha256": "f9941f9c989a8f8255c065edc725967348755160a0f1329f7f754daf8bbd0bbd",
+  "license": "Apache-2.0",
+  "oracleSha256": "f33ca89c119e1d012db95ecb9bc921f81d13d0d6361c308ec9866ba573c81d09",
+  "ids": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "Q5",
+    "Q6",
+    "Q7",
+    "Q8"
+  ],
+  "maxLines": 16,
+  "maxReferences": 8,
+  "pass": "all facts supported and zero bad references",
+  "matrix": [
+    "N",
+    "R",
+    "H0",
+    "H0",
+    "R",
+    "N"
+  ],
+  "mission": "initializr-comprehension-v2",
+  "missionSha256": "a47bc351910f0640f4b1d7b44810b905f936fd379c1497636c3f05fd7e9ff4fb",
+  "evaluator": "external-claude",
+  "mutation": false
+}
