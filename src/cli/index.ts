@@ -49,6 +49,9 @@ Usage:
   mana debug raw <id|last> [max-lines]
   mana stats | gain
   mana activate <codex|gemini> --minimal [--mcp]
+  mana activate <codex|claude> --adoption
+  mana adoption report [--verify]
+  mana adoption label <codex|claude> <call-id> <requested|spontaneous>
   mana activate claude --observe
   mana activate <codex|claude|gemini> [--prompt-evidence] | deactivate <codex|claude|gemini>
   mana doctor [--context] | mcp
@@ -73,6 +76,7 @@ Usage:
   mana state checkpoint [files...]
   mana state resume
   mana skills search <terms>
+  mana skills select <id> <goal>
   mana skills sections <id>
   mana skills show <id> [--section <line> <sha256>]
   mana skills discover <terms>
@@ -133,6 +137,11 @@ async function main(): Promise<void> {
       const {discoverSkills,openSkill}=await import("../core/tools/local-skills.js");
       const text=rest[0]==="discover"?JSON.stringify(await discoverSkills(cwd,rest.slice(1).join(" "))):await openSkill(cwd,rest[1]??"",rest[2]??"");
       await emitContext(text+"\n","skill",cwd);return;
+    }
+    if(rest[0]==="select"&&rest[1]){
+      const {selectSkillSection}=await import("../core/tools/skill-sections.js");
+      const result=await selectSkillSection(rest[1],await readSkill(rest[1]),rest.slice(2).join(" "));
+      await emitContext(JSON.stringify(result)+"\n","skill",cwd);return;
     }
     if (rest[0] === "search") await emitContext(JSON.stringify(findSkills(rest.slice(1).join(" ")))+"\n","skill",cwd);
     else if(rest[1] && (rest[0]==="sections"||rest[0]==="show"&&rest.length>2)){
@@ -217,13 +226,24 @@ async function main(): Promise<void> {
     const minimal=flags.includes("--minimal"),promptEvidence=flags.includes("--prompt-evidence");
     // `--minimal` and `--mcp` stay Codex/Gemini only; `--prompt-evidence` applies to any client
     // that defines a per-turn event, and never to a deactivation, which replays its journal.
-    const observing=flags.includes("--observe");
-    const known=["--minimal","--mcp","--prompt-evidence","--observe"];
-    const badShape=(observing&&(client!=="claude"||flags.length!==1))||flags.some(f=>!known.includes(f))||new Set(flags).size!==flags.length
+    const observing=flags.includes("--observe"),adopting=flags.includes("--adoption");
+    const known=["--minimal","--mcp","--prompt-evidence","--observe","--adoption"];
+    const badShape=(adopting&&(flags.length!==1||client==="gemini"))||(observing&&(client!=="claude"||flags.length!==1))||flags.some(f=>!known.includes(f))||new Set(flags).size!==flags.length
       ||(flags.includes("--mcp")&&!minimal)||(minimal&&(client==="claude"||promptEvidence));
     if((client!=="codex"&&client!=="claude"&&client!=="gemini")||flags.length&&(subcommand!=="activate"||badShape))usage();
     const {configureClient}=await import("../core/integration/activate.js");
-    console.log(JSON.stringify({client,promptEvidence,state:await configureClient(cwd,client,subcommand==="activate",fileURLToPath(import.meta.url),observing?"observe":minimal?(flags.includes("--mcp")?"minimal-mcp":"minimal"):"standard",promptEvidence)}));return;
+    console.log(JSON.stringify({client,promptEvidence,state:await configureClient(cwd,client,subcommand==="activate",fileURLToPath(import.meta.url),adopting?"adoption":observing?"observe":minimal?(flags.includes("--mcp")?"minimal-mcp":"minimal"):"standard",promptEvidence)}));return;
+  }
+  if(subcommand==="adoption"){
+    const {adoptionReport,labelAdoption}=await import("../core/integration/adoption-receipts.js");
+    const [operation,client,id,origin]=rest;
+    if(operation==="report" && (rest.length===1||rest.length===2&&client==="--verify")){
+      console.log(JSON.stringify(await adoptionReport(cwd,client==="--verify")));return;
+    }
+    if(operation==="label" && rest.length===4 && (client==="codex"||client==="claude") && /^[1-9]\d*$/.test(id??"") && (origin==="requested"||origin==="spontaneous")){
+      await labelAdoption(cwd,client,Number(id),origin);return;
+    }
+    return usage();
   }
   if(subcommand==="doctor" && rest[0]==="--context"){
     const {instructionCost}=await import("../core/integration/instruction-cost.js");

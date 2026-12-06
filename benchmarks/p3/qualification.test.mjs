@@ -77,6 +77,14 @@ test("five MCP tools, grouped recall, successful uses, repeats and unknown tools
   assert.equal(a.mana,7);assert.equal(a.manaSucceeded,6);assert.equal(a.recallGrouped,2);assert.equal(a.recallFull,0);
   assert.equal(a.retries,0);assert.equal(a.repeatedCommands,1);assert.equal(a.unclassified,1);assert.equal(Object.keys(a.byTool).length,5);
 });
+test("attribute literal RTK argv in the Codex display wrapper only going forward",async()=>{
+  const shell=String.raw`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`;
+  const commands=[["rtk git status",0],["& 'rtk.exe' git log",0],['badpowershell.exe -Command "rtk git log"',0],[JSON.stringify(shell)+" -Command 'rtk.exe read README.md'",1],
+    ["Write-Output 'rtk git log'",0],["rtk git status | Out-String",0],["rtk read $input",0],[JSON.stringify(shell)+" -Command 'rtk read file > tmp'",0]];
+  const rows=commands.map(([command,exit_code],i)=>({type:"item.completed",item:{type:"command_execution",id:String(i),command,exit_code}}));
+  const {activity}=await measure(rows,"/fixture");
+  assert.equal(activity.rtk,3);assert.equal(activity.rtkSucceeded,2);
+});
 test("post-access audit: distinguish recorded external targets, literal reads and opaque operations",async()=>{
   const root=await fs.mkdtemp(path.join(os.tmpdir(),"oj-access-")),cell=path.join(root,"cell"),pkg=path.join(root,"pkg");
   await fs.mkdir(cell);await fs.mkdir(pkg);await fs.writeFile(path.join(cell,"public.txt"),"fixture");

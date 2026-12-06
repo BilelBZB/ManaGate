@@ -451,7 +451,7 @@ Les missions Spring, la matrice appariée, les seuils de budget et les recettes 
 
 ## OpenJarvis
 
-OJ0 et OJ1 ajoutent la provenance sélective et la qualification des cellules au banc P3. OJ2 à OJ7 restent dans la feuille de route, en attente d’une comparaison fournisseur exploitable. [Intégration et résultats](OPENJARVIS_INTEGRATION_OJ0_OJ1.md)
+OJ0 et OJ1 ajoutent la provenance sélective et la qualification des cellules au banc P3. OJ2 reste limité aux répétitions observables. OJ3 attend des résultats attribuables avant tout apprentissage actif. OJ4 propose sur option une sélection des sections ECC selon l’objectif. OJ5 à OJ7 restent planifiés. Le [bilan de clôture](CLOTURE_P3_ADOPTION.md) détaille les mesures et leurs limites. [Intégration et résultats](OPENJARVIS_INTEGRATION_OJ0_OJ1.md)
 
 ## Alpha terminal P4
 

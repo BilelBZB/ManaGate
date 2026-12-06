@@ -29,11 +29,15 @@ Pour un workflow spécialisé, essayez `mana skills search "java spring"`. Un ch
 
 Pour observer la rentabilité d’une commande sans ajouter de texte à sa sortie, utilisez `mana run --observe -- git status`. Pour les sorties Bash prises en charge par le hook Claude, désactivez d’abord le profil existant puis lancez `mana activate claude --observe`. Ce profil installe uniquement le hook de projet. Dans `mana gain`, `simulation` présente le potentiel avant rappels par famille. Le shell natif Codex reste hors de portée de ce hook.
 
-### Approbation du projet de recette
+### Adoption sur option
 
-1. Ouvrez `codex` à la racine du projet activé, examinez la demande de confiance, acceptez-la pour ce projet et vérifiez `/mcp`.
-2. Ouvrez `claude` dans le même projet, examinez le serveur de projet `mana`, approuvez-le et vérifiez `/mcp`.
-3. Dans une session habituelle de chaque client, demandez un appel à `mana_state`, puis consultez `mana doctor` dans le projet.
+Un projet peut activer `mana activate codex --adoption` ou `mana activate claude --adoption`. Ce mode installe un guide court et fixe le profil MCP à `context`. La recette locale fournit `node ./mana.mjs` comme commande Mana. Dans une installation distribuée, utilisez `mana`.
+
+1. Dans une session de travail Codex à la racine de la recette, approuvez ce projet si proposé. Dans cette même session, demandez un appel à `mana_lookup`, de type `skill`, avec la requête « springboot-tdd » suivie du marqueur « Guide check » du projet. Attendu : une réponse du serveur.
+2. Dans une session de travail Claude Code au même endroit, approuvez le serveur MCP de projet `mana`. Demandez le même appel avec le marqueur de son guide. Attendu : une réponse du serveur.
+3. Depuis la recette, exécutez `node ./mana.mjs adoption report --verify`. Après les deux appels, chaque client doit afficher `recognition: recognized`, au moins un appel réussi et `guideConfirmed` positif.
+
+Le rapport courant lit les reçus de Mana. Il distingue la découverte des schémas, les appels demandés, les appels déclarés spontanés et les réussites. Un appel de provenance inconnue garde son identifiant dans les 64 derniers appels. Si vous connaissez son origine, `mana adoption label <client> <id> requested|spontaneous` permet de la préciser une fois. Le marqueur confirme que le client a su restituer le guide. Le moment exact de son chargement et l’intention du modèle restent inobservables sur MCP.
 
 ## Désactiver
 

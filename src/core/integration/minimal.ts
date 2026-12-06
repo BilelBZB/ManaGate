@@ -4,15 +4,19 @@ export const minimalGuide=[
   "<!-- /mana:codex-minimal -->",
 ].join("\n");
 
-export function addGuide(original:string|null, client:"codex"|"gemini"="codex"){
-  const guide=minimalGuide.replaceAll("mana:codex-minimal","mana:"+client+"-minimal");
+/** Fixed context MCP profile; the remaining capabilities are explicit CLI paths. */
+export const adoptionHint="Use mana_lookup with kind graph for unfamiliar components, evidence for earlier results, skill for specialist workflows. For large output use mana run -- or mana reduce --. Resume with mana state resume; hand off with mana bridge handoff. Keep small reads, interactive and unsupported commands native. Respect permission denials.";
+
+export function addGuide(original:string|null, client:"codex"|"gemini"|"claude"="codex",check?:string){
+  const text=check?minimalGuide.replace(minimalGuide.split("\n")[1]!,adoptionHint+" Guide check: "+check+"."):minimalGuide;
+  const guide=text.replaceAll("mana:codex-minimal","mana:"+client+"-minimal");
   if(original?.includes(guide.split("\n")[0]!))throw Error("Existing unmanaged Mana instructions");
   const eol=original?.includes("\r\n")?"\r\n":"\n";
   return (original??"")+(original?eol+eol:"")+guide.replaceAll("\n",eol)+eol;
 }
 
 /** Remove only our uniquely identified text, even when the user has edited surrounding instructions. */
-export function removeGuide(current:string|null,original:string|null,installed:string,client:"codex"|"gemini"="codex"){
+export function removeGuide(current:string|null,original:string|null,installed:string,client:"codex"|"gemini"|"claude"="codex"){
   const startMarker="<!-- mana:"+client+"-minimal -->", endMarker="<!-- /mana:"+client+"-minimal -->";
   if(current===installed)return original;
   if(current===null || !current.includes(startMarker)){

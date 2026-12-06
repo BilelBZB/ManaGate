@@ -6,8 +6,8 @@ import {getManaHome} from "../storage/paths.js";
 import {withFileLock} from "../locking/file-lock.js";
 
 import {addGuide,removeGuide} from "./minimal.js";
-export type ActivationProfile="standard"|"minimal"|"minimal-mcp"|"observe";
-const guideFile=(file:string, client:Client)=>client==="gemini"?file==="GEMINI.md":client==="codex" && (file==="AGENTS.md"||file==="AGENTS.override.md");
+export type ActivationProfile="standard"|"minimal"|"minimal-mcp"|"observe"|"adoption";
+const guideFile=(file:string, client:Client)=>client==="claude"?file==="CLAUDE.md":client==="gemini"?file==="GEMINI.md":client==="codex" && (file==="AGENTS.md"||file==="AGENTS.override.md");
 export type Client = "codex" | "claude" | "gemini";
 
 /**
@@ -164,7 +164,7 @@ export async function installedContinuity(cwd:string,client:Client):Promise<stri
     doc.hooks?.[event]?.some(entry=>entry?.hooks?.some(h=>h.command===command)));
 }
 
-type Change = {file:string; original:string|null; installed:string};
+type Change = {file:string; original:string|null; installed:string; profile?:"adoption";check?:string};
 const files = {gemini:[".gemini/settings.json"],codex:[".codex/config.toml",".codex/hooks.json"],claude:[".mcp.json",".claude/settings.local.json"]};
 
 /** Keep the restore journal in Mana's private cache, outside the project. */
@@ -190,7 +190,7 @@ async function safeFile(root:string,relative:string){
   }
   return file;
 }
-function install(file:string,old:string|null,client:Client,cli:string,promptEvidence:boolean,observeOnly=false){
+function install(file:string,old:string|null,client:Client,cli:string,promptEvidence:boolean,observeOnly=false,adoptionRoot?:string){
   if(file.endsWith(".toml")){
     if(/^\s*\[\s*["']?mcp_servers["']?(?:\s*\]|\s*\.\s*["']?mana["']?\s*[.\]])/m.test(old??"") || /^\s*mcp_servers\s*[.=]/m.test(old??""))throw Error("Existing MCP configuration needs an explicit merge");
     return (old??"")+"\n[mcp_servers.mana]\ncommand = "+JSON.stringify(process.execPath)+"\nargs = "+JSON.stringify([cli,"mcp"])+"\n";
@@ -200,7 +200,7 @@ function install(file:string,old:string|null,client:Client,cli:string,promptEvid
   if(file===".mcp.json" || client==="gemini"){
     const servers=doc.mcpServers??={};
     if(typeof servers!=="object"||Array.isArray(servers)||Object.hasOwn(servers,"mana"))throw Error("Existing MCP server named mana or invalid mcpServers");
-    servers.mana={command:process.execPath,args:[cli,"mcp"],...(client==="gemini"?{env:{MANA_MCP_PROFILE:"context"}}:{})};
+    servers.mana={command:process.execPath,args:[cli,"mcp"],...(adoptionRoot?{env:{MANA_MCP_PROFILE:"context",MANA_ADOPTION_RECEIPTS:"1",MANA_MCP_ROOT:adoptionRoot}}:client==="gemini"?{env:{MANA_MCP_PROFILE:"context"}}:{})};
   }
   if(file!==".mcp.json"){
     const hooks=doc.hooks??={};
@@ -227,6 +227,14 @@ export async function activationFiles(root:string,client:Client):Promise<string[
   return raw?(JSON.parse(raw) as Change[]).map(change=>change.file):[];
 }
 
+/** A generated check identifies the opt-in profile in the current activation journal. */
+export async function adoptionCheck(root:string,client:"codex"|"claude"){
+  const raw=await read(journal(root,client));
+  if(!raw)return null;
+  const change=(JSON.parse(raw) as Change[])[0];
+  return change?.profile==="adoption" && /^check-[0-9a-f]{8}$/.test(change.check??"")?change.check!:null;
+}
+
 export async function activeClient(cwd:string,client:Client):Promise<"active"|"inactive"|"changed">{
   const root=await fs.realpath(cwd),raw=await read(journal(root,client));
   if(!raw)return "inactive";
@@ -248,7 +256,8 @@ export async function activeClient(cwd:string,client:Client):Promise<"active"|"i
  */
 export async function configureClient(cwd:string,client:Client,enable:boolean,cli:string,profile:ActivationProfile="standard",promptEvidence=false){
   if(profile==="observe" && (client!=="claude" || promptEvidence))throw Error("Observation hook requires Claude Bash");
-  if(client==="claude"&&profile!=="standard"&&profile!=="observe")throw Error("Minimal activation requires Codex or Gemini");
+  if(profile==="adoption"&&(client==="gemini"||promptEvidence))throw Error("Adoption requires Codex or Claude without optional hooks");
+  if(client==="claude"&&profile!=="standard"&&profile!=="observe"&&profile!=="adoption")throw Error("Minimal activation requires Codex or Gemini");
   if(promptEvidence&&!continuityHooks[client].some(hook=>hook.optional))throw Error("This client defines no per-turn continuity event");
   const root=await fs.realpath(cwd),marker=journal(root,client);
   return withFileLock(marker+".lock",async()=>{
@@ -261,25 +270,28 @@ export async function configureClient(cwd:string,client:Client,enable:boolean,cl
       if(present.length>0!==promptEvidence)throw Error("Deactivate before changing the per-turn continuity hook");
     }
     if(!raw){
-      const config=client==="gemini"?".gemini/settings.json":".codex/config.toml";
-      const guide=client==="gemini"?"GEMINI.md":profile!=="standard" && (await read(await safeFile(root,"AGENTS.override.md")))?.trim()?"AGENTS.override.md":"AGENTS.md";
+      const config=client==="claude"?".mcp.json":client==="gemini"?".gemini/settings.json":".codex/config.toml";
+      const guide=client==="claude"?"CLAUDE.md":client==="gemini"?"GEMINI.md":profile!=="standard" && (await read(await safeFile(root,"AGENTS.override.md")))?.trim()?"AGENTS.override.md":"AGENTS.md";
       const paths=profile==="observe"?[".claude/settings.local.json"]:profile==="standard"?files[client]:profile==="minimal"?[guide]:[guide,config];
       for(const file of paths){
         const original=await read(await safeFile(root,file));
-        const installed=guideFile(file,client)?addGuide(original,client==="gemini"?"gemini":"codex"):install(file,original,client,cli,promptEvidence,profile==="observe")+(profile==="minimal-mcp"&&client==="codex"?"[mcp_servers.mana.env]\nMANA_MCP_PROFILE = \"context\"\n":"");
-        changes.push({file,original,installed});
+        const adoption=profile==="adoption";
+        const check=adoption&&file===guide?"check-"+randomUUID().slice(0,8):undefined;
+        const installed=guideFile(file,client)?addGuide(original,client,check):install(file,original,client,cli,promptEvidence,profile==="observe",adoption?root:undefined)+
+          ((profile==="minimal-mcp"||adoption)&&client==="codex"?'[mcp_servers.mana.env]\nMANA_MCP_PROFILE = "context"\n'+(adoption?'MANA_ADOPTION_RECEIPTS = "1"\nMANA_MCP_ROOT = '+JSON.stringify(root)+'\n':""):"");
+        changes.push({file,original,installed,...(adoption&&file===guide?{profile:"adoption" as const,check}:{})});
       }
       await save(marker,JSON.stringify(changes));
     }
     const minimal=changes.length>0 && guideFile(changes[0]!.file,client);
     const observing=client==="claude" && changes.length===1 && changes[0]!.file===".claude/settings.local.json";
-    const expected=observing?[".claude/settings.local.json"]:minimal?(changes.length===1?[changes[0]!.file]:[changes[0]!.file,client==="gemini"?".gemini/settings.json":".codex/config.toml"]):files[client];
+    const expected=observing?[".claude/settings.local.json"]:minimal?(changes.length===1?[changes[0]!.file]:[changes[0]!.file,client==="claude"?".mcp.json":client==="gemini"?".gemini/settings.json":".codex/config.toml"]):files[client];
     if(changes.length!==expected.length||changes.some((c,i)=>c.file!==expected[i]))throw Error("Invalid activation journal");
-    const existing=observing?"observe":minimal?(changes.length===1?"minimal":"minimal-mcp"):"standard";
+    const existing=minimal&&changes[0]?.profile==="adoption"?"adoption":observing?"observe":minimal?(changes.length===1?"minimal":"minimal-mcp"):"standard";
     if(enable && existing!==profile)throw Error("Deactivate the installed profile before changing profiles");
     const targetFor=(c:Change,value:string|null)=>{
       if(minimal && guideFile(c.file,client)){
-        if(!enable)return removeGuide(value,c.original,c.installed,client==="gemini"?"gemini":"codex");
+        if(!enable)return removeGuide(value,c.original,c.installed,client);
         if(value?.includes(c.installed.slice(c.original?.length??0)))return value;
       }
       if(value!==c.original&&value!==c.installed)throw Error("Client configuration changed: "+c.file);

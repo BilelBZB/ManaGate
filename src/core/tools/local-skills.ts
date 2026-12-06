@@ -13,7 +13,7 @@ const bundled=[new URL("../../../"+asset,import.meta.url),new URL("../../../../"
 if(!bundled)throw Error("Bundled ECC ranker unavailable");
 const ranking=require(fileURLToPath(bundled)) as {
   buildRetrievalIndex(entries:unknown[]):unknown;
-  searchRetrieval(index:unknown,query:string,options:{limit:number}):{id:string}[];
+  searchRetrieval(index:unknown,query:string,options:{limit:number}):{id:string;exact:boolean;matchedTerms:string[];anchorTerms:string[]}[];
 };
 const validId=/^[a-z0-9][a-z0-9-]{0,79}$/;
 const safe=(v:unknown,n:number)=>typeof v==="string"?redactSensitiveText(v.trim().slice(0,n)):"";
@@ -57,6 +57,11 @@ async function inventory(root:string){
   }
   for(const id of duplicates)found.delete(id);
   return found;
+}
+
+/** Score section text with the same pinned ECC ranker as local skill discovery. */
+export function rankSkillSections(entries:{id:string;name:string;description:string;triggers:string[]}[],query:string){
+  return ranking.searchRetrieval(ranking.buildRetrievalIndex(entries),query,{limit:1})[0];
 }
 
 /** Rank only admitted metadata using ECC's pinned field-weighted lexical and n-gram retrieval. */

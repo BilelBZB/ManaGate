@@ -22,6 +22,14 @@ async function textResult(result: ManaMcpTextResult) {
   };
 }
 
+async function meter(event:Parameters<typeof import("../core/integration/adoption-receipts.js").recordAdoption>[2]){
+  if(process.env.MANA_ADOPTION_RECEIPTS!=="1"||profile!=="context")return;
+  try {
+    const {recordAdoption}=await import("../core/integration/adoption-receipts.js");
+    await recordAdoption(mcpRoot,server.server.getClientVersion()?.name,event);
+  }catch{console.error("Mana could not record adoption");}
+}
+
 const requestedProfile=process.env.MANA_MCP_PROFILE??"developer";
 const profile=requestedProfile==="auto"?(await (await import("../core/context/session-policy.js")).sessionPolicy(mcpRoot)).profile:requestedProfile;
 if(!["developer","context","full"].includes(profile))throw Error("Unknown MANA_MCP_PROFILE");
@@ -38,7 +46,14 @@ if(profile!=="context")server.tool(
 
 if(profile!=="developer")server.tool("mana_lookup","Find bounded project matches with sources.",{
   kind:z.enum(["graph","skill","catalog","evidence"]),query:z.string().min(1).max(256),resultId:z.string().max(128).optional(),
-},async({kind,query,resultId})=>textResult(await service.lookup(kind,query,resultId)));
+},async({kind,query,resultId})=>{
+  let success=false;
+  try{
+    const reply=await textResult(await service.lookup(kind,query,resultId));
+    success=!reply.isError;
+    return reply;
+  }finally{await meter({kind,query,success});}
+});
 
 if(profile!=="context")server.tool(
   "mana_result_grep",
@@ -73,6 +88,7 @@ const send = transport.send.bind(transport);
 transport.send = async (message) => {
   await send(message);
   if ("result" in message && Array.isArray(message.result.tools)) {
+    await meter("schemas");
     await service.recordSchemas(message.result.tools).catch(() => console.error("Mana could not meter the tools/list response"));
   }
 };

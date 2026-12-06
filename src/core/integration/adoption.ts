@@ -10,7 +10,7 @@ import {activationFiles, clientBinary} from "./activate.js";
 type Agent = "claude" | "codex";
 type Recognition = "recognized" | "project-untrusted" | "approval-pending" | "unknown" | "instructions-only" | "observation-only" | "inactive" | "changed";
 interface ConfigView {
-  config?:{mcp_servers?:{mana?:{command?:string;args?:string[];enabled?:boolean}}};
+  config?:{mcp_servers?:{mana?:{command?:string;args?:string[];enabled?:boolean;env?:Record<string,string>}}};
   layers?:{name?:{type?:string;dotCodexFolder?:string};disabledReason?:string|null;config?:ConfigView["config"]}[];
 }
 
@@ -21,7 +21,8 @@ export function codexRecognition(view:ConfigView,root:string):Recognition {
   const declared=local?.config?.mcp_servers?.mana, active=view.config?.mcp_servers?.mana;
   if(local?.disabledReason && /trust/i.test(local.disabledReason))return "project-untrusted";
   if(!local?.disabledReason && declared?.command && active?.enabled!==false && active?.command===declared.command &&
-    JSON.stringify(active.args)===JSON.stringify(declared.args))return "recognized";
+    JSON.stringify(active.args)===JSON.stringify(declared.args) &&
+    Object.entries(declared.env??{}).every(([key,value])=>active.env?.[key]===value))return "recognized";
   return "unknown";
 }
 
@@ -69,9 +70,13 @@ export function claudeRecognition(text:string):Recognition {
 }
 
 const marker=(root:string,client:Agent)=>path.join(getManaHome(),"workspaces",workspaceKey(root),"adoption",client);
+/** MCP supplies the client identity at initialization. Generic diagnostic clients stay unattributed. */
+export function adoptionAgent(name:string|undefined):Agent|null {
+  return name==="codex-mcp-client"?"codex":name==="claude-code"||name==="claude-ai"?"claude":null;
+}
 /** Record one positive local witness. A tool list, failed call, or unidentified MCP client supplies no witness. */
 export async function witnessMcpUse(root:string,name:string|undefined){
-  const agent=name==="codex-mcp-client"?"codex":name==="claude-code"||name==="claude-ai"?"claude":null;
+  const agent=adoptionAgent(name);
   if(!agent)return;
   await fs.mkdir(marker(await fs.realpath(root),agent),{recursive:true});
 }
