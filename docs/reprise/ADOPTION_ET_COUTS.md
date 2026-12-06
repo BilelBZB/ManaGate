@@ -46,6 +46,9 @@ Sur le diff de 309 tokens, Mana livre 169 tokens, enveloppe CLI comprise. La req
 
 Sur le petit dépôt Java synthétique, les deux indexations successives ont pris 1 374 et 1 002 ms côté CLI et livré 19 tokens chacune si leur sortie est lue. La requête exacte du symbole a rendu 76 tokens avec citation en 1 208 ms. Le home isolé occupait 3 030 octets logiques après les deux indexations et une première requête. Ces temps incluent le démarrage du processus.
 
+
+La première extension du passthrough à tous les grands inventaires a fait échouer 14 contrats de déduplication et d’attribution. Le candidat conserve les inventaires canoniques qualifiés qui servent de base aux pointeurs. La comparaison supplémentaire avec les flux natifs est limitée aux rendus de recherche, npm, TypeScript et Angular. Les 36 tests ciblés d’adoption, de références et de coût sont ensuite passés. La sonde MCP synthétique a vérifié que la découverte des schémas et un appel refusé ne créent aucun témoin. Seul l’appel réussi a créé le témoin du client déclaré. Ce nom de client est une indication du protocole, sans valeur d’attestation d’identité.
+
 ## Observation et suite
 
 `mana gain` sépare les tokens effectivement transmis des simulations. L’observation Claude couvre les événements Bash compatibles effectivement reçus. L’observation CLI demande une invocation explicite. Le relevé historique autorisé comportait 223 lectures classées, 81 recherches et sept retours au même fichier. Les sept relevaient du shell natif Codex, zéro était visible par Mana au moment de l’exécution. Aucun gain Loop Guard n’est imputable à ces événements. OJ2 reste en analyse hors ligne, OJ3 attend des traces attribuables et OJ4 à OJ7 restent dans la feuille de route.

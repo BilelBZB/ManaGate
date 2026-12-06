@@ -320,8 +320,9 @@ export async function chooseDelivery(
       }
     }
   }
-  // Some parsers expand a long inventory. Use both original channels if the complete wire body costs more.
-  if ((mode as DeliveryMode)==="full" && !minimal && process.env.MANA_CONTEXT_MODE!=="reduce" && cost>=result.rawTokenEstimate) {
+  // These developer-tool renderers can expand verbatim lines. Other canonical inventories can seed span recalls.
+  const expandsNativeLines=["SEARCH","NPM","TYPESCRIPT","ANGULAR"].includes(result.kind);
+  if (expandsNativeLines && (mode as DeliveryMode)==="full" && !minimal && process.env.MANA_CONTEXT_MODE!=="reduce" && cost>=result.rawTokenEstimate) {
     const {minimalDelivery}=await import("./minimal.js");
     const streams=await minimalDelivery(result,execution,cost);
     if(streams){
