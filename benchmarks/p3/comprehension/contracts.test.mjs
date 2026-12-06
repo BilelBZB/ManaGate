@@ -8,6 +8,15 @@ import {fullReadCosts} from "./activity.mjs";
 import {reserve,settle} from "../budget.mjs";
 import {countTokens} from "../../../dist/core/metrics/tokenizer.js";
 import {qualifies} from "./receipt.mjs";
+import {standardRouting} from "../account.mjs";
+
+test("only the exact built-in ChatGPT route is accepted",()=>{
+  const base="https://chatgpt.com/backend-api";
+  for(const url of [null,undefined,base,base+"/"])assert.equal(standardRouting({chatgpt_base_url:url}),true);
+  for(const url of ["",base+"//",base+"?x",base+"#x",base+".invalid","https://example.invalid/backend-api/",base+"/../backend-api/"])
+    assert.equal(standardRouting({chatgpt_base_url:url}),false);
+  for(const config of [null,{openai_base_url:""},{openai_base_url:base},{model_providers:{openai:{}}}])assert.equal(standardRouting(config),false);
+});
 
 test("a complete rehearsal with a readable oracle can never qualify a real cell",()=>{
   const spec={fixtureSha256:"f",oracleSha256:"o"},shell={inside:"allowed",read:"EPERM",list:"EPERM",directoryReal:"EPERM",fileReal:"EPERM"};
