@@ -154,6 +154,10 @@ La recherche hybride FTS5, le classement ECC des skills locaux, les fenêtres RA
 
 La [matrice de consolidation](CLOTURE_P3_ADOPTION.md) rassemble la renotation, les coûts du profil de projet, les limites d’attribution et la sélection expérimentale de sections ECC.
 
+### R2c et contrôle OJ4 indépendant
+
+Le [rapport Windows et multi-sections](R2C_WINDOWS_OJ4.md) détaille les mesures du lanceur debug, le cas de parité qui bloque le hook natif, les faits critiques restitués par les deux sélecteurs ECC et le coût des rappels.
+
 ### Qualification P3 des traitements
 
 Le banc sépare activation, usage observé, réussite métier et validité méthodologique. Le jeu Spring comporte deux missions et un correctif partiel qui passe les tests publics mais échoue aux contrôles indépendants. Les preuves synthétiques, le coût des schémas et la limite du sandbox Windows sont détaillés dans [P3_READINESS.md](P3_READINESS.md).

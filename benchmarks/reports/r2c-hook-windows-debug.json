@@ -1,0 +1,98 @@
+{
+  "candidate": "ede7712192bb4b25a04e1a8c7a371b9f9dcb1d23",
+  "qualificationHarness": "f82e79ff14dc2eb777d61c46acd7f146a7e64fad",
+  "build": "debug",
+  "accepted": false,
+  "profile": {
+    "format": "mana.hot-path-profile.v1",
+    "platform": "win32",
+    "arch": "x64",
+    "node": "v22.21.1",
+    "cpus": 22,
+    "runs": 15,
+    "rows": {
+      "node: bare start": {
+        "p50": 209.3,
+        "min": 198.4,
+        "max": 255.4,
+        "status": 0
+      },
+      "node: Mana CLI load (--help)": {
+        "p50": 279,
+        "min": 256,
+        "max": 319.8,
+        "status": 2
+      },
+      "git status: raw": {
+        "p50": 255.8,
+        "min": 241.1,
+        "max": 274.1,
+        "status": 0
+      },
+      "git status: launcher, native route": {
+        "p50": 426.3,
+        "min": 406.3,
+        "max": 459.9,
+        "status": 0
+      },
+      "git status: Node route": {
+        "p50": 632.7,
+        "min": 601.6,
+        "max": 722.4,
+        "status": 0
+      },
+      "git status -s: launcher, delegated to Node": {
+        "p50": 585,
+        "min": 570.7,
+        "max": 659.7,
+        "status": 0
+      },
+      "hook claude short output: launcher": {
+        "p50": 173.7,
+        "min": 158,
+        "max": 183.8,
+        "status": 0
+      },
+      "hook claude short output: Node": {
+        "p50": 348,
+        "min": 302.4,
+        "max": 378.7,
+        "status": 0
+      }
+    }
+  },
+  "hookParity": {
+    "format": "mana.hook-parity.v1",
+    "platform": "win32",
+    "arch": "x64",
+    "node": "v22.21.1",
+    "cases": 19,
+    "native": 7,
+    "delegated": 12,
+    "shortOutputP50Ms": {
+      "native": 157.6,
+      "node": 293.1
+    }
+  },
+  "additional": {
+    "sessionIdMatched": true,
+    "renamed": true,
+    "renameRefusal": "EPERM",
+    "lockDidNotAdvance": true,
+    "samples": {
+      "rust": {
+        "cpuMs": 46.875,
+        "peakWorkingSetBytes": 9351168
+      },
+      "node": {
+        "cpuMs": 171.875,
+        "peakWorkingSetBytes": 46026752
+      }
+    },
+    "stdoutTokens": 1,
+    "foreignLedger": {
+      "delegated": false,
+      "byteParity": false
+    }
+  }
+}
