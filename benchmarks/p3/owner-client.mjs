@@ -16,14 +16,14 @@ async function admitted({slot,controller,bin,args,journal}){
       throw Error("Unreserved worker only replays fixed synthetic stdout");
     return;
   }
-  if(!/^(?:[AB][1-3]|Q[1-4]|S[12])$/.test(slot)||process.env.MANA_PROVIDER_APPROVED_CELL!==slot||
+  if(!/^(?:[ABCD][1-3]|Q[1-4]|S[12])$/.test(slot)||process.env.MANA_PROVIDER_APPROVED_CELL!==slot||
     process.env.MANA_P3_SUBSCRIPTION!=="included"||bin!==process.env.MANA_P3_CODEX||args[0]!=="exec"||
     path.resolve(journal)!==path.join(repo,".mana-validation","p3","journal-codex-"+slot+".jsonl"))
     throw Error("Unapproved worker ticket");
   const ledger=JSON.parse(await fs.readFile(providerLedger(),"utf8"));
   const pending=ledger.launches.filter(r=>r.state==="reserved");
   if(pending.length!==1||pending[0].client!=="codex"||pending[0].id!==slot||
-    pending[0].pid!==controller||!["post-access-v1","comprehension-v2"].includes(pending[0].protocol))
+    pending[0].pid!==controller||!["post-access-v1","comprehension-v2","comprehension-standard-v2"].includes(pending[0].protocol))
     throw Error("Worker has no matching funded reservation");
 }
 

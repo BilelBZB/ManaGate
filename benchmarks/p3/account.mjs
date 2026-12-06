@@ -4,7 +4,7 @@ import readline from "node:readline";
 import {pathToFileURL} from "node:url";
 import path from "node:path";
 import {clientEnv} from "./env.mjs";
-export async function inspectAccount(bin,threadId){
+export async function inspectAccount(bin,threadId,cellDir){
   const child=spawn(bin,["app-server","--listen","stdio://"],{windowsHide:true,stdio:["pipe","pipe","ignore"],env:clientEnv()});
   const waiters=new Map();let seq=0;
   const lines=readline.createInterface({input:child.stdout});
@@ -21,6 +21,10 @@ export async function inspectAccount(bin,threadId){
       const {thread}=await request("thread/read",{threadId,includeTurns:false});
       if(thread?.id!==threadId||typeof thread.path!=="string")throw Error("No bound rollout");
       return thread.path;
+    }
+    if(cellDir){
+      const {config}=await request("config/read",{cwd:cellDir,includeLayers:false});
+      if(!config||config.openai_base_url||config.chatgpt_base_url||config.model_providers?.openai)throw Error("Nonstandard provider routing");
     }
     const account=await request("account/read",{refreshToken:false});
     const limits=await request("account/rateLimits/read",{}),models=await request("model/list",{limit:100});

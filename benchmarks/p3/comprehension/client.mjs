@@ -10,7 +10,7 @@ export function clientArgs(trial,arm,config,treatment,model,missionText=prompt){
     if(r.status!==0)throw Error("MCP inventory unavailable");
     return JSON.parse(r.stdout);
   };
-  const opts=[...config.profile,"-c",'model_reasoning_effort="medium"',"-c","features.memories=false","-c","agents.enabled=false","-c","features.multi_agent=false","-c","features.plugins=false","-c","features.apps=false"];
+  const opts=[...config.profile,...(config.standard?["-c",'model_provider="openai"']:[]),"-c",'model_reasoning_effort="medium"',"-c","features.memories=false","-c","agents.enabled=false","-c","features.multi_agent=false","-c","features.plugins=false","-c","features.apps=false"];
   for(const s of readServers(opts).filter(s=>s.enabled!==false)){
     if(!/^[a-zA-Z0-9_-]+$/.test(s.name))throw Error("Unsupported server name");
     opts.push("-c","mcp_servers."+s.name+"={command="+JSON.stringify(config.node)+',args=["--version"],enabled=false}');
@@ -30,7 +30,7 @@ export function clientArgs(trial,arm,config,treatment,model,missionText=prompt){
   if(JSON.stringify(enabled)!==JSON.stringify(arm==="H0"?["mana"]:[]))throw Error("Unexpected active MCP servers");
   if(!path.isAbsolute(trial.dir))throw Error("Absolute cell required");
   // exec selects the named permission policy through default_permissions. -P is sandbox-only.
-  const args=["exec","--ignore-user-config","--skip-git-repo-check","--json","-C",trial.dir,"-m",model,...opts];
+  const args=["exec",...(config.standard?[]:["--ignore-user-config"]),"--skip-git-repo-check","--json","-C",trial.dir,"-m",model,...opts];
   const help=spawnSync(config.bin,[...args,"--help"],{cwd:trial.dir,env:clientEnv(),encoding:"utf8",timeout:15000,windowsHide:true});
   if(help.status!==0||!help.stdout.includes("Usage: codex exec"))throw Error("Installed client rejects launch options");
   return [...args,missionText];

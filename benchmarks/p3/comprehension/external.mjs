@@ -68,7 +68,7 @@ export function qualifiesExternal(r,head){
     r.protocolSha256===protocolSha256&&r.fixtureSha256===protocol.fixtureSha256&&r.cases?.length===3&&
     protocol.matrix.slice(0,3).every((arm,i)=>{
       const c=r.cases[i],b=c?.boundary;
-      return c?.arm===arm&&c.format===cases[i]&&c.exact===true&&b?.arm===arm&&b.passed===true&&b.shell?.inside==="allowed"&&
+      return c?.arm===arm&&c.format===cases[i]&&c.exact===true&&c.threadStarted===true&&b?.arm===arm&&b.passed===true&&b.shell?.mode==="workspace-write"&&
         (arm==="H0"?["inside","cwd","operand"].every(k=>b.mcp?.[k]===true):b.mcp===null);
     });
 }

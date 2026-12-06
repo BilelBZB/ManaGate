@@ -2,7 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {repo,sha} from "../storage.mjs";
-import {providerLedger,matrix} from "../budget.mjs";
+import {providerLedger,matrix,standardMatrix} from "../budget.mjs";
 import {coherent,pairKey} from "../qualification.mjs";
 import {mission,protocol,protocolSha256,publishable,sources} from "./external.mjs";
 
@@ -20,11 +20,12 @@ export async function startupFailure(dir,r){
 }
 
 export async function packet(stage,{stopped=false}={}){
-  if(!["A","B"].includes(stage))throw Error("Stage A or B required");
+  if(!["A","B","C","D"].includes(stage))throw Error("Unknown stage");
+  const schedule=["C","D"].includes(stage)?standardMatrix:matrix;
   const dir=path.join(repo,".mana-validation/p3"),dest=path.join(repo,"benchmarks/results/p3a-v2",stage);
   const ledger=JSON.parse(await fs.readFile(providerLedger(),"utf8")),files=sources().files;
   const cells=[],notLaunched=[],artifacts=new Map();
-  for(const {id,arm} of matrix.filter(slot=>slot.id[0]===stage)){
+  for(const {id,arm} of schedule.filter(slot=>slot.id[0]===stage)){
     const row=ledger.launches.find(r=>r.client==="codex"&&r.id===id&&r.mission===mission);
     if(stopped&&!row){notLaunched.push({id,arm});continue;}
     if(!row||row.state!=="finished")throw Error("Unfinished stage");
@@ -48,7 +49,7 @@ export async function packet(stage,{stopped=false}={}){
       provider:fields(u,["input","cached","uncached","output","reasoning","total","requests","turns","compactions","models","efforts"]),
       activity:r.complete?r.metrics.activity:null,reads:r.complete?r.reads:null,costs:r.costs});
   }
-  if(stopped&&(!notLaunched.length||!cells.some(r=>r.startupFailure)))throw Error("No verified pre-stream failure for early stop");
+  if(stopped&&(!notLaunched.length||!cells.some(r=>r.startupFailure||!r.complete||r.provider.total==null||r.reason==="HARNESS_ERROR"||r.access.status==="INVALID_ACCESS")))throw Error("No verified pre-stream failure for early stop");
   const metrics={mission,stage,stopped,notLaunched,source:protocol.source,revision:protocol.revision,fixtureSha256:protocol.fixtureSha256,
     missionSha256:protocol.missionSha256,protocolSha256,oracleSha256:protocol.oracleSha256,cells};
   artifacts.set("metrics.json",JSON.stringify(metrics,null,2)+"\n");

@@ -82,7 +82,7 @@ test("external protocol checks citations against frozen files without interpreti
 
 test("rehearsal binds all three arms, exact collection, MCP checks, revision and protocol",()=>{
   const cases=["valid-format","invalid-json","outside-fixture-or-invalid-reference"].map((format,i)=>{
-    const arm=v2.matrix[i];return {arm,format,exact:true,boundary:{arm,passed:true,shell:{inside:"allowed"},mcp:i===2?{inside:true,cwd:true,operand:true}:null}};
+    const arm=v2.matrix[i];return {arm,format,threadStarted:true,exact:true,boundary:{arm,passed:true,shell:{mode:"workspace-write"},mcp:i===2?{inside:true,cwd:true,operand:true}:null}};
   });
   const receipt={kind:"external-format-rehearsal",head:"h",complete:true,dirty:false,protocolSha256,fixtureSha256:v2.fixtureSha256,cases};
   assert.equal(qualifiesExternal(receipt,"h"),true);
@@ -114,4 +114,18 @@ test("only a matching pre-stream refusal can explain an early campaign stop",asy
   const mixed='{"type":"thread.started"}\n'+data;
   await fs.writeFile(file,mixed);
   assert.equal(await startupFailure(dir,{...receipt,journalSha:sha(mixed)}),null);
+});
+
+test("the final standard pilot keeps spent slots, rejects retries and stops on a harness error",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"mana-final-pilot-")),file=path.join(dir,"ledger.json");
+  const controls={allow:true,accountVerified:true,quotaSafe:true,auditReady:true,externalProtocolQualified:true,protocol:"comprehension-v2"};
+  await reserve(file,"A1","A1",controls);await settle(file,"A1",{valid:false,tokens:null,reason:"UNKNOWN"});
+  controls.protocol="comprehension-standard-v2";
+  await assert.rejects(reserve(file,"A1","A1",controls));
+  await assert.rejects(reserve(file,"D1","D1",controls));
+  const cell=await reserve(file,"C1","C1",controls);assert.equal(cell.arm,"N");
+  await settle(file,"C1",{valid:false,tokens:null,reason:"HARNESS_ERROR"});
+  await assert.rejects(reserve(file,"C2","C2",controls),/Final pilot stopped/);
+  const rows=JSON.parse(await fs.readFile(file)).launches;
+  assert.deepEqual(rows.map(r=>[r.id,r.tokens]),[["A1",null],["C1",null]]);
 });

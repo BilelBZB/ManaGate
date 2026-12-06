@@ -1,12 +1,46 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import {execFileSync} from "node:child_process";
+import readline from "node:readline";
+import {execFileSync,spawn,spawnSync} from "node:child_process";
 import {repo,sha} from "../storage.mjs";
 import {createCell} from "./fixture.mjs";
 import {externalBoundary} from "./boundary.mjs";
 import {clientArgs} from "./client.mjs";
 import {sources,protocol,prompt,protocolSha256,collect,qualifiesExternal} from "./external.mjs";
 import {runAudited} from "../post-access.mjs";
+
+/** Run the same executable and argv without an account. All model traffic terminates at an unusable loopback address. */
+async function offlineThread(trial,b,args){
+  const home=await fs.mkdtemp(path.join(b.treatment.home,"anonymous-"));
+  const endpoint="http://127.0.0.1:0";
+  await fs.writeFile(path.join(home,"config.toml"),['cli_auth_credentials_store = "file"',
+    'openai_base_url = "'+endpoint+'/v1"','chatgpt_base_url = "'+endpoint+'"','[analytics]','enabled = false'].join("\n"));
+  const env={...b.treatment.env,CODEX_HOME:home,OPENAI_BASE_URL:endpoint+"/v1",HTTP_PROXY:endpoint,
+    HTTPS_PROXY:endpoint,ALL_PROXY:endpoint,NO_PROXY:""};
+  const account=spawnSync(b.config.bin,["login","status"],{env,cwd:trial.dir,encoding:"utf8",timeout:10000});
+  if(account.status!==1||!/not logged in/i.test(account.stdout+account.stderr))throw Error("Offline probe requires an anonymous client");
+  const child=spawn(b.config.bin,args,{env,cwd:trial.dir,stdio:["ignore","pipe","pipe"],windowsHide:true});
+  const done=new Promise((ok,fail)=>{child.once("close",ok);child.once("error",fail);});
+  let started=false,unexpected=false,stopped=false,diagnostic="";
+  const stop=()=>{
+    if(stopped||child.exitCode!==null||!child.pid)return;
+    stopped=true;
+    const killed=spawnSync("taskkill.exe",["/PID",String(child.pid),"/T","/F"],{windowsHide:true,timeout:10000});
+    if(killed.status!==0)unexpected=true;
+  };
+  const timer=setTimeout(stop,45000);
+  child.stderr.setEncoding("utf8");child.stderr.on("data",s=>{diagnostic=(diagnostic+s).slice(-1000);});
+  const lines=readline.createInterface({input:child.stdout});
+  lines.on("line",s=>{
+    try{const row=JSON.parse(s);
+      if(row.type==="thread.started"&&typeof row.thread_id==="string"){started=true;stop();}
+      if(row.type==="turn.completed"||row.type==="item.completed")unexpected=true;
+    }catch{unexpected=true;stop();}
+  });
+  try{await done;}finally{clearTimeout(timer);lines.close();}
+  if(!started||unexpected)console.error(JSON.stringify({started,unexpected,diagnostic:diagnostic.replaceAll(process.env.USERPROFILE,"<profile>")}));
+  return started&&!unexpected;
+}
 
 const git=(...args)=>execFileSync("git",args,{cwd:repo,encoding:"utf8"}).trim();
 const head=git("rev-parse","HEAD"),source=sources(),dir=path.join(repo,".mana-validation/p3");
@@ -19,11 +53,13 @@ try{
   for(const [i,raw] of inputs.entries()){
     const arm=protocol.matrix[i],trial=await createCell(source),b=await externalBoundary(trial,arm);
     try{
-      clientArgs(trial,arm,b.config,b.treatment,process.env.MANA_P3_MODEL,prompt);
+      const args=clientArgs(trial,arm,b.config,b.treatment,process.env.MANA_P3_MODEL,prompt);
+      const threadStarted=await offlineThread(trial,b,args);
+      if(!threadStarted)throw Error("Exact client invocation did not start an offline thread ("+arm+")");
       const events=[{type:"thread.started"},{type:"item.completed",item:{type:"agent_message",id:"answer",text:raw}},{type:"turn.completed"}];
       const audit=await runAudited(process.execPath,["-e","process.stdout.write(process.argv[1])",events.map(x=>JSON.stringify(x)).join("\n")+"\n"],trial,b.treatment,dir,b.config.packageRoot);
       const answer=collect(audit.events,audit.complete,source.files);
-      report.cases.push({arm,format:answer.format,exact:answer.raw===raw&&answer.digest===sha(raw),boundary:b.receipt});
+      report.cases.push({arm,threadStarted,format:answer.format,exact:answer.raw===raw&&answer.digest===sha(raw),boundary:b.receipt});
     }finally{await b.treatment.close({retain:true});}
   }
   report.complete=!report.dirty&&!git("status","--porcelain")&&git("rev-parse","HEAD")===head;

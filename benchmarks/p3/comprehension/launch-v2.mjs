@@ -12,7 +12,7 @@ import {clientEnv} from "../env.mjs";
 import {measure,verdict} from "../metrics.mjs";
 import {runAudited,boundUsage} from "../post-access.mjs";
 import {coherent,pairKey} from "../qualification.mjs";
-import {providerLedger,reserve,settle,matrix} from "../budget.mjs";
+import {providerLedger,reserve,settle,standardMatrix as matrix} from "../budget.mjs";
 import {repo,sha,fingerprint} from "../storage.mjs";
 
 const tip=execFileSync("git",["rev-parse","HEAD"],{cwd:repo,encoding:"utf8"}).trim();
@@ -20,9 +20,9 @@ const head=process.env.MANA_P3A_REVIEWED_HEAD;
 if(!/^[a-f0-9]{40}$/.test(head))throw Error("Qualified source SHA required");
 execFileSync("git",["merge-base","--is-ancestor",head,tip],{cwd:repo});
 const changes=execFileSync("git",["diff","--name-only",head,tip],{cwd:repo,encoding:"utf8"}).trim();
-if(changes&&changes.split("\n").some(n=>!/^benchmarks\/results\/p3a-v2\/[AB]\/(?:[AB][123]\.answer\.(?:json|txt)|metrics\.json)$/.test(n)))throw Error("Source changed since qualification");
+if(changes&&changes.split("\n").some(n=>!/^benchmarks\/results\/p3a-v2\/[CD]\/(?:[CD][123]\.answer\.(?:json|txt)|metrics\.json)$/.test(n)))throw Error("Source changed since qualification");
 const root=path.join(repo,".mana-validation"),output=path.join(root,"p3"),id=process.argv[2];
-if(process.argv.length!==3||!/^([AB][123])$/.test(id)||process.env.MANA_PROVIDER_APPROVED_CELL!==id||
+if(process.argv.length!==3||!/^([CD][123])$/.test(id)||process.env.MANA_PROVIDER_APPROVED_CELL!==id||
   process.env.MANA_P3_SUBSCRIPTION!=="included")throw Error("Reviewed HEAD, approved cell and included subscription required");
 if(execFileSync("git",["status","--porcelain"],{cwd:repo}).length)throw Error("Dirty candidate");
 const json=async file=>JSON.parse(await fs.readFile(file,"utf8"));
@@ -49,23 +49,21 @@ try{
   const {spawnSync}=await import("node:child_process");
   const login=spawnSync(config.bin,["login","status"],{env:clientEnv(),encoding:"utf8",timeout:20000});
   if(login.status!==0||!/logged in using chatgpt/i.test(login.stdout+login.stderr))throw Error("ChatGPT account login required");
-  const account=await inspectAccount(config.bin);
+  const account=await inspectAccount(config.bin,undefined,trial.dir);
   if(account.account!=="chatgpt"||account.creditsAvailable!==false||!account.windows.length||!account.windows.every(w=>w.remainingPercent>=35)||
     !account.models.some(m=>m.model===model&&m.efforts.includes(effort)))throw Error("Subscription, quota or served configuration unavailable");
   const version=run(["--version"]),product=(await fingerprint(config.packageRoot)).sha256;
   const commonConfig=sha(JSON.stringify([protocol,model,effort,prompt,config.profile,version]));
   const args=clientArgs(trial,arm,config,treatment,model,prompt);
   const identity={client:"codex",clientVersion:version,mission,fixture:source.revision,model,effort,product,commonConfig,
-    verifier:sha(JSON.stringify([protocol.oracleSha256,protocolSha256,sha(await fs.readFile(new URL("./score.mjs",import.meta.url)))])),pair:id[0],repetition:id[0]==="A"?1:2,
+    verifier:sha(JSON.stringify([protocol.oracleSha256,protocolSha256,sha(await fs.readFile(new URL("./score.mjs",import.meta.url)))])),pair:id[0],repetition:id[0]==="C"?1:2,
     treatmentVersion:arm==="N"?version:arm==="R"?sha(await fs.readFile(treatment.rtk)):product};
   for(const slot of matrix.slice(0,matrix.findIndex(m=>m.id===id))){
     const old=await json(path.join(output,"external-codex-"+slot.id+".json"));
-    // A failed pilot slot stays charged. A logging-only repair may continue the pilot, never the paired repeat.
-    const earlierFailure=id[0]==="A"&&old.result.valid===false&&old.complete===false&&old.head==="590269469bd16c7dd0ba00f20c6931ea86063415";
-    if((old.head!==head&&!earlierFailure)||old.identity.commonConfig!==commonConfig||old.identity.product!==product||old.identity.verifier!==identity.verifier||
-      id.startsWith("B")&&!old.result.valid)throw Error("Incomparable previous cell");
+    if(old.head!==head||old.identity.commonConfig!==commonConfig||old.identity.product!==product||old.identity.verifier!==identity.verifier||
+      !old.complete||old.metrics.reason||old.access?.status==="INVALID_ACCESS"||old.timedOut||id.startsWith("D")&&!old.result.valid)throw Error("Incomparable previous cell");
   }
-  await reserve(providerLedger(),id,id,{allow:true,accountVerified:true,quotaSafe:true,protocol:"comprehension-v2",auditReady:true,externalProtocolQualified:dry&&guard.passed});
+  await reserve(providerLedger(),id,id,{allow:true,accountVerified:true,quotaSafe:true,protocol:"comprehension-standard-v2",auditReady:true,externalProtocolQualified:dry&&guard.passed});
   reserved=true;const start=performance.now();
   const audit=await runAudited(config.bin,args,trial,treatment,output,config.packageRoot,id);
   const wallMs=performance.now()-start;
@@ -82,6 +80,7 @@ try{
   if(metrics.activity.fileEdits>0)metrics.reason??="source-only-mission-edit";
   const result=verdict(arm,{metrics,verification,available:true,activated:true,interrupted:!audit.complete});
   if(audit.access.status!=="OK"){result.valid=false;result.reason=audit.access.status;}
+  if(!audit.complete&&!audit.timedOut&&audit.access.status!=="INVALID_ACCESS")result.reason="HARNESS_ERROR";
   if(!pairKey(identity))throw Error("Missing pairing identity");
   const reads=await fullReadCosts(audit.events,trial.dir,source.files);
   const retrievalTokens=audit.complete?await retrievalCost(audit.events,metrics.activity):null;

@@ -23,14 +23,14 @@ if(import.meta.url===pathToFileURL(process.argv[1]??"").href){
   if(!Array.isArray(grades)||new Set(grades.map(g=>g.id)).size!==grades.length)throw Error("Expected unique external verdicts");
   const log=JSON.parse(await fs.readFile(providerLedger(),"utf8")),local=path.join(repo,".mana-validation/p3");
   const records=[];
-  for(const name of (await fs.readdir(local)).filter(n=>/^external-codex-[AB][123]\.json$/.test(n))){
+  for(const name of (await fs.readdir(local)).filter(n=>/^external-codex-[ABCD][123]\.json$/.test(n))){
     const r=JSON.parse(await fs.readFile(path.join(local,name))),g=grades.find(v=>v.id===r.id);
     const failure=await startupFailure(local,r);
     if(failure)r.verification.environmentFailure=failure;
     records.push(g?attachGrade(r,g):r);
   }
   if(grades.some(g=>!records.some(r=>r.id===g.id)))throw Error("Unknown graded slot");
-  const rows=reconcile(records,log.launches.filter(x=>x.protocol==="comprehension-v2"&&x.mission===mission)).map(row=>{
+  const rows=reconcile(records,log.launches.filter(x=>["comprehension-v2","comprehension-standard-v2"].includes(x.protocol)&&x.mission===mission)).map(row=>{
     const r=records.find(r=>r.id===row.id);
     return {...row,tokens:row.charged,critical:r?.verification.passed===true,quality:r?.verification.grading==="external"?r.verification.supported/8:null,
       localCost:r?.costs.retrievalTokens??null,permanentTokens:r?.costs.permanentTokens??null};

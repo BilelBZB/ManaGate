@@ -46,7 +46,7 @@ export async function gradeStopped(trial,mission,tail,contain,drained){
 /** The job contract waits for every descendant, including after a timeout. Persist the masked private journal. */
 export async function runAudited(bin,args,trial,treatment,output,packageRoot,slot){
   if(process.platform!=="win32")throw Error("Owner job is qualified only on Windows");
-  if(slot!==undefined&&!/^(?:[AB][1-3]|Q[1-4]|S[12])$/.test(slot))throw Error("Invalid journal slot");
+  if(slot!==undefined&&!/^(?:[ABCD][1-3]|Q[1-4]|S[12])$/.test(slot))throw Error("Invalid journal slot");
   const journal=path.join(output,"journal-"+(slot?"codex-"+slot:randomUUID())+".jsonl");
   const script=fileURLToPath(new URL("./windows/OwnerCell.ps1",import.meta.url));
   const operatorEnv=clientEnv();

@@ -14,6 +14,8 @@ export const matrix=[
   ["A1","N"],["A2","R"],["A3","H0"],["B1","H0"],["B2","R"],["B3","N"],
   ["Q1","H0"],["Q2","HX"],["Q3","HX"],["Q4","H0"],["S1","reserve"],["S2","reserve"]
 ].map(([id,arm],i)=>({id,arm,mission:i<6?"freight":i<10?"downtime":null}));
+/** Fresh slot identities keep both historical attempts in the same global ledger. */
+export const standardMatrix=matrix.slice(0,6).map(slot=>({...slot,id:slot.id.replace("A","C").replace("B","D"),mission:"initializr-comprehension-v2"}));
 const limit=12,alert=400000,total=4000000;
 async function edit(file,update){
   return withFileLock(file+".lock",async()=>{
@@ -26,26 +28,28 @@ async function edit(file,update){
 
 /** Reserve once, under a lock, before spawning. A crash or spawn failure still consumes the slot. */
 export async function reserve(file,id,approval,controls){
-  if(approval!==id||!matrix.some(m=>m.id===id)||controls.allow!==true)throw Error("Cell is not authorised");
+  const standard=controls.protocol==="comprehension-standard-v2",schedule=standard?standardMatrix:matrix;
+  if(approval!==id||!schedule.some(m=>m.id===id)||controls.allow!==true)throw Error("Cell is not authorised");
   if(controls.protocol==="comprehension-v1")throw Error("Retired comprehension protocol");
   return edit(file,log=>{
-    const client=controls.client??"codex",comprehension=controls.protocol==="comprehension-v2";
-    const audited=comprehension||controls.protocol==="post-access-v1",entry=matrix.find(m=>m.id===id);
-    if(comprehension&&(client!=="codex"||!/^[AB][123]$/.test(id)||controls.externalProtocolQualified!==true))throw Error("Comprehension cell is not qualified");
+    const client=controls.client??"codex",comprehension=standard||controls.protocol==="comprehension-v2";
+    const audited=comprehension||controls.protocol==="post-access-v1",entry=schedule.find(m=>m.id===id);
+    if(comprehension&&(client!=="codex"||!(standard?/^[CD][123]$/:/^[AB][123]$/).test(id)||controls.externalProtocolQualified!==true))throw Error("Comprehension cell is not qualified");
     if(!["claude","codex"].includes(client)||client==="claude"&&!/^[AB][123]$/.test(id))throw Error("Unauthorised client or slot");
     const rows=log.launches.filter(r=>(r.client??"codex")===client);
+    if(standard&&rows.some(r=>r.protocol===controls.protocol&&["HARNESS_ERROR","INVALID_ACCESS","harness-failure"].includes(r.reason)))throw Error("Final pilot stopped");
     if(rows.length>=(client==="claude"?6:limit)||rows.some(r=>r.id===id)||log.launches.some(r=>r.state==="reserved"))throw Error("Slot spent or unresolved reservation");
     if(!controls.accountVerified||!(controls.isolated||audited&&controls.auditReady===true)||!controls.quotaSafe)throw Error("Preflight failed");
     if(log.launches.reduce((s,r)=>s+(r.tokens??alert),0)+alert>total)throw Error("Insufficient token envelope");
     let arm=entry.arm,mission=comprehension?"initializr-comprehension-v2":entry.mission,replaces=null;
-    if(comprehension&&rows.some(r=>r.protocol!==controls.protocol||r.mission!==mission))throw Error("Cannot mix protocol cohorts");
+    if(comprehension&&rows.some(r=>(r.protocol!==controls.protocol&&!(standard&&r.protocol==="comprehension-v2"))||r.mission!==mission))throw Error("Cannot mix protocol cohorts");
     if(arm==="reserve"){
       const failed=rows.find(r=>r.id===controls.replaces&&r.valid===false&&r.reason==="harness-failure");
       if(!failed||rows.some(r=>r.replaces===failed.id))throw Error("Reserve requires a unique invalid harness cell");
       arm=failed.arm;mission=failed.mission;replaces=failed.id;
     }else{
-      const prior=matrix.slice(0,matrix.indexOf(entry));
-      const pilot=audited&&id.startsWith("A");
+      const prior=schedule.slice(0,schedule.indexOf(entry));
+      const pilot=audited&&/^[AC]/.test(id);
       if(prior.some(p=>!rows.some(r=>(r.id===p.id||r.replaces===p.id)&&r.state==="finished"&&(pilot?r.protocol===controls.protocol:r.valid===true))))throw Error("Missing comparable preceding cell");
       if(id[0]==="Q"&&!["H1","H2"].includes(controls.improved))throw Error("Document a selected experimental variant first");
       if(arm==="HX")arm=controls.improved;

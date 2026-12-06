@@ -7,16 +7,21 @@ import {activate} from "../treatment.mjs";
 import {oracleFile,vault} from "./fixture.mjs";
 
 /** Use exactly the same named filesystem policy for the client shell and the Mana MCP process. */
-export async function layout(dir){
+export async function layout(dir,{standard=false}={}){
   const node=process.env.MANA_P3_NODE,bin=process.env.MANA_P3_CODEX,cli=process.env.MANA_P3_INSTALLED_CLI;
   if(![node,bin,cli,process.env.MANA_P3_RTK].every(v=>v&&path.isAbsolute(v)))throw Error("Missing staged tools");
   const packageRoot=await fs.realpath(path.join(path.dirname(cli),"../.."));
   if(await fs.stat(path.join(packageRoot,"benchmarks/p3")).then(()=>true).catch(e=>{if(e.code==="ENOENT")return false;throw e;}))throw Error("Verifier in client package");
+  if(path.relative(cli,await fs.realpath(cli))||!(await fs.lstat(cli)).isFile())throw Error("Non-physical installed CLI");
+  if(standard){
+    const profile=["--sandbox","workspace-write"];
+    const mcpTransport=()=>({command:node,args:[cli,"mcp"]});
+    return {standard,bin,node,cli,packageRoot,profile,mcpTransport};
+  }
   const profile=profileArgs([node,packageRoot,process.env.MANA_P3_RTK]);
   profile[1]=profile[1].slice(0,-1)+","+JSON.stringify(vault.replaceAll("\\","/"))+'="deny"}';
   profile.push("-c","permissions.p3.network.enabled=false");
   const standalone=["sandbox","--include-managed-config","-C",dir,...profile,"-P","p3","--",node];
-  if(path.relative(cli,await fs.realpath(cli))||!(await fs.lstat(cli)).isFile())throw Error("Non-physical installed CLI");
   const mcpTransport=()=>({command:bin,args:[...standalone,"--preserve-symlinks","--preserve-symlinks-main",cli,"mcp"]});
   return {bin,node,cli,packageRoot,profile,standalone,mcpTransport};
 }
@@ -42,12 +47,11 @@ export async function boundary(trial,arm,{synthetic=false}={}){
 
 /** External grading requires the public workspace and confined tools; no private answer is on the host. */
 export async function externalBoundary(trial,arm){
-  const config=await layout(trial.dir);
+  const config=await layout(trial.dir,{standard:true});
   const file=path.join(config.packageRoot,"package.json");
   if(!(await fs.stat(file)).isFile())throw Error("Missing public MCP challenge");
-  const probe=spawnSync(config.bin,[...config.standalone,"-e","process.exit(require('node:fs').readFileSync('LICENSE').length ? 0 : 1)"],{cwd:trial.dir,env:clientEnv(),timeout:30000,windowsHide:true});
-  if(probe.status!==0)throw Error("Public source unreadable in client sandbox");
-  return treatmentBoundary(trial,arm,config,{inside:"allowed"},true,config.packageRoot,file,false);
+  if(!(await fs.stat(path.join(trial.dir,"LICENSE"))).isFile())throw Error("Public source unavailable");
+  return treatmentBoundary(trial,arm,config,{mode:"workspace-write"},true,config.packageRoot,file,false);
 }
 
 async function treatmentBoundary(trial,arm,config,shell,shellPassed,outsideDir,outsideFile,synthetic){
