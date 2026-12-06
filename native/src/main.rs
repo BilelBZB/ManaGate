@@ -4,6 +4,7 @@ use std::io::{self, IsTerminal, Write};
 use std::process::Command;
 
 mod dashboard;
+mod hook_fast;
 mod project;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -94,6 +95,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let entry = package.join("dist/cli/index.js");
+    // Claude Code runs this hook after every Bash call: answer the common cases without Node.
+    if let Some(outcome) = text.as_deref().and_then(hook_fast::handle) {
+        match outcome {
+            hook_fast::Outcome::Answer(json) => {
+                println!("{json}");
+                return Ok(());
+            }
+            hook_fast::Outcome::Delegate(input) => {
+                if !entry.is_file() {
+                    return Err("missing Mana TypeScript entry in the installed package".into());
+                }
+                let mut child = Command::new("node")
+                    .arg(&entry)
+                    .args(&args)
+                    .stdin(std::process::Stdio::piped())
+                    .spawn()?;
+                // Write then close stdin so the TypeScript reader sees end of input.
+                let written = child
+                    .stdin
+                    .take()
+                    .ok_or("hook stdin unavailable")?
+                    .write_all(&input);
+                if let Err(e) = written {
+                    // The TypeScript hook may stop reading early (16 MiB limit); that is not an error.
+                    if e.kind() != io::ErrorKind::BrokenPipe {
+                        return Err(e.into());
+                    }
+                }
+                std::process::exit(child.wait()?.code().unwrap_or(1));
+            }
+        }
+    }
     if !entry.is_file() {
         return Err("missing Mana TypeScript entry in the installed package".into());
     }

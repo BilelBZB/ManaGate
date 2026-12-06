@@ -1,0 +1,124 @@
+/**
+ * Parity contract for the native `mana hook claude` fast path (native/src/hook_fast.rs).
+ *
+ * For every case the installed launcher and the TypeScript hook receive the same stdin bytes,
+ * each against its own copy of the same Mana home. Cases the launcher must answer natively run
+ * with a PATH that contains no `node`: a delegation would fail loudly instead of passing silently.
+ * After every native case both homes must be byte-identical, so the ledger written by Rust is
+ * exactly the one TypeScript writes. Delegated cases must delegate and end with TypeScript's status.
+ *
+ * Usage: node benchmarks/native/hook-parity.mjs <mana-launcher> [--json]
+ * Local only: no network, no provider call. Requires `npm run build` (dist/) first.
+ */
+import assert from "node:assert/strict";
+import {spawnSync} from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {performance} from "node:perf_hooks";
+
+const repo=path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,"$1")),"..","..");
+const launcher=path.resolve(process.argv[2]??"");
+assert.ok(fs.existsSync(launcher),"usage: hook-parity.mjs <mana-launcher>");
+const cli=path.join(repo,"dist","cli","index.js");
+assert.ok(fs.existsSync(cli),"run npm run build first");
+
+const work=fs.mkdtempSync(path.join(process.env.MANA_VALIDATION_DIR??os.tmpdir(),"hook-parity-"));
+// The launcher finds dist/ next to itself, as in the installed package.
+const pkg=path.join(work,"package");
+fs.mkdirSync(pkg);
+const bin=path.join(pkg,path.basename(launcher));
+fs.copyFileSync(launcher,bin);
+fs.chmodSync(bin,0o755);
+fs.symlinkSync(path.join(repo,"dist"),path.join(pkg,"dist"),process.platform==="win32"?"junction":"dir");
+const project=fs.realpathSync(fs.mkdirSync(path.join(work,"project é"),{recursive:true})??path.join(work,"project é"));
+const elsewhere=fs.realpathSync(fs.mkdirSync(path.join(work,"other"),{recursive:true})??path.join(work,"other"));
+const noNode=fs.mkdirSync(path.join(work,"no-node"),{recursive:true})??path.join(work,"no-node");
+const homes={native:path.join(work,"home-native"),node:path.join(work,"home-node")};
+
+const clean={...process.env};
+for(const k of ["MANA_HOME","MANA_PROFILE_FILE","MANA_MISSION_ID","MANA_SESSION_ID","ECC_SESSION_ID","CLAUDE_SESSION_ID","MANA_STORAGE"])delete clean[k];
+const run=(exe,args,input,env)=>{
+  const start=performance.now();
+  const r=spawnSync(exe,args,{cwd:project,input,env,windowsHide:true,timeout:30000});
+  if(r.error)throw r.error;
+  return {status:r.status,stdout:r.stdout.toString(),stderr:r.stderr.toString(),ms:performance.now()-start};
+};
+const viaNative=(input,{extraEnv={},forbidNode})=>run(bin,["hook","claude",...(extraEnv.__observe?["--observe"]:[])],input,
+  {...clean,...extraEnv,MANA_HOME:homes.native,...(forbidNode?{PATH:noNode,Path:noNode}:{})});
+const viaNode=(input,{extraEnv={}})=>run(process.execPath,[cli,"hook","claude",...(extraEnv.__observe?["--observe"]:[])],input,{...clean,...extraEnv,MANA_HOME:homes.node});
+
+const tree=dir=>{
+  const out={};
+  const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);
+    if(e.isDirectory())walk(p);else out[path.relative(dir,p).split(path.sep).join("/")]=fs.readFileSync(p).toString("base64");}};
+  if(fs.existsSync(dir))walk(dir);
+  return out;
+};
+const event=(over={})=>JSON.stringify({cwd:project,session_id:"parity-session",hook_event_name:"PostToolUse",tool_name:"Bash",
+  tool_input:{command:"git status"},tool_response:{stdout:"On branch main\n",stderr:"",interrupted:false,exitCode:0},...over});
+const response=over=>({stdout:"ok\n",stderr:"",interrupted:false,...over});
+const ledger=()=>{const files=Object.keys(tree(homes.node)).filter(f=>f.endsWith("/state.json"));assert.equal(files.length,1,"one session ledger");return path.join(homes.node,files[0]);};
+
+// Seed: the first event of a session has no ledger yet, so it is delegated. TypeScript writes that
+// first ledger from `emptyState` (hookCounts last); the second write reorders it to `readStored`'s
+// canonical order, which is the only form the native path accepts. Both homes run both events.
+const seed=event();
+for(let i=0;i<2;i++){assert.equal(viaNative(seed,{}).status,0);assert.equal(viaNode(seed,{}).status,0);}
+assert.deepEqual(tree(homes.native),tree(homes.node),"seeded homes differ");
+const mainLedger=path.relative(homes.node,ledger());
+
+const results=[];
+const nativeCase=(name,input,extraEnv={})=>{
+  const a=viaNative(input,{extraEnv,forbidNode:true}),b=viaNode(input,{extraEnv});
+  assert.equal(a.status,0,name+": native failed (delegated?) "+a.stderr);
+  assert.equal(a.stdout,b.stdout,name+": stdout");
+  assert.equal(a.status,b.status,name+": status");
+  assert.deepEqual(tree(homes.native),tree(homes.node),name+": homes differ");
+  results.push({name,mode:"native",nativeMs:a.ms,nodeMs:b.ms});
+};
+const delegated=(name,input,extraEnv={})=>{
+  const blocked=viaNative(input,{extraEnv,forbidNode:true});
+  assert.notEqual(blocked.status,0,name+": expected delegation, native answered "+blocked.stdout);
+  const a=viaNative(input,{extraEnv}),b=viaNode(input,{extraEnv});
+  // Delegation hands over the same bytes, so it must end like TypeScript, errors included.
+  assert.equal(a.status,b.status,name+": delegated status "+a.stderr);
+  results.push({name,mode:"delegated",nativeMs:a.ms});
+};
+
+nativeCase("short output, first count",event());
+nativeCase("short output, second count",event());
+nativeCase("observe mode short output",event(),{__observe:"1"});
+nativeCase("other workspace writes nothing",event({cwd:elsewhere}));
+nativeCase("missing workspace writes nothing",event({cwd:path.join(work,"missing")}));
+nativeCase("2047 UTF-16 units with surrogate pairs",event({tool_response:response({stdout:"😀".repeat(1023)+"x"})}));
+nativeCase("exitCode integral float",event({tool_response:response({exitCode:1.0})}));
+
+delegated("2048 UTF-16 units",event({tool_response:response({stdout:"😀".repeat(1024)})}));
+delegated("long output",event({tool_response:response({stdout:"line\n".repeat(2000)})}));
+delegated("strict response shape",event({tool_response:response({extra:true})}));
+delegated("interrupted",event({tool_response:response({interrupted:true})}));
+delegated("non-Bash tool",event({tool_name:"Read"}));
+delegated("user prompt event",event({hook_event_name:"UserPromptSubmit",prompt:"hello"}));
+delegated("explicit session",event(),{MANA_SESSION_ID:"parity"});
+delegated("malformed json","{");
+delegated("new session",event({session_id:"another"}));
+fs.writeFileSync(path.join(path.dirname(path.join(homes.native,mainLedger)),".state.lock"),"999999999\n");
+delegated("lock held",event());
+const nativeLedger=path.join(homes.native,mainLedger);
+fs.writeFileSync(nativeLedger,fs.readFileSync(nativeLedger,"utf8").replace("{\n","{\n  \"unknown\": 1,\n"));
+delegated("non-canonical ledger",event());
+
+const median=xs=>{const s=[...xs].sort((a,b)=>a-b);return s[Math.floor(s.length/2)];};
+// Latency on the common case, fresh homes so counters keep incrementing natively.
+fs.rmSync(homes.native,{recursive:true,force:true});fs.rmSync(homes.node,{recursive:true,force:true});
+for(let i=0;i<2;i++){viaNative(seed,{});viaNode(seed,{});}
+const timing={native:[],node:[]};
+for(let i=0;i<15;i++){timing.native.push(viaNative(seed,{forbidNode:true}).ms);timing.node.push(viaNode(seed,{}).ms);}
+assert.deepEqual(tree(homes.native),tree(homes.node),"timing homes differ");
+const report={format:"mana.hook-parity.v1",platform:process.platform,arch:process.arch,node:process.version,
+  cases:results.length,native:results.filter(r=>r.mode==="native").length,delegated:results.filter(r=>r.mode==="delegated").length,
+  shortOutputP50Ms:{native:+median(timing.native).toFixed(1),node:+median(timing.node).toFixed(1)}};
+fs.rmSync(work,{recursive:true,force:true});
+if(process.argv.includes("--json"))process.stdout.write(JSON.stringify(report)+"\n");
+else console.log(report);

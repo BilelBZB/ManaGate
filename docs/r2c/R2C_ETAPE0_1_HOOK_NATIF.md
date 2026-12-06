@@ -1,0 +1,55 @@
+# R2c — étapes 0 et 1 : profil du chemin chaud et hook Claude natif
+
+Branche : `claude/r2c-native-hot-path`, base `897b37d` (`codex/adoption-consolidee`). Préparée par Claude, à reprendre par Codex après R0.
+
+## Étape 0 — profil (Linux, sandbox Claude, 15 exécutions, p50)
+
+| Mesure | p50 (ms) |
+|---|---|
+| Node, démarrage à vide | 24,1 |
+| Node, chargement du CLI Mana (`--help`) | 52,8 |
+| `git status` brut | 2,6 |
+| `git status`, lanceur, route native | 8,6 |
+| `git status`, route Node | 114 |
+| `git status -s`, lanceur délégué à Node | 71,1 |
+| hook Claude, sortie courte, lanceur | 2,8 |
+| hook Claude, sortie courte, Node | 79,7 |
+
+Conclusion sur Linux : le coût par commande vient du démarrage de Node et du chargement des modules (≈ 50 ms), pas du traitement (quelques ms). Migrer des algorithmes dans un processus Node ne gagnerait presque rien. **À refaire sur Windows** avant toute autre décision :
+
+```
+npm run build
+node benchmarks/native/hot-path-profile.mjs <chemin\mana.exe> 15
+```
+
+## Étape 1 (premier lot) — `mana hook claude` sans Node pour les sorties courtes
+
+Claude Code appelle `mana hook claude` après chaque commande Bash. Pour une sortie de moins de 2048 unités UTF-16, le hook TypeScript ne fait qu'incrémenter `hookCounts["claude.short-output"]` dans `state.json` et répondre `{}`. `native/src/hook_fast.rs` fait désormais exactement cela dans le lanceur, ainsi que le cas « autre espace de travail » (réponse `{}`, aucune écriture).
+
+Règle de sécurité : le natif n'agit que s'il peut prouver un résultat identique octet pour octet ; dans tous les autres cas il **délègue** au hook TypeScript avec les mêmes octets d'entrée. Délégation notamment si :
+- `MANA_PROFILE_FILE`, `MANA_MISSION_ID` ou `MANA_SESSION_ID` est défini ;
+- l'événement n'est pas `PostToolUse`/`Bash`, ou ne respecte pas strictement les schémas zod ;
+- la sortie fait 2048 unités UTF-16 ou plus ;
+- le registre de session n'existe pas encore (premier événement), le verrou est pris, ou le `state.json` n'est pas exactement sous la forme canonique écrite par `writeStored` (contrôle par re-rendu) ;
+- risque de divergence de chaînes JS/Rust (caractères de contrôle, BOM, chemin non ASCII sous Windows).
+
+Conséquence connue : les deux premiers événements d'une session passent par Node (le premier `state.json` est écrit par `emptyState` dans un autre ordre de champs, le second le remet en ordre canonique).
+
+## Contrat de parité
+
+`benchmarks/native/hook-parity.mjs <lanceur>` (ajouté au profil `processes`, donc à `full`) :
+- 7 cas natifs exécutés **sans `node` dans le PATH** (une délégation échouerait au lieu de passer en silence) ; après chaque cas, les deux répertoires Mana (natif et TypeScript) doivent être identiques octet pour octet ;
+- 11 cas de délégation, qui doivent se terminer avec le même statut que TypeScript ;
+- mesure p50 du cas courant : **3,1 ms en natif contre 76,2 ms via Node** (Linux).
+
+## Validation locale (Linux)
+
+- `validate fast` : vert.
+- `validate integration` (dont `processes`, `hook-parity`, `hot-path-profile`, `maven`, `proofs`, `explore`) : vert.
+- `validate full` : 206/208 unitaires ; 1 échec `maven-integration.test` (`launches.txt` absent) **indépendant de ce lot** (aucun fichier TypeScript modifié ; le test utilise un `mvnw` factice et l'environnement de la sandbox fournit un Maven système). À confirmer sur l'hôte Windows.
+
+## À faire par Codex
+
+1. Rejouer `hot-path-profile` et `validate full` sur Windows, publier les chiffres.
+2. Vérifier sur Windows la dérivation de session (minuscules, `path.resolve`), le verrou (`create_new` contre `wx`) et `rename` remplaçant.
+3. Ensuite seulement, décider des lots suivants (route `reduce` pour d'autres commandes, cas `session-start-ignored`, autres clients), selon le profil Windows.
