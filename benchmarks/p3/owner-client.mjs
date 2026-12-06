@@ -35,9 +35,12 @@ async function worker(){
   const {bin,args,cwd,env,journal}=ticket;
   const file=await fs.open(journal,"wx",0o600);
   try{
-    const child=spawn(bin,args,{cwd,env,stdio:["ignore","pipe","ignore"],windowsHide:true});
+    const child=spawn(bin,args,{cwd,env,stdio:["ignore","pipe","pipe"],windowsHide:true});
     const done=new Promise((ok,fail)=>{child.once("error",fail);child.once("close",ok);});
     done.catch(()=>{});
+    let diagnostic="";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data",chunk=>{diagnostic=(diagnostic+chunk).slice(-4096);});
     let tokens=0,bytes=0;
     for await(const line of readline.createInterface({input:child.stdout,crlfDelay:Infinity})){
       bytes+=Buffer.byteLength(line);
@@ -54,7 +57,12 @@ async function worker(){
         if(tokens>=400000)child.kill();
       }
     }
-    return (await done)??1;
+    const exit=(await done)??1;
+    if(exit!==0&&bytes===0){
+      // Private journal only. A startup diagnostic is not provider usage or a tool observation.
+      await file.writeFile(JSON.stringify({type:"client-start-failed",exit,diagnostic:redactSensitiveText(diagnostic)})+"\n");
+    }
+    return exit;
   }finally{await file.close();}
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)process.exitCode=await worker();

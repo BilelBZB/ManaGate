@@ -60,7 +60,9 @@ try{
     treatmentVersion:arm==="N"?version:arm==="R"?sha(await fs.readFile(treatment.rtk)):product};
   for(const slot of matrix.slice(0,matrix.findIndex(m=>m.id===id))){
     const old=await json(path.join(output,"external-codex-"+slot.id+".json"));
-    if(old.head!==head||old.identity.commonConfig!==commonConfig||old.identity.product!==product||old.identity.verifier!==identity.verifier||
+    // A failed pilot slot stays charged. A logging-only repair may continue the pilot, never the paired repeat.
+    const earlierFailure=id[0]==="A"&&old.result.valid===false&&old.complete===false&&old.head==="590269469bd16c7dd0ba00f20c6931ea86063415";
+    if((old.head!==head&&!earlierFailure)||old.identity.commonConfig!==commonConfig||old.identity.product!==product||old.identity.verifier!==identity.verifier||
       id.startsWith("B")&&!old.result.valid)throw Error("Incomparable previous cell");
   }
   await reserve(providerLedger(),id,id,{allow:true,accountVerified:true,quotaSafe:true,protocol:"comprehension-v2",auditReady:true,externalProtocolQualified:dry&&guard.passed});
