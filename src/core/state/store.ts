@@ -142,7 +142,7 @@ export class SessionStateStore {
       const chosen=snapshot.generation===state.generation && snapshot.goal===state.goal && snapshot.recallRevision===state.recallRevision && snapshot.observations?.[0]?.id===history[0]?.id && (!initial.span || targetsStillPresented(initial.span,history,anchor)) ? initial : await chooseDelivery(result,execution,anchor,history,state.goal??"",store);
       const build=result.kind==="MAVEN" ? {status:result.status,resultId:result.resultId,updatedAt:execution.finishedAt} : state.lastBuild;
       const signature=createHash("sha256").update(JSON.stringify([anchor.consumer,anchor.generation,state.goal,build?.status,state.changedFiles])).digest("hex");
-      const header=state.deliveredState!==signature
+      const header=!chosen.rawStreams && state.deliveredState!==signature
         ? [state.goal && "goal="+state.goal,build && result.kind!=="MAVEN" && "last_build="+build.status+" result="+build.resultId].filter(Boolean).join("\n") : "";
       const text=header ? header+"\n"+chosen.text : chosen.text;
       const tokens=header?await countTokens(text):chosen.cost;
@@ -155,7 +155,7 @@ export class SessionStateStore {
       await timed("disk.reduced",()=>store.writeJson(store.paths(result.sessionId,result.resultId).reduced,{...result,text:canonical,delivery}));
       // `textSha` digests exactly what `reduced.json` now holds, so a later delivery can check the
       // stored copy still is what the model was shown before it points at it.
-      await this.writeStored({...state,lastBuild:build,deliveredState:signature,recallHistory:recallHistory(state,history[127]),
+      await this.writeStored({...state,lastBuild:build,deliveredState:chosen.rawStreams?state.deliveredState:signature,recallHistory:recallHistory(state,history[127]),
         revision:state.revision+(result.kind==="MAVEN"?1:0),
         observations:[{...anchor,presented:chosen.mode!=="raw",mode:chosen.mode,
           textSha:chosen.text===canonical?canonicalSha256:createHash("sha256").update(chosen.text).digest("hex")},...history].slice(0,128)});
@@ -164,7 +164,7 @@ export class SessionStateStore {
         const envelope=Math.max(0,await countTokens(encoded)-tokens);
         await recordEngineCost(store,engine,result.sessionId+"/"+result.resultId,{raw:result.rawTokenEstimate,delivered:tokens,envelope});
       }
-      return {...result,text,rawStreams:chosen.rawStreams && {stdout:(header?header+"\n":"")+chosen.rawStreams.stdout,stderr:chosen.rawStreams.stderr},returnedTokenEstimate:tokens,delivery,lossy:chosen.mode==="raw" || chosen.mode==="table" ? false : result.lossy || chosen.mode!=="full"};
+      return {...result,text,rawStreams:chosen.rawStreams,returnedTokenEstimate:tokens,delivery,lossy:chosen.mode==="raw" || chosen.mode==="table" ? false : result.lossy || chosen.mode!=="full"};
     });
   }
 

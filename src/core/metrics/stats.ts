@@ -8,6 +8,9 @@ export interface SessionStats {
   /** MCP command bodies, channel costs and recalls of MCP proofs, included in the session totals. */
   readonly mcpBudget: { observations: number; gross: number; overhead: number; runSchemaCost?: number };
   readonly engineDecisions?:Record<string,{observations:number;estimatedNet:number;explorations:number}>;
+  /** First-observation counterfactual, before any future recalls. Never included in savedTokens. */
+  readonly simulation:{observations:number;rawTokens:number;candidateTokens:number;grossPotential:number;
+    byReducer:Record<string,{observations:number;raw:number;candidate:number}>};
   readonly hooks:Record<string,number>;
   readonly byReducer: Record<string,{observations:number;raw:number;delivered:number}>;
   readonly history?: {id:string;kind:string;mode:string;raw:number;delivered:number;decision?:import("../context/engine-cost.js").Decision}[];
@@ -50,6 +53,7 @@ export async function collectSessionStats(sessionId: string, store = new ResultS
   let returnedTokens = 0;
   let durationMs = 0;
   let reducerMs = 0;
+  const simulation:SessionStats["simulation"]={observations:0,rawTokens:0,candidateTokens:0,grossPotential:0,byReducer:Object.create(null)};
   let reducedResults = 0;
   let retrievalCount = 0;
   let mcpRetrievalCount = 0;
@@ -85,6 +89,13 @@ export async function collectSessionStats(sessionId: string, store = new ResultS
       if (source === "mcp") {
         mcpBudget.observations++;
         mcpBudget.gross += result.rawTokenEstimate - delivered;
+      }
+      const sample=result.simulation;
+      if(sample && Number.isSafeInteger(sample.rawTokens) && sample.rawTokens>=0 && Number.isSafeInteger(sample.candidateTokens) && sample.candidateTokens>=0){
+        simulation.observations++; simulation.rawTokens+=sample.rawTokens; simulation.candidateTokens+=sample.candidateTokens;
+        simulation.grossPotential+=sample.rawTokens-sample.candidateTokens;
+        const bucket=simulation.byReducer[result.kind]??={observations:0,raw:0,candidate:0};
+        bucket.observations++; bucket.raw+=sample.rawTokens; bucket.candidate+=sample.candidateTokens;
       }
       const row=byReducer[result.kind]??={observations:0,raw:0,delivered:0};
       row.observations++; row.raw+=result.rawTokenEstimate; row.delivered+=delivered;
@@ -140,7 +151,7 @@ export async function collectSessionStats(sessionId: string, store = new ResultS
   const savedTokens = rawTokens - returnedTokens - retrievalTokens - schemaTokens - contextTokens;
   return {
     sessionId,
-    engineDecisions,mcpBudget,
+    engineDecisions,mcpBudget,simulation,
     executions,
     mcpExecutions,
     cliExecutions,

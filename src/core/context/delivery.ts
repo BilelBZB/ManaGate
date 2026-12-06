@@ -145,7 +145,7 @@ export async function chooseDelivery(
     " result=" +
     anchor.id;
   const minimal=process.env.MANA_CONTEXT_MODE==="minimal";
-  if(minimal){
+  if(minimal || (result.kind==="GIT" && execution.args[0]==="status" && result.rawTokenEstimate<=fullTokens)){
     const {minimalDelivery}=await import("./minimal.js");
     const streams=await minimalDelivery(result,execution);
     if(streams)return {text:streams.stdout+(streams.stdout&&streams.stderr&&!streams.stdout.endsWith("\n")?"\n":"")+streams.stderr,mode:"raw" as DeliveryMode,base,budget,fullTokens,cost:result.rawTokenEstimate,rawStreams:streams};
@@ -186,7 +186,7 @@ export async function chooseDelivery(
       const raw=stdout+(stdout && stderr && !stdout.endsWith("\n")?"\n":"")+stderr;
       const rawCost=await countTokens(raw);
       const structured=raw.length>512 && raw.trimStart().startsWith("[");
-      if(raw && rawCost<=fullTokens && !prior && !structured && !scope?.rows.length && preservesIntegrity(result,raw)){
+      if(rawCost<=fullTokens && (!raw || (!prior && !structured && !scope?.rows.length)) && preservesIntegrity(result,raw)){
         return {text:raw,mode:"raw" as DeliveryMode,base,budget,fullTokens,cost:rawCost,engine:decisionFor(scope,"raw",result.rawTokenEstimate,rawCost),rawStreams:{stdout,stderr}};
       }
       if(raw){await offer(raw,"raw");rawStreams={stdout,stderr};}
@@ -318,6 +318,16 @@ export async function chooseDelivery(
         }
         recordTime("spans",performance.now()-spanStart);
       }
+    }
+  }
+  // Some parsers expand a long inventory. Use both original channels if the complete wire body costs more.
+  if ((mode as DeliveryMode)==="full" && !minimal && process.env.MANA_CONTEXT_MODE!=="reduce" && cost>=result.rawTokenEstimate) {
+    const {minimalDelivery}=await import("./minimal.js");
+    const streams=await minimalDelivery(result,execution,cost);
+    if(streams){
+      const tokens=await countTokens(streams.stdout)+await countTokens(streams.stderr);
+      if(tokens<=cost)return {text:streams.stdout+(streams.stdout && streams.stderr && !streams.stdout.endsWith("\n")?"\n":"")+streams.stderr,
+        mode:"raw" as DeliveryMode,budget,fullTokens,cost:tokens,rawStreams:streams,engine:decisionFor(scope,"raw",result.rawTokenEstimate,tokens)};
     }
   }
   return { text, mode, base, budget, fullTokens,cost,span,canonical,engine:decisionFor(scope,mode,result.rawTokenEstimate,score),rawStreams:(mode as DeliveryMode)==="raw"?rawStreams:undefined };

@@ -53,6 +53,8 @@ export interface ManaResult {
   readonly returnedTokenEstimate: number;
   readonly lossy: boolean;
   readonly retrievable: boolean;
+  /** Counterfactual first-observation delivery, never presented or used for engine feedback. */
+  readonly simulation?:{mode:string;candidateTokens:number;rawTokens:number};
   readonly rawStreams?:{stdout:string;stderr:string};
   readonly integrity?: {facts:string;structured:boolean;uncertain:boolean;reportHashes:string[];indexHash?:string};
   readonly reducerMs?: number;

@@ -1,6 +1,18 @@
 # P3-A · Revue du benchmark de compréhension
 
-## Décision du 6 décembre 2026 — arrêt de P3 automatisé
+## Pilote C et adoption du 6 décembre 2026
+
+Le garde accepte la route ChatGPT officielle du client, avec ou sans barre finale. Les routes API explicites et le fournisseur OpenAI personnalisé restent refusés. Les 39 contrats Windows, le contrôle d’abonnement et la répétition hors ligne N/R/H0 ont réussi au SHA `2bdfbf53fe12dc560315beca2c20bce1cd9d5bbf`.
+
+C1, témoin natif, a terminé en 61,62 secondes avec un JSON de format valide. L’audit a relevé une cible interdite ou hors périmètre et 29 éléments ambigus. Le verdict OJ1 est `INVALID_ACCESS`. L’explication de la cible reste privée. L’évaluation de fond appartient à Claude. La campagne automatisée est close. R, H0 et la répétition sont restés sans lancement. [Dossier C pour la revue externe](../../benchmarks/results/p3a-v2/C/metrics.json)
+
+| Client et traitement | Entrée hors cache | Entrée en cache | Sortie, dont raisonnement | Total fournisseur | Requêtes |
+|---|---:|---:|---:|---:|---:|
+| Codex 0.152.1, N, gpt-5.6-luna medium | 34 050 | 131 712 | 2 182, dont 682 | 167 944 | 7 |
+
+Le registre cumule trois lancements Codex sur douze. La consommation d’A1 et A2 reste inconnue. Claude Code reste à zéro lancement sur six. Ce pilote ne permet aucune comparaison N/R/H. Les scores de compréhension restent en attente chez l’évaluateur externe. [Mesures produit, cache et seuils locaux](ADOPTION_ET_COUTS.md)
+
+## Tentative antérieure du 6 décembre, avant la correction du garde
 
 Le dernier candidat du banc, `01ca69ce165f39203e882cd2089b0ae8824f5173`, a passé `validate full` sous Windows. Les trois traitements ont créé un fil Codex hors ligne avec la commande de campagne en mode standard `workspace-write`. N et R ont exposé zéro serveur MCP ; H0 a joint directement le serveur Mana et vérifié ses refus d’accès hors projet. Les trois contrôles de format ont donné les verdicts prévus. La mission, la fixture et l’engagement sur l’oracle externe sont inchangés.
 

@@ -11,7 +11,7 @@ import {minimalGuide} from "../../dist/core/integration/minimal.js";
 import {armTotals,charge,scoreFacts,observationText} from "./measure.mjs";
 import {hash} from "./transcript.mjs";
 
-const schema=JSON.parse(await fs.readFile(new URL("../reports/mcp-profiles-2026-12-03.json",import.meta.url))).rows.find(r=>r.profile==="full").schemaTokens;
+const schema=JSON.parse(await fs.readFile(new URL("../reports/mcp-profiles-2026-12-06.json",import.meta.url))).rows.find(r=>r.profile==="full").schemaTokens;
 const guide=await countTokens(minimalGuide);
 const idOf=n=>hash("replay-observation:"+n).slice(0,8).toUpperCase();
 const q=(xs,f)=>xs.length?xs.toSorted((a,b)=>a-b)[Math.ceil(xs.length*f)-1]:null;

@@ -1,6 +1,6 @@
 export const minimalGuide=[
   "<!-- mana:codex-minimal -->",
-  "Use `mana reduce --` for standalone git status/diff/log, rg -n, Maven tests and npm tests. Use `mana recall <id> --grep <text>` for omitted evidence. Run other commands, pipelines and explicit output formats natively. Use --memory before -- in read-only sessions. Keep normal approvals.",
+  "Standalone git status/diff/log, rg -n, Maven/npm tests: `mana reduce --`. Recall: `mana recall <id> --grep <text>`. Read-only: add --memory before --. Keep pipelines, explicit formats and other commands native; preserve approvals.",
   "<!-- /mana:codex-minimal -->",
 ].join("\n");
 

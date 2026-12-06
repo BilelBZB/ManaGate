@@ -10,9 +10,14 @@ const server = new McpServer({ name: "mana-gate", version: "0.2.0-dev.1" });
 const mcpRoot = path.resolve(process.env.MANA_MCP_ROOT ?? process.cwd());
 const service = new ManaMcpService(mcpRoot);
 
-function textResult(result: ManaMcpTextResult): { content: Array<{ type: "text"; text: string }>; isError?: boolean } {
+let witnessed=false;
+async function textResult(result: ManaMcpTextResult) {
+  if(!result.isError && !witnessed){
+    const {witnessMcpUse}=await import("../core/integration/adoption.js");
+    await witnessMcpUse(mcpRoot,server.server.getClientVersion()?.name).then(()=>{witnessed=true;},()=>{});
+  }
   return {
-    content: [{ type: "text", text: result.text }],
+    content: [{ type: "text" as const, text: result.text }],
     ...(result.isError ? { isError: true } : {}),
   };
 }
@@ -22,7 +27,7 @@ const profile=requestedProfile==="auto"?(await (await import("../core/context/se
 if(!["developer","context","full"].includes(profile))throw Error("Unknown MANA_MCP_PROFILE");
 if(profile!=="context")server.tool(
   "mana_run",
-  "Run an allow-listed finite developer-tool command through Mana Gate. Destructive/unknown commands are refused and must use the coding agent's normal sandboxed shell path.",
+  "Run an allowed finite command. For refused commands use the normal sandbox and approvals.",
   {
     command: z.string(),
     args: z.array(z.string()).default([]),
@@ -31,13 +36,13 @@ if(profile!=="context")server.tool(
   async (input) => textResult(await service.run(input)),
 );
 
-if(profile!=="developer")server.tool("mana_lookup","Search one project index. Returns bounded matches with sources.",{
+if(profile!=="developer")server.tool("mana_lookup","Find bounded project matches with sources.",{
   kind:z.enum(["graph","skill","catalog","evidence"]),query:z.string().min(1).max(256),resultId:z.string().max(128).optional(),
 },async({kind,query,resultId})=>textResult(await service.lookup(kind,query,resultId)));
 
 if(profile!=="context")server.tool(
   "mana_result_grep",
-  "Search a previously stored Mana result using an exact literal pattern. Prefer this over requesting full raw output.",
+  "Find literal matches in stored evidence.",
   {
     resultId: z.string().default("last"),
     pattern: z.string().min(1),
@@ -47,7 +52,7 @@ if(profile!=="context")server.tool(
 
 if(profile!=="context")server.tool(
   "mana_result_around",
-  "Return a bounded context window around the first exact literal match in a stored Mana result.",
+  "Read lines around the first literal match.",
   {
     resultId: z.string().default("last"),
     pattern: z.string().min(1),
@@ -58,7 +63,7 @@ if(profile!=="context")server.tool(
 
 if(profile!=="context")server.tool(
   "mana_state",
-  "Read Mana's deterministic session state (goal if explicitly provided, latest build status and other verified facts).",
+  "Read session goal, build status and verified facts.",
   {},
   async () => textResult(await service.state()),
 );

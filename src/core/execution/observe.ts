@@ -16,7 +16,7 @@ const capture=z.object({executable:z.string().min(1).max(1024),args:z.array(z.st
   signal:z.string().nullable().default(null),startedAt:z.string().datetime({offset:true}),finishedAt:z.string().datetime({offset:true})}).strict();
 
 /** Accept results from an already approved client shell. Inputs never become commands or path selections. */
-export async function observe(input:unknown,cwd:string,sessionId:string,store=new ResultStore(),consumerId?:string) {
+export async function observe(input:unknown,cwd:string,sessionId:string,store=new ResultStore(),consumerId?:string,observeOnly=false) {
   const d=capture.parse(input);
   const durationMs=Date.parse(d.finishedAt)-Date.parse(d.startedAt);
   if(durationMs<0 || (d.signal!==null && (!Object.hasOwn(constants.signals,d.signal) || d.exitCode!==null))) throw new Error("Invalid client process state");
@@ -28,7 +28,7 @@ export async function observe(input:unknown,cwd:string,sessionId:string,store=ne
     exitCode:d.exitCode,timedOut:d.timedOut,startedAt:d.startedAt,finishedAt:d.finishedAt,durationMs,
     stdoutPath:paths.stdout,stderrPath:paths.stderr,normalizedEnvironment:{},securityClass:classifyCommand(parsed)};
   await store.writeJson(paths.metadata,execution);
-  const result=await reduceExecution(execution,store);
+  const result=await reduceExecution(execution,store,undefined,observeOnly);
   // Housekeeping only: the observation is already reduced and stored.
   await store.pruneIfDueBestEffort();
   return result;

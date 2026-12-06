@@ -1,0 +1,37 @@
+{
+  "scope": "serialized tools/list array",
+  "tokenizer": "o200k_base",
+  "rows": [
+    {
+      "experiment": "M-dev",
+      "profile": "developer",
+      "tools": [
+        "mana_run",
+        "mana_result_grep",
+        "mana_result_around",
+        "mana_state"
+      ],
+      "schemaTokens": 340
+    },
+    {
+      "experiment": "M-min",
+      "profile": "context",
+      "tools": [
+        "mana_lookup"
+      ],
+      "schemaTokens": 109
+    },
+    {
+      "experiment": "M-full",
+      "profile": "full",
+      "tools": [
+        "mana_run",
+        "mana_lookup",
+        "mana_result_grep",
+        "mana_result_around",
+        "mana_state"
+      ],
+      "schemaTokens": 447
+    }
+  ]
+}

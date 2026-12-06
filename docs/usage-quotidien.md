@@ -10,6 +10,9 @@ Depuis la racine du dépôt, vérifiez que `mana doctor` trouve les composants i
 
 Pour changer de profil Codex, désactivez d’abord celui en cours. Les approbations et la confiance du client restent applicables. Si le client ignore la configuration locale, la CLI reste utilisable. Dans Codex, la réduction d’une commande shell passe par une invocation explicite.
 
+
+Dans `mana doctor`, lisez `adoption.codex` ou `adoption.claude`. `installed` vérifie les fichiers gérés, `recognition` donne le verdict du client et `successfulMcpUse` indique si un appel MCP réussi de ce client a été observé dans ce projet. Si Codex affiche `project-untrusted`, ouvrez `codex` dans le projet, examinez la demande de confiance puis vérifiez `/mcp`. Si Claude affiche `approval-pending`, ouvrez `claude`, examinez la demande d’approbation du serveur de projet `mana` puis vérifiez `/mcp`. Ces choix restent entre vos mains.
+
 ## Cinq commandes pour travailler
 
 | Besoin | Exemple |
@@ -23,6 +26,8 @@ Pour changer de profil Codex, désactivez d’abord celui en cours. Les approbat
 Dans un terminal interactif, tapez **`mana`**, puis **`4`** pour *Token Analytics*. Comparez les tokens bruts, les tokens livrés et le coût des récupérations. Un gain net négatif indique que Mana a ajouté du contexte sur cette session. Les consommations fournisseur disponibles se consultent séparément dans *Benchmark Lab*. **`q`** ferme l’interface.
 
 Pour un workflow spécialisé, essayez `mana skills search "java spring"`. Un checkpoint de reprise nécessite un dépôt ayant déjà un premier commit. Le passage de relais entre agents est décrit dans le [guide Bridge](mana-bridge.md).
+
+Pour observer la rentabilité d’une commande sans ajouter de texte à sa sortie, utilisez `mana run --observe -- git status`. Pour les sorties Bash prises en charge par le hook Claude, désactivez d’abord le profil existant puis lancez `mana activate claude --observe`. Ce profil installe uniquement le hook de projet. Dans `mana gain`, `simulation` présente le potentiel avant rappels par famille. Le shell natif Codex reste hors de portée de ce hook.
 
 ## Désactiver
 

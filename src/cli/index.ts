@@ -36,7 +36,7 @@ function usage(): never {
   console.error(`Mana Gate
 
 Usage:
-  mana run -- <command> [args...]
+  mana run [--observe] -- <command> [args...]
   mana reduce [--memory] -- <command> [args...]
   mana reduce --shell <powershell|bash> -- <one pipeline argument>
   mana session policy
@@ -49,6 +49,7 @@ Usage:
   mana debug raw <id|last> [max-lines]
   mana stats | gain
   mana activate <codex|gemini> --minimal [--mcp]
+  mana activate claude --observe
   mana activate <codex|claude|gemini> [--prompt-evidence] | deactivate <codex|claude|gemini>
   mana doctor [--context] | mcp
   mana hook <codex|claude|gemini>
@@ -204,7 +205,7 @@ async function main(): Promise<void> {
     for await(const chunk of process.stdin){size+=Buffer.byteLength(chunk);if(size>16*1024*1024){console.log("{}");return;}input+=chunk;}
     const {timed,recordTime}=await import("../core/metrics/profile.js");
     recordTime("hook.dispatch",performance.now());
-    console.log(JSON.stringify(await timed("hook.body",()=>nativeHook(rest[0]!,JSON.parse(input),cwd))));
+    console.log(JSON.stringify(await timed("hook.body",()=>nativeHook(rest[0]!,JSON.parse(input),cwd,undefined,rest[1]==="--observe"))));
     return;
   }
   if(subcommand==="activate"||subcommand==="deactivate"){
@@ -212,12 +213,13 @@ async function main(): Promise<void> {
     const minimal=flags.includes("--minimal"),promptEvidence=flags.includes("--prompt-evidence");
     // `--minimal` and `--mcp` stay Codex/Gemini only; `--prompt-evidence` applies to any client
     // that defines a per-turn event, and never to a deactivation, which replays its journal.
-    const known=["--minimal","--mcp","--prompt-evidence"];
-    const badShape=flags.some(f=>!known.includes(f))||new Set(flags).size!==flags.length
+    const observing=flags.includes("--observe");
+    const known=["--minimal","--mcp","--prompt-evidence","--observe"];
+    const badShape=(observing&&(client!=="claude"||flags.length!==1))||flags.some(f=>!known.includes(f))||new Set(flags).size!==flags.length
       ||(flags.includes("--mcp")&&!minimal)||(minimal&&(client==="claude"||promptEvidence));
     if((client!=="codex"&&client!=="claude"&&client!=="gemini")||flags.length&&(subcommand!=="activate"||badShape))usage();
     const {configureClient}=await import("../core/integration/activate.js");
-    console.log(JSON.stringify({client,promptEvidence,state:await configureClient(cwd,client,subcommand==="activate",fileURLToPath(import.meta.url),minimal?(flags.includes("--mcp")?"minimal-mcp":"minimal"):"standard",promptEvidence)}));return;
+    console.log(JSON.stringify({client,promptEvidence,state:await configureClient(cwd,client,subcommand==="activate",fileURLToPath(import.meta.url),observing?"observe":minimal?(flags.includes("--mcp")?"minimal-mcp":"minimal"):"standard",promptEvidence)}));return;
   }
   if(subcommand==="doctor" && rest[0]==="--context"){
     const {instructionCost}=await import("../core/integration/instruction-cost.js");
@@ -234,9 +236,11 @@ async function main(): Promise<void> {
       installed:await installedContinuity(cwd,client),
       ...versions[client],
     }])));
+    const {clientAdoption}=await import("../core/integration/adoption.js");
+    const [codex,claude]=await Promise.all([clientAdoption(cwd,"codex",clients.codex),clientAdoption(cwd,"claude",clients.claude)]);
     let fts5=false;
     try{const {DatabaseSync}=await import("node:sqlite");const db=new DatabaseSync(":memory:");try{db.exec("CREATE VIRTUAL TABLE probe USING fts5(body)");fts5=true;}finally{db.close();}}catch{}
-    console.log(JSON.stringify({node:process.version,platform:process.platform,fts5,clients,continuity,contextMode:process.env.MANA_CONTEXT_MODE??"auto",tokenizer:"o200k_base",store:new ResultStore().getHome()}));return;
+    console.log(JSON.stringify({node:process.version,platform:process.platform,fts5,clients,adoption:{codex,claude},continuity,contextMode:process.env.MANA_CONTEXT_MODE??"auto",tokenizer:"o200k_base",store:new ResultStore().getHome()}));return;
   }
   if(subcommand==="benchmark" && rest[0]==="transcript" && rest[1]){
     const {transcriptMetrics}=await import("../core/metrics/transcript.js");
@@ -258,11 +262,12 @@ async function main(): Promise<void> {
     }
     const separator=rest.indexOf("--");
     const flags=separator<0?[]:rest.slice(0,separator);
-    if(flags.some(f=>f!=="--memory"))usage();
+    const observing=flags.includes("--observe");
+    if(flags.some(f=>f!=="--memory" && f!=="--observe") || (observing && (subcommand!=="run" || flags.length!==1 || process.env.MANA_STORAGE==="memory")))usage();
     const [executable,...args]=separator<0?rest:rest.slice(separator+1);
     if(!executable)usage();
     const {runCli}=await import("./run.js");
-    return runCli({executable,args,cwd},subcommand==="reduce",flags.includes("--memory")||process.env.MANA_STORAGE==="memory");
+    return runCli({executable,args,cwd},subcommand==="reduce",flags.includes("--memory")||process.env.MANA_STORAGE==="memory",observing);
   }
   const sessionId = await resolveSessionId(cwd);
   const store = new ResultStore();
