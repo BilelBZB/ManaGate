@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-const guides = ["benchmark-protocol.md", "bridge-example.md", "mana-bridge.md", "security.md", "validation-locale.md"];
+const guides = ["benchmark-protocol.md", "bridge-example.md", "mana-bridge.md", "security.md", "usage-quotidien.md", "validation-locale.md"];
 
 /** Audit the actual installed layout, including paths compiled into Rust panic locations. */
 export async function verifyPackagePrivacy(root, executable) {
