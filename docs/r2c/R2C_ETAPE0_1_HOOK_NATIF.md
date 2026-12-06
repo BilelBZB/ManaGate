@@ -35,11 +35,19 @@ Règle de sécurité : le natif n'agit que s'il peut prouver un résultat identi
 
 Conséquence connue : les deux premiers événements d'une session passent par Node (le premier `state.json` est écrit par `emptyState` dans un autre ordre de champs, le second le remet en ordre canonique).
 
+## Deuxième lot — deux autres issues sans Node
+
+Le lanceur traite aussi, à l'identique :
+- `claude.unsupported-shape` : la réponse ou l'entrée de l'outil ne respecte pas les schémas zod stricts ;
+- `claude.nonempty-stderr` : sortie longue, ligne de commande simple (sans pipeline) et stderr non vide.
+
+Les sorties longues propres (réduction réelle) et les pipelines restent traités par TypeScript.
+
 ## Contrat de parité
 
 `benchmarks/native/hook-parity.mjs <lanceur>` (ajouté au profil `processes`, donc à `full`) :
-- 7 cas natifs exécutés **sans `node` dans le PATH** (une délégation échouerait au lieu de passer en silence) ; après chaque cas, les deux répertoires Mana (natif et TypeScript) doivent être identiques octet pour octet ;
-- 11 cas de délégation, qui doivent se terminer avec le même statut que TypeScript ;
+- 12 cas natifs exécutés **sans `node` dans le PATH** (une délégation échouerait au lieu de passer en silence) ; après chaque cas, les deux répertoires Mana (natif et TypeScript) doivent être identiques octet pour octet ;
+- 10 cas de délégation, qui doivent se terminer avec le même statut que TypeScript ;
 - mesure p50 du cas courant : **3,1 ms en natif contre 76,2 ms via Node** (Linux).
 
 ## Validation locale (Linux)

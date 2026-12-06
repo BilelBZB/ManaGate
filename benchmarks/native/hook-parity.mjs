@@ -93,11 +93,15 @@ nativeCase("other workspace writes nothing",event({cwd:elsewhere}));
 nativeCase("missing workspace writes nothing",event({cwd:path.join(work,"missing")}));
 nativeCase("2047 UTF-16 units with surrogate pairs",event({tool_response:response({stdout:"😀".repeat(1023)+"x"})}));
 nativeCase("exitCode integral float",event({tool_response:response({exitCode:1.0})}));
+nativeCase("unsupported shape: extra response key",event({tool_response:response({extra:true})}));
+nativeCase("unsupported shape: interrupted",event({tool_response:response({interrupted:true})}));
+nativeCase("unsupported shape: missing tool_input",event({tool_input:undefined}));
+nativeCase("unsupported shape: command over 4096",event({tool_input:{command:"x".repeat(4097)}}));
+nativeCase("long output, plain command, stderr",event({tool_input:{command:"mvn -q test"},tool_response:response({stdout:"line\n".repeat(2000),stderr:"warn\n"})}));
 
 delegated("2048 UTF-16 units",event({tool_response:response({stdout:"😀".repeat(1024)})}));
 delegated("long output",event({tool_response:response({stdout:"line\n".repeat(2000)})}));
-delegated("strict response shape",event({tool_response:response({extra:true})}));
-delegated("interrupted",event({tool_response:response({interrupted:true})}));
+delegated("long output, pipeline, stderr",event({tool_input:{command:"mvn test | tail"},tool_response:response({stdout:"line\n".repeat(2000),stderr:"warn\n"})}));
 delegated("non-Bash tool",event({tool_name:"Read"}));
 delegated("user prompt event",event({hook_event_name:"UserPromptSubmit",prompt:"hello"}));
 delegated("explicit session",event(),{MANA_SESSION_ID:"parity"});

@@ -1,10 +1,11 @@
 //! Native fast path for `mana hook claude [--observe]`.
 //!
-//! Every Bash tool call in Claude Code fires `PostToolUse`. Most of those outputs are short, and
-//! the TypeScript hook then only increments `hookCounts["claude.short-output"]` in the session
-//! ledger and answers `{}`. Starting Node for that costs far more than the work itself.
+//! Every Bash tool call in Claude Code fires `PostToolUse`. For most of them the TypeScript hook
+//! only increments one `hookCounts` reason in the session ledger and answers `{}`. Starting Node
+//! for that costs far more than the work itself.
 //!
-//! This module reproduces exactly that one outcome, plus the "other workspace" outcome that writes
+//! This module reproduces exactly those outcomes (`short-output`, `unsupported-shape`,
+//! `nonempty-stderr` for a plain command line) plus the "other workspace" outcome that writes
 //! nothing, and delegates everything else to the TypeScript hook with the same stdin bytes.
 //! The rule is asymmetric on purpose: the native path acts only when it can prove the result is
 //! byte-for-byte what `src/core/context/native-hook.ts` would produce; any doubt means delegation,
@@ -69,7 +70,7 @@ pub fn handle(args: &[String]) -> Option<Outcome> {
         [op, client, flag] if op == "hook" && client == "claude" && flag == "--observe" => true,
         _ => return None,
     };
-    let _ = observe; // Short outputs are counted identically in both modes.
+    let _ = observe; // Every outcome handled here is counted identically in both modes.
     let mut input = Vec::new();
     // Read at most MAX_INPUT + 1 bytes: enough to know the TypeScript reader would give up.
     if io::stdin()
@@ -128,7 +129,32 @@ fn decide(input: &[u8]) -> Option<&'static str> {
         _ => return Some("{}"),
     }
     let session = hook_session(&root, session_id)?;
-    // `shell` schema (strict) and `command` schema. Any other shape is left to TypeScript.
+    let reason = match shapes(event) {
+        // zod `shell` (strict) or `command` rejected the payload: TypeScript only counts it.
+        None => "claude.unsupported-shape",
+        Some((stdout, stderr, command)) => {
+            if utf16_len(stdout) < SHORT_OUTPUT_UTF16 {
+                "claude.short-output"
+            } else if !command.is_empty()
+                && command.chars().all(simple_command_char)
+                && !stderr.is_empty()
+            {
+                // A plain command line skips pipeline classification; non-empty stderr is refused
+                // before any reducer runs. Pipelines and clean long outputs need TypeScript.
+                "claude.nonempty-stderr"
+            } else {
+                return None;
+            }
+        }
+    };
+    let home = crate::project::home()?;
+    count_hook(&home, &session, reason).ok()?;
+    Some("{}")
+}
+
+/// `shell.safeParse(tool_response)` and `command.safeParse(tool_input)` both succeeding.
+/// Returns `(stdout, stderr, command)` on success, `None` exactly when either schema fails.
+fn shapes(event: &serde_json::Map<String, Value>) -> Option<(&str, &str, &str)> {
     let response = event.get("tool_response")?.as_object()?;
     let allowed = [
         "stdout",
@@ -142,7 +168,7 @@ fn decide(input: &[u8]) -> Option<&'static str> {
         return None;
     }
     let stdout = response.get("stdout")?.as_str()?;
-    response.get("stderr")?.as_str()?;
+    let stderr = response.get("stderr")?.as_str()?;
     if response.get("interrupted")? != &Value::Bool(false) {
         return None;
     }
@@ -159,12 +185,12 @@ fn decide(input: &[u8]) -> Option<&'static str> {
         .as_object()?
         .get("command")?
         .as_str()?;
-    if utf16_len(command) > 4096 || utf16_len(stdout) >= SHORT_OUTPUT_UTF16 {
-        return None;
-    }
-    let home = crate::project::home()?;
-    count_hook(&home, &session, "claude.short-output").ok()?;
-    Some("{}")
+    (utf16_len(command) <= 4096).then_some((stdout, stderr, command))
+}
+
+/// One character of `/^[a-zA-Z0-9_./:= +@,-]+$/` in `native-hook.ts`.
+fn simple_command_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "_./:= +@,-".contains(c)
 }
 
 /// `Number.isInteger` on a JSON number.
