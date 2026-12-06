@@ -5,6 +5,8 @@ import http from "node:http";
 import {execFileSync,spawn,spawnSync} from "node:child_process";
 import {repo,sha} from "../storage.mjs";
 import {createCell} from "./fixture.mjs";
+import {version} from "./external.mjs";
+import {assertVault} from "./evidence-v3.mjs";
 import {externalBoundary} from "./boundary.mjs";
 import {clientArgs} from "./client.mjs";
 import {sources,protocol,prompt,protocolSha256,collect,qualifiesExternal} from "./external.mjs";
@@ -62,6 +64,7 @@ try{
   for(const [i,raw] of inputs.entries()){
     const arm=protocol.matrix[i],trial=await createCell(source),b=await externalBoundary(trial,arm);
     try{
+      if(version==="v3")b.receipt.vault=await assertVault(trial,b.config);
       const args=clientArgs(trial,arm,b.config,b.treatment,process.env.MANA_P3_MODEL,prompt);
       const threadStarted=await offlineThread(trial,b,args);
       if(!threadStarted)throw Error("Exact client invocation did not start an offline thread ("+arm+")");

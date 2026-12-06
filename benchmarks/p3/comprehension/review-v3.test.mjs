@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import {v3Protocol,reserve,settle} from "../budget.mjs";
+import {auditRollout,auditRulesDigest} from "./evidence-v3.mjs";
+import {sha} from "../storage.mjs";
+test("v3 pins the public prompt bytes and fixes exactly three independent slots",async()=>{
+  const protocol=JSON.parse(await fs.readFile(new URL("./protocol-v3.json",import.meta.url)));
+  assert.equal(sha(await fs.readFile(new URL("./mission-v3.md",import.meta.url))),protocol.missionSha256);
+  assert.equal(protocol.accessRulesSha256,await auditRulesDigest());
+  assert.deepEqual(protocol.matrix,["N","R","H0"]);
+  const f=path.join(await fs.mkdtemp(path.join(os.tmpdir(),"mana-v3-")),"ledger.json");
+  const controls={allow:true,accountVerified:true,quotaSafe:true,auditReady:true,externalProtocolQualified:true,protocol:v3Protocol,vaultDenied:true};
+  await assert.rejects(reserve(f,"V1","V1",{...controls,vaultDenied:false}));
+  await assert.rejects(reserve(f,"V2","V2",controls));
+  assert.equal((await reserve(f,"V1","V1",controls)).mission,protocol.mission);await settle(f,"V1",{valid:false,tokens:10,reason:"UNKNOWN"});
+  assert.equal((await reserve(f,"V2","V2",controls)).arm,"R");await settle(f,"V2",{valid:false,tokens:10,reason:"INVALID_ACCESS"});
+  await assert.rejects(reserve(f,"V3","V3",controls));await assert.rejects(reserve(f,"V4","V4",controls));
+});
+test("complete audit binds command and cwd and excludes opaque operations even with a clean visible output",async()=>{
+  const dir=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),"mana-v3-bind-")));
+  const events=[{type:"item.completed",item:{type:"command_execution",id:"x",command:"rg --files"}}];
+  const rows=[{type:"session_meta",payload:{id:"synthetic",cwd:dir}},{type:"response_item",payload:{type:"function_call",name:"exec_command",arguments:JSON.stringify({cmd:"rg --files",workdir:dir})}},{type:"event_msg",payload:{type:"task_complete"}}];
+  const run=async r=>(await auditRollout(r,events,{dir},true,"synthetic")).review.status;
+  assert.equal(await run(rows),"OK");assert.equal(await run(rows.slice(0,-1)),"UNKNOWN");
+  assert.equal(await run([...rows,{type:"response_item",payload:{type:"custom_tool_call",name:"opaque",input:"unknown()"}}]),"UNKNOWN");
+  assert.equal(await run(rows.map((r,i)=>i===1?{...r,payload:{...r.payload,arguments:JSON.stringify({cmd:"rg --files",workdir:path.dirname(dir)})}}:r)),"INVALID_ACCESS");
+});
