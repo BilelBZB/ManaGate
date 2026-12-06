@@ -15,6 +15,7 @@ async function offlineThread(trial,b,args){
   const home=await fs.mkdtemp(path.join(b.treatment.home,"anonymous-"));
   // A short-lived loopback transport refuses the anonymous request without logging its body.
   const sink=http.createServer((req,res)=>{req.resume();res.writeHead(401,{connection:"close"});res.end();});
+  sink.on("connect",(_req,conn)=>conn.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"));
   sink.on("upgrade",(_req,conn)=>conn.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"));
   await new Promise((ok,fail)=>{sink.once("error",fail);sink.listen(0,"127.0.0.1",ok);});
   try{
@@ -22,12 +23,12 @@ async function offlineThread(trial,b,args){
   await fs.writeFile(path.join(home,"config.toml"),['cli_auth_credentials_store = "file"',
     'openai_base_url = "'+endpoint+'/v1"','chatgpt_base_url = "'+endpoint+'"','[analytics]','enabled = false'].join("\n"));
   const env={...b.treatment.env,CODEX_HOME:home,OPENAI_BASE_URL:endpoint+"/v1",HTTP_PROXY:endpoint,
-    HTTPS_PROXY:endpoint,ALL_PROXY:endpoint,NO_PROXY:""};
+    HTTPS_PROXY:endpoint,ALL_PROXY:endpoint,NO_PROXY:"127.0.0.1"};
   const account=spawnSync(b.config.bin,["login","status"],{env,cwd:trial.dir,encoding:"utf8",timeout:10000});
   if(account.status!==1||!/not logged in/i.test(account.stdout+account.stderr))throw Error("Offline probe requires an anonymous client");
   const child=spawn(b.config.bin,args,{env,cwd:trial.dir,stdio:["ignore","pipe","pipe"],windowsHide:true});
   const done=new Promise((ok,fail)=>{child.once("close",ok);child.once("error",fail);});
-  let started=false,unexpected=false,stopped=false,diagnostic="";
+  const observed=new Set();let failed=false,started=false,unexpected=false,stopped=false,diagnostic="";
   const stop=()=>{
     if(stopped||child.exitCode!==null||!child.pid)return;
     stopped=true;
@@ -38,14 +39,14 @@ async function offlineThread(trial,b,args){
   child.stderr.setEncoding("utf8");child.stderr.on("data",s=>{diagnostic=(diagnostic+s).slice(-1000);});
   const lines=readline.createInterface({input:child.stdout});
   lines.on("line",s=>{
-    try{const row=JSON.parse(s);
+    try{const row=JSON.parse(s);observed.add([row.type,row.item?.type].filter(Boolean).join("/"));if(row.type==="turn.failed")failed=true;
       if(row.type==="thread.started"&&typeof row.thread_id==="string"){started=true;}
-      if(row.type==="turn.completed"||row.type==="item.completed")unexpected=true;
+      if(row.type==="turn.completed"||row.type==="item.completed"&&["command_execution","mcp_tool_call","file_change"].includes(row.item?.type))unexpected=true;
     }catch{unexpected=true;stop();}
   });
   try{await done;}finally{clearTimeout(timer);lines.close();}
-  if(!started||unexpected)console.error(JSON.stringify({started,unexpected,diagnostic:diagnostic.replaceAll(process.env.USERPROFILE,"<profile>")}));
-  return started&&!unexpected;
+  if(!started||unexpected)console.error(JSON.stringify({started,unexpected,failed,observed:[...observed],diagnostic:diagnostic.replaceAll(process.env.USERPROFILE,"<profile>")}));
+  return started&&failed&&!unexpected;
   }finally{sink.closeAllConnections();await new Promise(ok=>sink.close(ok));}
 }
 
