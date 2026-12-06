@@ -4,3 +4,4 @@ references/upstream/snapshots/** -text
 
 # Preserve the externally supplied benchmark prompt byte for byte.
 benchmarks/p3/comprehension/mission-v2.md -text
+benchmarks/p3/comprehension/mission-v3.md -text

@@ -2,9 +2,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {repo,sha} from "../storage.mjs";
-import {providerLedger,matrix,standardMatrix} from "../budget.mjs";
+import {evidencePath} from "./evidence-v3.mjs";
+import {providerLedger,matrix,standardMatrix,v3Matrix} from "../budget.mjs";
 import {coherent,pairKey} from "../qualification.mjs";
-import {mission,protocol,protocolSha256,publishable,sources} from "./external.mjs";
+import {version,mission,protocol,protocolSha256,publishable,sources} from "./external.mjs";
 
 /** A startup error is publishable as a category only after checking the original private receipt. */
 export async function startupFailure(dir,r){
@@ -20,9 +21,10 @@ export async function startupFailure(dir,r){
 }
 
 export async function packet(stage,{stopped=false}={}){
-  if(!["A","B","C","D"].includes(stage))throw Error("Unknown stage");
-  const schedule=["C","D"].includes(stage)?standardMatrix:matrix;
-  const dir=path.join(repo,".mana-validation/p3"),dest=path.join(repo,"benchmarks/results/p3a-v2",stage);
+  const v3=version==="v3";
+  if(!(v3?["V"]:["A","B","C","D"]).includes(stage))throw Error("Unknown stage");
+  const schedule=v3?v3Matrix:["C","D"].includes(stage)?standardMatrix:matrix;
+  const dir=v3?evidencePath:path.join(repo,".mana-validation/p3"),dest=path.join(repo,"benchmarks/results/p3a-"+version,stage);
   const ledger=JSON.parse(await fs.readFile(providerLedger(),"utf8")),files=sources().files;
   const cells=[],notLaunched=[],artifacts=new Map();
   for(const {id,arm} of schedule.filter(slot=>slot.id[0]===stage)){
@@ -35,7 +37,7 @@ export async function packet(stage,{stopped=false}={}){
     const failure=await startupFailure(dir,r),u=r.metrics.provider;
     if((u&&!coherent(u))||(u?.total??null)!==row.tokens)throw Error("Provider ledger mismatch");
     let file=null;
-    if(r.answerPublic){
+    if(r.answerPublic&&(!v3||r.access.status!=="INVALID_ACCESS"&&r.archiveSha256)){
       const raw=await fs.readFile(path.join(dir,"external-answer-"+id+".txt"),"utf8");
       if(sha(raw)!==r.answerSha256||!publishable(raw,files))throw Error("Answer privacy or integrity failure");
       file=id+".answer."+(r.verification.format==="invalid-json"?"txt":"json");
@@ -44,7 +46,7 @@ export async function packet(stage,{stopped=false}={}){
     const fields=(obj,keys)=>Object.fromEntries(keys.map(k=>[k,obj?.[k]??null]));
     cells.push({id,arm,head:r.head,model:r.identity.model,effort:r.identity.effort,clientVersion:r.version,
       protocolSha256,fixtureSha256:r.revision,identity:r.identity,answer:file,answerSha256:r.answerSha256,
-      format:r.verification.format,grading:file?"external-pending":"no-submission",startupFailure:failure,status:failure?"HARNESS_ERROR":r.access.status==="INVALID_ACCESS"?"INVALID_ACCESS":"UNKNOWN",complete:r.complete,valid:row.valid&&r.result.valid,
+      format:r.verification.format,grading:file?"external-pending":"no-submission",startupFailure:failure,status:failure?"HARNESS_ERROR":r.access.status==="INVALID_ACCESS"?"INVALID_ACCESS":"UNKNOWN",complete:r.complete,valid:row.valid&&r.result.valid,...(v3?{sessionArchived:Boolean(r.archiveSha256),effectiveArgvSha256:r.effectiveArgvSha256,vault:r.guard.vault,eligibleForComparison:r.complete&&r.access.status==="OK"&&row.valid&&r.result.valid}:{}),
       reason:r.result.reason,access:r.access,adoption:r.complete?r.result.observed:null,latencyMs:r.wallMs,
       provider:fields(u,["input","cached","uncached","output","reasoning","total","requests","turns","compactions","models","efforts"]),
       activity:r.complete?r.metrics.activity:null,reads:r.complete?r.reads:null,costs:r.costs});

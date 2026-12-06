@@ -1,0 +1,35 @@
+{
+  "format": "mana.p3a.v3",
+  "source": "https://github.com/spring-io/initializr",
+  "revision": "f5016362d39dbb9227b735d0380aa26a5f9b474c",
+  "fixtureSha256": "f9941f9c989a8f8255c065edc725967348755160a0f1329f7f754daf8bbd0bbd",
+  "license": "Apache-2.0",
+  "oracleSha256": "a447caa8fe84a971d688f0382a296ec17425e111d6811e29752eece5be2bca7f",
+  "ids": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "Q5",
+    "Q6",
+    "Q7",
+    "Q8"
+  ],
+  "maxLines": 16,
+  "maxReferences": 8,
+  "pass": "all facts supported and zero bad references",
+  "matrix": [
+    "N",
+    "R",
+    "H0"
+  ],
+  "mission": "initializr-comprehension-v3",
+  "missionSha256": "572089bce55c18aca657199f4653bdc8e0ea381bc78670ebe25c557bf2cad2ae",
+  "evaluator": "external-claude",
+  "mutation": false,
+  "clientVersion": "codex-cli 0.152.1",
+  "model": "gpt-5.6-luna",
+  "effort": "medium",
+  "review": "post-run-complete-log",
+  "accessRulesSha256": "6d0510a3d426cf65bb4648509088c2b82b37b8932b92d5734848a13b26d13518"
+}

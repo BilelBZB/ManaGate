@@ -1,0 +1,50 @@
+{
+  "mission": "initializr-comprehension-v2",
+  "id": "C1",
+  "originalMetricsSha256": "0a9a3a722bb9e0d943b92528a6bda965c1b1a743a51633ebdb3cbf2e5b05d692",
+  "originalVerdict": "INVALID_ACCESS",
+  "historicalFlags": {
+    "forbidden": 1,
+    "ambiguous": 29
+  },
+  "journalSha256": "e950d5fb65c5aa661d4eb3081c737d16664d73253078d8dcd58e9c22bd1b396f",
+  "reassessment": "UNKNOWN",
+  "operations": {
+    "total": 6,
+    "boundFixtureCommands": 4,
+    "indeterminate": 2,
+    "demonstratedAdditionalPublicAccess": 0,
+    "demonstratedSensitiveAccess": 0,
+    "gitCalls": 0
+  },
+  "comparisonEligible": false,
+  "externalGrade": {
+    "id": "C1",
+    "protocolSha256": "4f834786b587d712b1a8e20a29392b18ab91bdd2226183b847c7bb88a892f6d4",
+    "fixtureSha256": "f9941f9c989a8f8255c065edc725967348755160a0f1329f7f754daf8bbd0bbd",
+    "oracleSha256": "f33ca89c119e1d012db95ecb9bc921f81d13d0d6361c308ec9866ba573c81d09",
+    "answerSha256": "8a35528be0297a674b3ea0f6ac4987b6b558b9298967e22cc5a3c778b6fcc21b",
+    "supported": 8,
+    "badReferences": 0,
+    "passed": true,
+    "source": "owner-supplied Claude verdict; oracle opening pending"
+  },
+  "provider": {
+    "input": 165762,
+    "cached": 131712,
+    "uncached": 34050,
+    "output": 2182,
+    "reasoning": 682,
+    "total": 167944,
+    "requests": 7,
+    "turns": 1,
+    "compactions": 0,
+    "models": [
+      "gpt-5.6-luna"
+    ],
+    "efforts": [
+      "medium"
+    ]
+  },
+  "latencyMs": 61616.27859999999
+}

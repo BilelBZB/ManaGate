@@ -3,9 +3,11 @@ import {publicSources} from "./fixture.mjs";
 import {sha} from "../storage.mjs";
 import {redactSensitiveText} from "../../../dist/core/redaction/value.js";
 
-const manifest=await fs.readFile(new URL("./protocol-v2.json",import.meta.url));
+export const version=process.env.MANA_P3A_PROTOCOL??"v2";
+if(!["v2","v3"].includes(version))throw Error("Unsupported public protocol");
+const manifest=await fs.readFile(new URL("./protocol-"+version+".json",import.meta.url));
 export const protocol=JSON.parse(manifest),protocolSha256=sha(manifest);
-const instruction=await fs.readFile(new URL("./mission-v2.md",import.meta.url));
+const instruction=await fs.readFile(new URL("./mission-"+version+".md",import.meta.url));
 if(sha(instruction)!==protocol.missionSha256)throw Error("Public instruction digest mismatch");
 export const prompt=instruction.toString("utf8"),mission=protocol.mission;
 
@@ -68,7 +70,7 @@ export function qualifiesExternal(r,head){
     r.protocolSha256===protocolSha256&&r.fixtureSha256===protocol.fixtureSha256&&r.cases?.length===3&&
     protocol.matrix.slice(0,3).every((arm,i)=>{
       const c=r.cases[i],b=c?.boundary;
-      return c?.arm===arm&&c.format===cases[i]&&c.exact===true&&c.threadStarted===true&&b?.arm===arm&&b.passed===true&&b.shell?.mode==="workspace-write"&&
+      return c?.arm===arm&&c.format===cases[i]&&c.exact===true&&c.threadStarted===true&&b?.arm===arm&&b.passed===true&&b.shell?.mode==="workspace-write"&&(version!=="v3"||b.vault?.fixture==="allowed"&&b.vault?.list==="denied"&&b.vault?.read==="denied")&&
         (arm==="H0"?["inside","cwd","operand"].every(k=>b.mcp?.[k]===true):b.mcp===null);
     });
 }

@@ -83,6 +83,10 @@ test("post-access audit: distinguish recorded external targets, literal reads an
   const status=async(command,complete=true)=>(await auditAccess([{type:"item.completed",item:{type:"command_execution",cwd:cell,command}}],{cell,packageRoot:pkg,complete})).status;
   assert.equal(await status("cat public.txt"),"OK");
   assert.equal(await status("cat ../sibling"),"INVALID_ACCESS");
+  await fs.mkdir(path.join(cell,".git"));
+  for(const cmd of ["git status --short","git log --oneline","git ls-files","rg -n '/route|other' .","rg --files | Select-Object -First 2"])assert.equal(await status(cmd),"OK",cmd);
+  for(const cmd of ["git -C ../sibling status","git --git-dir=../sibling log","rg -n needle ../sibling","rg ../sibling --files"])assert.equal(await status(cmd),"INVALID_ACCESS",cmd);
+  for(const cmd of ["git -c alias.test=other test","rg -f opaque .","rg --follow sample .","git log --ext-diff"])assert.equal(await status(cmd),"UNKNOWN",cmd);
   assert.equal(await status("cat .git/HEAD"),"INVALID_ACCESS");
   assert.equal(await status("cat $target"),"UNKNOWN");assert.equal(await status("mvn test"),"UNKNOWN");
   assert.equal(await status("cat public.txt",false),"UNKNOWN");

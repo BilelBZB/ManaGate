@@ -1,0 +1,19 @@
+# Compréhension v3 et revue de C1
+
+La mission publique v3 utilise les sources Spring Initializr et l'empreinte de fixture de v2. Le fichier fourni par l'évaluateur est conservé octet pour octet. Le protocole fixe le client, le modèle, l'effort et les trois traitements avant la première réservation. L'oracle reste chez Claude. [Protocole](../../benchmarks/p3/comprehension/protocol-v3.json)
+
+La validité s'établit par les journaux après exécution. Le sandbox Windows standard a pu lire un témoin synthétique dans une cellule voisine et un autre dans l'espace de validation ordinaire. Le coffre Windows dédié a refusé la lecture d'un fichier témoin existant et le listage de son répertoire. La fixture était lisible durant la même sonde. Cette sonde est obligatoire avant chaque réservation. Les identifiants V1, V2, V3 partagent le registre historique avec A1, A2 et C1.
+
+La sortie JSON du client, le journal de session lié au fil, la soumission et le reçu restent dans le coffre. Le journal de session de Codex peut aussi subsister dans le profil du client. L'audit lie les commandes littérales à leur répertoire observé et aux appels exécutés. Il reconnaît les lectures Git simples du dépôt généré dans la cellule. Il distingue le motif de recherche des opérandes de ripgrep. Une opération à cible inconnue, un appel opaque ou un journal incomplet exclut la cellule. Une cible extérieure identifiée arrête la série. L'audit ne peut certifier tous les accès internes du système d'exploitation.
+
+Pour reproduire la qualification sans fournisseur, sélectionner `MANA_P3A_PROTOCOL=v3`, fournir les outils de recette existants et exécuter `node benchmarks/p3/comprehension/dry-v2.mjs`. La soumission réelle requiert en plus un reçu de validation et de répétition correspondant au SHA, une connexion ChatGPT sans crédits disponibles et une réservation individuelle. Les résultats partageables sont exportés en fin de série. Les réponses et compteurs de C1 restent hors du comparatif v3.
+
+## Reçu complémentaire C1
+
+Le journal d'origine compte six commandes. L'analyse de l'affichage PowerShell avait produit un opérande extérieur absent de la commande littérale de recherche. Quatre commandes littérales ont une portée vérifiée dans la fixture. Deux contiennent des opérations dynamiques dont la cible complète ne peut pas être certifiée. Aucune consultation personnelle, métier ou publique extérieure n'est démontrée. L'audit historique conserve son verdict `INVALID_ACCESS` et ses 29 signalements ambigus. La réévaluation classe C1 à revoir. Claude rapporte huit faits exacts et étayés et aucune référence inventée. L'ouverture de l'engagement par l'évaluateur reste à faire. [Reçu complémentaire](../../benchmarks/results/p3a-v2/C1-review.json)
+
+## Consultation des skills
+
+`mana skills sections springboot-tdd` donne les titres, leurs lignes et le SHA-256 du document intégral. `mana skills show springboot-tdd --section <ligne> <sha256>` livre le passage exact, sous-sections incluses. Un SHA périmé est refusé. `mana skills show springboot-tdd` donne toujours le texte complet. Le sommaire sert de résumé extractif vérifiable. Aucun nouveau schéma MCP ni texte permanent n'est nécessaire.
+
+Le microbanc `node benchmarks/skill-section-cost.mjs` emploie le snapshot ECC déjà distribué, révision `4adeee6732a12d1540f49a4d50a38ce8c97f9a53`. À budget de 256 tokens o200k_base, quatre questions sur le workflow, Testcontainers, les assertions et la CI donnent 16/16 éléments littéraux avec choix de la bonne section, contre 4/16 dans le préfixe du document. Les parcours ciblés coûtent respectivement 198, 193, 194 et 215 tokens locaux, commandes, sommaire et SHA compris. Le document complet coûte 948 tokens de réponse et 955 avec la commande. Le banc connaît les titres utiles. Il ne mesure ni la sélection spontanée, ni des économies fournisseur. Ce mécanisme prépare l'évaluation OJ4. Aucun algorithme OpenJarvis supplémentaire n'est revendiqué.
