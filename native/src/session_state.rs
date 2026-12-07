@@ -208,7 +208,8 @@ impl Ledger {
         fs::rename(&temp, &file)
     }
 
-    fn locked<T>(&self, op: impl FnOnce(&Self) -> io::Result<T>) -> io::Result<T> {
+    /// Run `op` under the session ledger lock (`.state.lock`).
+    pub(crate) fn locked<T>(&self, op: impl FnOnce(&Self) -> io::Result<T>) -> io::Result<T> {
         with_file_lock(&self.lock(), LockOptions::default(), || op(self))
     }
 
@@ -300,7 +301,7 @@ impl Ledger {
     pub fn mark_not_presented(&self, id: &str, now: f64) -> io::Result<()> {
         self.locked(|l| {
             let mut next = l.read()?;
-            let history = recall_history(&next, now)?;
+            let history = recall_history(&next, None, now)?;
             let JsValue::Object(mut history) = history else {
                 return Err(bad("history"));
             };
@@ -458,7 +459,13 @@ fn semantic_hash(state: &Stored) -> String {
 }
 
 /// `recallHistory(state)` without an evicted anchor.
-fn recall_history(state: &Stored, now: f64) -> io::Result<JsValue> {
+/// `recallHistory(state, evicted)`: span deliveries pushed out of the 128 newest observations stay
+/// known for their 30-minute lifetime, up to 512 of them.
+pub(crate) fn recall_history(
+    state: &Stored,
+    evicted: Option<&JsValue>,
+    now: f64,
+) -> io::Result<JsValue> {
     let generation = state.number("generation", 0.0)?;
     let prior = state.get("recallHistory").filter(|p| truthy(Some(p)));
     let num = |v: Option<&JsValue>| match v {
@@ -497,6 +504,27 @@ fn recall_history(state: &Stored, now: f64) -> io::Result<JsValue> {
             }
         }
     };
+    if let Some(e) = evicted {
+        let at = match e.get("at") {
+            Some(JsValue::Number(n)) => *n,
+            _ => f64::NAN,
+        };
+        if e.get("mode") == Some(&JsValue::String("spans".into()))
+            && e.get("presented") != Some(&JsValue::Bool(false))
+            && e.get("generation") == Some(&JsValue::Number(generation))
+            && at + SPAN_REFERENCE_TTL_MS > now
+        {
+            // `const {id,mode,at,consumer}=evicted; older.unshift({id,mode,at,consumer,generation})`
+            let mut entry: Vec<(String, JsValue)> = Vec::new();
+            for k in ["id", "mode", "at", "consumer"] {
+                if let Some(v) = e.get(k) {
+                    entry.push((k.into(), v.clone()));
+                }
+            }
+            entry.push(("generation".into(), JsValue::Number(generation)));
+            older.insert(0, JsValue::Object(entry));
+        }
+    }
     if older.len() > 512 {
         for removed in older.split_off(512) {
             unknown_until = unknown_until.max(num(removed.get("at"))? + SPAN_REFERENCE_TTL_MS);

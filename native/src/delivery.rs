@@ -839,6 +839,312 @@ pub fn choose_delivery(
     Ok(object(m))
 }
 
+fn write_json(file: &Path, value: &JsValue, now: f64) -> std::io::Result<()> {
+    if let Some(parent) = file.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let temp = PathBuf::from(format!(
+        "{}.{}.{}.tmp",
+        file.display(),
+        std::process::id(),
+        number_to_string(now)
+    ));
+    std::fs::write(&temp, stringify(value, "  ") + "\n")?;
+    std::fs::rename(&temp, file)
+}
+
+/// `{...object, key: value}` on a parsed object: an existing member keeps its position.
+fn with(mut object: JsValue, key: &str, value: Option<JsValue>) -> JsValue {
+    if let JsValue::Object(members) = &mut object {
+        match (members.iter().position(|(k, _)| k == key), value) {
+            (Some(i), Some(v)) => members[i].1 = v,
+            (Some(i), None) => {
+                members.remove(i);
+            }
+            (None, Some(v)) => members.push((key.to_owned(), v)),
+            (None, None) => {}
+        }
+    }
+    object
+}
+
+fn other(e: String) -> std::io::Error {
+    std::io::Error::other(e)
+}
+
+/// `SessionStateStore.deliver(result, execution, store)`: choose the delivery, then commit the
+/// canonical result, the observation and the Adaptive feedback under the session lock, before the
+/// handle is exposed to any concurrent command. Returns the delivered result.
+pub fn deliver(
+    home: &Path,
+    result: &JsValue,
+    execution: &JsValue,
+    env: &DeliveryEnv,
+    process_consumer: &str,
+    now: &dyn Fn() -> f64,
+) -> std::io::Result<JsValue> {
+    use crate::session_state::{recall_history, Ledger};
+    let session = js_string(result.get("sessionId"));
+    let result_id = js_string(result.get("resultId"));
+    let ledger = Ledger::new(home, &session);
+    let identity = make_anchor(result, execution, env, process_consumer, now())?;
+    let snapshot = ledger.read()?;
+    let observations = |state: &crate::session_state::Stored| match state.get("observations") {
+        Some(JsValue::Array(items)) => items.clone(),
+        _ => Vec::new(),
+    };
+    let generation_of = |state: &crate::session_state::Stored| match state.get("generation") {
+        None | Some(JsValue::Null) => JsValue::Number(0.0),
+        Some(g) => g.clone(),
+    };
+    let goal_of =
+        |state: &crate::session_state::Stored| string(state.get("goal")).unwrap_or("").to_owned();
+    let mut anchor = with(identity, "generation", Some(generation_of(&snapshot)));
+    let initial = choose_delivery(
+        result,
+        execution,
+        &anchor,
+        &observations(&snapshot),
+        &goal_of(&snapshot),
+        home,
+        env,
+        now,
+    )
+    .map_err(other)?;
+    ledger.locked(|l| {
+        let state = l.read()?;
+        let history = observations(&state);
+        anchor = with(anchor.clone(), "generation", Some(generation_of(&state)));
+        let first_id = |h: &[JsValue]| h.first().and_then(|a| a.get("id")).cloned();
+        let span_ok = match initial.get("span") {
+            Some(span) => {
+                crate::span_contract::targets_still_presented(span, &history, &anchor, now())
+            }
+            None => true,
+        };
+        let unchanged = snapshot.get("generation") == state.get("generation")
+            && snapshot.get("goal") == state.get("goal")
+            && snapshot.get("recallRevision") == state.get("recallRevision")
+            && first_id(&observations(&snapshot)) == first_id(&history)
+            && span_ok;
+        let chosen = if unchanged {
+            initial.clone()
+        } else {
+            choose_delivery(
+                result,
+                execution,
+                &anchor,
+                &history,
+                &goal_of(&state),
+                home,
+                env,
+                now,
+            )
+            .map_err(other)?
+        };
+        let kind = js_string(result.get("kind"));
+        let build = if kind == "MAVEN" {
+            Some(JsValue::Object(vec![
+                (
+                    "status".into(),
+                    result.get("status").cloned().unwrap_or(JsValue::Null),
+                ),
+                (
+                    "resultId".into(),
+                    result.get("resultId").cloned().unwrap_or(JsValue::Null),
+                ),
+                (
+                    "updatedAt".into(),
+                    execution
+                        .get("finishedAt")
+                        .cloned()
+                        .unwrap_or(JsValue::Null),
+                ),
+            ]))
+            .map(|b| match (b, execution.get("finishedAt")) {
+                // `updatedAt: execution.finishedAt` is dropped by JSON.stringify when undefined.
+                (JsValue::Object(mut m), None) => {
+                    m.pop();
+                    JsValue::Object(m)
+                }
+                (b, _) => b,
+            })
+        } else {
+            state.get("lastBuild").cloned()
+        };
+        let or_null = |v: Option<&JsValue>| v.cloned().unwrap_or(JsValue::Null);
+        let signature = sha(&stringify(
+            &JsValue::Array(vec![
+                or_null(anchor.get("consumer")),
+                or_null(anchor.get("generation")),
+                or_null(state.get("goal")),
+                or_null(build.as_ref().and_then(|b| b.get("status"))),
+                or_null(state.get("changedFiles")),
+            ]),
+            "",
+        ));
+        let raw_streams = chosen.get("rawStreams").cloned();
+        let chosen_text = string(chosen.get("text")).unwrap_or("").to_owned();
+        let chosen_cost = number(chosen.get("cost")).unwrap_or(f64::NAN);
+        let mode = js_string(chosen.get("mode"));
+        let header = if raw_streams.is_none()
+            && state.get("deliveredState").and_then(|v| string(Some(v))) != Some(signature.as_str())
+        {
+            let mut parts = Vec::new();
+            if truthy(state.get("goal")) {
+                parts.push(format!("goal={}", js_string(state.get("goal"))));
+            }
+            if let Some(b) = build.as_ref().filter(|_| kind != "MAVEN") {
+                if truthy(Some(b)) {
+                    parts.push(format!(
+                        "last_build={} result={}",
+                        js_string(b.get("status")),
+                        js_string(b.get("resultId"))
+                    ));
+                }
+            }
+            parts.join("\n")
+        } else {
+            String::new()
+        };
+        let text = if header.is_empty() {
+            chosen_text.clone()
+        } else {
+            format!("{header}\n{chosen_text}")
+        };
+        let tokens = if header.is_empty() {
+            chosen_cost
+        } else {
+            crate::tokens(&text) as f64
+        };
+        let engine = chosen.get("engine").cloned().map(|e| {
+            let net = number(e.get("estimatedNet")).unwrap_or(f64::NAN) - (tokens - chosen_cost);
+            with(e, "estimatedNet", Some(JsValue::Number(net)))
+        });
+        let result_text = string(result.get("text")).unwrap_or("").to_owned();
+        let canonical = match chosen.get("canonical") {
+            Some(JsValue::String(c)) => c.clone(),
+            _ if mode == "full" => chosen_text.clone(),
+            _ => result_text,
+        };
+        let canonical_sha = sha(&canonical);
+        let integrity = result.get("integrity");
+        let preserved = truthy(integrity).then(|| {
+            JsValue::Bool(preserves_integrity(
+                string(result.get("text")).unwrap_or(""),
+                integrity,
+                &text,
+            ))
+        });
+        let full_tokens = chosen.get("fullTokens").cloned();
+        let delivery = object(vec![
+            (
+                "canonicalSha256",
+                Some(JsValue::String(canonical_sha.clone())),
+            ),
+            ("mode", Some(JsValue::String(mode.clone()))),
+            ("engine", engine.clone()),
+            ("span", chosen.get("span").cloned()),
+            ("rawSha256", anchor.get("raw").cloned()),
+            ("base", chosen.get("base").cloned()),
+            ("budget", chosen.get("budget").cloned()),
+            ("tokens", Some(JsValue::Number(tokens))),
+            ("headerTokens", Some(JsValue::Number(tokens - chosen_cost))),
+            ("fullTokens", full_tokens),
+            ("representationPreserved", preserved),
+        ]);
+        let reduced = with(
+            with(
+                result.clone(),
+                "text",
+                Some(JsValue::String(canonical.clone())),
+            ),
+            "delivery",
+            Some(delivery.clone()),
+        );
+        let paths = result_paths(home, &session, &result_id);
+        write_json(&paths.reduced, &reduced, now())?;
+        let mut next = state.clone();
+        next.set("lastBuild", build);
+        if raw_streams.is_none() {
+            next.set("deliveredState", Some(JsValue::String(signature)));
+        } else {
+            next.set("deliveredState", state.get("deliveredState").cloned());
+        }
+        next.set(
+            "recallHistory",
+            Some(recall_history(&state, history.get(127), now())?),
+        );
+        let bump = if kind == "MAVEN" { 1.0 } else { 0.0 };
+        next.set("revision", Some(JsValue::Number(state.revision() + bump)));
+        let text_sha = if chosen_text == canonical {
+            canonical_sha
+        } else {
+            sha(&chosen_text)
+        };
+        let observation = with(
+            with(
+                with(
+                    anchor.clone(),
+                    "presented",
+                    Some(JsValue::Bool(mode != "raw")),
+                ),
+                "mode",
+                Some(JsValue::String(mode.clone())),
+            ),
+            "textSha",
+            Some(JsValue::String(text_sha)),
+        );
+        let mut observations: Vec<JsValue> = vec![observation];
+        observations.extend(history.iter().cloned());
+        observations.truncate(128);
+        next.set("observations", Some(JsValue::Array(observations)));
+        l.write(&next)?;
+        if let Some(engine) = &engine {
+            let encoded = if string(execution.get("source")) == Some("mcp") {
+                stringify(
+                    &JsValue::Object(vec![(
+                        "content".into(),
+                        JsValue::Array(vec![JsValue::Object(vec![
+                            ("type".into(), JsValue::String("text".into())),
+                            ("text".into(), JsValue::String(text.clone())),
+                        ])]),
+                    )]),
+                    "",
+                )
+            } else if raw_streams.is_some() {
+                text.clone()
+            } else {
+                format!("{text}\n")
+            };
+            let envelope = (crate::tokens(&encoded) as f64 - tokens).max(0.0);
+            crate::engine_cost::record_engine_cost(
+                home,
+                Some(engine),
+                &format!("{session}/{result_id}"),
+                crate::engine_cost::Event::Delivery {
+                    raw: number(result.get("rawTokenEstimate")).unwrap_or(f64::NAN),
+                    delivered: tokens,
+                    envelope,
+                },
+                now(),
+            );
+        }
+        let lossy = if mode == "raw" || mode == "table" {
+            JsValue::Bool(false)
+        } else if truthy(result.get("lossy")) {
+            result.get("lossy").cloned().unwrap_or(JsValue::Bool(true))
+        } else {
+            JsValue::Bool(mode != "full")
+        };
+        let mut out = with(result.clone(), "text", Some(JsValue::String(text)));
+        out = with(out, "rawStreams", raw_streams);
+        out = with(out, "returnedTokenEstimate", Some(JsValue::Number(tokens)));
+        out = with(out, "delivery", Some(delivery));
+        Ok(with(out, "lossy", Some(lossy)))
+    })
+}
+
 /// Span pointer lifetime, re-exported for callers that hold targets themselves.
 pub const SPAN_TTL_MS: f64 = SPAN_REFERENCE_TTL_MS;
 
@@ -890,6 +1196,17 @@ fn answer(req: &JsValue) -> JsValue {
                 Err(e) => reply("error", JsValue::String(e)),
             }
         }
+        Some("deliver") => match deliver(
+            Path::new(string(req.get("home")).unwrap_or("")),
+            req.get("result").unwrap_or(&null),
+            req.get("execution").unwrap_or(&null),
+            &env,
+            string(req.get("processConsumer")).unwrap_or(""),
+            &now,
+        ) {
+            Ok(d) => reply("ok", d),
+            Err(e) => reply("error", JsValue::String(e.to_string())),
+        },
         Some("number") => reply(
             "value",
             JsValue::Number(js_number(string(req.get("text")).unwrap_or(""))),
