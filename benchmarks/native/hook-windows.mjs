@@ -52,12 +52,21 @@ if(sampler)for(const [kind,binary,args,e] of [["rust",exe,stable,withoutNode],["
 }
 // A foreign serializer may use an alternative spelling for the same JSON number.
 // Delivery must delegate or produce exactly the bytes Node writes.
-const foreign=original.replace('"revision": 0','"revision": 0.0');
-assert.notEqual(foreign,original);
-fs.writeFileSync(file,foreign);
-const check=run(exe,stable,withoutNode),actual=fs.readFileSync(file,"utf8");
-fs.writeFileSync(file,foreign);
-assert.equal(run(process.execPath,[cli,...stable],env).status,0);
-const byteParity=check.status===0?actual===fs.readFileSync(file,"utf8"):actual===foreign;
-console.log(JSON.stringify({sessionIdMatched:true,renamed:true,renameRefusal:renameCode,lockDidNotAdvance:true,samples,stdoutTokens:await countTokens(native.stdout),foreignLedger:{delegated:check.status!==0,byteParity}},null,2));
-assert.ok(byteParity,"Foreign numeric spelling changed the Rust/TS ledger bytes");
+
+const numbers = [];
+for (const literal of ["0.0", "1.50", "5E-1", "0.0000001", "1e21", "9007199254740993",
+    "0.000001", "1.0000000000000001", "-0.0", "1000000000000000.3", "562949953421312.3"]) {
+  const foreign = original.replace('"revision": 0', '"revision": ' + literal);
+  assert.notEqual(foreign, original);
+  fs.writeFileSync(file, foreign);
+  const check = run(exe, stable, withoutNode);
+  const actual = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(file, foreign);
+  assert.equal(run(process.execPath, [cli, ...stable], env).status, 0);
+  const expected = fs.readFileSync(file, "utf8");
+  const byteParity = check.status === 0 ? actual === expected : actual === foreign;
+  numbers.push({literal, canonical: JSON.stringify(Number(literal)), delegated: check.status !== 0, byteParity});
+}
+console.log(JSON.stringify({sessionIdMatched: true, renamed: true, renameRefusal: renameCode,
+  lockDidNotAdvance: true, samples, stdoutTokens: await countTokens(native.stdout), numbers}, null, 2));
+assert.deepEqual(numbers.filter(row => !row.byteParity), [], "Native ledger differs from the TypeScript serialization");
