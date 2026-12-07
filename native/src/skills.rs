@@ -3,8 +3,8 @@
 //!
 //! Commands answered: `mana skills search <query…>`, `mana skills show <id>`,
 //! `mana skills sections <id>` and `mana skills show <id> --section <line> <sha256>`. Section
-//! selection (`skills select`, the ECC ranker) and local skills (`discover`, `open-local`, YAML)
-//! stay on TypeScript for now. Contract: `benchmarks/native/skills-parity.mjs`.
+//! `skills select [--multi [--compact]]` (ECC ranker, `crate::ranking`) and local skills
+//! (`discover`, `open-local`, `crate::local_skills`) are native too. Contract: `benchmarks/native/skills-parity.mjs`.
 
 use crate::js_json::{self, JsValue};
 use regex::Regex;
@@ -180,6 +180,25 @@ pub fn run_cli(args: &[String], package: &Path) -> Option<i32> {
     let op = rest.first().map(String::as_str)?;
     let id = rest.get(1).filter(|s| !s.is_empty());
     let text = match op {
+        "select" => select_cli(package, rest)?,
+        "discover" => format!(
+            "{}\n",
+            js_json::stringify(
+                &crate::local_skills::discover(
+                    &std::env::current_dir().ok()?,
+                    &rest[1..].join(" ")
+                )?,
+                ""
+            )
+        ),
+        "open-local" => format!(
+            "{}\n",
+            crate::local_skills::open(
+                &std::env::current_dir().ok()?,
+                rest.get(1).map_or("", String::as_str),
+                rest.get(2).map_or("", String::as_str)
+            )?
+        ),
         "search" => format!(
             "{}\n",
             js_json::stringify(&find_skills(&rest[1..].join(" ")), "")
@@ -192,4 +211,514 @@ pub fn run_cli(args: &[String], package: &Path) -> Option<i32> {
         _ => return None,
     };
     crate::retrieval::emit_context(&text, "skill")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Section selection (`skills select`, `src/core/tools/skill-sections.ts`, `skill-envelope.ts`)
+
+fn utf16_prefix(s: &str, units: usize) -> String {
+    let v: Vec<u16> = s.encode_utf16().take(units).collect();
+    String::from_utf16_lossy(&v)
+}
+
+/// Lines of `body` starting with a requirement marker (`notices`).
+fn notices(lines: &[&str]) -> Vec<usize> {
+    static NOTICE: OnceLock<Regex> = OnceLock::new();
+    static CLOSE: OnceLock<Regex> = OnceLock::new();
+    static OPEN: OnceLock<Regex> = OnceLock::new();
+    let mut out = Vec::new();
+    let mut fence = String::new();
+    for (index, line) in lines.iter().enumerate() {
+        if !fence.is_empty() {
+            if let Some(c) = compile(&CLOSE, r"^ {0,3}(`{3,}|~{3,})\s*$", false).captures(line) {
+                if c[1].as_bytes()[0] == fence.as_bytes()[0] && c[1].len() >= fence.len() {
+                    fence.clear();
+                }
+            }
+            continue;
+        }
+        if let Some(o) = compile(&OPEN, r"^ {0,3}(`{3,}|~{3,})", false).captures(line) {
+            fence = o[1].to_owned();
+            continue;
+        }
+        if compile(
+            &NOTICE,
+            r"^\s*(?:>\s*)?(?:\*\*)?(?:warning|important|remember|prerequisites?|restrictions?|dependencies)(?:\*\*)?\s*:",
+            true,
+        )
+        .is_match(line)
+        {
+            out.push(index + 1);
+        }
+    }
+    out
+}
+
+/// One selected section.
+#[derive(Clone)]
+struct Picked {
+    title: String,
+    start: usize,
+    end: usize,
+    headings: Vec<(usize, String)>,
+    text: String,
+}
+
+impl Picked {
+    fn to_js(&self) -> JsValue {
+        JsValue::Object(vec![
+            ("title".into(), JsValue::String(self.title.clone())),
+            ("start".into(), JsValue::Number(self.start as f64)),
+            ("end".into(), JsValue::Number(self.end as f64)),
+            (
+                "headings".into(),
+                JsValue::Array(
+                    self.headings
+                        .iter()
+                        .map(|(l, t)| {
+                            JsValue::Object(vec![
+                                ("line".into(), JsValue::Number(*l as f64)),
+                                ("title".into(), JsValue::String(t.clone())),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+            ("text".into(), JsValue::String(self.text.clone())),
+        ])
+    }
+}
+
+const SKIP: &str = "a an and are as at by can could do does for from how i in into is it my of on or that the this to what when where which with would le la les des de du en un une pour est je qui que quel quelle dans sur";
+
+struct Selector<'a> {
+    lines: Vec<&'a str>,
+    sections: Vec<Section>,
+    index: crate::ranking::Index,
+}
+
+impl<'a> Selector<'a> {
+    fn new(body: &'a str) -> (String, Self) {
+        let (digest, lines, sections) = outline(body);
+        let entries = sections
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let stop = sections.get(i + 1).map_or(lines.len() + 1, |n| n.line) - 1;
+                crate::ranking::Entry {
+                    id: format!("skill:{}", s.line),
+                    name: s.title.clone(),
+                    description: utf16_prefix(&lines[s.line.min(stop)..stop].concat(), 4096),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        let index = crate::ranking::build(entries);
+        (
+            digest,
+            Self {
+                lines,
+                sections,
+                index,
+            },
+        )
+    }
+
+    fn select(&self, goal: &str) -> Option<Picked> {
+        static WORDS: OnceLock<Regex> = OnceLock::new();
+        let lower = goal.to_lowercase();
+        let skip: Vec<&str> = SKIP.split(' ').collect();
+        let query: Vec<&str> = WORDS
+            .get_or_init(|| Regex::new(r"[\p{L}\p{N}]+").expect("static pattern"))
+            .find_iter(&lower)
+            .map(|m| m.as_str())
+            .filter(|t| !skip.contains(t))
+            .collect();
+        if query.is_empty() {
+            return None;
+        }
+        let hit = crate::ranking::search(&self.index, &query.join(" "), 1)
+            .into_iter()
+            .next()?;
+        let index = self
+            .sections
+            .iter()
+            .position(|s| hit.id == format!("skill:{}", s.line))?;
+        if !(hit.exact || !hit.anchor_terms.is_empty() || hit.matched_terms.len() >= 2) {
+            return None;
+        }
+        let selected = &self.sections[index];
+        let mut parents: Vec<&Section> = Vec::new();
+        for s in &self.sections[..=index] {
+            while parents.last().is_some_and(|p| p.level >= s.level) {
+                parents.pop();
+            }
+            parents.push(s);
+        }
+        let end = self.sections[index + 1..]
+            .iter()
+            .find(|s| s.level <= selected.level)
+            .map_or(self.lines.len() + 1, |s| s.line)
+            - 1;
+        Some(Picked {
+            title: selected.title.clone(),
+            start: selected.line,
+            end,
+            headings: parents.iter().map(|p| (p.line, p.title.clone())).collect(),
+            text: self.lines[selected.line - 1..end.max(selected.line - 1)].concat(),
+        })
+    }
+}
+
+fn valid_goal(goal: &str) -> bool {
+    !js_json::js_trim(goal).is_empty() && goal.encode_utf16().count() <= 512
+}
+
+fn meta(id: &str, digest: &str) -> Vec<(String, JsValue)> {
+    vec![
+        ("skill".into(), JsValue::String(id.into())),
+        ("sha256".into(), JsValue::String(digest.into())),
+        (
+            "fullCommand".into(),
+            JsValue::String(format!("mana skills show {id}")),
+        ),
+    ]
+}
+
+/// `selectSkillSection(id, body, goal)`.
+pub fn select_skill_section(id: &str, body: &str, goal: &str) -> Option<JsValue> {
+    if !valid_goal(goal) {
+        return None;
+    }
+    let (digest, selector) = Selector::new(body);
+    let mut m = meta(id, &digest);
+    m.push((
+        "section".into(),
+        selector.select(goal).map_or(JsValue::Null, |p| p.to_js()),
+    ));
+    Some(JsValue::Object(m))
+}
+
+fn ascii_word(c: Option<char>) -> bool {
+    c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// `goal.split(/[?;\n]+|\b(?:and|et)\s+(?=(?:how|which|where|why|what|comment|quel\w*|où)\b)/iu)`.
+fn clauses(goal: &str) -> Vec<String> {
+    let chars: Vec<char> = goal.chars().collect();
+    let lower: Vec<char> = goal
+        .chars()
+        .map(|c| c.to_lowercase().next().unwrap_or(c))
+        .collect();
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut i = 0;
+    let starts = |at: usize, word: &str| {
+        let w: Vec<char> = word.chars().collect();
+        at + w.len() <= lower.len() && lower[at..at + w.len()] == w[..]
+    };
+    while i < chars.len() {
+        if matches!(chars[i], '?' | ';' | '\n') {
+            out.push(std::mem::take(&mut current));
+            while i < chars.len() && matches!(chars[i], '?' | ';' | '\n') {
+                i += 1;
+            }
+            continue;
+        }
+        let boundary_before = !ascii_word(i.checked_sub(1).map(|p| chars[p]));
+        let mut matched = None;
+        for w in ["and", "et"] {
+            if boundary_before && starts(i, w) {
+                let mut j = i + w.len();
+                let spaces = j;
+                while j < chars.len() && crate::js_json::is_js_space(chars[j]) {
+                    j += 1;
+                }
+                if j == spaces {
+                    continue;
+                }
+                let ahead = ["how", "which", "where", "why", "what", "comment", "où"]
+                    .iter()
+                    .any(|q| {
+                        let n = q.chars().count();
+                        starts(j, q)
+                            && ascii_word(chars.get(j + n - 1).copied())
+                                != ascii_word(chars.get(j + n).copied())
+                    })
+                    || (starts(j, "quel") && {
+                        let mut k = j + 4;
+                        while ascii_word(chars.get(k).copied()) {
+                            k += 1;
+                        }
+                        ascii_word(chars.get(k - 1).copied()) != ascii_word(chars.get(k).copied())
+                    });
+                if ahead {
+                    matched = Some(j);
+                    break;
+                }
+            }
+        }
+        if let Some(j) = matched {
+            out.push(std::mem::take(&mut current));
+            i = j;
+            continue;
+        }
+        current.push(chars[i]);
+        i += 1;
+    }
+    out.push(current);
+    out.into_iter()
+        .map(|c| js_json::js_trim(&c).to_owned())
+        .filter(|c| !c.is_empty())
+        .collect()
+}
+
+fn required_title(title: &str) -> bool {
+    let lower: Vec<char> = title
+        .chars()
+        .map(|c| c.to_lowercase().next().unwrap_or(c))
+        .collect();
+    let words = [
+        "prerequisites",
+        "prerequisite",
+        "requirements",
+        "requirement",
+        "restrictions",
+        "restriction",
+        "dependencies",
+        "safety",
+        "warnings",
+        "warning",
+        "préconditions",
+        "précondition",
+        "prérequis",
+    ];
+    words.iter().any(|w| {
+        let w: Vec<char> = w.chars().collect();
+        lower.len() >= w.len()
+            && lower[..w.len()] == w[..]
+            && ascii_word(lower.get(w.len() - 1).copied())
+                != ascii_word(lower.get(w.len()).copied())
+    })
+}
+
+/// `selectSkillSections(id, body, goal)`.
+pub fn select_skill_sections(id: &str, body: &str, goal: &str) -> Option<JsValue> {
+    if !valid_goal(goal) {
+        return None;
+    }
+    let (digest, selector) = Selector::new(body);
+    let lines = &selector.lines;
+    let sections = &selector.sections;
+    let base = meta(id, &digest);
+    let full = || {
+        let mut m = base.clone();
+        m.push(("mode".into(), JsValue::String("full".into())));
+        m.push(("start".into(), JsValue::Number(1.0)));
+        m.push(("end".into(), JsValue::Number(lines.len() as f64)));
+        m.push(("text".into(), JsValue::String(body.into())));
+        JsValue::Object(m)
+    };
+    let parts = clauses(goal);
+    if parts.len() > 4 {
+        return Some(full());
+    }
+    let hits: Vec<Option<Picked>> = parts.iter().map(|q| selector.select(q)).collect();
+    let mut matches: Vec<Picked> = hits.iter().flatten().cloned().collect();
+    matches.sort_by(|a, b| a.start.cmp(&b.start).then(b.end.cmp(&a.end)));
+    if matches.is_empty() {
+        let mut m = base;
+        m.push(("mode".into(), JsValue::String("abstain".into())));
+        return Some(JsValue::Object(m));
+    }
+    if matches.len() < hits.len() {
+        return Some(full());
+    }
+    let passages: Vec<Picked> = matches
+        .iter()
+        .enumerate()
+        .filter(|(i, s)| {
+            !matches[..*i]
+                .iter()
+                .any(|p| s.start >= p.start && s.end <= p.end)
+        })
+        .map(|(_, s)| s.clone())
+        .collect();
+    let mut required: Vec<(usize, usize)> = Vec::new();
+    for s in sections {
+        if required_title(&s.title) {
+            let end = sections
+                .iter()
+                .find(|n| n.line > s.line && n.level <= s.level)
+                .map_or(lines.len() + 1, |n| n.line)
+                - 1;
+            required.push((s.line, end));
+        }
+    }
+    for start in notices(lines) {
+        let mut end = start;
+        while end < lines.len()
+            && !js_json::js_trim(lines[end]).is_empty()
+            && !sections.iter().any(|s| s.line == end + 1)
+        {
+            end += 1;
+        }
+        required.push((start, end));
+    }
+    required.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+    let constraints: Vec<JsValue> = required
+        .iter()
+        .enumerate()
+        .filter(|(i, r)| {
+            !passages
+                .iter()
+                .map(|p| (p.start, p.end))
+                .chain(required[..*i].iter().copied())
+                .any(|p| r.0 >= p.0 && r.1 <= p.1)
+        })
+        .map(|(_, r)| {
+            JsValue::Object(vec![
+                ("start".into(), JsValue::Number(r.0 as f64)),
+                ("end".into(), JsValue::Number(r.1 as f64)),
+                (
+                    "text".into(),
+                    JsValue::String(lines[r.0 - 1..r.1.max(r.0 - 1)].concat()),
+                ),
+            ])
+        })
+        .collect();
+    let mut m = base.clone();
+    m.push(("mode".into(), JsValue::String("sections".into())));
+    m.push((
+        "passages".into(),
+        JsValue::Array(passages.iter().map(Picked::to_js).collect()),
+    ));
+    m.push(("constraints".into(), JsValue::Array(constraints)));
+    let answer = JsValue::Object(m);
+    let json = js_json::stringify(&answer, "");
+    if json.contains('\u{feff}') || body.contains('\u{feff}') {
+        return None;
+    }
+    Some(if crate::tokens(&json) >= crate::tokens(body) {
+        full()
+    } else {
+        answer
+    })
+}
+
+/// `compactSkillSelection(result)`.
+pub fn compact_skill_selection(result: &JsValue) -> String {
+    let field = |k: &str| result.get(k).cloned().unwrap_or(JsValue::Null);
+    let mut identity: Vec<(String, JsValue)> = vec![
+        ("format".into(), JsValue::String("mana.skill.v1".into())),
+        ("skill".into(), field("skill")),
+        ("sha256".into(), field("sha256")),
+        ("mode".into(), field("mode")),
+        ("fullCommand".into(), field("fullCommand")),
+    ];
+    let num = |v: JsValue| v;
+    match result.get("mode") {
+        Some(JsValue::String(m)) if m == "abstain" => {
+            format!("{}\n", js_json::stringify(&JsValue::Object(identity), ""))
+        }
+        Some(JsValue::String(m)) if m == "full" => {
+            identity.push((
+                "lines".into(),
+                JsValue::Array(vec![num(field("start")), num(field("end"))]),
+            ));
+            let text = match field("text") {
+                JsValue::String(t) => t,
+                _ => String::new(),
+            };
+            format!(
+                "{}\n{text}",
+                js_json::stringify(&JsValue::Object(identity), "")
+            )
+        }
+        _ => {
+            let list = |k: &str| match result.get(k) {
+                Some(JsValue::Array(a)) => a.clone(),
+                _ => vec![],
+            };
+            let text_of = |p: &JsValue| match p.get("text") {
+                Some(JsValue::String(t)) => t.clone(),
+                _ => String::new(),
+            };
+            let coords = |p: &JsValue| {
+                vec![
+                    (
+                        "lines".to_owned(),
+                        JsValue::Array(vec![
+                            p.get("start").cloned().unwrap_or(JsValue::Null),
+                            p.get("end").cloned().unwrap_or(JsValue::Null),
+                        ]),
+                    ),
+                    ("bytes".to_owned(), JsValue::Number(text_of(p).len() as f64)),
+                ]
+            };
+            let passages: Vec<JsValue> = list("passages")
+                .iter()
+                .map(|p| {
+                    let mut c = coords(p);
+                    let headings = match p.get("headings") {
+                        Some(JsValue::Array(h)) => h
+                            .iter()
+                            .map(|h| {
+                                JsValue::Array(vec![
+                                    h.get("line").cloned().unwrap_or(JsValue::Null),
+                                    h.get("title").cloned().unwrap_or(JsValue::Null),
+                                ])
+                            })
+                            .collect(),
+                        _ => vec![],
+                    };
+                    c.push(("headings".into(), JsValue::Array(headings)));
+                    JsValue::Object(c)
+                })
+                .collect();
+            identity.push(("passages".into(), JsValue::Array(passages)));
+            identity.push((
+                "constraints".into(),
+                JsValue::Array(
+                    list("constraints")
+                        .iter()
+                        .map(|p| JsValue::Object(coords(p)))
+                        .collect(),
+                ),
+            ));
+            let mut out = format!("{}\n", js_json::stringify(&JsValue::Object(identity), ""));
+            for p in list("passages").iter().chain(list("constraints").iter()) {
+                out.push_str(&text_of(p));
+            }
+            out
+        }
+    }
+}
+
+/// `mana skills select <id> [--multi [--compact]] <goal…>`.
+fn select_cli(package: &Path, rest: &[String]) -> Option<String> {
+    let id = rest.get(1).filter(|s| !s.is_empty())?;
+    let multi = rest.get(2).map(String::as_str) == Some("--multi");
+    let compact = multi && rest.get(3).map(String::as_str) == Some("--compact");
+    let goal = rest[if compact {
+        4
+    } else if multi {
+        3
+    } else {
+        2
+    }
+    .min(rest.len())..]
+        .join(" ");
+    let body = read_skill(package, id)?;
+    if compact {
+        return Some(compact_skill_selection(&select_skill_sections(
+            id, &body, &goal,
+        )?));
+    }
+    let result = if multi {
+        select_skill_sections(id, &body, &goal)?
+    } else {
+        select_skill_section(id, &body, &goal)?
+    };
+    Some(format!("{}\n", js_json::stringify(&result, "")))
 }
