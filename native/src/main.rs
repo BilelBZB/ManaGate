@@ -120,6 +120,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         dashboard::run(package)?;
         return Ok(());
     }
+    if args.is_empty() || args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+        // Match the CLI oracle's usage stream and exit code without starting a runtime.
+        let (_, usage, _) = include_str!("../../src/cli/usage.ts")
+            .split_once('`')
+            .and_then(|(prefix, tail)| {
+                tail.rsplit_once('`')
+                    .map(|(value, suffix)| (prefix, value, suffix))
+            })
+            .ok_or("missing shared CLI usage")?;
+        let usage = usage.replace("\r\n", "\n");
+        eprintln!("{usage}");
+        std::process::exit(2);
+    }
     // `mana run -- <command…>`: native when the route is ported, otherwise delegated before it runs.
     if let Some([op, rest @ ..]) = text.as_deref() {
         if op == "run" {
