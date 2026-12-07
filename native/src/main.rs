@@ -213,6 +213,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(code);
         }
     }
+    // Graph operations over validated source indexes, and SQL/cache-only indexing.
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::graph_workspace::run_cli(args) {
+            trace::path("graph-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
     // `mana bridge import|export … json|diff|report|verify|record`: shared missions.
     if let Some(args) = text.as_deref() {
         if let Some(code) = mana_core::bridge::run_cli(args) {
