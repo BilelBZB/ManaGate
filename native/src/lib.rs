@@ -4,8 +4,9 @@ mod developer;
 mod explore;
 pub mod file_lock;
 pub mod filters;
-mod git_diff;
 #[cfg(feature = "prebuilt")]
+pub mod generic;
+mod git_diff;
 pub mod indexed;
 pub mod js_json;
 mod lifecycle;
