@@ -4,9 +4,12 @@ use std::io::{self, IsTerminal, Write};
 use std::process::Command;
 
 mod dashboard;
+mod hook_fast;
 mod project;
+use mana_core::trace;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    trace::start();
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     if args.first().is_some_and(|op| op == "reduce")
         && args.get(1).is_some_and(|flag| flag == "--shell")
@@ -69,11 +72,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some((memory, command, argv)) = parsed {
             if let Some(route) = mana_core::registry::classify(command, argv) {
                 if !(cfg!(windows) && matches!(route, mana_core::registry::Route::Build)) {
+                    trace::path("reduce-native");
                     let scope = if memory {
                         None
                     } else {
                         project::scope(package)?
                     };
+                    trace::mark("scope");
                     let mut request = vec![
                         if scope.is_some() { "auto" } else { "memory" }.to_owned(),
                         command.clone(),
@@ -86,19 +91,63 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         scope.as_ref().map(|s| s.home.as_path()),
                         scope.as_ref().map_or("", |s| &s.session),
                     )?;
+                    trace::mark("capture");
                     io::stdout().write_all(result.stdout.as_bytes())?;
                     io::stderr().write_all(result.stderr.as_bytes())?;
+                    trace::mark("output");
+                    trace::flush();
                     std::process::exit(result.exit);
                 }
             }
         }
     }
     let entry = package.join("dist/cli/index.js");
+    // Claude Code runs this hook after every Bash call: answer the common cases without Node.
+    if let Some(outcome) = text.as_deref().and_then(hook_fast::handle) {
+        match outcome {
+            hook_fast::Outcome::Answer(json) => {
+                println!("{json}");
+                trace::path("hook-native");
+                trace::mark("output");
+                trace::flush();
+                return Ok(());
+            }
+            hook_fast::Outcome::Delegate(input) => {
+                if !entry.is_file() {
+                    return Err("missing Mana TypeScript entry in the installed package".into());
+                }
+                let mut child = Command::new("node")
+                    .arg(&entry)
+                    .args(&args)
+                    .stdin(std::process::Stdio::piped())
+                    .spawn()?;
+                // Write then close stdin so the TypeScript reader sees end of input.
+                let written = child
+                    .stdin
+                    .take()
+                    .ok_or("hook stdin unavailable")?
+                    .write_all(&input);
+                if let Err(e) = written {
+                    // The TypeScript hook may stop reading early (16 MiB limit); that is not an error.
+                    if e.kind() != io::ErrorKind::BrokenPipe {
+                        return Err(e.into());
+                    }
+                }
+                let code = child.wait()?.code().unwrap_or(1);
+                trace::path("hook-delegated");
+                trace::mark("node");
+                trace::flush();
+                std::process::exit(code);
+            }
+        }
+    }
     if !entry.is_file() {
         return Err("missing Mana TypeScript entry in the installed package".into());
     }
     let mut node = Command::new("node");
     node.arg(entry).args(args);
+    trace::path("node");
+    trace::flush();
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
