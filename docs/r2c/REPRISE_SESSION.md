@@ -8,7 +8,7 @@ Dernière mise à jour : 7 décembre 2026, session 5 (suite) — branche active 
 |---|---|---|---|
 | `main` | `5d34160` | R6 ouvert, `ae18551` (span-dedup), `9bcd6fe` (L1 + correctif du verrou, L2 générique, L3 signaux/codecs/deltas/nouveauté/coût/paquets), `7feddd7` (L3 livraison : span-contract, delivery) | **qualifié** (Codex, réserves dans ses rapports) |
 | `claude/r6-l2-run-fix` | `56581cf` | `8286a4e` + correctif d'encodage des preuves (`stream::copy_text`) — **candidat de fusion L2 Run** | requalification demandée (Codex a vu 157 écarts à `8286a4e`) |
-| `claude/r6-l2-run` | `22e1291` (+ documentation) | `56581cf` fusionné + L2 étendu, retrieval, stats/état, observe, MCP `developer`/`auto`, hook complet sauf preuves d'invite, checkpoints, pipelines, coverage, codec, benchmark, doctor --context, adoption | en attente (prompt unique de qualification) |
+| `claude/r6-l2-run` | `d5f6026` (+ documentation) | `56581cf` fusionné + L2 étendu, retrieval, stats/état, observe, MCP `developer`/`auto`, hook complet sauf preuves d'invite, checkpoints, pipelines, coverage, codec, benchmark, doctor --context, adoption | en attente (prompt unique de qualification) |
 
 Fusion dans `main` après qualification Windows : d'abord `claude/r6-l2-run-fix` (`56581cf`), puis `claude/r6-l2-run`. `claude/r6-l3-delivery` est absorbée jusqu'à `7feddd7` ; son dernier commit (`abb48e9`, documentation) arrive avec `claude/r6-l2-run`. Les branches `claude/r2c-span-dedup`, `claude/r6-l1-socle` et `claude/r6-l2-execution` sont absorbées par `main` jusqu'aux SHA qualifiés ; les commits de documentation postérieurs arrivent avec les fusions suivantes.
 
@@ -25,9 +25,13 @@ Défauts connus de la sandbox Linux, sans lien avec le chantier : test unitaire 
 
 ## Prochaines étapes
 
-1. **Qualification Windows** : prompt Codex unique (`56581cf`, puis la tête de `claude/r6-l2-run`), puis fusions dans `main`.
-2. **L5 — restes** : `skills select` (porter le classeur ECC `context-retrieval.cjs` et `skillSectionRanker`), `skills discover|open-local` et `bridge` (crate YAML autorisée), `mana_lookup` natif dans `mcp.rs` (evidence et catalog déjà portés ; skill et graph à brancher), profils MCP `context` et `full`.
-3. **L7 et L8** : confiés en parallèle à une autre session (GPT) ; se coordonner sur `native/src/lib.rs`, `main.rs` et le profil `processes` avant fusion. Décisions déjà prises : `activate` écrit le binaire natif `mana mcp`, `doctor` entièrement natif (version, architecture, SQLite, FTS5 réel, stockage et index, clients, MCP, hooks), verrou système, distribution autonome.
+État au commit `d5f6026` (`claude/r6-l2-run`) : contributions ChatGPT `cd733a4` (L7 graph core) et `269150f` (L8 verrou OS, sonde FTS5) fusionnées et compilées (`graph-core-parity` 819 cas 0 écart, `l8-os-lock-contract` 960/960, sonde FTS5 sur SQLite 3.54.1). L5 natif : recherche FTS5, `promptPack`, `tools search`, `skills search|show|sections|select [--multi [--compact]]`, `skills discover|open-local` (`local_skills.rs`, `yaml-rust2 =0.13.2`), classeur ECC (`ranking.rs`). `select`, `discover` et `open-local` n'ont qu'un contrôle ponctuel (sorties identiques) : **contrats à écrire** (`skills-parity` à étendre : select sur toutes les skills et objectifs générés ; discover/open-local sur racines synthétiques, `MANA_SKILL_ROOTS`, doublons, liens, YAML invalide, alias).
+
+Reste L5 :
+1. **Bridge** (`src/core/bridge/*`, 360 lignes) : `parseMission`/zod, `missionHash`, `decodeTransfer` (JSON, Markdown + YAML, bloc `~~~yaml`), `missionDelta`/`applyDelta`, `SessionStateStore.putMission`/`missionHistory`, `report`/`verify`, `record` + `handoff.ts`. Point dur : `serializeMission(…,"md")` utilise `yaml.stringify` (format exact de la bibliothèque `yaml`) ; `context` dépend du graph (L7).
+2. **MCP** : `mana_lookup` natif dans `mcp.rs` (evidence → `search.rs`, catalog → `catalog.rs`, skill → `skills.rs`/`local_skills.rs`, graph → L7), puis profils `context` et `full` (outils et schémas de `src/mcp/server.ts`, reçus d'adoption `recordAdoption`).
+
+Puis L7 (extraction TS/JS et Java, routes, sélection, raccordement du `graph_core`) et L8 (activate/doctor natifs, verrou système unique, paquet autonome sans Node), selon `docs/r2c/HANDOFF_L7_L8.md`.
 
 Outils de la session 5 réutilisables : `js_regex.rs` (regex JavaScript sans `u` → Rust), `collate.rs` (`localeCompare` ASCII), `win_shim.rs` (`cross-spawn`), `stream::copy_text` (décodage `StringDecoder`), `codec::read_local_text` (`readLocalText`), `integration.rs` (journal d'activation), `checkpoint.rs` (`withinBudget`). Les contrats CLI comparent sortie, code et magasin, et comptent les réponses natives par `MANA_NATIVE_TRACE`. `run-parity` accepte `MANA_RUN_PARITY_DUMP=<fichier>` pour vider les écarts complets.
 
