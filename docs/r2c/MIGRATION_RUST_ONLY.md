@@ -73,6 +73,10 @@ Hors exécution, à conserver en TypeScript ou JavaScript : `benchmarks/`, `test
 
 A : outils natifs sans Mana Gate. B : Mana Gate hybride (`mana-hybrid-reference`). C : Mana Gate Rust. D : outils tiers déjà présents dans les bancs (RTK 0.49.0, Context Mode), quand la comparaison a du sens. Mêmes corpus, paramètres et poste. Mesures : démarrage à froid et à chaud, latence CLI et MCP, CPU, mémoire, taille du binaire et de l'installation, tokens de sortie, coût des rappels, qualité des réductions et rappel des faits critiques, précision du graphe et du retrieval, skills, intégrité des preuves. Réduction locale de tokens et économie fournisseur restent séparées. Aucune campagne fournisseur sans autorisation.
 
+## Report à L8
+
+- Verrou : remplacer le protocole par fichier PID par le verrou du système (`File::lock` / `try_lock` de la bibliothèque standard Rust, comme Codex CLI), dès que Node.js ne partage plus les verrous. `file-lock-parity` et sa phase de stress restent la preuve.
+
 ## Journal
 
 - 2026-12-07 (session 3, suite) : **défaut de concurrence du verrou, préexistant sur `main`**. Codex a vu 1 incrément perdu sur 320 sous Windows à `47bde08` (`file-lock-parity`). Cause : un concurrent lisait le PID du détenteur ; celui-ci libérait puis se terminait normalement ; un nouveau détenteur recréait le verrou ; le concurrent, voyant le premier PID mort, supprimait le verrou du nouveau. Reproduit sous Linux : 68 pertes sur 3 120 en mixte, 2 sur 2 080 en TypeScript seul. Correctif identique TS/Rust (`4fa1ba1` sur L1, fusionné dans L2/L3) : un verrou à PID mort n'est récupéré qu'après `DEAD_OWNER_GRACE_MS` = 1 s et s'il a gardé le même contenu et la même date de modification. 0 perte sur 5 200 incréments ensuite. `file-lock-parity` gagne une phase de stress par sortie de processus (échoue 3 fois sur 3 sur l'ancien code).
