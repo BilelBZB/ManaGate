@@ -2,7 +2,8 @@
  * Contract: native evidence retrieval (native/src/retrieval.rs) and session metrics/state
  * (native/src/stats.rs) against the TypeScript CLI for `mana recall …`, `mana result
  * show|page|grep|around|report|diagnostics …`, `mana debug raw …`, `mana stats`, `mana gain
- * [--history]`, `mana session`, `mana state` and `mana state goal <text|--clear>`.
+ * [--history]`, `mana session [policy]`, `mana state`, `mana state goal <text|--clear>`, `mana coverage
+ * result <id>` (one raw stream and one report tampered) and `mana codec decode <file>`.
  *
  * A store is built once with `mana run` (generated outputs: diagnostics, long, CRLF, invalid UTF-8,
  * multibyte characters on page boundaries, stderr, a > 512 KiB stream, Maven reports through a fake
@@ -101,9 +102,22 @@ const reported=ids.filter(id=>fs.existsSync(path.join(sessionsDir,session,"resul
 const ref=()=>{const id=pick(ids);const k=r();return k<0.6?id:k<0.7?id.slice(0,3).toLowerCase():k<0.8?"last":k<0.85?"ZZZZZZZZ":k<0.9?id.slice(0,1):id;};
 const word=()=>pick(["error","same","é","Caused","€","x","TS2304","nothing-here","line","\t"]);
 const num=(...v)=>String(pick(v));
+// Integrity targets and codec inputs ------------------------------------------------------------
+// One result with a tampered raw stream and one with a tampered report, for `coverage result`.
+if(ids[1])fs.appendFileSync(path.join(sessionsDir,session,"results",ids[1],"stdout.log"),"tampered\n");
+if(reported[1])fs.appendFileSync(path.join(sessionsDir,session,"results",reported[1],"reports","1.json"),"\n");
+const {encodeTable}=await import(new URL("file://"+path.join(repo,"dist","core","context","codec.js")).href);
+const codecFiles=[];
+for(const [i,rows] of [[{a:1,b:"x"},{a:2,b:"y é"}],[{id:"T1",ok:true,ms:12},{id:"T2",ok:false,ms:7.5},{id:"T3",ok:true,ms:0}],Array.from({length:40},(_,k)=>({k,v:"v"+k,n:null}))].entries()){
+  const encoded=encodeTable(JSON.stringify(rows,null,i%2?2:0));
+  if(encoded){const f=path.join(cwd,"table"+i+".json");fs.writeFileSync(f,encoded);codecFiles.push(f);}
+}
+fs.writeFileSync(path.join(cwd,"bad.json"),'{"format":"mana.table.v1","keys":["a","a"],"rows":[],"before":"","after":""}');
+codecFiles.push(path.join(cwd,"bad.json"),path.join(cwd,"missing.json"),cwd);
+
 const commands=[];
 for(let i=0;i<total;i++){
-  const k=Math.floor(r()*29);
+  const k=Math.floor(r()*31);
   const c=[
     ()=>["recall",ref()],
     ()=>["recall",ref(),pick(["stdout","stderr"]),num(0,1,2,3,100,8191,99999999,-1,"abc"),num(4,8192,100,3,65536,65537,7)],
@@ -134,6 +148,8 @@ for(let i=0;i<total;i++){
     ()=>{const [a,p]=pick(patches);return ["result","restore",r()<0.8?a:ref(),p];},
     ()=>["context","pack",num(32,256,768,31,100000,"x"),...Array.from({length:1+Math.floor(r()*4)},ref)],
     ()=>["context","pack",num(512)],
+    ()=>["coverage","result",ref()],
+    ()=>["codec","decode",pick(codecFiles)],
   ][k]();
   commands.push(c);
 }
@@ -150,9 +166,9 @@ for(const [i,c] of commands.entries()){
   };
   const a=run("ts"),b=run("native");
   const traced=b.stderr.toString().split("\n");
-  const handled=traced.some(l=>/"path":"(?:retrieval|stats)-native"/.test(l));
+  const handled=traced.some(l=>/"path":"(?:retrieval|stats|codec)-native"/.test(l));
   if(handled)native++;
-  const key=["stats","gain","session","state","context"].includes(c[0])?c.slice(0,2).join(" "):c[0]==="recall"?"recall "+(c[2]?.startsWith("--")?c[2]:c[2]?"page":"default"):c[0]+" "+c[1];
+  const key=["stats","gain","session","state","context","coverage","codec"].includes(c[0])?c.slice(0,2).join(" "):c[0]==="recall"?"recall "+(c[2]?.startsWith("--")?c[2]:c[2]?"page":"default"):c[0]+" "+c[1];
   byCommand[key]=(byCommand[key]??0)+(handled?1:0);
   const bErr=traced.filter(l=>!l.startsWith('{"manaNativeTrace"')).join("\n");
   const want={status:a.status,stdout:a.stdout.toString(),stderr:a.stderr.toString().replace(/\n    at .*/g,"")};

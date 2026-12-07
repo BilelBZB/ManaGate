@@ -205,11 +205,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(code);
         }
     }
-    // Evidence retrieval: `recall`, `result show|page|grep|around|report|diagnostics`, `debug raw`.
+    // `mana codec decode <file>`: no session is resolved for it.
+    if let Some([op, decode, file, ..]) = text.as_deref() {
+        if op == "codec" && decode == "decode" && !file.is_empty() {
+            if let Some(code) = mana_core::codec::decode_cli(file) {
+                trace::path("codec-native");
+                trace::flush();
+                std::process::exit(code);
+            }
+        }
+    }
+    // Evidence retrieval: `recall`, `result show|page|grep|around|report|diagnostics`, `debug raw`,
+    // `coverage result`.
     if let Some([op, ..]) = text.as_deref() {
         let pack = op == "context"
             && text.as_deref().and_then(|t| t.get(1)).map(String::as_str) == Some("pack");
-        if matches!(op.as_str(), "recall" | "result" | "debug") || pack {
+        let coverage = op == "coverage"
+            && text.as_deref().and_then(|t| t.get(1)).map(String::as_str) == Some("result")
+            && text
+                .as_deref()
+                .and_then(|t| t.get(2))
+                .is_some_and(|t| !t.is_empty());
+        if matches!(op.as_str(), "recall" | "result" | "debug") || pack || coverage {
             if let mana_core::retrieval::Outcome::Exit(code) =
                 mana_core::retrieval::run_cli(text.as_deref().unwrap_or(&[]))
             {

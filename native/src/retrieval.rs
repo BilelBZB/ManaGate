@@ -28,6 +28,41 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// JavaScript truthiness; `None` is `undefined`.
+fn js_truthy(v: Option<&JsValue>) -> bool {
+    match v {
+        None | Some(JsValue::Null) => false,
+        Some(JsValue::Bool(b)) => *b,
+        Some(JsValue::Number(n)) => *n != 0.0 && !n.is_nan(),
+        Some(JsValue::String(s)) => !s.is_empty(),
+        Some(_) => true,
+    }
+}
+
+fn print(text: &str) -> bool {
+    use io::Write;
+    let mut out = io::stdout().lock();
+    out.write_all(text.as_bytes())
+        .and_then(|()| out.flush())
+        .is_ok()
+}
+
+/// SHA-256 of a whole file, streamed.
+fn digest_file(path: &Path) -> io::Result<String> {
+    use io::Read;
+    let mut file = fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; 64 * 1024];
+    loop {
+        let n = file.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buffer[..n]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
 /// A retrieval failure that TypeScript reports by throwing: the CLI delegates.
 pub type Fallible<T> = Result<T, String>;
 
@@ -164,6 +199,81 @@ impl Store {
         }
         touch_dir(Path::new(&paths.directory));
         Ok(())
+    }
+
+    /// `inspectIntegrity(store, session, requested)` (`src/core/coverage/integrity.ts`): verify
+    /// the raw pair, the report index and each report against the reduced result's receipts,
+    /// without emitting evidence or recording a retrieval.
+    pub fn inspect_integrity(&self, requested: &str) -> Fallible<JsValue> {
+        let id = self.resolve(requested)?;
+        let result = self
+            .read_reduced(&id)?
+            .ok_or_else(|| "No reduced result available".to_owned())?;
+        let paths = self.paths(&id);
+        let delivery = result.get("delivery");
+        let raw = delivery.and_then(|d| d.get("rawSha256"));
+        let raw_verified = if js_truthy(raw) {
+            let hash =
+                crate::raw_delta::evidence_hash(Path::new(&paths.stdout), Path::new(&paths.stderr));
+            JsValue::Bool(match (hash, raw) {
+                (Ok(h), Some(JsValue::String(r))) => h == *r,
+                _ => false,
+            })
+        } else {
+            JsValue::Null
+        };
+        let evidence = result.get("integrity");
+        let mut index_verified = JsValue::Null;
+        let mut reports = Vec::new();
+        if let Some(index_hash) = evidence
+            .and_then(|e| e.get("indexHash"))
+            .filter(|h| js_truthy(Some(h)))
+        {
+            let directory = Path::new(&paths.directory).join("reports");
+            index_verified = JsValue::Bool(
+                digest_file(&directory.join("index.json"))
+                    .is_ok_and(|h| JsValue::String(h) == *index_hash),
+            );
+            let hashes = match evidence.and_then(|e| e.get("reportHashes")) {
+                Some(JsValue::Array(a)) => a.clone(),
+                _ => return Err("reportHashes is not iterable".into()),
+            };
+            for (i, expected) in hashes.iter().enumerate() {
+                if !js_truthy(Some(expected)) {
+                    continue;
+                }
+                let verified = digest_file(&directory.join(format!("{}.json", i + 1)))
+                    .is_ok_and(|h| JsValue::String(h) == *expected);
+                reports.push(JsValue::Object(vec![
+                    ("number".into(), JsValue::Number((i + 1) as f64)),
+                    ("verified".into(), JsValue::Bool(verified)),
+                ]));
+            }
+        }
+        let damaged = raw_verified == JsValue::Bool(false)
+            || index_verified == JsValue::Bool(false)
+            || reports
+                .iter()
+                .any(|r| r.get("verified") != Some(&JsValue::Bool(true)));
+        let mut m: Vec<(String, JsValue)> = vec![("id".into(), JsValue::String(id))];
+        if let Some(status) = result.get("status") {
+            m.push(("status".into(), status.clone()));
+        }
+        if let Some(facts) = evidence.and_then(|e| e.get("facts")) {
+            m.push(("facts".into(), facts.clone()));
+        }
+        m.push(("rawVerified".into(), raw_verified));
+        m.push(("indexVerified".into(), index_verified));
+        m.push(("reports".into(), JsValue::Array(reports)));
+        m.push((
+            "representationPreserved".into(),
+            match delivery.and_then(|d| d.get("representationPreserved")) {
+                None | Some(JsValue::Null) => JsValue::Null,
+                Some(v) => v.clone(),
+            },
+        ));
+        m.push(("damaged".into(), JsValue::Bool(damaged)));
+        Ok(JsValue::Object(m))
     }
 
     /// `resolveResultId`: exact ID, unique prefix (case-insensitive) or `last`.
@@ -1461,6 +1571,17 @@ pub fn run_cli(args: &[String]) -> Outcome {
         Err(_) => return Outcome::Delegate,
     };
     let store = Store::new(Path::new(&home), &session);
+    if sub == "coverage" {
+        return match store.inspect_integrity(rest.get(1).map_or("", String::as_str)) {
+            Ok(report) => {
+                let damaged = report.get("damaged") == Some(&JsValue::Bool(true));
+                let text = js_json::stringify(&report, "");
+                let ok = print(&format!("{text}\n"));
+                Outcome::Exit(if !ok || damaged { 1 } else { 0 })
+            }
+            Err(_) => Outcome::Delegate,
+        };
+    }
     if sub == "context" && rest.first().map(String::as_str) == Some("pack") {
         let refs = &rest[rest.len().min(2)..];
         if refs.is_empty() || refs.len() > 32 {
