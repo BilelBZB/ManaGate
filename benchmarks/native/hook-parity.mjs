@@ -112,6 +112,12 @@ delegated("lock held",event());
 const nativeLedger=path.join(homes.native,mainLedger);
 fs.writeFileSync(nativeLedger,fs.readFileSync(nativeLedger,"utf8").replace("{\n","{\n  \"unknown\": 1,\n"));
 delegated("non-canonical ledger",event());
+// Valid JSON that TypeScript respells (Windows probe found `"revision": 0.0` kept by Rust).
+for(const literal of ["0.0","1e2","-0"]){
+  fs.writeFileSync(nativeLedger,fs.readFileSync(nativeLedger,"utf8").replace(/"revision": [^,\n]+/,`"revision": ${literal}`));
+  delegated(`non-canonical number ${literal}`,event());
+  assert.match(fs.readFileSync(nativeLedger,"utf8"),/"revision": (0|100),?\n/,"TypeScript rewrote the number");
+}
 
 const median=xs=>{const s=[...xs].sort((a,b)=>a-b);return s[Math.floor(s.length/2)];};
 // Latency on the common case, fresh homes so counters keep incrementing natively.

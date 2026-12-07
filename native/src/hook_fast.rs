@@ -368,6 +368,9 @@ fn render(fields: &[(&'static str, String)]) -> String {
 /// the original bytes, unknown members, foreign formatting or a session mismatch exist, and only
 /// TypeScript may decide what to do with them.
 fn increment(original: &str, session: &str, reason: &str) -> Option<String> {
+    if !numbers_are_js_canonical(original) {
+        return None;
+    }
     let Members(members) = serde_json::from_str(original).ok()?;
     let mut fields = rendered_fields(&members, session)?;
     if render(&fields) != original {
@@ -424,6 +427,57 @@ fn increment(original: &str, session: &str, reason: &str) -> Option<String> {
     Some(render(&fields))
 }
 
+/// True when every number literal in `text` is spelled exactly as `JSON.stringify` would spell it.
+///
+/// Raw member values are copied verbatim, so a valid but non-canonical literal (`0.0`, `1e2`,
+/// `-0`, `5E-1`) would survive here while TypeScript rewrites it (`0`, `100`, `0`, `0.5`). Only
+/// plain decimals in the range where JavaScript and Rust print numbers the same way are accepted;
+/// anything else is left to TypeScript.
+fn numbers_are_js_canonical(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'"' => {
+                i += 1;
+                while i < bytes.len() && bytes[i] != b'"' {
+                    i += if bytes[i] == b'\\' { 2 } else { 1 };
+                }
+                i += 1;
+            }
+            b'-' | b'0'..=b'9' => {
+                let start = i;
+                while i < bytes.len()
+                    && matches!(bytes[i], b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9')
+                {
+                    i += 1;
+                }
+                if !is_js_number_text(&text[start..i]) {
+                    return false;
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    true
+}
+
+/// `String(Number(token)) === token` for the forms accepted by [`numbers_are_js_canonical`].
+fn is_js_number_text(token: &str) -> bool {
+    if token.contains(['e', 'E', '+']) || token == "-0" {
+        return false;
+    }
+    let Ok(value) = token.parse::<f64>() else {
+        return false;
+    };
+    let magnitude = value.abs();
+    // Outside [1e-6, 1e21) JavaScript switches to exponent notation and Rust does not.
+    if !value.is_finite() || magnitude >= 1e21 || (magnitude != 0.0 && magnitude < 1e-6) {
+        return false;
+    }
+    format!("{value}") == token
+}
+
 /// ECMAScript array index: canonical decimal below 2^32 - 1.
 fn is_array_index(key: &str) -> bool {
     key.parse::<u32>()
@@ -459,6 +513,32 @@ mod tests {
             "\"hookCounts\": {\n    \"r\": \"3\"\n  },\n  \"changedFiles\"",
         );
         assert!(increment(&odd, "HABC", "r").is_none());
+    }
+
+    #[test]
+    fn refuses_numbers_javascript_would_respell() {
+        for bad in [
+            "0.0",
+            "1.50",
+            "1e2",
+            "-0",
+            "5E-1",
+            "0.0000001",
+            "1e21",
+            "01",
+        ] {
+            let ledger = BASE.replace("\"revision\": 0", &format!("\"revision\": {bad}"));
+            assert!(increment(&ledger, "HABC", "r").is_none(), "{bad}");
+        }
+        for good in ["7", "-3", "0.5", "892.3", "123456789012"] {
+            let ledger = BASE.replace("\"revision\": 0", &format!("\"revision\": {good}"));
+            assert!(increment(&ledger, "HABC", "r").is_some(), "{good}");
+        }
+        let quoted = BASE.replace("\"HABC\",", "\"HABC\",\n  \"goal\": \"v1.0 \\\" 0.0\",");
+        assert!(
+            increment(&quoted, "HABC", "r").is_some(),
+            "numbers inside strings are ignored"
+        );
     }
 
     #[test]
