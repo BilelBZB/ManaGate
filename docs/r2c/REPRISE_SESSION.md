@@ -1,5 +1,7 @@
 # Reprise du chantier Rust-only — note de passation entre sessions Claude
 
+**Reprise Windows R6**. Voir [le jalon Windows](R6_WINDOWS_JALON.md) pour les résultats, le point de départ actif et les travaux qui conditionnent la livraison Rust-only.
+
 Dernière mise à jour : 7 décembre 2026, session 5 (suite) — branche active `claude/r6-l2-run`. Le plan, l'analyse et la matrice d'avancement sont dans `docs/r2c/MIGRATION_RUST_ONLY.md`. Ce fichier-ci dit **où reprendre** et **comment travailler**.
 
 ## Branches

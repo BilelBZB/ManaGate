@@ -1,5 +1,7 @@
 # Migration Rust-only de l'exécution — plan de chantier et état
 
+**Reprise Windows R6**. Voir [le jalon Windows](R6_WINDOWS_JALON.md) pour les résultats, le point de départ actif et les travaux qui conditionnent la livraison Rust-only.
+
 Orientation décidée le 7 décembre 2026 (propriétaire, sur proposition de ChatGPT, analysée par Claude) : Mana Gate doit fonctionner sans Node.js ni Python. Un exécutable principal porte la CLI, le MCP, les hooks et la TUI. Ce document est la référence de reprise du chantier entre sessions : chaque lot met à jour la matrice et l'état.
 
 ## Analyse technique (Claude)
