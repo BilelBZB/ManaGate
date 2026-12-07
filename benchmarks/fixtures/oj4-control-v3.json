@@ -1,0 +1,95 @@
+[
+  {
+    "id": "web-static",
+    "skill": "webapp-testing",
+    "goal": "The page is an HTML file. Where should I get selectors before invoking Playwright?",
+    "sections": [
+      "Decision Tree: Choosing Your Approach"
+    ],
+    "critical": [
+      "Read HTML file directly to identify selectors"
+    ]
+  },
+  {
+    "id": "web-two",
+    "skill": "webapp-testing",
+    "goal": "How can the helper run separate frontend and backend servers? How do I avoid inspecting the DOM before JavaScript is ready?",
+    "sections": [
+      "Example: Using with_server.py",
+      "Common Pitfall"
+    ],
+    "critical": [
+      "--port 3000",
+      "--port 5173",
+      "Do** wait for `page.wait_for_load_state('networkidle')`"
+    ]
+  },
+  {
+    "id": "web-inspect",
+    "skill": "webapp-testing",
+    "goal": "Where can I capture a full-page picture and collect buttons from the live DOM?",
+    "sections": [
+      "Reconnaissance-Then-Action Pattern"
+    ],
+    "critical": [
+      "full_page=True",
+      "page.locator('button').all()"
+    ]
+  },
+  {
+    "id": "web-clean",
+    "skill": "webapp-testing",
+    "goal": "How should I dispose of the browser and choose selectors in a synchronous check?",
+    "sections": [
+      "Best Practices"
+    ],
+    "critical": [
+      "Always close the browser when done",
+      "Use descriptive selectors"
+    ]
+  },
+  {
+    "id": "web-examples",
+    "skill": "webapp-testing",
+    "goal": "Which example contains capturing browser logs? Which approach should I take when the server is already running?",
+    "sections": [
+      "Reference Files",
+      "Decision Tree: Choosing Your Approach"
+    ],
+    "critical": [
+      "console_logging.py",
+      "Navigate and wait for networkidle"
+    ]
+  },
+  {
+    "id": "web-none",
+    "skill": "webapp-testing",
+    "goal": "How are Saturn ring gaps designated in orbital astronomy?",
+    "sections": [],
+    "critical": []
+  },
+  {
+    "id": "sql-lock",
+    "skill": "postgres-patterns",
+    "goal": "Where are lock-contention and missing-index anti-patterns detected?",
+    "sections": [
+      "Anti-Pattern Detection"
+    ],
+    "critical": [
+      "pg_stat_user_tables"
+    ]
+  },
+  {
+    "id": "java-double",
+    "skill": "springboot-tdd",
+    "goal": "Where should a test fix its application profile? How do I plan the red, green and refactor stages of the workflow?",
+    "sections": [
+      "Integration Tests (SpringBootTest)",
+      "Workflow"
+    ],
+    "critical": [
+      "@ActiveProfiles(\"test\")",
+      "Refactor"
+    ]
+  }
+]
