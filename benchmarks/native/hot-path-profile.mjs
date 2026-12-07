@@ -82,8 +82,6 @@ const rows={
   "git status -s: launcher, native route":sample(bin,["reduce","--","git","status","-s"]),
   "git status -s: Node route":sample(node,[cli,"reduce","--","git","status","-s"]),
   "git status -sb: launcher, delegated to Node":sample(bin,["reduce","--","git","status","-sb"]),
-  // A tiny executable shipped with the OS: the process-creation floor of this machine, whatever Mana does.
-  "system floor: tiny OS executable":sample(process.platform==="win32"?path.join(process.env.SystemRoot??"C:\\Windows","System32","hostname.exe"):"/bin/true",[]),
   "launcher: process start only (hook, other workspace)":sample(bin,["hook","claude"],elsewhere),
   "hook claude short output: launcher":sample(bin,["hook","claude"],hook),
   "hook claude short output: Node":sample(node,[cli,"hook","claude"],hook),

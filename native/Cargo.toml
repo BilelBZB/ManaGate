@@ -42,8 +42,3 @@ codegen-units = 1
 lto = false
 panic = "unwind"
 strip = true
-
-# Mana Gate keeps only o200k_base from bpe-openai: the upstream crate embeds three dictionaries
-# (about 71 MB) and MSVC keeps them in the Windows binary. See vendor/bpe-openai/PROVENANCE.md.
-[patch.crates-io]
-bpe-openai = { path = "vendor/bpe-openai" }
