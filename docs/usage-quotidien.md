@@ -39,6 +39,8 @@ Un projet peut activer `mana activate codex --adoption` ou `mana activate claude
 
 Le rapport courant lit les reçus de Mana. Il distingue la découverte des schémas, les appels demandés, les appels déclarés spontanés et les réussites. Un appel de provenance inconnue garde son identifiant dans les 64 derniers appels. Si vous connaissez son origine, `mana adoption label <client> <id> requested|spontaneous` permet de la préciser une fois. Le marqueur confirme que le client a su restituer le guide. Le moment exact de son chargement et l’intention du modèle restent inobservables sur MCP.
 
+Pour une question qui porte sur plusieurs sections d’un skill, `mana skills select springboot-tdd --multi --compact "Quels tests unitaires ? Quels contrôles CI ?"` rend les passages littéraux avec leurs coordonnées et leur empreinte. `mana skills show springboot-tdd` donne le texte intégral.
+
 ## Désactiver
 
 Dans le même dépôt, lancez `mana deactivate codex` ou `mana deactivate claude`, selon le client activé. Vérifiez le résultat avec `mana doctor`. Si une configuration a été modifiée entre-temps, consultez le conflit signalé avant de l’éditer.
