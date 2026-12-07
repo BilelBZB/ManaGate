@@ -503,10 +503,11 @@ pub fn instruction_cost(cwd: &Path) -> Result<JsValue, Delegate> {
             continue;
         }
         let text = String::from_utf8_lossy(&fs::read(&full).map_err(delegate)?).into_owned();
-        // gpt-tokenizer and the native o200k encoder count U+FEFF apart (documented L8 gap).
-        if text.contains('\u{feff}') {
-            return Err(Delegate);
-        }
+        let tokens = if crate::indexed::needs_ecmascript_whitespace(&text) {
+            crate::indexed::count_ecmascript_whitespace(&text).ok_or(Delegate)?
+        } else {
+            crate::tokens(&text)
+        };
         let normalized: Vec<&str> = crate::js_regex::split_lines(&text)
             .into_iter()
             .map(crate::js_regex::trim_end)
@@ -522,10 +523,7 @@ pub fn instruction_cost(cwd: &Path) -> Result<JsValue, Delegate> {
         }
         let mut entry = vec![
             ("file".to_owned(), JsValue::String(file.into())),
-            (
-                "tokens".to_owned(),
-                JsValue::Number(crate::tokens(&text) as f64),
-            ),
+            ("tokens".to_owned(), JsValue::Number(tokens as f64)),
         ];
         if let Some(d) = duplicate {
             entry.push(("duplicateOf".into(), JsValue::String(d)));
