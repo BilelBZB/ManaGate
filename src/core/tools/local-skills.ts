@@ -60,8 +60,9 @@ async function inventory(root:string){
 }
 
 /** Score section text with the same pinned ECC ranker as local skill discovery. */
-export function rankSkillSections(entries:{id:string;name:string;description:string;triggers:string[]}[],query:string){
-  return ranking.searchRetrieval(ranking.buildRetrievalIndex(entries),query,{limit:1})[0];
+export function skillSectionRanker(entries:{id:string;name:string;description:string;triggers:string[]}[]){
+  const index=ranking.buildRetrievalIndex(entries);
+  return (query:string)=>ranking.searchRetrieval(index,query,{limit:1})[0];
 }
 
 /** Rank only admitted metadata using ECC's pinned field-weighted lexical and n-gram retrieval. */

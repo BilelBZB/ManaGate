@@ -1,0 +1,302 @@
+{
+  "sha256": "398a85fef42b49314bf0f611aff28fa3f4fd980b4a4f93fe61d4d48d71b25246",
+  "encoding": "o200k_base",
+  "modes": {
+    "single": {
+      "rows": [
+        {
+          "id": "java-mock-data",
+          "mode": "sections",
+          "selected": 1,
+          "relevant": 0,
+          "expected": 2,
+          "seen": 0,
+          "critical": 4,
+          "readFullIfMissing": true,
+          "cost": 273,
+          "complete": 955
+        },
+        {
+          "id": "java-integration-assert",
+          "mode": "sections",
+          "selected": 1,
+          "relevant": 1,
+          "expected": 2,
+          "seen": 1,
+          "critical": 4,
+          "readFullIfMissing": true,
+          "cost": 166,
+          "complete": 955
+        },
+        {
+          "id": "java-ci",
+          "mode": "sections",
+          "selected": 1,
+          "relevant": 1,
+          "expected": 1,
+          "seen": 2,
+          "critical": 2,
+          "readFullIfMissing": false,
+          "cost": 187,
+          "complete": 955
+        },
+        {
+          "id": "java-workflow-ci",
+          "mode": "sections",
+          "selected": 1,
+          "relevant": 1,
+          "expected": 2,
+          "seen": 2,
+          "critical": 3,
+          "readFullIfMissing": true,
+          "cost": 185,
+          "complete": 955
+        },
+        {
+          "id": "sql-queue-timeout",
+          "mode": "sections",
+          "selected": 1,
+          "relevant": 1,
+          "expected": 2,
+          "seen": 1,
+          "critical": 3,
+          "readFullIfMissing": true,
+          "cost": 248,
+          "complete": 1046
+        },
+        {
+          "id": "sql-money-index",
+          "mode": "sections",
+          "selected": 1,
+          "relevant": 1,
+          "expected": 2,
+          "seen": 1,
+          "critical": 3,
+          "readFullIfMissing": true,
+          "cost": 305,
+          "complete": 1046
+        },
+        {
+          "id": "sql-policy-bloat",
+          "mode": "sections",
+          "selected": 1,
+          "relevant": 1,
+          "expected": 2,
+          "seen": 1,
+          "critical": 2,
+          "readFullIfMissing": true,
+          "cost": 335,
+          "complete": 1046
+        },
+        {
+          "id": "sql-configuration",
+          "mode": "sections",
+          "selected": 1,
+          "relevant": 1,
+          "expected": 1,
+          "seen": 2,
+          "critical": 2,
+          "readFullIfMissing": false,
+          "cost": 241,
+          "complete": 1046
+        },
+        {
+          "id": "java-no",
+          "mode": "abstain",
+          "selected": 0,
+          "relevant": 0,
+          "expected": 0,
+          "seen": 0,
+          "critical": 0,
+          "readFullIfMissing": false,
+          "cost": 80,
+          "complete": 955
+        },
+        {
+          "id": "sql-no",
+          "mode": "abstain",
+          "selected": 0,
+          "relevant": 0,
+          "expected": 0,
+          "seen": 0,
+          "critical": 0,
+          "readFullIfMissing": false,
+          "cost": 76,
+          "complete": 1046
+        }
+      ],
+      "sectionRecall": [
+        7,
+        14
+      ],
+      "sectionPrecision": [
+        7,
+        8
+      ],
+      "criticalDirect": [
+        10,
+        23
+      ],
+      "completeDelivered": 0,
+      "extraFullReadsSimulated": 6,
+      "correctAbstentions": 2,
+      "criticalAfterSimulatedRecall": [
+        23,
+        23
+      ],
+      "directTokens": 2096,
+      "netSimulatedTokens": 8099,
+      "allFullTokens": 10005,
+      "netRatio": 0.8094952523738131,
+      "meanPerQuestionRatio": 0.8084991941377272
+    },
+    "multi": {
+      "rows": [
+        {
+          "id": "java-mock-data",
+          "mode": "sections",
+          "selected": 2,
+          "relevant": 1,
+          "expected": 2,
+          "seen": 3,
+          "critical": 4,
+          "readFullIfMissing": true,
+          "cost": 551,
+          "complete": 955
+        },
+        {
+          "id": "java-integration-assert",
+          "mode": "full",
+          "selected": 0,
+          "relevant": 0,
+          "expected": 2,
+          "seen": 4,
+          "critical": 4,
+          "readFullIfMissing": false,
+          "cost": 1212,
+          "complete": 955
+        },
+        {
+          "id": "java-ci",
+          "mode": "sections",
+          "selected": 2,
+          "relevant": 1,
+          "expected": 1,
+          "seen": 2,
+          "critical": 2,
+          "readFullIfMissing": false,
+          "cost": 384,
+          "complete": 955
+        },
+        {
+          "id": "java-workflow-ci",
+          "mode": "sections",
+          "selected": 2,
+          "relevant": 2,
+          "expected": 2,
+          "seen": 3,
+          "critical": 3,
+          "readFullIfMissing": false,
+          "cost": 279,
+          "complete": 955
+        },
+        {
+          "id": "sql-queue-timeout",
+          "mode": "sections",
+          "selected": 2,
+          "relevant": 2,
+          "expected": 2,
+          "seen": 3,
+          "critical": 3,
+          "readFullIfMissing": false,
+          "cost": 658,
+          "complete": 1046
+        },
+        {
+          "id": "sql-money-index",
+          "mode": "full",
+          "selected": 0,
+          "relevant": 0,
+          "expected": 2,
+          "seen": 3,
+          "critical": 3,
+          "readFullIfMissing": false,
+          "cost": 1245,
+          "complete": 1046
+        },
+        {
+          "id": "sql-policy-bloat",
+          "mode": "sections",
+          "selected": 2,
+          "relevant": 2,
+          "expected": 2,
+          "seen": 2,
+          "critical": 2,
+          "readFullIfMissing": false,
+          "cost": 745,
+          "complete": 1046
+        },
+        {
+          "id": "sql-configuration",
+          "mode": "sections",
+          "selected": 1,
+          "relevant": 1,
+          "expected": 1,
+          "seen": 2,
+          "critical": 2,
+          "readFullIfMissing": false,
+          "cost": 252,
+          "complete": 1046
+        },
+        {
+          "id": "java-no",
+          "mode": "abstain",
+          "selected": 0,
+          "relevant": 0,
+          "expected": 0,
+          "seen": 0,
+          "critical": 0,
+          "readFullIfMissing": false,
+          "cost": 84,
+          "complete": 955
+        },
+        {
+          "id": "sql-no",
+          "mode": "abstain",
+          "selected": 0,
+          "relevant": 0,
+          "expected": 0,
+          "seen": 0,
+          "critical": 0,
+          "readFullIfMissing": false,
+          "cost": 80,
+          "complete": 1046
+        }
+      ],
+      "sectionRecall": [
+        9,
+        14
+      ],
+      "sectionPrecision": [
+        9,
+        11
+      ],
+      "criticalDirect": [
+        22,
+        23
+      ],
+      "completeDelivered": 2,
+      "extraFullReadsSimulated": 1,
+      "correctAbstentions": 2,
+      "criticalAfterSimulatedRecall": [
+        23,
+        23
+      ],
+      "directTokens": 5490,
+      "netSimulatedTokens": 6445,
+      "allFullTokens": 10005,
+      "netRatio": 0.6441779110444777,
+      "meanPerQuestionRatio": 0.6477220626069895
+    }
+  }
+}

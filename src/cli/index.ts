@@ -76,7 +76,7 @@ Usage:
   mana state checkpoint [files...]
   mana state resume
   mana skills search <terms>
-  mana skills select <id> <goal>
+  mana skills select <id> [--multi] <goal>
   mana skills sections <id>
   mana skills show <id> [--section <line> <sha256>]
   mana skills discover <terms>
@@ -139,8 +139,9 @@ async function main(): Promise<void> {
       await emitContext(text+"\n","skill",cwd);return;
     }
     if(rest[0]==="select"&&rest[1]){
-      const {selectSkillSection}=await import("../core/tools/skill-sections.js");
-      const result=await selectSkillSection(rest[1],await readSkill(rest[1]),rest.slice(2).join(" "));
+      const {selectSkillSection,selectSkillSections}=await import("../core/tools/skill-sections.js");
+      const multi=rest[2]==="--multi";
+      const result=await (multi?selectSkillSections:selectSkillSection)(rest[1],await readSkill(rest[1]),rest.slice(multi?3:2).join(" "));
       await emitContext(JSON.stringify(result)+"\n","skill",cwd);return;
     }
     if (rest[0] === "search") await emitContext(JSON.stringify(findSkills(rest.slice(1).join(" ")))+"\n","skill",cwd);
