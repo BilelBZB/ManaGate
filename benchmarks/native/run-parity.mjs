@@ -12,8 +12,7 @@
  *   receive the same result IDs (`MANA_TEST_RESULT_ID`, and a preload feeding `createShortId` on the
  *   TypeScript side), so token counts and hashes of texts carrying an ID are compared exactly.
  * Steps the native path owns run with `NODE_OPTIONS` pointing at a missing preload, so any hidden
- * delegation to Node fails the step. Commands still delegated (Liquibase through a Windows shim)
- * run without the guard and must also match.
+ * delegation to Node fails the step.
  *
  * Invalid UTF-8 (code page 850, Latin-1, truncated, overlong, surrogate and final incomplete
  * sequences) is written into a share of the generated files: the stored logs must hold U+FFFD.
@@ -23,9 +22,10 @@
  * a missing executable, a destructive warning, and a fake `liquibase` fed with the fixtures.
  * Developer tools (`dev_tools.rs`): real `git` on a small repository built for the run (status,
  * `status -z`, log, diff, branch, ls-tree, stash list), real `ls -1` and `find -print`, and on Unix
- * fake `tsc`, `ng`, `psql`, `rg`, `npm`, `docker` and `make` (a declarative profile) that print the
- * files named by `MANA_FAKE_OUT`/`MANA_FAKE_ERR` and exit with `MANA_FAKE_EXIT`. On Windows the
- * fakes would be `.cmd` shims, which stay delegated, so only the real-tool steps run there.
+ * fake `tsc`, `ng`, `psql`, `rg`, `npm`, `docker`, `make` (a declarative profile) and `mvn` that print
+ * the files named by `MANA_FAKE_OUT`/`MANA_FAKE_ERR` and exit with `MANA_FAKE_EXIT` (`mvn` first
+ * copies a fixture workspace). On Windows `tsc`, `ng`, `npm`, `mvn` and `liquibase` are `.cmd`
+ * shims: the native launcher runs them through its `cross-spawn` plan, under the no-Node guard.
  *
  * Usage: node benchmarks/native/run-parity.mjs <mana-launcher> [--scenarios=N] [--json]
  */
@@ -72,6 +72,10 @@ const fakes=["tsc","ng","psql","rg","npm","docker","make"];
 // Fake Maven (Unix): optionally copies MANA_FAKE_REPORTS (a fixture workspace) into its cwd first,
 // so the reports it leaves are fresh; a later step without copy sees them stale.
 if(!windows){fs.writeFileSync(path.join(tools,"mvn"),"#!/bin/sh\n[ -n \"$MANA_FAKE_REPORTS\" ] && cp -R \"$MANA_FAKE_REPORTS/.\" .\n[ -n \"$MANA_FAKE_OUT\" ] && cat \"$MANA_FAKE_OUT\"\n[ -n \"$MANA_FAKE_ERR\" ] && cat \"$MANA_FAKE_ERR\" >&2\nexit \"${MANA_FAKE_EXIT:-0}\"\n");fs.chmodSync(path.join(tools,"mvn"),0o755);}
+// Windows: the same fakes as `.cmd` shims for the tools `cross-spawn` resolves (tsc, ng, npm, mvn),
+// so the native shim plan (win_shim.rs) runs them through cmd.exe like TypeScript does.
+const winFake="@echo off\r\nif not \"%MANA_FAKE_REPORTS%\"==\"\" xcopy /e /i /q /y \"%MANA_FAKE_REPORTS%\" . >nul\r\nif not \"%MANA_FAKE_OUT%\"==\"\" type \"%MANA_FAKE_OUT%\"\r\nif not \"%MANA_FAKE_ERR%\"==\"\" type \"%MANA_FAKE_ERR%\" 1>&2\r\nexit /b %MANA_FAKE_EXIT%\r\n";
+if(windows)for(const name of ["tsc","ng","npm","mvn"])fs.writeFileSync(path.join(tools,name+".cmd"),winFake);
 const mavenFixtures=fs.readdirSync(path.join(repo,"benchmarks","fixtures")).filter(n=>n.startsWith("maven-")).map(n=>path.join(repo,"benchmarks","fixtures",n));
 if(!windows)for(const name of fakes){fs.writeFileSync(path.join(tools,name),"#!/bin/sh\n[ -n \"$MANA_FAKE_OUT\" ] && cat \"$MANA_FAKE_OUT\"\n[ -n \"$MANA_FAKE_ERR\" ] && cat \"$MANA_FAKE_ERR\" >&2\nexit \"${MANA_FAKE_EXIT:-0}\"\n");fs.chmodSync(path.join(tools,name),0o755);}
 // A small real Git repository, shared read-only by every scenario (fixed identities and dates).
@@ -115,11 +119,11 @@ function devFile(r,kind){
 }
 function devStep(r){
   const k=r();
-  if(k<0.55||windows){const argv=[["git","status"],["git","status","-z"],["git","status","--porcelain","-z"],["git","log"],["git","log","-n2"],["git","diff"],["git","branch"],["git","branch","-a"],["git","ls-tree","-r","--name-only","HEAD"],["git","stash","list"],["git","-C",gitRepo,"status"],["git","show","--stat","HEAD"]][Math.floor(r()*12)];
+  if(k<0.55||windows&&k<0.75){const argv=[["git","status"],["git","status","-z"],["git","status","--porcelain","-z"],["git","log"],["git","log","-n2"],["git","diff"],["git","branch"],["git","branch","-a"],["git","ls-tree","-r","--name-only","HEAD"],["git","stash","list"],["git","-C",gitRepo,"status"],["git","show","--stat","HEAD"]][Math.floor(r()*12)];
     if(r()<0.15&&!windows)return {argv:["ls","-1",path.join(gitRepo,"src","a")],native:true};
     if(r()<0.15&&!windows)return {argv:["find",path.join(gitRepo,"src"),"-name","*.ts","-print"],native:true};
     return {argv,native:true,cwd:gitRepo};}
-  const tool=fakes[Math.floor(r()*fakes.length)];
+  const tool=windows?["tsc","ng","npm"][Math.floor(r()*3)]:fakes[Math.floor(r()*fakes.length)];
   const kind=tool==="tsc"||tool==="ng"?"tsc":tool==="psql"?"psql":tool==="rg"?"rg":"lines";
   const argv=tool==="ng"?["ng","build"]:tool==="rg"?["rg","-n","x"]:tool==="psql"?["psql","-c","select"]:tool==="make"?["make"]:[tool,["install","ps","build"][Math.floor(r()*3)]];
   return {argv,native:true,env:{MANA_FAKE_OUT:devFile(r,kind),...(r()<0.3?{MANA_FAKE_ERR:devFile(r,"lines")}:{}),MANA_FAKE_EXIT:String([0,0,0,1,2][Math.floor(r()*5)])}};
@@ -133,13 +137,13 @@ function mavenStep(r){
 }
 function step(r){
   const k=r();
-  if(!windows&&k>=0.6&&k<0.68)return mavenStep(r);
+  if(k>=0.6&&k<0.68)return mavenStep(r);
   if(k>=0.68)return devStep(r);
   if(k<0.08)return {argv:["mana-missing-tool-"+Math.floor(r()*3)],native:true};
   if(k<0.12)return {argv:windows?["cmd",["/d","/c","echo rm -rf build"]].flat():["sh","-c","echo rm -rf build"],native:true};
   if(k<0.28){const f=liquibaseFixtures[Math.floor(r()*liquibaseFixtures.length)];
     const out=r()<0.7?path.join(f,"raw.stdout"):textFile(r,Math.floor(r()*60));
-    return {argv:["liquibase",out,r()<0.4?path.join(f,"raw.stderr"):"-",String([0,0,1][Math.floor(r()*3)])],native:!windows};}
+    return {argv:["liquibase",out,r()<0.4?path.join(f,"raw.stderr"):"-",String([0,0,1][Math.floor(r()*3)])],native:true};}
   const big=r()<0.3;const out=r()<0.9?textFile(r,big?600+Math.floor(r()*900):Math.floor(r()*40)):"";
   const err=r()<0.35?textFile(r,Math.floor(r()*20)):"";
   const [exe,args]=shell(out,err,[0,0,1,2,3][Math.floor(r()*5)]);

@@ -39,6 +39,7 @@ pub mod span_contract;
 pub mod span_dedup;
 pub mod stream;
 pub mod trace;
+pub mod win_shim;
 
 /// Exact ordinary-token count for the installed o200k_base policy.
 pub fn tokens(text: &str) -> usize {

@@ -13,9 +13,13 @@
 //! Maven runs natively too (`maven_run.rs`: batch mode, report inventory before the build, fresh
 //! report archive, TypeScript renderer).
 //!
+//! Windows development shims (`mvn`, `npm`, `npx`, `tsc`, `ng`, `gradle`, `liquibase`, with or
+//! without `.cmd`/`.bat`) are resolved and quoted as `cross-spawn` does (`win_shim.rs`).
+//!
 //! Still delegated to the TypeScript launcher, **before anything runs**: the opt-in
-//! `MANA_RENDERER=native` renderers (npm/ng/tsc/psql, and Maven with `MANA_MAVEN_RENDERER`), a declarative profile whose patterns do not
-//! compile natively, Windows development shims (`mvn`, `npm`, `npx`, `tsc`, `ng`, `gradle`, `liquibase` need `cross-spawn`),
+//! `MANA_RENDERER=native` renderers (npm/ng/tsc/psql, and Maven with `MANA_MAVEN_RENDERER`), a shim
+//! `cross-spawn` would not resolve, a shim script with a shebang, a line break in a shim argument, a declarative profile whose patterns do not
+//! compile natively,
 //! `--memory`, `--observe`, `MANA_STORAGE=memory`, `MANA_PROFILE_FILE`, and any failure before the
 //! child starts (the TypeScript launcher then reports it in its own words).
 //!
@@ -34,7 +38,7 @@ use crate::js_json::{self, JsValue};
 use crate::retention::{self, RetentionPolicy};
 use crate::security::{self, SecurityClass};
 use crate::session::{self, SessionEnv};
-use crate::{dev_tools, file_lock, generic, lifecycle, maven_run, runtime, stream};
+use crate::{dev_tools, file_lock, generic, lifecycle, maven_run, runtime, stream, win_shim};
 use regex::Regex;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -219,6 +223,61 @@ fn prune_if_due(home: &Path, interval_ms: f64) -> io::Result<()> {
             )
         },
     )
+}
+
+/// `launcher(command, "cli")` of `runner.ts`: the plain argv, or the `cross-spawn` plan computed
+/// by [`win_shim::parse`] for a Windows development shim (`cmd.exe` with verbatim arguments).
+fn launcher(command: &ParsedCommand, plan: Option<&win_shim::Plan>) -> Command {
+    match plan {
+        Some(p) if p.verbatim => {
+            let mut launch = Command::new(&p.command);
+            raw_args(&mut launch, &p.args);
+            launch
+        }
+        _ => {
+            let mut launch = Command::new(&command.executable);
+            launch.args(&command.args);
+            launch
+        }
+    }
+}
+
+/// `windowsVerbatimArguments`: each argument is appended as is, separated by one space.
+#[cfg(windows)]
+fn raw_args(launch: &mut Command, args: &[String]) {
+    use std::os::windows::process::CommandExt;
+    for a in args {
+        launch.raw_arg(a);
+    }
+}
+#[cfg(not(windows))]
+fn raw_args(launch: &mut Command, args: &[String]) {
+    launch.args(args);
+}
+
+/// The `cross-spawn` plan for a Windows shim, `Err(())` when the native path must delegate,
+/// `Ok(None)` when no shim is involved (any platform other than Windows, or another executable).
+fn shim_plan(command: &ParsedCommand) -> Result<Option<win_shim::Plan>, ()> {
+    if !cfg!(windows) || !win_shim::is_shim(&command.executable) {
+        return Ok(None);
+    }
+    let vars: Vec<(String, String)> = std::env::vars_os()
+        .map(|(k, v)| {
+            (
+                k.to_string_lossy().into_owned(),
+                v.to_string_lossy().into_owned(),
+            )
+        })
+        .collect();
+    win_shim::parse(
+        &command.executable,
+        &command.args,
+        &command.cwd,
+        &win_shim::ShimEnv::from_vars(&vars),
+        &win_shim::RealFiles,
+    )
+    .map(Some)
+    .ok_or(())
 }
 
 /// `normalizeEnvironment`: `LC_ALL=C`, `NO_COLOR=1`, `TERM=dumb` when absent. Returns what was applied.
@@ -409,6 +468,7 @@ pub fn run_command(
     command: &ParsedCommand,
     session: &str,
     home: &str,
+    plan: Option<&win_shim::Plan>,
 ) -> Result<Execution, RunError> {
     let started_clock = Instant::now();
     let (id, paths) = allocate(home, session).map_err(RunError::BeforeSpawn)?;
@@ -417,9 +477,8 @@ pub fn run_command(
     let out_file = create_private(&paths.stdout).map_err(RunError::BeforeSpawn)?;
     let err_file = create_private(&paths.stderr).map_err(RunError::BeforeSpawn)?;
     let deadline = lifecycle::deadline().map_err(RunError::BeforeSpawn)?;
-    let mut launch = Command::new(&command.executable);
+    let mut launch = launcher(command, plan);
     launch
-        .args(&command.args)
         .current_dir(&command.cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -528,12 +587,13 @@ pub fn run_passthrough(
     command: &ParsedCommand,
     session: &str,
     home: &str,
+    plan: Option<&win_shim::Plan>,
 ) -> Result<Execution, RunError> {
     let started_clock = Instant::now();
     let (id, paths) = allocate(home, session).map_err(RunError::BeforeSpawn)?;
     let started_at = runtime::iso(runtime::now_ms());
-    let mut launch = Command::new(&command.executable);
-    launch.args(&command.args).current_dir(&command.cwd);
+    let mut launch = launcher(command, plan);
+    launch.current_dir(&command.cwd);
     let normalized = normalize_environment(&mut launch);
     // A failed spawn rejects in TypeScript before any file is written: nothing ran.
     let mut child = launch.spawn().map_err(RunError::BeforeSpawn)?;
@@ -933,23 +993,6 @@ pub enum CliOutcome {
     Delegate,
 }
 
-/// Windows development shims that `cross-spawn` resolves for CLI execution.
-fn windows_shim(executable: &str) -> bool {
-    let base = executable
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let stem = base
-        .strip_suffix(".cmd")
-        .or_else(|| base.strip_suffix(".bat"))
-        .unwrap_or(&base);
-    matches!(
-        stem,
-        "mvn" | "mvnw" | "mvnd" | "npm" | "npx" | "tsc" | "ng" | "gradle" | "gradlew" | "liquibase"
-    )
-}
-
 fn emit_streams(execution: &Execution) -> io::Result<()> {
     io::stdout().write_all(&fs::read(&execution.paths.stdout)?)?;
     io::stderr().write_all(&fs::read(&execution.paths.stderr)?)?;
@@ -964,7 +1007,6 @@ fn exit_of(code: Option<i64>) -> i32 {
 pub fn run_cli(command: ParsedCommand) -> CliOutcome {
     if std::env::var_os("MANA_PROFILE_FILE").is_some()
         || std::env::var("MANA_STORAGE").as_deref() == Ok("memory")
-        || (cfg!(windows) && windows_shim(&command.executable))
     {
         return CliOutcome::Delegate;
     }
@@ -998,7 +1040,10 @@ pub fn run_cli(command: ParsedCommand) -> CliOutcome {
         eprintln!("[MANA WARNING] destructive command: CLI execution is explicit and remains the user's responsibility.");
     }
     if passthrough {
-        return match run_passthrough(&command, &session, &home) {
+        let Ok(plan) = shim_plan(&command) else {
+            return CliOutcome::Delegate;
+        };
+        return match run_passthrough(&command, &session, &home, plan.as_ref()) {
             Ok(execution) => {
                 eprintln!("[MANA passthrough] interactive/streaming command was not reduced.");
                 CliOutcome::Exit(exit_of(execution.exit_code))
@@ -1021,7 +1066,10 @@ pub fn run_cli(command: ParsedCommand) -> CliOutcome {
         command.clone()
     };
     let before = maven.then(|| maven_run::report_files(Path::new(&command.cwd)));
-    let execution = match run_command(&prepared, &session, &home) {
+    let Ok(plan) = shim_plan(&prepared) else {
+        return CliOutcome::Delegate;
+    };
+    let execution = match run_command(&prepared, &session, &home, plan.as_ref()) {
         Ok(e) => e,
         Err(RunError::BeforeSpawn(_)) => return CliOutcome::Delegate,
         Err(RunError::Unpublished(execution, _)) => {
