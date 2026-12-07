@@ -10,6 +10,8 @@ import {fileURLToPath} from "node:url";
 const probe=path.resolve(process.argv[2]??"");
 assert.ok(fs.statSync(probe).isFile());
 const cli=fileURLToPath(new URL("../../dist/cli/index.js",import.meta.url));
+const legacyBin=process.argv[3] && process.argv[3]!=="--json" ? path.resolve(process.argv[3]) : null;
+if(legacyBin) assert.ok(fs.statSync(legacyBin).isFile());
 const root=fs.mkdtempSync(path.join(process.env.MANA_VALIDATION_DIR??os.tmpdir(),"mana-v2-copy-"));
 const project=path.join(root,"project");
 const original=path.join(root,"v1-original");
@@ -26,7 +28,7 @@ function native(op,expected=0){
   return expected===0?JSON.parse(result.stdout):null;
 }
 function legacy(args,home){
-  return invoke(process.execPath,[cli,...args],home);
+  return legacyBin ? invoke(legacyBin,args,home) : invoke(process.execPath,[cli,...args],home);
 }
 const handshake=(result)=>{
   if(result.status!==0)return false;
@@ -67,4 +69,5 @@ assert.equal(restored.status,0,restored.stderr);
 assert.ok(restored.stdout.includes("Synthetic V1 source for rollback"));
 console.log(JSON.stringify({format:"mana.storage-v2-copy-contract.v1",platform:process.platform,
   version:2,lock:"os",legacyAdmission:"refused",directLegacyV2Mutation:false,
+  legacySource:legacyBin?"packaged-launcher":"typescript-oracle",legacySha256:legacyBin?digest(fs.readFileSync(legacyBin)):null,
   stageKeptV1:true,committedV2:true,rollbackRestoredV1:true,postRollbackWriteRefused:true,status:"PASS"}));
