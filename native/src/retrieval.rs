@@ -169,9 +169,9 @@ impl Store {
     /// `resolveResultId`: exact ID, unique prefix (case-insensitive) or `last`.
     pub fn resolve(&self, requested: &str) -> Fallible<String> {
         let dir = self.session_dir().join("results");
-        let ids: Vec<String> = fs::read_dir(&dir)
+        let ids: Vec<String> = crate::runtime::node_readdir(&dir)
             .map(|list| {
-                list.filter_map(Result::ok)
+                list.into_iter()
                     .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
                     .map(|e| e.file_name().to_string_lossy().into_owned())
                     .collect()

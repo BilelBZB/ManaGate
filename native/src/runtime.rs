@@ -169,3 +169,16 @@ mod tests {
         assert_eq!(resolve(Path::new("/..")), PathBuf::from("/"));
     }
 }
+
+/// `fs.readdir(dir, {withFileTypes: true})` order: libuv sorts the names byte-wise (`strcmp`) on
+/// Unix; on Windows it keeps the directory's own enumeration order, as `read_dir` does.
+pub fn node_readdir(dir: &Path) -> std::io::Result<Vec<std::fs::DirEntry>> {
+    let mut entries: Vec<std::fs::DirEntry> =
+        std::fs::read_dir(dir)?.collect::<std::io::Result<_>>()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        entries.sort_by(|a, b| a.file_name().as_bytes().cmp(b.file_name().as_bytes()));
+    }
+    Ok(entries)
+}

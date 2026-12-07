@@ -38,6 +38,7 @@ pub mod session_state;
 pub mod signals;
 pub mod span_contract;
 pub mod span_dedup;
+pub mod stats;
 pub mod stream;
 pub mod trace;
 pub mod win_shim;

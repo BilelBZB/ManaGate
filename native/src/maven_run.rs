@@ -119,8 +119,8 @@ pub fn report_files(root: &Path) -> Scan {
     let mut scan = Scan::default();
     let mut overflow = false;
     fn entries(dir: &Path, scan: &mut Scan) -> Vec<fs::DirEntry> {
-        match fs::read_dir(dir) {
-            Ok(list) => list.filter_map(Result::ok).collect(),
+        match crate::runtime::node_readdir(dir) {
+            Ok(list) => list,
             Err(e) => {
                 if e.kind() != io::ErrorKind::NotFound {
                     scan.unreadable += 1;

@@ -178,6 +178,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
+    // Session metrics and state: `stats`, `gain`, `session`, `state`, `state goal`.
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::stats::run_cli(args) {
+            trace::path("stats-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
     // Evidence retrieval: `recall`, `result show|page|grep|around|report|diagnostics`, `debug raw`.
     if let Some([op, ..]) = text.as_deref() {
         if matches!(op.as_str(), "recall" | "result" | "debug") {

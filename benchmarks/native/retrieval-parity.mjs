@@ -1,6 +1,8 @@
 /**
- * Contract: native evidence retrieval (native/src/retrieval.rs) against the TypeScript CLI for
- * `mana recall …`, `mana result show|page|grep|around|report|diagnostics …` and `mana debug raw …`.
+ * Contract: native evidence retrieval (native/src/retrieval.rs) and session metrics/state
+ * (native/src/stats.rs) against the TypeScript CLI for `mana recall …`, `mana result
+ * show|page|grep|around|report|diagnostics …`, `mana debug raw …`, `mana stats`, `mana gain
+ * [--history]`, `mana session`, `mana state` and `mana state goal <text|--clear>`.
  *
  * A store is built once with `mana run` (generated outputs: diagnostics, long, CRLF, invalid UTF-8,
  * multibyte characters on page boundaries, stderr, a > 512 KiB stream, Maven reports through a fake
@@ -86,7 +88,7 @@ const word=()=>pick(["error","same","é","Caused","€","x","TS2304","nothing-he
 const num=(...v)=>String(pick(v));
 const commands=[];
 for(let i=0;i<total;i++){
-  const k=Math.floor(r()*17);
+  const k=Math.floor(r()*24);
   const c=[
     ()=>["recall",ref()],
     ()=>["recall",ref(),pick(["stdout","stderr"]),num(0,1,2,3,100,8191,99999999,-1,"abc"),num(4,8192,100,3,65536,65537,7)],
@@ -105,6 +107,13 @@ for(let i=0;i<total;i++){
     ()=>["debug","raw",ref(),num(1,3,50)],
     ()=>["result","show",ref(),"1-2","extra"],
     ()=>["recall",ref(),"--lines","stdout","1"],
+    ()=>["stats"],
+    ()=>["gain"],
+    ()=>["gain","--history"],
+    ()=>["session"],
+    ()=>["state"],
+    ()=>["state","goal",...pick([["fix","the","build"],["--clear"],["  "],["token sk-abcdefghijklmnopqrstuvwxyz123456"],["fix the build"]])],
+    ()=>["gain","--bogus"],
   ][k]();
   commands.push(c);
 }
@@ -121,9 +130,9 @@ for(const [i,c] of commands.entries()){
   };
   const a=run("ts"),b=run("native");
   const traced=b.stderr.toString().split("\n");
-  const handled=traced.some(l=>l.includes('"path":"retrieval-native"'));
+  const handled=traced.some(l=>/"path":"(?:retrieval|stats)-native"/.test(l));
   if(handled)native++;
-  const key=c[0]==="recall"?"recall "+(c[2]?.startsWith("--")?c[2]:c[2]?"page":"default"):c[0]+" "+c[1];
+  const key=["stats","gain","session","state"].includes(c[0])?c.slice(0,2).join(" "):c[0]==="recall"?"recall "+(c[2]?.startsWith("--")?c[2]:c[2]?"page":"default"):c[0]+" "+c[1];
   byCommand[key]=(byCommand[key]??0)+(handled?1:0);
   const bErr=traced.filter(l=>!l.startsWith('{"manaNativeTrace"')).join("\n");
   const want={status:a.status,stdout:a.stdout.toString(),stderr:a.stderr.toString().replace(/\n    at .*/g,"")};
