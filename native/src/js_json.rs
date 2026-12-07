@@ -323,6 +323,26 @@ impl Parser<'_> {
     }
 }
 
+/// JavaScript `String.prototype.trim` (ECMAScript whitespace and line terminators, BOM included).
+pub fn js_trim(s: &str) -> &str {
+    s.trim_matches(|c: char| {
+        matches!(
+            c,
+            '\u{9}'..='\u{d}'
+                | ' '
+                | '\u{a0}'
+                | '\u{1680}'
+                | '\u{2000}'..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+        )
+    })
+}
+
 /// ECMAScript `Number::toString(10)`.
 pub fn number_to_string(value: f64) -> String {
     if value.is_nan() {

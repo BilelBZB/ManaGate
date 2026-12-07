@@ -40,12 +40,12 @@ Statut de chaque module : « TS » (non porté), « en cours », « porté » (c
 | Module | Fichiers | Lignes TS | Dépendances npm à remplacer | Lot | Statut |
 |---|---:|---:|---|---|---|
 | `src/core/environment` | 1 | 26 | — | L1 | TS |
-| `src/core/locking` | 1 | 100 | — | L1 | TS |
+| `src/core/locking` | 1 | 100 | — | L1 | porté (`file_lock.rs`) |
 | `src/core/metrics` | 7 | 507 | gpt-tokenizer/encodingParams/constants, zod | L1 | TS |
 | `src/core/redaction` | 3 | 365 | — | L1 | TS |
 | `src/core/result` | 1 | 27 | — | L1 | TS |
 | `src/core/security` | 1 | 115 | — | L1 | TS |
-| `src/core/state` | 6 | 590 | — | L1 | TS |
+| `src/core/state` | 6 | 590 | — | L1 | en cours (`session_state.rs` : lecture/écriture, countHook, setGoal, recordResult, forgetPresentations, markNotPresented, renderHeader) |
 | `src/core/storage` | 4 | 391 | — | L1 | TS |
 | `src/domain` | 1 | 83 | — | L1 | TS |
 | `src/core/coverage` | 2 | 136 | — | L2 | TS |
@@ -75,4 +75,5 @@ A : outils natifs sans Mana Gate. B : Mana Gate hybride (`mana-hybrid-reference`
 
 ## Journal
 
+- 2026-12-07 : L1 — `file_lock.rs` (verrou interopérable, contrat mixte TS/Rust), `js_json.rs` (JSON fidèle à JavaScript : nombres, égalités décimales, ordre des clés ; 22 031 documents, 0 écart), `session_state.rs` (2 400 opérations comparées, 0 écart) ; le hook Claude passe par le registre générique : 27 cas natifs sur 36 au lieu de 12, plus de délégation pour les décimaux ni le premier événement d'une session. Branche `claude/r6-l1-socle`.
 - 2026-12-07 : L0 ouvert (tag, matrice). L3 commencé : `native/src/span_dedup.rs` et le contrat `span-dedup-parity` (2 005 cas, 0 écart sous Linux), branche `claude/r2c-span-dedup` en attente de qualification Windows.
