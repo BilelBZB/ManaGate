@@ -29,6 +29,23 @@ Le profil `tokenizers` est vert sur 13 entrées communes. Les p50 froid / chaud 
 
 Le binaire seul a reproduit la sortie d'aide et le code 2 sur les trois formes sans interface interactive, avec Node absent de son PATH. Ce contrôle couvre l'aide et l'indexation sur la fixture AST. Une preuve pour l'installation entière reste à produire.
 
+## Compléments de qualification
+
+### BOM et comptage
+
+Le corpus standard `tokenizers` de 13 entrées ne contenait pas de BOM. Le contrat `bom-tokenizer-contract.mjs` ajoute 14 variantes de U+FEFF et U+0085, dont des fichiers commençant par les octets `ef bb bf`. Face à `gpt-tokenizer`, les encodeurs bruts prebuilt et tiktoken divergeaient chacun sur 11 cas. Le BOM isolé vaut 2 tokens côté TypeScript et 1 pour les deux encodeurs bruts. Le correctif borne le comptage compatible de `doctor --context` et ramène ses écarts à 0/14 sans Node sur le PATH. Les deux encodeurs bruts conservent leurs résultats. Les chemins BOM des autres commandes restent à examiner.
+
+### Graph sur des projets
+
+Le banc `graph-corpora-parity.mjs` compare le graphe assemblé complet et les sorties de `search`, `map`, `select` et `impact`. Il conserve les codes de retour et les empreintes des sorties. Les trois sources sont les fixtures Java Stock et Graph, Angular RealWorld à `a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c`, et l'export source de Mana Gate à `d0f22f8ee40767aeca27905367391ecfecaef6dd`. Angular est utilisé localement comme source MIT, sans installation ni exécution. Le SHA-256 du fichier de licence récupéré est `74d59f56fbea5a0789f418f13cd752accad646ebf206cb261dff98bb44820609`. [Dépôt Angular RealWorld à la révision mesurée](https://github.com/realworld-apps/angular-realworld-example-app/tree/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c)
+
+Tree-sitter a échoué sur une déclaration TypeScript à import de type. Oxc 0.159.0 prend en charge ce cas dans le même index expérimental, après validation syntaxique. Les quatre crates directes Oxc sont sous licence MIT, verrouillées avec leurs checksums dans `native/Cargo.lock`. Elles exigent Rust 1.98 pour la compilation. Le chemin froid est maintenant praticable sur Mana Gate. La voie expérimentale choisit le périmètre historique par défaut. `MANA_EXPERIMENTAL_GRAPH_JS=1` étend ce périmètre aux sources JavaScript lorsque l'indexation AST expérimentale est activée.
+
+### Stockage V2
+
+Le protocole et le reçu sont décrits dans [Stockage V2 sur copie](STOCKAGE_V2_PROTOCOLE.md). L'activation par défaut et la migration du magasin réel restent exclues de ce jalon.
+
+
 ## Travail restant et retour arrière
 
 - Graph. Étendre le corpus Java et TypeScript, les surcharges, scopes, routes et références. La résolution typée de `graph impact` appelle encore la référence TypeScript. Les résultats du petit corpus AST et les 819 cas du cœur couvrent deux niveaux distincts.

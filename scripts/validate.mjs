@@ -99,6 +99,8 @@ try {
     parity(){suite("filter-token-redaction","parity");suite("developer-reducers","reducer-contract");},
     maven(){compileTests();node("maven-liquibase",[path.join(testDir,"benchmarks/native/maven-parity.js"),lab],"maven-liquibase.json");},
     processes(){suite("child-lifecycle","lifecycle-contract");node("pipeline-streams",["benchmarks/native/pipeline-contract.mjs",bin,"--check-only"],"pipeline-streams.json");
+      run("l8-storage-v2-probe","cargo",["build",...nativeArgs,"--example","l8_storage_v2_probe"]);
+      node("l8-storage-v2-copy-contract",["benchmarks/native/l8-storage-v2-copy-contract.mjs",path.join(path.dirname(bin),"examples","l8_storage_v2_probe"+suffix),"--json"],"l8-storage-v2-copy-contract.json");
       node("profile-native-contract",["benchmarks/native/profile-native-contract.mjs",bin,"--json"],"profile-native-contract.json");
       node("cli-usage-parity",["benchmarks/native/cli-usage-parity.mjs",bin,"--json"],"cli-usage-parity.json");
       node("doctor-native-contract",["benchmarks/native/doctor-native-contract.mjs",bin,"--json"],"doctor-native-contract.json");
@@ -127,7 +129,7 @@ try {
       node("mission-engines",["benchmarks/mission-engines.mjs"],"mission-engines.json");
       node("headroom",["benchmarks/headroom-parity.mjs"],"headroom.json");
     },
-    tokenizers(){diskBudget();const other=nativeArgs.with(-1,"tiktoken");run("alternate-build","cargo",["build",...other]);const alternate=path.join(work,"tiktoken"+suffix);fs.copyFileSync(lab,alternate);run("prebuilt-build","cargo",["build",...nativeArgs]);node("tokenizer-comparison",["benchmarks/native/compare.mjs",alternate,lab],"tokenizer-comparison.json");},
+    tokenizers(){diskBudget();const other=nativeArgs.with(-1,"tiktoken");run("alternate-build","cargo",["build",...other]);const alternate=path.join(work,"tiktoken"+suffix);fs.copyFileSync(lab,alternate);run("prebuilt-build","cargo",["build",...nativeArgs]);node("tokenizer-comparison",["benchmarks/native/compare.mjs",alternate,lab],"tokenizer-comparison.json");node("bom-tokenizer-contract",["benchmarks/native/bom-tokenizer-contract.mjs",lab,alternate,bin],"bom-tokenizer-contract.json");},
     package(){
       diskBudget();
       run("packlist","npm",["pack","--offline","--ignore-scripts","--dry-run","--json","--cache",path.join(root,".tmp-dist","npm-pack-cache")],"packlist.json");
