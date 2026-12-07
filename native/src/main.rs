@@ -205,6 +205,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(code);
         }
     }
+    // `mana benchmark [transcript] <file>`: offline measurements, no session resolved.
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::metrics_cli::run_cli(args) {
+            trace::path("benchmark-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
     // `mana codec decode <file>`: no session is resolved for it.
     if let Some([op, decode, file, ..]) = text.as_deref() {
         if op == "codec" && decode == "decode" && !file.is_empty() {

@@ -23,6 +23,7 @@ pub mod liquibase;
 pub mod maven;
 pub mod maven_run;
 pub mod mcp;
+pub mod metrics_cli;
 pub mod novelty;
 pub mod observe_cli;
 mod octet;
