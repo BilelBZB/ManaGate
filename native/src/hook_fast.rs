@@ -6,7 +6,11 @@
 //!
 //! This module reproduces exactly those outcomes (`short-output`, `unsupported-shape`,
 //! `nonempty-stderr` for a plain command line) plus the "other workspace" outcome that writes
-//! nothing, and delegates everything else to the TypeScript hook with the same stdin bytes.
+//! nothing, and, since R6 L4, the replacement branch for a long clean stdout of a plain command
+//! (`unregistered-command`, `no-token-benefit`, `simulated`, `replaced`: observation, reduction and
+//! delivery through `observe_cli::observe_capture`; contract `hook-replace-parity.mjs`). It
+//! delegates everything else (pipelines, PreCompact, SessionStart, UserPromptSubmit, other
+//! clients) to the TypeScript hook with the same stdin bytes.
 //! The rule is asymmetric on purpose: the native path acts only when it can prove the result is
 //! byte-for-byte what `src/core/context/native-hook.ts` would produce; any doubt means delegation,
 //! which is always correct and only slower.
@@ -31,7 +35,7 @@ const SHORT_OUTPUT_UTF16: usize = 2048;
 /// What the native layer decided for one hook invocation.
 pub enum Outcome {
     /// Answer already decided: print it (with the trailing newline of `console.log`) and exit 0.
-    Answer(&'static str),
+    Answer(String),
     /// Let the TypeScript hook run on the exact same input bytes.
     Delegate(Vec<u8>),
 }
@@ -46,7 +50,7 @@ pub fn handle(args: &[String]) -> Option<Outcome> {
         [op, client, flag] if op == "hook" && client == "claude" && flag == "--observe" => true,
         _ => return None,
     };
-    let _ = observe; // Every outcome handled here is counted identically in both modes.
+    // `--observe`: a long clean output is simulated (`recordSimulation`) instead of delivered.
     let mut input = Vec::new();
     // Read at most MAX_INPUT + 1 bytes: enough to know the TypeScript reader would give up.
     if io::stdin()
@@ -58,16 +62,16 @@ pub fn handle(args: &[String]) -> Option<Outcome> {
     }
     crate::trace::mark("stdin");
     if input.len() > MAX_INPUT {
-        return Some(Outcome::Answer("{}"));
+        return Some(Outcome::Answer("{}".to_owned()));
     }
-    Some(match decide(&input) {
+    Some(match decide(&input, observe) {
         Some(answer) => Outcome::Answer(answer),
         None => Outcome::Delegate(input),
     })
 }
 
 /// Pure decision plus the single ledger write. `None` means "delegate".
-fn decide(input: &[u8]) -> Option<&'static str> {
+fn decide(input: &[u8], observe: bool) -> Option<String> {
     for key in ["MANA_PROFILE_FILE", "MANA_MISSION_ID", "MANA_SESSION_ID"] {
         // The TypeScript side tests these for truthiness; any non-empty value changes its path.
         if std::env::var_os(key).is_some_and(|v| !v.is_empty()) {
@@ -104,31 +108,200 @@ fn decide(input: &[u8]) -> Option<&'static str> {
     let root_real = fs::canonicalize(&root).ok()?;
     match fs::canonicalize(cwd) {
         Ok(real) if real == root_real => {}
-        _ => return Some("{}"),
+        _ => return Some("{}".to_owned()),
     }
     crate::trace::mark("workspace");
     let session = hook_session(&root, session_id)?;
+    let home = crate::project::home()?;
     let reason = match shapes(event) {
         // zod `shell` (strict) or `command` rejected the payload: TypeScript only counts it.
         None => "claude.unsupported-shape",
         Some((stdout, stderr, command)) => {
+            let simple = !command.is_empty() && command.chars().all(simple_command_char);
             if utf16_len(stdout) < SHORT_OUTPUT_UTF16 {
                 "claude.short-output"
-            } else if !command.is_empty()
-                && command.chars().all(simple_command_char)
-                && !stderr.is_empty()
-            {
+            } else if simple && !stderr.is_empty() {
                 // A plain command line skips pipeline classification; non-empty stderr is refused
-                // before any reducer runs. Pipelines and clean long outputs need TypeScript.
+                // before any reducer runs.
                 "claude.nonempty-stderr"
+            } else if simple {
+                // A long clean output of a plain command: observe, reduce, maybe replace.
+                return replace(
+                    event, &root, &home, &session, session_id, stdout, command, observe,
+                );
             } else {
+                // Pipelines (`classifyPipeline`) stay on the TypeScript hook.
                 return None;
             }
         }
     };
-    let home = crate::project::home()?;
     count_hook(&home, &session, reason).ok()?;
-    Some("{}")
+    Some("{}".to_owned())
+}
+
+/// The replacement branch of `nativeHook` for a plain command with a long, clean stdout.
+#[allow(clippy::too_many_arguments)]
+fn replace(
+    event: &serde_json::Map<String, Value>,
+    root: &Path,
+    home: &Path,
+    session: &str,
+    session_id: &str,
+    stdout: &str,
+    command: &str,
+    observe: bool,
+) -> Option<String> {
+    let keep = |reason: &str| -> Option<String> {
+        count_hook(home, session, &format!("claude.{reason}")).ok()?;
+        Some("{}".to_owned())
+    };
+    // `command.trim().split(/\s+/)`: the plain character set has no whitespace but the space.
+    let words: Vec<&str> = command
+        .trim_matches(' ')
+        .split(' ')
+        .filter(|w| !w.is_empty())
+        .collect();
+    let (executable, args) = match words.split_first() {
+        Some((e, a)) => (
+            e.to_string(),
+            a.iter().map(|x| x.to_string()).collect::<Vec<_>>(),
+        ),
+        None => (String::new(), Vec::new()),
+    };
+    let filters = std::env::var("MANA_FILTERS").ok();
+    if executable.is_empty()
+        || mana_core::exec_route::command_route(
+            &executable,
+            &args,
+            cfg!(windows),
+            filters.as_deref(),
+        )
+        .mode
+            == mana_core::exec_route::Mode::Native
+    {
+        return keep("unregistered-command");
+    }
+    // `observe` would reject these with a zod error: let TypeScript raise it. A ledger the native
+    // writer would refuse also goes to TypeScript now, before any evidence is written.
+    if utf16_len(&executable) > 1024
+        || args.len() > 256
+        || !mana_core::session_state::Ledger::new(home, session).can_count_hook("claude.replaced")
+    {
+        return None;
+    }
+    let response = event.get("tool_response")?.as_object()?;
+    let exit_code = match response.get("exitCode") {
+        None => None,
+        Some(v) => Some(v.as_f64()? as i64),
+    };
+    let duration = event
+        .get("duration_ms")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let ended = mana_core::runtime::now_ms();
+    let capture = mana_core::observe_cli::Capture {
+        executable,
+        args,
+        stdout: stdout.to_owned(),
+        stderr: String::new(),
+        exit_code,
+        timed_out: false,
+        started_at: mana_core::runtime::iso(ended - duration),
+        finished_at: mana_core::runtime::iso(ended),
+        duration_ms: duration,
+        signal: None,
+    };
+    let cwd = root.to_str()?;
+    let observation = match mana_core::observe_cli::observe_capture(
+        &capture,
+        cwd,
+        session,
+        home,
+        Some(session_id),
+        observe,
+    )? {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            std::process::exit(1);
+        }
+    };
+    if observe {
+        return keep("simulated");
+    }
+    let original = mana_core::tokens(stdout) as f64;
+    let returned = match observation.get("returnedTokenEstimate") {
+        Some(mana_core::js_json::JsValue::Number(n)) => *n,
+        _ => f64::NAN,
+    };
+    let id = match observation.get("resultId") {
+        Some(mana_core::js_json::JsValue::String(s)) => s.clone(),
+        _ => return None,
+    };
+    if returned >= original {
+        let ledger = mana_core::session_state::Ledger::new(home, session);
+        ledger
+            .mark_not_presented(&id, mana_core::runtime::now_ms())
+            .ok()?;
+        let paths = mana_core::execute::result_paths(&home.to_string_lossy(), session, &id);
+        let reduced = Path::new(&paths.directory).join("reduced.json");
+        if let Ok(bytes) = fs::read(&reduced) {
+            let mut canonical = mana_core::js_json::parse(&String::from_utf8_lossy(&bytes)).ok()?;
+            if let Some(delivery) = canonical
+                .get("delivery")
+                .filter(|d| !matches!(d, mana_core::js_json::JsValue::Null))
+            {
+                let mut delivery = delivery.clone();
+                delivery.set("tokens", mana_core::js_json::JsValue::Number(original));
+                delivery.set("headerTokens", mana_core::js_json::JsValue::Number(0.0));
+                canonical.set("delivery", delivery);
+                mana_core::execute::write_json(&reduced.to_string_lossy(), &canonical).ok()?;
+            }
+        }
+        return keep("no-token-benefit");
+    }
+    count_hook(home, session, "claude.replaced").ok()?;
+    // `{...response.data, stdout: observation.text}`: zod's shape order, present members only.
+    let text = match observation.get("text") {
+        Some(mana_core::js_json::JsValue::String(t)) => t.clone(),
+        _ => String::new(),
+    };
+    use mana_core::js_json::JsValue;
+    let leaf = |v: &Value| match v {
+        Value::Bool(b) => JsValue::Bool(*b),
+        Value::Number(n) => JsValue::Number(n.as_f64().unwrap_or(f64::NAN)),
+        Value::String(s) => JsValue::String(s.clone()),
+        _ => JsValue::Null,
+    };
+    let mut updated = Vec::new();
+    for key in [
+        "stdout",
+        "stderr",
+        "isImage",
+        "noOutputExpected",
+        "interrupted",
+        "exitCode",
+    ] {
+        if let Some(v) = response.get(key) {
+            let value = if key == "stdout" {
+                JsValue::String(text.clone())
+            } else {
+                leaf(v)
+            };
+            updated.push((key.to_owned(), value));
+        }
+    }
+    let answer = JsValue::Object(vec![(
+        "hookSpecificOutput".into(),
+        JsValue::Object(vec![
+            (
+                "hookEventName".into(),
+                JsValue::String("PostToolUse".into()),
+            ),
+            ("updatedToolOutput".into(), JsValue::Object(updated)),
+        ]),
+    )]);
+    Some(mana_core::js_json::stringify(&answer, ""))
 }
 
 /// `shell.safeParse(tool_response)` and `command.safeParse(tool_input)` both succeeding.

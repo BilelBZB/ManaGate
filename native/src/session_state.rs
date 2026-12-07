@@ -227,6 +227,11 @@ impl Ledger {
     /// module would refuse anyway: a refusal never creates or removes `.state.lock`. The ledger
     /// is read again under the lock; only a concurrent rewrite between both reads can still lead
     /// to lock, release, error, the same sequence TypeScript performs on a failed update.
+    /// Whether `count_hook_checked(reason)` would accept this ledger now (no write).
+    pub fn can_count_hook(&self, reason: &str) -> bool {
+        self.read().and_then(|s| counted(&s, reason)).is_ok()
+    }
+
     pub fn count_hook_checked(&self, reason: &str) -> io::Result<()> {
         counted(&self.read()?, reason)?;
         self.count_hook(reason)

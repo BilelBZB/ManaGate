@@ -331,6 +331,8 @@ pub struct Execution {
     pub timed_out: bool,
     /// `captureOrigin: "client"` for an observation reported by an approved client shell.
     pub client: bool,
+    /// `consumerId`: the client conversation that reported a hook observation.
+    pub consumer_id: Option<String>,
 }
 
 impl Execution {
@@ -339,35 +341,46 @@ impl Execution {
     pub fn to_js(&self) -> JsValue {
         let s = |v: &str| JsValue::String(v.to_owned());
         if self.client {
-            return JsValue::Object(vec![
-                ("executable".into(), s(&self.executable)),
-                (
-                    "args".into(),
-                    JsValue::Array(self.args.iter().map(|a| s(a)).collect()),
-                ),
-                ("cwd".into(), s(&self.cwd)),
-                ("id".into(), s(&self.id)),
-                ("sessionId".into(), s(&self.session)),
-                ("captureOrigin".into(), s("client")),
-                ("source".into(), s(self.source)),
-                (
-                    "signal".into(),
-                    self.signal.as_deref().map_or(JsValue::Null, s),
-                ),
-                (
-                    "exitCode".into(),
-                    self.exit_code
-                        .map_or(JsValue::Null, |c| JsValue::Number(c as f64)),
-                ),
-                ("timedOut".into(), JsValue::Bool(self.timed_out)),
-                ("startedAt".into(), s(&self.started_at)),
-                ("finishedAt".into(), s(&self.finished_at)),
-                ("durationMs".into(), JsValue::Number(self.duration_ms)),
-                ("stdoutPath".into(), s(&self.paths.stdout)),
-                ("stderrPath".into(), s(&self.paths.stderr)),
-                ("normalizedEnvironment".into(), JsValue::Object(Vec::new())),
-                ("securityClass".into(), s(self.security.as_str())),
-            ]);
+            return JsValue::Object(
+                vec![
+                    ("executable".into(), s(&self.executable)),
+                    (
+                        "args".into(),
+                        JsValue::Array(self.args.iter().map(|a| s(a)).collect()),
+                    ),
+                    ("cwd".into(), s(&self.cwd)),
+                    ("id".into(), s(&self.id)),
+                    ("sessionId".into(), s(&self.session)),
+                ]
+                .into_iter()
+                .chain(
+                    self.consumer_id
+                        .as_deref()
+                        .map(|c| ("consumerId".to_owned(), s(c))),
+                )
+                .chain([
+                    ("captureOrigin".into(), s("client")),
+                    ("source".into(), s(self.source)),
+                    (
+                        "signal".into(),
+                        self.signal.as_deref().map_or(JsValue::Null, s),
+                    ),
+                    (
+                        "exitCode".into(),
+                        self.exit_code
+                            .map_or(JsValue::Null, |c| JsValue::Number(c as f64)),
+                    ),
+                    ("timedOut".into(), JsValue::Bool(self.timed_out)),
+                    ("startedAt".into(), s(&self.started_at)),
+                    ("finishedAt".into(), s(&self.finished_at)),
+                    ("durationMs".into(), JsValue::Number(self.duration_ms)),
+                    ("stdoutPath".into(), s(&self.paths.stdout)),
+                    ("stderrPath".into(), s(&self.paths.stderr)),
+                    ("normalizedEnvironment".into(), JsValue::Object(Vec::new())),
+                    ("securityClass".into(), s(self.security.as_str())),
+                ])
+                .collect(),
+            );
         }
         JsValue::Object(vec![
             ("id".into(), s(&self.id)),
@@ -728,6 +741,7 @@ pub fn run_command_from(
         security,
         timed_out,
         client: false,
+        consumer_id: None,
     };
     {
         use std::sync::atomic::Ordering;
@@ -786,6 +800,7 @@ pub fn run_passthrough(
         security: security::classify(&command.executable, &command.args),
         timed_out: false,
         client: false,
+        consumer_id: None,
     };
     write_json(&execution.paths.metadata, &execution.to_js()).map_err(RunError::After)?;
     Ok(execution)

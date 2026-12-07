@@ -22,17 +22,17 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 
 /// One validated capture.
-struct Capture {
-    executable: String,
-    args: Vec<String>,
-    stdout: String,
-    stderr: String,
-    exit_code: Option<i64>,
-    timed_out: bool,
-    started_at: String,
-    finished_at: String,
-    duration_ms: f64,
-    signal: Option<String>,
+pub struct Capture {
+    pub executable: String,
+    pub args: Vec<String>,
+    pub stdout: String,
+    pub stderr: String,
+    pub exit_code: Option<i64>,
+    pub timed_out: bool,
+    pub started_at: String,
+    pub finished_at: String,
+    pub duration_ms: f64,
+    pub signal: Option<String>,
 }
 
 /// zod `z.string().datetime({offset: true})` restricted to the forms whose `Date.parse` value is
@@ -297,28 +297,78 @@ pub fn run_cli(args: &[String], replay: &mut Option<Vec<u8>>) -> Option<i32> {
         &runtime::now_ms,
     )
     .ok()?;
+    match observe_capture(&capture, &cwd, &session, Path::new(&home), None, false)? {
+        Ok(result) => {
+            let print = || -> io::Result<i32> {
+                let mut out = io::stdout().lock();
+                match result.get("rawStreams") {
+                    Some(raw @ JsValue::Object(_)) => {
+                        let part = |k: &str| match raw.get(k) {
+                            Some(JsValue::String(s)) => s.clone(),
+                            _ => String::new(),
+                        };
+                        out.write_all(part("stdout").as_bytes())?;
+                        out.flush()?;
+                        io::stderr().write_all(part("stderr").as_bytes())?;
+                    }
+                    _ => {
+                        let text = match result.get("text") {
+                            Some(JsValue::String(s)) => s.clone(),
+                            _ => String::new(),
+                        };
+                        out.write_all(format!("{text}\n").as_bytes())?;
+                        out.flush()?;
+                    }
+                }
+                Ok(match result.get("exitCode") {
+                    Some(JsValue::Number(n)) => *n as i32,
+                    _ => 1,
+                })
+            };
+            Some(print().unwrap_or(1))
+        }
+        Err(e) => {
+            // Evidence is partly written: report like the TypeScript top-level handler.
+            eprintln!("Error: {e}");
+            Some(1)
+        }
+    }
+}
+
+/// `observe(input, cwd, sessionId, store, consumerId, observeOnly)` for a validated capture.
+/// `None` (nothing written) when the reducer is one the native launcher still delegates;
+/// `Some(Err)` when a failure happened after evidence was written.
+pub fn observe_capture(
+    capture: &Capture,
+    cwd: &str,
+    session: &str,
+    home: &Path,
+    consumer_id: Option<&str>,
+    observe_only: bool,
+) -> Option<io::Result<JsValue>> {
+    let home = home.to_string_lossy().into_owned();
     let parsed = ParsedCommand {
         executable: filters::redact(&capture.executable),
         args: security::redact_command_args(&capture.args),
-        cwd: cwd.clone(),
+        cwd: cwd.to_owned(),
     };
     let reducer = execute::native_reducer(&parsed)?;
-    let (id, paths) = execute::allocate(&home, &session).ok()?;
+    let (id, paths) = execute::allocate(&home, session).ok()?;
     let save = |value: &str, file: &str| -> io::Result<()> {
         let f = execute::create_private(file, false)?;
         stream::copy_text(value.as_bytes(), f)
     };
-    let outcome = (|| -> io::Result<i32> {
+    Some((|| -> io::Result<JsValue> {
         save(&capture.stdout, &paths.stdout)?;
         save(&capture.stderr, &paths.stderr)?;
         let execution = Execution {
             id,
-            session: session.clone(),
+            session: session.to_owned(),
             source: "cli",
             security: security::classify(&parsed.executable, &parsed.args),
             executable: parsed.executable.clone(),
             args: parsed.args.clone(),
-            cwd: cwd.clone(),
+            cwd: cwd.to_owned(),
             exit_code: capture.exit_code,
             signal: capture.signal.clone(),
             duration_ms: capture.duration_ms,
@@ -328,43 +378,13 @@ pub fn run_cli(args: &[String], replay: &mut Option<Vec<u8>>) -> Option<i32> {
             normalized: Vec::new(),
             timed_out: capture.timed_out,
             client: true,
+            consumer_id: consumer_id.map(str::to_owned),
         };
         execute::write_json(&execution.paths.metadata, &execution.to_js())?;
-        let result = execute::reduce_execution(&execution, &home, reducer, None, false)?;
+        let result = execute::reduce_execution(&execution, &home, reducer, None, observe_only)?;
         execute::prune_if_due_best_effort(&home);
-        let mut out = io::stdout().lock();
-        match result.get("rawStreams") {
-            Some(raw @ JsValue::Object(_)) => {
-                let part = |k: &str| match raw.get(k) {
-                    Some(JsValue::String(s)) => s.clone(),
-                    _ => String::new(),
-                };
-                out.write_all(part("stdout").as_bytes())?;
-                out.flush()?;
-                io::stderr().write_all(part("stderr").as_bytes())?;
-            }
-            _ => {
-                let text = match result.get("text") {
-                    Some(JsValue::String(s)) => s.clone(),
-                    _ => String::new(),
-                };
-                out.write_all(format!("{text}\n").as_bytes())?;
-                out.flush()?;
-            }
-        }
-        Ok(match result.get("exitCode") {
-            Some(JsValue::Number(n)) => *n as i32,
-            _ => 1,
-        })
-    })();
-    match outcome {
-        Ok(code) => Some(code),
-        Err(e) => {
-            // Evidence is partly written: report like the TypeScript top-level handler.
-            eprintln!("Error: {e}");
-            Some(1)
-        }
-    }
+        Ok(result)
+    })())
 }
 
 #[cfg(test)]

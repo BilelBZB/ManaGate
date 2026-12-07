@@ -147,8 +147,8 @@ for(const [name,edit] of [["lone surrogate in ledger",t=>t.replace("{\n",'{\n  "
 }
 
 if(windows)delegated("Unicode workspace delegates, matching bytes",event({cwd:unicodeProject}),{},unicodeProject);
-delegated("2048 UTF-16 units",event({tool_response:response({stdout:"😀".repeat(1024)})}));
-delegated("long output",event({tool_response:response({stdout:"line\n".repeat(2000)})}));
+// Long clean outputs of plain commands are replaced natively since R6 L4: see
+// benchmarks/native/hook-replace-parity.mjs (fixed result IDs, clocks masked).
 delegated("long output, pipeline, stderr",event({tool_input:{command:"mvn test | tail"},tool_response:response({stdout:"line\n".repeat(2000),stderr:"warn\n"})}));
 delegated("non-Bash tool",event({tool_name:"Read"}));
 delegated("user prompt event",event({hook_event_name:"UserPromptSubmit",prompt:"hello"}));
