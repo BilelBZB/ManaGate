@@ -41,6 +41,17 @@ Le banc `graph-corpora-parity.mjs` compare le graphe assemblé complet et les so
 
 Tree-sitter a échoué sur une déclaration TypeScript à import de type. Oxc 0.159.0 prend en charge ce cas dans le même index expérimental, après validation syntaxique. Les quatre crates directes Oxc sont sous licence MIT, verrouillées avec leurs checksums dans `native/Cargo.lock`. Elles exigent Rust 1.98 pour la compilation. Le chemin froid est maintenant praticable sur Mana Gate. La voie expérimentale choisit le périmètre historique par défaut. `MANA_EXPERIMENTAL_GRAPH_JS=1` étend ce périmètre aux sources JavaScript lorsque l'indexation AST expérimentale est activée.
 
+| Corpus commun | Fichiers natif/oracle | Nœuds natif/oracle | Arêtes natif/oracle | Commandes |
+|---|---:|---:|---:|---|
+| Fixtures Java | 6/6 | 86/86 identiques | 115/115 identiques | `search`, `map`, `select` identiques. `impact` échoue des deux côtés pour une entrée Java, avec des diagnostics différents. |
+| Angular RealWorld | 45/45 | 1 670/1 670 identiques | 1 696/1 696 identiques | `search`, `map`, `select` identiques. `impact` réussit avec l'oracle TypeScript. |
+| Mana Gate | 199/199 | 10 746/10 744, dont 9 objets natifs et 7 objets oracle sans équivalent exact | 11 170/11 168, dont 12 objets natifs et 10 objets oracle sans équivalent exact | `search`, `map`, `select` identiques. `impact` réussit avec l'oracle TypeScript. |
+
+La comparaison complète reste rouge à cause des écarts structurels et de `impact`. Sur Mana Gate, les écarts résiduels du graphe concernent des fixtures Java, notamment le paramètre `to` et le marqueur `incomplete` de l'oracle Lezer. Les reçus locaux `r6-graph-common-scope.log` et `r6-latest-debug-and-corpora.log` préservent les exemples et les sorties. À part, le test JavaScript vérifie l'indexation des sources JS sans élargir le périmètre commun de la comparaison.
+
+Windows `full --debug-only` est vert à `445af248b50c7861289d1d0ad99e4cb076c3d1ae`, arbre propre. Node compte 211 tests réussis, un ignoré et zéro échec. Les reçus figurent dans `.mana-validation/2026-12-07T23-41-15.968Z-41844/`. Ce profil couvre les sources, les tests unitaires et les fixtures. Il ne qualifie pas une archive ni l'ensemble des contrats processus.
+
+
 ### Stockage V2
 
 Le protocole et le reçu sont décrits dans [Stockage V2 sur copie](STOCKAGE_V2_PROTOCOLE.md). L'activation par défaut et la migration du magasin réel restent exclues de ce jalon.
