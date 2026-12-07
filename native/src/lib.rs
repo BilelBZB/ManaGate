@@ -15,6 +15,7 @@ pub mod proof;
 pub mod registry;
 pub mod renderer;
 mod reservation;
+pub mod span_dedup;
 pub mod stream;
 pub mod trace;
 
