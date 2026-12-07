@@ -15,6 +15,7 @@ pub mod maven;
 mod octet;
 mod postgres;
 pub mod proof;
+pub mod raw_delta;
 pub mod registry;
 pub mod renderer;
 mod reservation;

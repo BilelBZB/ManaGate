@@ -35,6 +35,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if internal == "internal" && op == "codec" && rest.is_empty() {
             return mana_core::codec::run_internal();
         }
+        if internal == "internal" && op == "raw-delta" && rest.is_empty() {
+            return mana_core::raw_delta::run_internal();
+        }
         if internal == "internal" && op == "generic" && rest.is_empty() {
             return mana_core::generic::run_internal();
         }
