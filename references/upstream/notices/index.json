@@ -1,0 +1,72 @@
+[
+  {
+    "source": "references/upstream/snapshots/anthropic-skills/skills/webapp-testing/LICENSE.txt",
+    "notice": "references/upstream/notices/copies/anthropic-skills/skills/webapp-testing/LICENSE.txt",
+    "sha256": "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362"
+  },
+  {
+    "source": "references/upstream/snapshots/claude-plugins/plugins/code-review/LICENSE",
+    "notice": "references/upstream/notices/copies/claude-plugins/plugins/code-review/LICENSE",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  {
+    "source": "references/upstream/snapshots/codex/LICENSE",
+    "notice": "references/upstream/notices/copies/codex/LICENSE",
+    "sha256": "d17f227e4df5da1600391338865ce0f3055211760a36688f816941d58232d8dc"
+  },
+  {
+    "source": "references/upstream/snapshots/codex/NOTICE",
+    "notice": "references/upstream/notices/copies/codex/NOTICE",
+    "sha256": "9d71575ecfd9a843fc1677b0efb08053c6ba9fd686a0de1a6f5382fd3c220915"
+  },
+  {
+    "source": "references/upstream/snapshots/distill/LICENSE",
+    "notice": "references/upstream/notices/copies/distill/LICENSE",
+    "sha256": "dce06aade9846638b0cc5615838447e4b25cddda83f20f0bc4fd81751dc32ff6"
+  },
+  {
+    "source": "references/upstream/snapshots/distill/NOTICE",
+    "notice": "references/upstream/notices/copies/distill/NOTICE",
+    "sha256": "68da3dc665b5dbc25a782d9912fd14bd1918787e90c7e6060907875dd9c058ee"
+  },
+  {
+    "source": "references/upstream/snapshots/ecc/LICENSE",
+    "notice": "references/upstream/notices/copies/ecc/LICENSE",
+    "sha256": "326146379f01bb137c0a5d3c54770c1aa31076705c8b88a7f6b26a460f6221b2"
+  },
+  {
+    "source": "references/upstream/snapshots/graphify/LICENSE",
+    "notice": "references/upstream/notices/copies/graphify/LICENSE",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  {
+    "source": "references/upstream/snapshots/graphify/LICENSE-MIT",
+    "notice": "references/upstream/notices/copies/graphify/LICENSE-MIT",
+    "sha256": "36ecff6bbb97aca1be64e95f42538cf796adde5864edac583e620643c096931a"
+  },
+  {
+    "source": "references/upstream/snapshots/graphify/NOTICE",
+    "notice": "references/upstream/notices/copies/graphify/NOTICE",
+    "sha256": "3448ea175bba09f6fed8a743000139fb4c7112de83f164355b5540b158576621"
+  },
+  {
+    "source": "references/upstream/snapshots/mcp-typescript-sdk/LICENSE",
+    "notice": "references/upstream/notices/copies/mcp-typescript-sdk/LICENSE",
+    "sha256": "0382b0057770ca05e9c350a50aa3b1c1fea84da0bc81d723bf00b9aa841be58a"
+  },
+  {
+    "source": "references/upstream/snapshots/openjarvis/LICENSE",
+    "notice": "references/upstream/notices/copies/openjarvis/LICENSE",
+    "sha256": "ac617ecddb7ffeb27a239c6c9c8145212306baa90e23ee694849bf3cefb10743"
+  },
+  {
+    "source": "references/upstream/snapshots/public-apis/LICENSE",
+    "notice": "references/upstream/notices/copies/public-apis/LICENSE",
+    "sha256": "07704fa08e479d81930b0ad53c7c1d634c766736d27f725044949f982c1c9447"
+  },
+  {
+    "source": "references/upstream/snapshots/rtk/LICENSE",
+    "notice": "references/upstream/notices/copies/rtk/LICENSE",
+    "sha256": "33f694a31d9f9df3e292a9413a3cdb0113fa72698e2c719f657ff6b53165dcc4"
+  }
+]

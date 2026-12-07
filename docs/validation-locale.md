@@ -11,13 +11,13 @@ Exécuter depuis le worktree existant avec Node 22+, Git, Cargo, rustfmt et les 
 | Commande | Opérations |
 |---|---|
 | `node scripts/validate.mjs fast` | Contrôle des sources, compilation TypeScript incrémentale, vérification Rust et tests Rust du moteur et de la TUI |
-| `node scripts/validate.mjs full` | Profil fonctionnel de jalon. Tests unitaires et d’intégration, fixtures, contrats de sécurité, redaction, RTK, processus, rétention, preuves et rendus métier |
-| `node scripts/validate.mjs benchmark --samples=5` | Rejeu local apparié Git natif, RTK 0.49.0 et parcours Mana. De 2 à 50 échantillons, 10 par défaut. Temps, BPE exact, récupération, CPU et mémoire selon l’hôte |
+| `node scripts/validate.mjs full` | Profil fonctionnel de jalon. Tests unitaires et d’intégration, fixtures, contrats de sécurité, redaction, filtres, processus, rétention, preuves et rendus métier |
+| `node scripts/validate.mjs benchmark --samples=5` | Rejeu local apparié de Mana Gate et des témoins. De 2 à 50 échantillons, 10 par défaut. Temps, BPE exact, récupération, CPU et mémoire selon l’hôte |
 | `node scripts/validate.mjs release` | Sur un commit propre, exécute le profil complet, assemble l’archive de l’hôte, vérifie son SHA-256, l’extrait et teste la CLI installée |
 
 Les cibles individuelles sont `typescript`, `rust`, `unit`, `integration`, `fixtures`, `security`, `retention`, `processes`, `maven`, `tui` et `tokenizers`. La cible Maven compare les preuves Surefire/Failsafe, les causes Spring/SQL, les sorties Liquibase et les projections archivées. Les fixtures utilisent les données capturées. Pour vérifier un vrai build sur un projet local préparé, utiliser `mana run -- mvn -o -B test`, puis `mana result report <ID>`. Le test Rust de TUI vérifie les huit vues sur deux tailles. La qualification du paquet Unix lance également le test dans trois pseudo-terminaux. Sous Windows, ouvrir le paquet dans un terminal du projet, naviguer par 1–8, redimensionner la fenêtre, puis appuyer sur q et vérifier le retour au shell.
 
-Le contrôle RTK utilise `MANA_COMPARE_RTK` ou l’exécutable déjà présent sous `.tmp-dist/rtk-benchmark/bin`. Sur Windows les compteurs CPU et mémoire concernent le processus mesuré, descendants exclus. Sur Linux le banc utilise GNU time. Les coûts d’enveloppe et la récupération sont vérifiés sur les représentations envoyées. Les compteurs fournisseur relèvent d’une recette distincte soumise à un budget autorisé.
+La configuration des témoins figure dans le dossier interne de qualification. Sur Windows les compteurs CPU et mémoire concernent le processus mesuré, descendants exclus. Sur Linux le banc utilise GNU time. Les coûts d’enveloppe et la récupération sont vérifiés sur les représentations envoyées. Les compteurs fournisseur relèvent d’une recette distincte soumise à un budget autorisé.
 
 ## Environnement et conservation
 
@@ -76,7 +76,7 @@ Conserver l’ancienne installation dans son dossier versionné. Pour revenir en
 
 Après préparation du cache de recherche existant, lancer `node scripts/validate.mjs research`. Ce profil vérifie les empreintes des neuf snapshots historiques et des douze sélections de recherche, puis compare les moteurs sur les mêmes entrées. `PYTHON` peut désigner un interpréteur local. Les résultats JSON restent dans le rapport de la session.
 
-Le profil `research` compare aussi Context Mode à la recherche Mana sur les mêmes 50 questions. Il lance trois serveurs MCP locaux successifs et conserve les compteurs par appel dans `retrieval-heldout.json`. En utilisation courante, `mana context search <id> "texte"` retourne les lignes et `mana context search <id> --passages "texte"` ajoute leur voisinage. Pour choisir le comportement de `mana_lookup`, définir `MANA_RETRIEVAL_MODE` dans l’environnement du serveur MCP puis le relancer. Les valeurs sont `line` (par défaut), `passage` et `auto` (expérimental).
+Le profil `research` mesure la recherche Mana Gate sur un corpus de 50 questions. Il lance trois serveurs MCP locaux successifs et conserve les compteurs par appel dans `retrieval-heldout.json`. En utilisation courante, `mana context search <id> "texte"` retourne les lignes et `mana context search <id> --passages "texte"` ajoute leur voisinage. Pour choisir le comportement de `mana_lookup`, définir `MANA_RETRIEVAL_MODE` dans l’environnement du serveur MCP puis le relancer. Les valeurs sont `line` (par défaut), `passage` et `auto` (expérimental).
 
 Avec `MANA_MCP_PROFILE=auto`, une nouvelle connexion commence avec le profil de recherche tant que la session manque de mesures sur des commandes MCP et de coût observé pour une liste exposant `mana_run`. Les profils explicites `developer` et `full` permettent de recueillir ces mesures. `mana session policy` indique le motif, le gain local global et la part attribuable au MCP. Les compteurs MCP sont inclus dans le total de session.
 

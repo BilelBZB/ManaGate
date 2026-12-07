@@ -10,7 +10,7 @@ import {withinBudget} from "../context/resume-pack.js";
 const require=createRequire(import.meta.url);
 const asset="references/upstream/snapshots/ecc/scripts/lib/context-retrieval.cjs";
 const bundled=[new URL("../../../"+asset,import.meta.url),new URL("../../../../"+asset,import.meta.url)].find(u=>existsSync(u));
-if(!bundled)throw Error("Bundled ECC ranker unavailable");
+if(!bundled)throw Error("Mana Gate skill ranking module unavailable");
 const ranking=require(fileURLToPath(bundled)) as {
   buildRetrievalIndex(entries:unknown[]):unknown;
   searchRetrieval(index:unknown,query:string,options:{limit:number}):{id:string;exact:boolean;matchedTerms:string[];anchorTerms:string[]}[];
