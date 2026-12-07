@@ -178,6 +178,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
+    // `mana reduce -- <command…>` outside the native fast routes: `runCli(reduce=true)`.
+    if let Some([op, rest @ ..]) = text.as_deref() {
+        if op == "reduce" && rest.first().map(String::as_str) != Some("--shell") {
+            if let Some((command, flags)) = mana_core::execute::parse_cli(rest, true) {
+                trace::path("reduce-run-native");
+                if let mana_core::execute::CliOutcome::Exit(code) =
+                    mana_core::execute::run_cli(command, flags)
+                {
+                    trace::mark("output");
+                    trace::flush();
+                    std::process::exit(code);
+                }
+            }
+        }
+    }
     let entry = package.join("dist/cli/index.js");
     // Claude Code runs this hook after every Bash call: answer the common cases without Node.
     if let Some(outcome) = text.as_deref().and_then(hook_fast::handle) {

@@ -14,7 +14,7 @@
  * Steps the native path owns run with `NODE_OPTIONS` pointing at a missing preload, so any hidden
  * delegation to Node fails the step.
  *
- * About 8 % of the steps run with `--memory` (redacted streams, nothing stored) and 8 % with
+ * About 10 % of the steps run as `mana reduce` (minimal context mode), 8 % with `--memory` (redacted streams, nothing stored) and 8 % with
  * `--observe` (raw streams printed, `recordSimulation` stored).
  *
  * Invalid UTF-8 (code page 850, Latin-1, truncated, overlong, surrogate and final incomplete
@@ -168,7 +168,7 @@ function runEngine(engine,home,cwd,steps,env,fixedIds){
     const guard=engine==="native"&&s.native?{NODE_OPTIONS:"--require="+path.join(work,"no-node-allowed.cjs")}:{};
     const e={...clean,...env,...(s.env??{}),MANA_HOME:home,MANA_TEST_RESULT_ID:fixedIds[i],...guard};
     const where=s.cwd??(s.maven?path.join(cwd,"m"):cwd);
-    const run=["run",...(s.flags??[]),"--",...s.argv];
+    const run=[s.sub??"run",...(s.flags??[]),"--",...s.argv];
     const r=engine==="native"?spawnSync(bin,run,{cwd:where,env:e,windowsHide:true,timeout:60000})
       :spawnSync(process.execPath,["--import",pathToFileURL(preload).href,cli,...run],{cwd:where,env:e,windowsHide:true,timeout:60000});
     if(r.error)throw r.error;
@@ -212,7 +212,12 @@ for(let s=0;s<scenarios;s++){
     const base=i>0&&r()<0.3?list[Math.floor(r()*i)]:step(r);
     // `--memory` streams redacted output and stores nothing; `--observe` simulates the delivery.
     // A missing executable under `--memory` fails at spawn: the native launcher delegates it.
-    const f=r();list.push(f<0.08?{...base,flags:["--memory"],native:base.native&&!base.argv[0].startsWith("mana-missing-tool")}:f<0.16?{...base,flags:["--observe"]}:base);
+    // `mana reduce` (minimal context mode) on 10 % of the steps, for commands outside the Alpha
+    // native routes (`registry::classify`: git, rg, builds…), which keep their own adaptive engine
+    // (docs/reprise/ALPHA_NATIVE.md) and are not a TypeScript twin.
+    const reducible=["sh","cmd","liquibase"].includes(base.argv[0])&&!base.flags;
+    const f=r();list.push(f<0.08?{...base,flags:["--memory"],native:base.native&&!base.argv[0].startsWith("mana-missing-tool")}:f<0.16?{...base,flags:["--observe"]}
+      :f<0.26&&reducible?{...base,sub:"reduce"}:base);
   }
   const env={MANA_SESSION_ID:"parity"+s,MANA_CONTEXT_ID:"ctx"+(s%3),...(r()<0.3?{MANA_CONTEXT_BUDGET:String([64,256,2000][s%3])}:{})};
   const homes={ts:path.join(work,"home-ts-"+s),native:path.join(work,"home-native-"+s)};
@@ -223,7 +228,7 @@ for(let s=0;s<scenarios;s++){
   resetMaven();const nat=runEngine("native",homes.native,cwd,list,env,fixedIds);
   for(const [i,id] of fixedIds.entries())if(ts.ids[i]&&ts.ids[i]!==id||nat.ids[i]&&nat.ids[i]!==id)mismatches.push({scenario:s,step:i,problem:"fixed id not used",ts:ts.ids[i],native:nat.ids[i]});
   steps+=list.length;nativeSteps+=list.filter(x=>x.native).length;
-  for(const x of list){const t=path.basename(x.argv[0]);toolCounts[t]=(toolCounts[t]??0)+1;}
+  for(const x of list){const t=path.basename(x.argv[0]);toolCounts[t]=(toolCounts[t]??0)+1;for(const k of [x.sub,...(x.flags??[])])if(k)toolCounts[k]=(toolCounts[k]??0)+1;}
   for(let i=0;i<list.length;i++){
     const a=ts.outputs[i],b=nat.outputs[i];
     const want={status:a.status,stdout:relabel(a.stdout,ts.ids),stderr:relabel(a.stderr,ts.ids),created:a.created};

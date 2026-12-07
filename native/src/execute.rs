@@ -10,7 +10,9 @@
 //! `SessionStateStore.deliver` and the CLI rendering, and the developer-tool reducers (git, rg, ls,
 //! find, cat, tsc, ng, psql, npm, docker and the declarative profiles, `dev_tools.rs`).
 //!
-//! `--memory` (`runInMemory`) and `--observe` (`recordSimulation`) run natively as well.
+//! `--memory` (`runInMemory`), `--observe` (`recordSimulation`) and `mana reduce` outside the Alpha
+//! native routes (`runCli(reduce=true)`: minimal context mode, `CaptureSink` fallback) run natively
+//! as well.
 //!
 //! Maven runs natively too (`maven_run.rs`: batch mode, report inventory before the build, fresh
 //! report archive, TypeScript renderer).
@@ -381,11 +383,78 @@ pub enum RunError {
     Unpublished(Box<Execution>, io::Error),
     /// Any other failure after the child ran.
     After(io::Error),
+    /// `UnpublishedExecution` with `streamed`: in minimal mode, evidence storage failed while the
+    /// command ran and the named streams (`stdout`, `stderr`) went to the terminal instead.
+    Streamed(Box<Execution>, bool, bool),
 }
 
-fn create_private(path: &str) -> io::Result<File> {
+/// `CaptureSink` (`src/core/process/capture-sink.ts`): evidence goes to the file; when storage
+/// is denied mid-run (`storageDenied`), the prefix already written is copied from the file to the
+/// terminal and the rest of the stream follows there.
+struct CaptureSink<W: Write> {
+    file: File,
+    fallback: W,
+    written: u64,
+    streamed: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl<W: Write> CaptureSink<W> {
+    fn copy_prefix(&mut self) -> io::Result<()> {
+        use std::io::{Read, Seek, SeekFrom};
+        let mut reader = self.file.try_clone()?;
+        reader.seek(SeekFrom::Start(0))?;
+        let mut left = self.written;
+        let mut page = vec![0u8; 32768];
+        while left > 0 {
+            let size = page.len().min(usize::try_from(left).unwrap_or(usize::MAX));
+            let n = reader.read(&mut page[..size])?;
+            if n == 0 {
+                return Err(io::Error::other(
+                    "Captured evidence became unreadable before fallback",
+                ));
+            }
+            self.fallback.write_all(&page[..n])?;
+            left -= n as u64;
+        }
+        Ok(())
+    }
+}
+
+impl<W: Write> Write for CaptureSink<W> {
+    fn write(&mut self, chunk: &[u8]) -> io::Result<usize> {
+        use std::sync::atomic::Ordering;
+        let mut offset = 0;
+        while !self.streamed.load(Ordering::SeqCst) && offset < chunk.len() {
+            match self.file.write(&chunk[offset..]) {
+                Ok(0) => return Err(io::Error::other("Evidence write made no progress")),
+                Ok(n) => {
+                    self.written += n as u64;
+                    offset += n;
+                }
+                Err(e) if storage_denied(&e) => {
+                    self.streamed.store(true, Ordering::SeqCst);
+                    self.copy_prefix()?;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        if self.streamed.load(Ordering::SeqCst) && offset < chunk.len() {
+            self.fallback.write_all(&chunk[offset..])?;
+        }
+        Ok(chunk.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        if self.streamed.load(std::sync::atomic::Ordering::SeqCst) {
+            self.fallback.flush()
+        } else {
+            self.file.flush()
+        }
+    }
+}
+
+fn create_private(path: &str, read: bool) -> io::Result<File> {
     let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
+    options.write(true).read(read).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -476,8 +545,13 @@ pub fn run_command(
     let (id, paths) = allocate(home, session).map_err(RunError::BeforeSpawn)?;
     let security = security::classify(&command.executable, &command.args);
     let started_at = runtime::iso(runtime::now_ms());
-    let out_file = create_private(&paths.stdout).map_err(RunError::BeforeSpawn)?;
-    let err_file = create_private(&paths.stderr).map_err(RunError::BeforeSpawn)?;
+    // `canStream`: CLI in minimal mode (`mana reduce`) opens the logs read-write ("wx+") so a
+    // storage failure can fall back to the terminal.
+    let can_stream = std::env::var("MANA_CONTEXT_MODE").as_deref() == Ok("minimal");
+    let out_file = create_private(&paths.stdout, can_stream).map_err(RunError::BeforeSpawn)?;
+    let err_file = create_private(&paths.stderr, can_stream).map_err(RunError::BeforeSpawn)?;
+    let streamed_out = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let streamed_err = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let deadline = lifecycle::deadline().map_err(RunError::BeforeSpawn)?;
     let mut launch = launcher(command, plan);
     launch
@@ -501,12 +575,34 @@ pub fn run_command(
             let other = done.clone();
             let out_writer = out_file.try_clone().map_err(RunError::After)?;
             let err_writer = err_file.try_clone().map_err(RunError::After)?;
-            std::thread::spawn(move || {
-                let _ = done.send(stream::copy_text(stdout, out_writer));
-            });
-            std::thread::spawn(move || {
-                let _ = other.send(stream::copy_text(stderr, err_writer));
-            });
+            if can_stream {
+                let (so, se) = (streamed_out.clone(), streamed_err.clone());
+                std::thread::spawn(move || {
+                    let sink = CaptureSink {
+                        file: out_writer,
+                        fallback: io::stdout(),
+                        written: 0,
+                        streamed: so,
+                    };
+                    let _ = done.send(stream::copy_text(stdout, sink));
+                });
+                std::thread::spawn(move || {
+                    let sink = CaptureSink {
+                        file: err_writer,
+                        fallback: io::stderr(),
+                        written: 0,
+                        streamed: se,
+                    };
+                    let _ = other.send(stream::copy_text(stderr, sink));
+                });
+            } else {
+                std::thread::spawn(move || {
+                    let _ = done.send(stream::copy_text(stdout, out_writer));
+                });
+                std::thread::spawn(move || {
+                    let _ = other.send(stream::copy_text(stderr, err_writer));
+                });
+            }
             let mut open = 2;
             let mut status: Option<ExitStatus> = None;
             let mut escalate: Option<Instant> = None;
@@ -573,6 +669,16 @@ pub fn run_command(
         security,
         timed_out,
     };
+    {
+        use std::sync::atomic::Ordering;
+        let (o, e) = (
+            streamed_out.load(Ordering::SeqCst),
+            streamed_err.load(Ordering::SeqCst),
+        );
+        if o || e {
+            return Err(RunError::Streamed(Box::new(execution), o, e));
+        }
+    }
     if let Err(e) = write_json(&execution.paths.metadata, &execution.to_js()) {
         return Err(if storage_denied(&e) {
             RunError::Unpublished(Box::new(execution), e)
@@ -1024,6 +1130,8 @@ pub struct RunFlags {
     pub memory: bool,
     /// `--observe`: run, simulate the delivery, print the raw streams.
     pub observe: bool,
+    /// `mana reduce`: `MANA_CONTEXT_MODE=minimal`, native routes streamed in memory.
+    pub reduce: bool,
 }
 
 /// `runInMemory(command)`: redacted streams straight to the terminal, nothing stored, the
@@ -1090,6 +1198,10 @@ pub fn run_cli(command: ParsedCommand, flags: RunFlags) -> CliOutcome {
     if std::env::var_os("MANA_PROFILE_FILE").is_some() {
         return CliOutcome::Delegate;
     }
+    if flags.reduce {
+        // `runCli(reduce=true)`: the whole process runs in minimal context mode.
+        std::env::set_var("MANA_CONTEXT_MODE", "minimal");
+    }
     if flags.memory {
         return match run_memory(&command) {
             Some(code) => CliOutcome::Exit(code),
@@ -1097,6 +1209,22 @@ pub fn run_cli(command: ParsedCommand, flags: RunFlags) -> CliOutcome {
         };
     }
     let security = security::classify(&command.executable, &command.args);
+    if flags.reduce && security == SecurityClass::Normal {
+        // A recognised route in `native` mode has nothing to reduce: stream it in memory.
+        let filters = std::env::var("MANA_FILTERS").ok();
+        let route = exec_route::command_route(
+            &command.executable,
+            &command.args,
+            cfg!(windows),
+            filters.as_deref(),
+        );
+        if route.recognized && route.mode == exec_route::Mode::Native {
+            return match run_memory(&command) {
+                Some(code) => CliOutcome::Exit(code),
+                None => CliOutcome::Delegate,
+            };
+        }
+    }
     let passthrough = matches!(
         security,
         SecurityClass::Interactive | SecurityClass::Streaming
@@ -1131,7 +1259,7 @@ pub fn run_cli(command: ParsedCommand, flags: RunFlags) -> CliOutcome {
         };
         return match run_passthrough(&command, &session, &home, plan.as_ref()) {
             Ok(execution) => {
-                if !flags.observe {
+                if !flags.observe && !flags.reduce {
                     eprintln!("[MANA passthrough] interactive/streaming command was not reduced.");
                 }
                 CliOutcome::Exit(exit_of(execution.exit_code))
@@ -1140,6 +1268,9 @@ pub fn run_cli(command: ParsedCommand, flags: RunFlags) -> CliOutcome {
             Err(RunError::Unpublished(_, e) | RunError::After(e)) => {
                 eprintln!("{e}");
                 CliOutcome::Exit(1)
+            }
+            Err(RunError::Streamed(execution, ..)) => {
+                CliOutcome::Exit(exit_of(execution.exit_code))
             }
         };
     }
@@ -1170,6 +1301,23 @@ pub fn run_cli(command: ParsedCommand, flags: RunFlags) -> CliOutcome {
         Err(RunError::After(e)) => {
             eprintln!("{e}");
             return CliOutcome::Exit(1);
+        }
+        Err(RunError::Streamed(execution, out, err)) => {
+            // The streams that reached the terminal are not printed again.
+            let print = || -> io::Result<()> {
+                if !out {
+                    io::stdout().write_all(&fs::read(&execution.paths.stdout)?)?;
+                }
+                if !err {
+                    io::stderr().write_all(&fs::read(&execution.paths.stderr)?)?;
+                }
+                io::stdout().flush()
+            };
+            if let Err(e) = print() {
+                eprintln!("{e}");
+                return CliOutcome::Exit(1);
+            }
+            return CliOutcome::Exit(exit_of(execution.exit_code));
         }
     };
     let reduced = reduce_execution(
@@ -1237,6 +1385,11 @@ pub fn run_cli(command: ParsedCommand, flags: RunFlags) -> CliOutcome {
 /// accepted; `--observe` only alone and without `MANA_STORAGE=memory`. Anything else (unknown
 /// flag, missing command) is left to the TypeScript usage message.
 pub fn parse_run(rest: &[String]) -> Option<(ParsedCommand, RunFlags)> {
+    parse_cli(rest, false)
+}
+
+/// `run` or `reduce` argument parsing; `reduce` refuses `--observe` (TypeScript usage).
+pub fn parse_cli(rest: &[String], reduce: bool) -> Option<(ParsedCommand, RunFlags)> {
     let separator = rest.iter().position(|a| a == "--");
     let (flags, tail) = match separator {
         Some(i) => (&rest[..i], &rest[i + 1..]),
@@ -1245,7 +1398,7 @@ pub fn parse_run(rest: &[String]) -> Option<(ParsedCommand, RunFlags)> {
     let storage_memory = std::env::var("MANA_STORAGE").as_deref() == Ok("memory");
     let observe = flags.iter().any(|f| f == "--observe");
     if flags.iter().any(|f| f != "--memory" && f != "--observe")
-        || (observe && (flags.len() != 1 || storage_memory))
+        || (observe && (reduce || flags.len() != 1 || storage_memory))
     {
         return None;
     }
@@ -1263,6 +1416,7 @@ pub fn parse_run(rest: &[String]) -> Option<(ParsedCommand, RunFlags)> {
         RunFlags {
             memory: flags.iter().any(|f| f == "--memory") || storage_memory,
             observe,
+            reduce,
         },
     ))
 }
@@ -1341,5 +1495,31 @@ mod tests {
         assert!(LIQUIBASE_NOISE.iter().any(|p| p.is_match("  - lib/x.jar")));
         assert!(LIQUIBASE_CRITICAL.is_match("ora-00942 table"));
         assert!(!LIQUIBASE_CRITICAL.is_match("ſqlstate"));
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod capture_sink_tests {
+    use super::*;
+
+    /// A full device makes the evidence write fail with ENOSPC: the stream switches to the
+    /// terminal fallback, as `CaptureSink` does.
+    #[test]
+    fn storage_full_falls_back_to_the_terminal() {
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("/dev/full")
+            .expect("/dev/full");
+        let streamed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut sink = CaptureSink {
+            file,
+            fallback: Vec::new(),
+            written: 0,
+            streamed: streamed.clone(),
+        };
+        stream::copy_text(&b"abc\x82\n"[..], &mut sink).unwrap();
+        assert!(streamed.load(std::sync::atomic::Ordering::SeqCst));
+        assert_eq!(sink.fallback, "abc\u{FFFD}\n".as_bytes());
     }
 }
