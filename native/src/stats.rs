@@ -528,6 +528,65 @@ fn num_text(v: Option<&JsValue>) -> String {
     }
 }
 
+/// `sessionPolicy(root)`: the MCP profile chosen once per startup from this session's own
+/// attributable receipts (`src/core/context/session-policy.ts`). `None` delegates.
+pub fn session_policy(root: &Path, home: &Path) -> Option<JsValue> {
+    let session = crate::session::resolve_session_id(
+        root,
+        home,
+        crate::session::DEFAULT_IDLE_MS,
+        &crate::session::SessionEnv::from_process(),
+        &crate::runtime::now_ms,
+    )
+    .ok()?;
+    let stats = collect_session_stats(home, &session, false).ok()?;
+    let num = |v: Option<&JsValue>| match v {
+        Some(JsValue::Number(x)) => Some(*x),
+        _ => None,
+    };
+    let field = |k: &str| num(stats.get(k));
+    let gross = field("rawTokens")? - field("returnedTokens")?;
+    let overhead = field("retrievalTokens")? + field("schemaTokens")? + field("contextTokens")?;
+    let JsValue::Object(mut mcp) = stats.get("mcpBudget")?.clone() else {
+        return None;
+    };
+    let get =
+        |m: &[(String, JsValue)], k: &str| m.iter().find(|(x, _)| x == k).map(|(_, v)| v.clone());
+    let mcp_net = num(get(&mcp, "gross").as_ref())? - num(get(&mcp, "overhead").as_ref())?;
+    let observations = num(get(&mcp, "observations").as_ref())?;
+    let unmeasured = field("unmeasuredEvents")?;
+    let falsy = |x: f64| x == 0.0 || x.is_nan();
+    let reason = if !falsy(unmeasured) || falsy(observations) {
+        "insufficient-measurements"
+    } else {
+        match get(&mcp, "runSchemaCost") {
+            None => "unpriced-run-schema",
+            Some(JsValue::Number(cost)) if mcp_net <= cost => "insufficient-mcp-net-for-reconnect",
+            Some(JsValue::Number(_)) => "positive-observed-mcp-net",
+            Some(_) => return None,
+        }
+    };
+    match mcp.iter_mut().find(|(k, _)| k == "net") {
+        Some(slot) => slot.1 = n(mcp_net),
+        None => mcp.push(("net".into(), n(mcp_net))),
+    }
+    let profile = if reason == "positive-observed-mcp-net" {
+        "developer"
+    } else {
+        "context"
+    };
+    Some(obj(vec![
+        ("session", JsValue::String(session)),
+        ("observations", stats.get("reducedResults")?.clone()),
+        ("gross", n(gross)),
+        ("overhead", n(overhead)),
+        ("net", n(gross - overhead)),
+        ("mcp", JsValue::Object(mcp)),
+        ("profile", JsValue::String(profile.into())),
+        ("reason", JsValue::String(reason.into())),
+    ]))
+}
+
 /// `mana stats`, `mana gain [--history]`, `mana session`, `mana state`, `mana state goal …`,
 /// `mana state checkpoint [files…]`, `mana state resume` ([`crate::checkpoint`]):
 /// `Some(exit)` when answered natively.
@@ -536,7 +595,7 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
     let handled = match sub.as_str() {
         "stats" | "state" => true,
         "gain" => rest.iter().all(|a| a == "--history"),
-        "session" => rest.is_empty(),
+        "session" => rest.is_empty() || (rest.len() == 1 && rest[0] == "policy"),
         _ => false,
     };
     if !handled {
@@ -566,6 +625,19 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
     )
     .ok()?;
     let home = Path::new(&home);
+    if sub == "session" && !rest.is_empty() {
+        let text = js_json::stringify(&session_policy(&cwd, home)?, "");
+        let mut out = io::stdout().lock();
+        return Some(
+            match out
+                .write_all(format!("{text}\n").as_bytes())
+                .and_then(|()| out.flush())
+            {
+                Ok(()) => 0,
+                Err(_) => 1,
+            },
+        );
+    }
     if sub == "state"
         && matches!(
             rest.first().map(String::as_str),

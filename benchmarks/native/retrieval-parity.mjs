@@ -103,7 +103,7 @@ const word=()=>pick(["error","same","é","Caused","€","x","TS2304","nothing-he
 const num=(...v)=>String(pick(v));
 const commands=[];
 for(let i=0;i<total;i++){
-  const k=Math.floor(r()*28);
+  const k=Math.floor(r()*29);
   const c=[
     ()=>["recall",ref()],
     ()=>["recall",ref(),pick(["stdout","stderr"]),num(0,1,2,3,100,8191,99999999,-1,"abc"),num(4,8192,100,3,65536,65537,7)],
@@ -126,6 +126,7 @@ for(let i=0;i<total;i++){
     ()=>["gain"],
     ()=>["gain","--history"],
     ()=>["session"],
+    ()=>["session","policy"],
     ()=>["state"],
     ()=>["state","goal",...pick([["fix","the","build"],["--clear"],["  "],["token sk-abcdefghijklmnopqrstuvwxyz123456"],["fix the build"]])],
     ()=>["gain","--bogus"],

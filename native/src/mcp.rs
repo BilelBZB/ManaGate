@@ -44,9 +44,26 @@ const TOOLS: &str = r#"[{"name":"mana_run","description":"Run an allowed finite 
 pub fn native_profile() -> bool {
     let renderer = std::env::var("MANA_RENDERER").as_deref() == Ok("native")
         || std::env::var("MANA_MAVEN_RENDERER").as_deref() == Ok("native");
-    std::env::var("MANA_MCP_PROFILE").map_or(true, |p| p == "developer")
-        && !renderer
-        && std::env::var_os("MANA_PROFILE_FILE").is_none()
+    let developer = match std::env::var("MANA_MCP_PROFILE").as_deref() {
+        Err(_) | Ok("developer") => true,
+        // `auto`: `sessionPolicy(mcpRoot).profile`, decided natively when the receipts allow it.
+        Ok("auto") => auto_profile_is_developer(),
+        Ok(_) => false,
+    };
+    developer && !renderer && std::env::var_os("MANA_PROFILE_FILE").is_none()
+}
+
+/// `MANA_MCP_PROFILE=auto`: the session policy picks `developer` (native server) or `context`
+/// (TypeScript server, which recomputes the same policy).
+fn auto_profile_is_developer() -> bool {
+    let root = runtime::resolve(Path::new(
+        &std::env::var("MANA_MCP_ROOT").unwrap_or_else(|_| ".".into()),
+    ));
+    let Some(home) = execute::mana_home() else {
+        return false;
+    };
+    crate::stats::session_policy(&root, Path::new(&home)).and_then(|p| p.get("profile").cloned())
+        == Some(JsValue::String("developer".into()))
 }
 
 struct Server {
