@@ -19,6 +19,7 @@ pub mod file_lock;
 pub mod filters;
 pub mod generic;
 mod git_diff;
+mod graph_ast;
 pub mod graph_core;
 pub mod graph_selection;
 pub mod graph_workspace;

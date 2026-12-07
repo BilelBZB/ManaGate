@@ -38,6 +38,11 @@ rusqlite = { version = "=0.43.0", features = ["bundled"] }
 url = "=2.5.9"
 # R6 L5: YAML front matter of local skills and Bridge missions (pure Rust, YAML 1.2).
 yaml-rust2 = "=0.13.2"
+# In-process syntax trees for the native graph extractor.
+tree-sitter = "=0.26.9"
+tree-sitter-typescript = "=0.23.2"
+tree-sitter-javascript = "=0.25.0"
+tree-sitter-java = "=0.23.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 tiktoken-rs = { version = "=0.9.1", optional = true }
