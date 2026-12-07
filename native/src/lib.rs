@@ -1,10 +1,10 @@
 pub mod capture;
 pub mod cascade;
+pub mod codec;
 mod developer;
 mod explore;
 pub mod file_lock;
 pub mod filters;
-#[cfg(feature = "prebuilt")]
 pub mod generic;
 mod git_diff;
 pub mod indexed;
