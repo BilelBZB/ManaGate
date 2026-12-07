@@ -21,7 +21,23 @@ function processAppearsAlive(pid: number): boolean {
   }
 }
 
-/** Best-effort cleanup for a lock left behind by a crashed process. */
+/**
+ * A dead owner's lock is reclaimed only once it is at least this old.
+ *
+ * Owners hold the lock for milliseconds. Without this grace period, a contender could read the PID
+ * of an owner that then releases and exits normally, see that PID dead, and delete the lock that a
+ * new owner has just created: two processes would run the critical section together (lost
+ * updates, reproduced under contention on Linux and Windows). A lock left by a crash ages past the
+ * grace period and is reclaimed; a lock that was just released and recreated is always younger.
+ */
+export const DEAD_OWNER_GRACE_MS = 1_000;
+
+/**
+ * Best-effort cleanup for a lock left behind by a crashed process. `true` means "try again now".
+ *
+ * The decision is checked again just before the unlink: the file must still hold the same content
+ * with the same modification time, and be older than {@link DEAD_OWNER_GRACE_MS}.
+ */
 async function clearStaleLock(lockPath: string, staleMs: number): Promise<boolean> {
   try {
     const [stat, content] = await Promise.all([
@@ -34,10 +50,17 @@ async function clearStaleLock(lockPath: string, staleMs: number): Promise<boolea
 
     // Never break a lock owned by a process that is still alive, even if the
     // critical section took longer than the nominal stale interval. Reclaim
-    // immediately when a valid PID is dead; only use age as a fallback for a
+    // a dead owner's lock once past the grace period; only use age as a fallback for a
     // malformed/legacy lock that has no trustworthy owner PID.
     if (validPid && processAppearsAlive(pid)) return false;
     if (!validPid && !tooOld) return false;
+
+    // The owner read above may have released and exited meanwhile, and a new owner taken the lock.
+    const [again, current] = await Promise.all([
+      fs.stat(lockPath),
+      fs.readFile(lockPath, "utf8").catch(() => undefined),
+    ]);
+    if (current !== content || again.mtimeMs !== stat.mtimeMs || Date.now() - again.mtimeMs <= DEAD_OWNER_GRACE_MS) return false;
 
     await fs.unlink(lockPath).catch(() => undefined);
     return true;
