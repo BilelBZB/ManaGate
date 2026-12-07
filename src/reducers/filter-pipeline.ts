@@ -52,7 +52,7 @@ export function filterStreams(stdout:string,stderr:string,name:Profile,success:b
   const merged=stdout+(stdout&&stderr&&!stdout.endsWith("\n")?"\n":"")+stderr;
   return {stdout:filterStdout(merged,name),stderr:""};
 }
-/** Execute the declarative RTK stages on captured text. This registry cannot launch a command. */
+/** Apply declarative filter stages to already captured text. */
 export function filteredBody(raw:string,name:Profile):string{
   return applyFilter(raw,definition(name));
 }

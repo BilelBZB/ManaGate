@@ -59,13 +59,13 @@ async function inventory(root:string){
   return found;
 }
 
-/** Score section text with the same pinned ECC ranker as local skill discovery. */
+/** Score section text with the ranker used by Mana Gate skill discovery. */
 export function skillSectionRanker(entries:{id:string;name:string;description:string;triggers:string[]}[]){
   const index=ranking.buildRetrievalIndex(entries);
   return (query:string)=>ranking.searchRetrieval(index,query,{limit:1})[0];
 }
 
-/** Rank only admitted metadata using ECC's pinned field-weighted lexical and n-gram retrieval. */
+/** Rank admitted metadata using weighted lexical fields and character n-grams. */
 export function rankSkills(items:SkillMetadata[],query:string):SkillMetadata[]{
   if(!query.trim()||query.length>256)throw Error("Supply 1..256 characters");
   const byId=new Map(items.map(m=>["skill:"+m.id,m]));

@@ -20,11 +20,11 @@
  * redacted, so a pointer can never resurrect a secret.
  */
 
-/** Minimum folded run, in lines (Headroom `DEFAULT_MIN_LINES`). */
+/** Minimum length, in lines, for folding a repeated run. */
 export const DEFAULT_MIN_LINES = 3;
-/** Minimum folded run, in characters (Headroom `DEFAULT_MIN_CHARS`). */
+/** Minimum length, in characters, for folding a repeated run. */
 export const DEFAULT_MIN_CHARS = 40;
-/** Candidate anchors kept per line key, in first-seen order (Headroom `MAX_ANCHOR_CANDIDATES`). */
+/** Candidate anchors kept per line key, in first-seen order. */
 export const MAX_ANCHOR_CANDIDATES = 16;
 
 /** One observation already in, or about to enter, the model's context. */
@@ -101,7 +101,7 @@ function isTrivial(content: string): boolean {
   return [...s].length < 4 || TRIVIAL.has(s);
 }
 
-/** Python `repr()` of a short anchor, so pointers match Headroom byte for byte on ordinary text. */
+/** Format a short anchor as Python repr to preserve the established pointer encoding. */
 function pythonRepr(value: string): string {
   const quote = value.includes("'") && !value.includes('"') ? '"' : "'";
   let out = quote;
@@ -120,7 +120,7 @@ function pythonRepr(value: string): string {
 
 /** One line naming the earlier observation, its run length, the line-number shift and any note. */
 function pointer(span: readonly string[], label: string, delta: number, note: string): string {
-  // Headroom: content (after any line number) of the first span line that is not blank.
+  // Use the first nonblank span line, excluding its line-number prefix.
   const lead = span.find((line) => line.trim());
   const raw = lead === undefined ? "" : numAndKey(lead).content.trim();
   const characters = [...raw];

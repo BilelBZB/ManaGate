@@ -41,7 +41,7 @@ export function tableCandidates(raw: string): string[] | undefined {
     let candidates: string[];
     if (Array.isArray(doc)) candidates = arrayTables(doc, before, after);
     else if (record(doc)) {
-      // TOON keyed tables retain the outer record IDs. For API envelopes, factor the largest row set.
+      // Keyed tables retain the outer record IDs. Factor the largest row set in an API envelope.
       const ids = Object.keys(doc);
       const keyed = ids.length > 1 && ids.every(id => record(doc[id]));
       const field = Object.keys(doc).filter(k => Array.isArray(doc[k]) && doc[k].length >= 2)

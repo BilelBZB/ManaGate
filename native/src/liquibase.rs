@@ -1,4 +1,4 @@
-//! Standalone Liquibase observations share the compiled RTK/Mana noise and diagnostic rules.
+//! Standalone Liquibase observations use the compiled noise and diagnostic rules.
 use crate::{filters, tokens};
 use regex::{RegexBuilder, RegexSet};
 use serde::Deserialize;
