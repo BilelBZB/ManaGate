@@ -2,6 +2,7 @@ pub mod capture;
 pub mod cascade;
 mod developer;
 mod explore;
+pub mod file_lock;
 pub mod filters;
 mod git_diff;
 #[cfg(feature = "prebuilt")]
