@@ -50,13 +50,20 @@ const sample=(exe,args,input)=>{
 const hook=JSON.stringify({cwd:fs.realpathSync(project),session_id:"profile",hook_event_name:"PostToolUse",tool_name:"Bash",
   tool_input:{command:"git status"},tool_response:{stdout:"On branch main\n",stderr:"",interrupted:false,exitCode:0}});
 const node=process.execPath;
+// Same hook for a foreign workspace: the launcher reads stdin, compares paths and answers `{}` with
+// no lock and no write. Its time is essentially Windows process creation and loading.
+const elsewhere=JSON.stringify({...JSON.parse(hook),cwd:os.tmpdir()});
 const rows={
   "node: bare start":sample(node,["-e",""]),
   "node: Mana CLI load (--help)":sample(node,[cli,"--help"]),
   "git status: raw":sample("git",["status"]),
   "git status: launcher, native route":sample(bin,["reduce","--","git","status"]),
   "git status: Node route":sample(node,[cli,"reduce","--","git","status"]),
-  "git status -s: launcher, delegated to Node":sample(bin,["reduce","--","git","status","-s"]),
+  "git status -s: raw":sample("git",["status","-s"]),
+  "git status -s: launcher, native route":sample(bin,["reduce","--","git","status","-s"]),
+  "git status -s: Node route":sample(node,[cli,"reduce","--","git","status","-s"]),
+  "git status -sb: launcher, delegated to Node":sample(bin,["reduce","--","git","status","-sb"]),
+  "launcher: process start only (hook, other workspace)":sample(bin,["hook","claude"],elsewhere),
   "hook claude short output: launcher":sample(bin,["hook","claude"],hook),
   "hook claude short output: Node":sample(node,[cli,"hook","claude"],hook),
 };
@@ -65,4 +72,4 @@ const report={format:"mana.hot-path-profile.v1",platform:process.platform,arch:p
 fs.rmSync(work,{recursive:true,force:true});
 if(process.argv.includes("--json"))process.stdout.write(JSON.stringify(report)+"\n");
 else{console.log(`${report.platform} ${report.arch} node ${report.node}, ${runs} runs (p50 / min / max ms)`);
-  for(const [k,v] of Object.entries(rows))console.log(`${k.padEnd(46)} ${String(v.p50).padStart(7)} ${String(v.min).padStart(7)} ${String(v.max).padStart(7)}  exit ${v.status}`);}
+  for(const [k,v] of Object.entries(rows))console.log(`${k.padEnd(54)} ${String(v.p50).padStart(7)} ${String(v.min).padStart(7)} ${String(v.max).padStart(7)}  exit ${v.status}`);}

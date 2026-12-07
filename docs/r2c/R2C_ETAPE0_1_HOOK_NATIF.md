@@ -47,11 +47,19 @@ Les sorties longues propres (réduction réelle) et les pipelines restent trait�
 
 La sonde Windows de Codex a trouvé un registre valide contenant `"revision": 0.0` : le natif recopiait le littéral, TypeScript écrit `0`. Désormais, le natif ne met à jour le registre que si **chaque** nombre du fichier est écrit exactement comme `JSON.stringify` l'écrirait (entiers et décimaux simples entre 1e-6 et 1e21, sans exposant, sans `-0`, sans zéro inutile). Sinon il délègue. Le contrat ajoute `0.0`, `1e2` et `-0` (délégués, puis réécrits par TypeScript).
 
+## Lot 4 — `git status -s` / `--short` par la route native
+
+Le format court n'est jamais compacté, ni par `compactGitStatus` (TypeScript) ni par `status_body` (Rust) : les deux livrent la sortie brute. La route native accepte désormais `status -s` et `status --short` (seuls ; `-sb`, `--porcelain`, `-z` et les chemins restent délégués). Contrat `benchmarks/native/status-short-parity.mjs` : 10 cas (dépôt vide, non suivis, propre, modifié/renommé/supprimé, chemin contenant des mots critiques, 300 fichiers), sortie et statut identiques au CLI TypeScript, lanceur sans `node` dans le PATH.
+
+Linux, p50 : 6,9 ms par la route native contre 58,5 ms par Node (brut : 2,3 ms).
+
+**Limite connue :** le premier appel de la route native dans un espace de travail, puis un appel par heure, lance `dist/cli/native-context.js` (Node) pour obtenir le pointeur de session (`project::scope`). Candidat naturel pour le lot suivant.
+
 ## Contrat de parité
 
 `benchmarks/native/hook-parity.mjs <lanceur>` (ajouté au profil `processes`, donc à `full`) :
 - 12 cas natifs exécutés **sans `node` dans le PATH** (une délégation échouerait au lieu de passer en silence) ; après chaque cas, les deux répertoires Mana (natif et TypeScript) doivent être identiques octet pour octet ;
-- 13 cas de délégation, qui doivent se terminer avec le même statut que TypeScript ;
+- 18 cas de délégation (dont les nombres `0.0`, `1e2`, `-0`, `1.50`, `5E-1`, `0.0000001`, `1e21`, entier au-delà de 2^53), qui doivent se terminer avec le même statut que TypeScript ;
 - mesure p50 du cas courant : **3,1 ms en natif contre 76,2 ms via Node** (Linux).
 
 ## Validation locale (Linux)

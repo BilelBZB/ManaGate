@@ -113,10 +113,10 @@ const nativeLedger=path.join(homes.native,mainLedger);
 fs.writeFileSync(nativeLedger,fs.readFileSync(nativeLedger,"utf8").replace("{\n","{\n  \"unknown\": 1,\n"));
 delegated("non-canonical ledger",event());
 // Valid JSON that TypeScript respells (Windows probe found `"revision": 0.0` kept by Rust).
-for(const literal of ["0.0","1e2","-0"]){
+for(const literal of ["0.0","1e2","-0","1.50","5E-1","0.0000001","1e21","9007199254740993"]){
   fs.writeFileSync(nativeLedger,fs.readFileSync(nativeLedger,"utf8").replace(/"revision": [^,\n]+/,`"revision": ${literal}`));
   delegated(`non-canonical number ${literal}`,event());
-  assert.match(fs.readFileSync(nativeLedger,"utf8"),/"revision": (0|100),?\n/,"TypeScript rewrote the number");
+  assert.doesNotMatch(fs.readFileSync(nativeLedger,"utf8"),new RegExp(`"revision": ${literal.replace(/[.+]/g,"\\$&")},?\n`),"TypeScript respelled "+literal);
 }
 
 const median=xs=>{const s=[...xs].sort((a,b)=>a-b);return s[Math.floor(s.length/2)];};

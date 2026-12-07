@@ -25,7 +25,11 @@ pub enum Route {
 pub fn git(args: &[String]) -> Option<Route> {
     let (sub, rest) = args.split_first()?;
     match sub.as_str() {
-        "status" if rest.is_empty() => Some(Route::Status),
+        // `-s`/`--short` is the human short format (not porcelain). The long-format reducer never
+        // matches it, exactly like `compactGitStatus` in TypeScript, so output passes through raw.
+        "status" if rest.is_empty() || matches!(rest, [f] if f == "-s" || f == "--short") => {
+            Some(Route::Status)
+        }
         "diff" if rest.is_empty() => Some(Route::Diff),
         "log"
             if rest.is_empty()
@@ -102,5 +106,35 @@ pub fn reduce(route: &Route, raw: &str) -> Option<String> {
         Route::Read | Route::Build => repeats(raw),
         Route::Postgres => postgres::compact(raw),
         Route::Profile(name) => filters::protected(raw, &filters::POLICY.profiles[*name]).ok(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn argv(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn git_status_short_is_native_but_porcelain_stays_delegated() {
+        for ok in [&["status"][..], &["status", "-s"], &["status", "--short"]] {
+            assert!(matches!(git(&argv(ok)), Some(Route::Status)), "{ok:?}");
+        }
+        for no in [
+            &["status", "-sb"][..],
+            &["status", "--porcelain"],
+            &["status", "-s", "-z"],
+            &["status", "-s", "--", "src"],
+        ] {
+            assert!(git(&argv(no)).is_none(), "{no:?}");
+        }
+    }
+
+    #[test]
+    fn short_status_lines_pass_through() {
+        let short = "?? a1.txt\n?? a2.txt\n?? a3.txt\n?? a4.txt\n?? a5.txt\n M src/x.rs\n";
+        assert_eq!(reduce(&Route::Status, short), None);
     }
 }
