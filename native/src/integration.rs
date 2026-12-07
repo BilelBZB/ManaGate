@@ -11,6 +11,9 @@
 //! Anything TypeScript would throw on (an invalid journal or receipt, a linked configuration, an
 //! unknown call) delegates before any write. Contract: `benchmarks/native/integration-parity.mjs`.
 
+mod activation;
+mod doctor;
+
 use crate::file_lock::{with_file_lock, LockOptions};
 use crate::js_json::{self, JsValue};
 use sha2::{Digest, Sha256};
@@ -500,6 +503,8 @@ fn print(text: &str) -> i32 {
 /// `mana doctor --context`, `mana adoption report`, `mana adoption label …`: `Some(exit)` when
 /// answered natively.
 pub fn run_cli(args: &[String]) -> Option<i32> {
+    if let Some(code)=activation::run_cli(args){return Some(code);}
+    if let Some(code)=doctor::run_cli(args){return Some(code);}
     let cwd = std::env::current_dir().ok()?;
     match args {
         [doctor, context, ..] if doctor == "doctor" && context == "--context" => Some(print(
