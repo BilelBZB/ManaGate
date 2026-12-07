@@ -31,6 +31,9 @@ const bin=path.join(pkg,path.basename(launcher));
 fs.copyFileSync(launcher,bin);
 fs.chmodSync(bin,0o755);
 fs.symlinkSync(path.join(repo,"dist"),path.join(pkg,"dist"),process.platform==="win32"?"junction":"dir");
+const windows=process.platform==="win32";
+function directory(name){const p=path.join(work,name);fs.mkdirSync(p);return fs.realpathSync.native(p);}
+const unicodeProject=directory("project é");
 const project=windows?directory("Project ASCII"):unicodeProject;
 const elsewhere=fs.realpathSync.native(fs.mkdirSync(path.join(work,"other"),{recursive:true})??path.join(work,"other"));
 const noNode=fs.mkdirSync(path.join(work,"no-node"),{recursive:true})??path.join(work,"no-node");
