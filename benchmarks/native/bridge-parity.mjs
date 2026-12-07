@@ -38,7 +38,10 @@ function compare(args,expectedNative=true){
   return outputs[1].stdout;
 }
 const file=(name,text)=>{const f=path.join(work,name);fs.writeFileSync(f,text);return f;};
+const sentinel = "U3ludGhldGljTWFuYVNlY3JldA==";
 const texts=[
+  "Authorization: bAsIc " + sentinel,
+  "Recheck the output for \t a literal tab and \u0007 a control character.",
   "Review the transaction before commit.",
   "true", "42", "null", "0xABCDEF", "Decision: keep data",
   'Value contains "quotes" and : punctuation',
@@ -54,6 +57,7 @@ for(const [i,t] of texts.entries()){
   compare(["bridge","export",id,"json"]);
   const md=compare(["bridge","export",id,"md"]);
   assert.ok(md.includes("# Mana Bridge"));
+  if(t.includes(sentinel)) assert.ok(!md.includes(sentinel) && md.includes("[REDACTED]"));
   compare(["bridge","report",id]);
   const report=compare(["bridge","report",id]);
   compare(["bridge","verify",id,file("report-"+i+".json",report)]);

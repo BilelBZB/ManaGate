@@ -48,9 +48,17 @@ const sequence=[
   {method:"tools/call",params:{name:"mana_lookup",arguments:{kind:"graph",query:""}}},
   {method:"tools/list"}
 ];
+const windows=process.platform==="win32";
+const locate=windows?path.join(process.env.SystemRoot,"System32","where.exe"):"which";
+const git=execFileSync(locate,[windows?"git.exe":"git"],{encoding:"utf8"}).split(/\r?\n/)
+  .map(line=>line.trim()).filter(path.isAbsolute)
+  .find(file=>!fs.existsSync(path.join(path.dirname(file),windows?"node.exe":"node")));
+assert.ok(git,"The native MCP fixture requires a Git directory without Node");
+const runtimeEnv=Object.fromEntries(Object.entries(clean).filter(([key])=>key.toLowerCase()!=="path"));
+runtimeEnv.PATH=path.dirname(git);
 async function run(profile,engine,home){
   fs.cpSync(seed,home,{recursive:true});
-  const env={...clean,MANA_HOME:home,MANA_MCP_PROFILE:profile,...(engine==="rust"?{MANA_NATIVE_TRACE:"1"}:{})};
+  const env={...(engine==="rust"?runtimeEnv:clean),MANA_HOME:home,MANA_MCP_PROFILE:profile,...(engine==="rust"?{MANA_NATIVE_TRACE:"1"}:{})};
   const child=spawn(engine==="rust"?bin:process.execPath,engine==="rust"?["mcp"]:[cli,"mcp"],{cwd:root,env,stdio:["pipe","pipe","pipe"],windowsHide:true});
   let stderr="";child.stderr.on("data",d=>stderr+=d);
   const pending=new Map();
@@ -84,4 +92,4 @@ for(const profile of profiles){
   for(let i=0;i<ts.responses.length;i++){assert.deepEqual(rust.responses[i],ts.responses[i],profile+" request "+i);cases++;}
   assert.equal(rust.ledger,ts.ledger,profile+" retrieval metering");
 }
-console.log(JSON.stringify({format:"mana.mcp-context-parity.v1",platform:process.platform,profiles:profiles.length,cases,mismatches:0,work}));
+console.log(JSON.stringify({format:"mana.mcp-context-parity.v1",platform:process.platform,profiles:profiles.length,cases,nodeOnPath:false,mismatches:0,work}));

@@ -77,10 +77,20 @@ skill(local,"yaml-infinity",fixture("yaml-infinity","SQL inventory").replace("ve
 skill(local,"yaml-null",fixture("yaml-null","SQL transaction").replace("version: 1.2","version: NULL"));
 skill(local,"yaml-anchor",fixture("yaml-anchor","&sample SQL transaction"));
 clean.MANA_SKILL_ROOTS=JSON.stringify([configured]);
+const credential = "U3ludGhldGljTWFuYVNlY3JldA==";
+skill(local,"sql-redaction",fixture("sql-redaction","SQL transaction",
+  "Authorization: bAsIc " + credential + "\n-----BEGIN PRIVATE KEY-----\nU3ludGhldGljTWFuYUtleU9ubHk=\n-----END PRIVATE KEY-----"));
 const found=JSON.parse(run(["skills","discover","SQL transaction"],true));
 assert.ok(found.some(x=>x.id==="sql-safe"));
+assert.ok(found.some(x=>x.id==="sql-redaction"));
 assert.ok(!found.some(x=>x.id==="dup"||x.id==="bad-yaml"||x.id==="yaml-alias"));
-for(const x of found)run(["skills","open-local",x.id,x.revision],true);
+for(const x of found){
+  const opened=run(["skills","open-local",x.id,x.revision],true);
+  if(x.id==="sql-redaction") {
+    assert.ok(opened.includes("[REDACTED]"));
+    assert.ok(!opened.includes(credential) && !opened.includes("U3ludGhldGljTWFuYUtleU9ubHk="));
+  }
+}
 const chosen=found.find(x=>x.id==="sql-safe");
 fs.appendFileSync(path.join(local,chosen.id,"SKILL.md"),"\nChanged synthetic body.\n");
 run(["skills","open-local",chosen.id,chosen.revision]); // stale receipt: must reject
