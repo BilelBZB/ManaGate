@@ -1,15 +1,16 @@
 # Reprise du chantier Rust-only — note de passation entre sessions Claude
 
-Dernière mise à jour : 7 décembre 2026, session 4 — branche active `claude/r6-l2-run`. Le plan, l'analyse et la matrice d'avancement sont dans `docs/r2c/MIGRATION_RUST_ONLY.md`. Ce fichier-ci dit **où reprendre** et **comment travailler**.
+Dernière mise à jour : 7 décembre 2026, session 5 — branche active `claude/r6-l2-run`. Le plan, l'analyse et la matrice d'avancement sont dans `docs/r2c/MIGRATION_RUST_ONLY.md`. Ce fichier-ci dit **où reprendre** et **comment travailler**.
 
 ## Branches
 
 | Branche | Tête | Contenu | Qualification Windows |
 |---|---|---|---|
 | `main` | `5d34160` | R6 ouvert, `ae18551` (span-dedup), `9bcd6fe` (L1 + correctif du verrou, L2 générique, L3 signaux/codecs/deltas/nouveauté/coût/paquets), `7feddd7` (L3 livraison : span-contract, delivery) | **qualifié** (Codex, réserves dans ses rapports) |
-| `claude/r6-l2-run` | voir `git log` | L2 raccordé : `exec_route.rs`, `session.rs`, `runtime.rs`, `execute.rs`, `mana run` natif dans `main.rs` — empilée sur `claude/r6-l3-delivery` | en attente |
+| `claude/r6-l2-run-fix` | `56581cf` | `8286a4e` + correctif d'encodage des preuves (`stream::copy_text`) — **candidat de fusion L2 Run** | requalification demandée (Codex a vu 157 écarts à `8286a4e`) |
+| `claude/r6-l2-run` | voir `git log` | `56581cf` fusionné + outils de développement, Maven, shims Windows, `--memory`, `--observe` natifs | en attente |
 
-Fusion dans `main` après qualification Windows : `claude/r6-l2-run`. `claude/r6-l3-delivery` est absorbée jusqu'à `7feddd7` ; son dernier commit (`abb48e9`, documentation) arrive avec `claude/r6-l2-run`. Les branches `claude/r2c-span-dedup`, `claude/r6-l1-socle` et `claude/r6-l2-execution` sont absorbées par `main` jusqu'aux SHA qualifiés ; les commits de documentation postérieurs arrivent avec les fusions suivantes.
+Fusion dans `main` après qualification Windows : d'abord `claude/r6-l2-run-fix` (`56581cf`), puis `claude/r6-l2-run`. `claude/r6-l3-delivery` est absorbée jusqu'à `7feddd7` ; son dernier commit (`abb48e9`, documentation) arrive avec `claude/r6-l2-run`. Les branches `claude/r2c-span-dedup`, `claude/r6-l1-socle` et `claude/r6-l2-execution` sont absorbées par `main` jusqu'aux SHA qualifiés ; les commits de documentation postérieurs arrivent avec les fusions suivantes.
 
 ## Méthode (à garder)
 
@@ -24,13 +25,11 @@ Défauts connus de la sandbox Linux, sans lien avec le chantier : test unitaire 
 
 ## Prochaines étapes
 
-1. **L2 — étendre `mana run` natif** (chaque route portée cesse d'être déléguée ; `execute::native_reducer` décide avant exécution) :
-   a. **Outils de développement** : `reduceDeveloperTool` (`src/reducers/developer-tools.ts`) et ses pièces `git-status.ts`, `git-tree.ts`, `git-explore.ts`, `exploration.ts`, `psql.ts`, `filter-pipeline.ts` (`filters::streams` existe : vérifier `filterStdout` contre `protected`), `compilerDiagnostics`, `porcelainEntries`. Le chemin par défaut est le TypeScript (`MANA_RENDERER` non natif) : `dev-render` n'est pas l'oracle. Étendre `run-parity` avec de faux `git`, `rg`, `ls`, `tsc`, `psql`, `docker` et les profils déclaratifs.
-   b. **Maven** : `prepareMaven` (`-B`), `reportFiles` + `reports.ts` (XML Surefire ; `maven/` natif existe), `reduceMaven`. Sous Windows, `mvn` reste délégué tant que les shims ne sont pas natifs.
-   c. **Shims Windows** : résoudre `mvn|npm|npx|tsc|ng|gradle|liquibase(.cmd|.bat)` comme `cross-spawn` (PATHEXT, `cmd.exe /d /s /c` et l'échappement des métacaractères), à faire qualifier par Codex ; puis retirer la délégation correspondante.
-   d. `--memory` (`runInMemory`), `--observe` (`recordSimulation`, `src/core/context/observation.ts`), `mana reduce` (mode `minimal`, `CaptureSink`), puis la route MCP `executeManaCommand` (L6).
-2. **L3 — restes** : `recall-origin`, `resume-pack`, `native-hook`, `session-policy`, `observation`.
-3. **L4** CLI et intégrations, **L5** Retrieval/Memory/Bridge/Skills (YAML, classement ECC), **L6** MCP natif (JSON-RPC stdio, profils `context`/`developer`/`full`), **L7** Graph (nouvelles crates : autorisation de Bilel requise), **L8** bascule sans Node, verrou système et banc A/B/C/D.
+1. **L2 — reste** : `mana reduce` hors routes natives (`runCli(reduce=true)` : `MANA_CONTEXT_MODE=minimal`, flux en mémoire pour les routes `native` reconnues, repli en mémoire si le stockage est refusé) ; `observe()` client (hook, MCP) avec L6 ; `pipeline.ts` (classification seulement).
+2. **L3 — restes** : `recall-origin`, `resume-pack`, `native-hook`, `session-policy`.
+3. **L4** CLI et intégrations, **L5** Retrieval/Memory/Bridge/Skills (YAML, classement ECC), **L6** MCP natif (JSON-RPC stdio, profils `context`/`developer`/`full`), **L7** Graph (nouvelles crates : autorisation de Bilel requise), **L8** bascule sans Node, verrou système, qualification des tokenizers (écart U+FEFF), banc A/B/C/D.
+
+Outils de la session 5 réutilisables : `js_regex.rs` (regex JavaScript sans `u` → Rust), `collate.rs` (`localeCompare` ASCII), `win_shim.rs` (`cross-spawn`), `stream::copy_text` (décodage `StringDecoder`). `run-parity` accepte `MANA_RUN_PARITY_DUMP=<fichier>` pour vider les écarts complets.
 
 ## Règles du propriétaire (rappel)
 
