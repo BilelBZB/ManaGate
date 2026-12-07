@@ -49,11 +49,20 @@ const host=/^host: (.+)$/m.exec(execFileSync("rustc",["-vV"],{encoding:"utf8"}))
 const metadata=JSON.parse(execFileSync("cargo",["metadata","--manifest-path","native/Cargo.toml","--format-version","1","--filter-platform",host,"--no-default-features","--features","prebuilt","--offline","--locked"],{encoding:"utf8",maxBuffer:16*1024*1024}));
 const resolved=new Set(metadata.resolve.nodes.map(node=>node.id));
 const packages=[];
-for(const pkg of metadata.packages.filter(p=>p.source&&resolved.has(p.id))){
-  const source=path.dirname(pkg.manifest_path),rel=path.join("notices","rust",safe(pkg.name+"-"+pkg.version));
-  const original=(await fs.readdir(source,{withFileTypes:true})).filter(e=>e.isFile()&&/^(license|copying|notice)(?:$|[-.])/i.test(e.name));
+// Registry crates carry `source`; crates copied into native/vendor are path dependencies (`source: null`)
+// and must be shipped too, with their provenance. Only Mana's own root crate is skipped.
+const vendorRoot=path.resolve("native","vendor")+path.sep;
+for(const pkg of metadata.packages.filter(p=>resolved.has(p.id)&&p.id!==metadata.resolve.root)){
+  const source=path.dirname(pkg.manifest_path),vendored=!pkg.source;
+  if(vendored&&!path.resolve(source).startsWith(vendorRoot))throw Error("Unexpected path dependency outside native/vendor: "+pkg.name);
+  const rel=path.join("notices","rust",safe(pkg.name+"-"+pkg.version));
+  const pattern=vendored?/^(license|copying|notice|provenance)(?:$|[-.])/i:/^(license|copying|notice)(?:$|[-.])/i;
+  const original=(await fs.readdir(source,{withFileTypes:true})).filter(e=>e.isFile()&&pattern.test(e.name));
+  if(vendored&&!original.some(e=>/^license/i.test(e.name)))throw Error("Vendored crate without its license text: "+pkg.name);
   for(const entry of original)await link(path.join(source,entry.name),path.join(stage,rel,entry.name));
-  packages.push({name:pkg.name,version:pkg.version,license:pkg.license,source:pkg.source,repository:pkg.repository,files:original.map(e=>e.name)});
+  packages.push({name:pkg.name,version:pkg.version,license:pkg.license,
+    source:vendored?"vendored:"+path.relative(process.cwd(),source).split(path.sep).join("/"):pkg.source,
+    repository:pkg.repository,files:original.map(e=>e.name)});
 }
 await fs.mkdir(path.join(stage,"notices","rust"),{recursive:true});
 await fs.writeFile(path.join(stage,"notices","rust","packages.json"),JSON.stringify(packages,null,2));
