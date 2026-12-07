@@ -108,6 +108,10 @@ nativeCase("unsupported shape: interrupted",event({tool_response:response({inter
 nativeCase("unsupported shape: missing tool_input",event({tool_input:undefined}));
 nativeCase("unsupported shape: command over 4096",event({tool_input:{command:"x".repeat(4097)}}));
 nativeCase("long output, plain command, stderr",event({tool_input:{command:"mvn -q test"},tool_response:response({stdout:"line\n".repeat(2000),stderr:"warn\n"})}));
+nativeCase("non-Bash tool answers {} natively",event({tool_name:"Read"}));
+nativeCase("other event answers {} natively",event({hook_event_name:"Stop"}));
+nativeCase("observe mode, non-Bash event",event({hook_event_name:"PreCompact"}),{__observe:"1"});
+nativeCase("empty prompt counted natively",event({hook_event_name:"UserPromptSubmit",prompt:""}));
 
 // Ledger shapes now written natively through native/src/session_state.rs (generic JavaScript-faithful
 // JSON): a first ledger, a reclaimable dead-owner lock, unknown members (dropped by readStored, like
@@ -150,8 +154,7 @@ if(windows)delegated("Unicode workspace delegates, matching bytes",event({cwd:un
 // Long clean outputs of plain commands are replaced natively since R6 L4: see
 // benchmarks/native/hook-replace-parity.mjs (fixed result IDs, clocks masked).
 delegated("long output, pipeline, stderr",event({tool_input:{command:"mvn test | tail"},tool_response:response({stdout:"line\n".repeat(2000),stderr:"warn\n"})}));
-delegated("non-Bash tool",event({tool_name:"Read"}));
-delegated("user prompt event",event({hook_event_name:"UserPromptSubmit",prompt:"hello"}));
+delegated("user prompt evidence (search, L5)",event({hook_event_name:"UserPromptSubmit",prompt:"hello"}));
 delegated("explicit session",event(),{MANA_SESSION_ID:"parity"});
 delegated("malformed json","{");
 

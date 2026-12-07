@@ -10,8 +10,8 @@
 //! - `{...state, key: value}` replaces a slot in place or appends it.
 //!
 //! Ported operations: `countHook`, `setGoal`, `recordResult` (Maven), `forgetPresentations`,
-//! `markNotPresented`, `renderHeader`. `deliver`, `pack`, `markRecalled`, `putMission`,
-//! `checkpoint` and `resume` depend on later lots (context, bridge, checkpoints).
+//! `markNotPresented`, `renderHeader`, `markRecalled`, `checkpoint` (evidence sampled by
+//! [`crate::checkpoint`]). `deliver`, `pack` and `putMission` depend on later lots.
 //!
 //! Anything outside the shapes TypeScript itself handles predictably (a `null` ledger, a
 //! non-numeric `generation`, a non-object `emission`…) is an error, so callers delegate.
@@ -299,6 +299,41 @@ impl Ledger {
             next.set("presentations", Some(JsValue::Object(vec![])));
             next.set("deliveredState", None);
             l.write(&next)
+        })
+    }
+
+    /// `checkpoint(sessionId, cwd, files)` once the evidence is sampled: under the ledger lock,
+    /// `{createdAt, goal, lastBuild, native, evidence}` is stored with `revision + 1`,
+    /// `generation + 1`, no presentations and no delivered state. Returns the checkpoint.
+    pub fn checkpoint(
+        &self,
+        native: JsValue,
+        evidence: JsValue,
+        now_ms: impl FnOnce() -> f64,
+    ) -> io::Result<JsValue> {
+        self.locked(|l| {
+            let mut next = l.read()?;
+            let generation = next.number("generation", 0.0)?;
+            let revision = next.revision();
+            let mut members = vec![(
+                "createdAt".to_owned(),
+                JsValue::String(crate::runtime::iso(now_ms())),
+            )];
+            for key in ["goal", "lastBuild"] {
+                if let Some(v) = next.get(key) {
+                    members.push((key.to_owned(), v.clone()));
+                }
+            }
+            members.push(("native".to_owned(), native));
+            members.push(("evidence".to_owned(), evidence));
+            let checkpoint = JsValue::Object(members);
+            next.set("revision", Some(JsValue::Number(revision + 1.0)));
+            next.set("generation", Some(JsValue::Number(generation + 1.0)));
+            next.set("presentations", Some(JsValue::Object(vec![])));
+            next.set("deliveredState", None);
+            next.set("checkpoint", Some(checkpoint.clone()));
+            l.write(&next)?;
+            Ok(checkpoint)
         })
     }
 

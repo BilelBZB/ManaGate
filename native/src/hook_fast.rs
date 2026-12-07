@@ -9,7 +9,8 @@
 //! nothing, and, since R6 L4, the replacement branch for a long clean stdout of a plain command
 //! (`unregistered-command`, `no-token-benefit`, `simulated`, `replaced`: observation, reduction and
 //! delivery through `observe_cli::observe_capture`; contract `hook-replace-parity.mjs`). It
-//! delegates everything else (pipelines, PreCompact, SessionStart, UserPromptSubmit, other
+//! answers `PreCompact` (checkpoint, `crate::checkpoint`), `SessionStart` (continuity pack) and
+//! an empty `UserPromptSubmit`; it delegates everything else (pipelines, prompt evidence, other
 //! clients) to the TypeScript hook with the same stdin bytes.
 //! The rule is asymmetric on purpose: the native path acts only when it can prove the result is
 //! byte-for-byte what `src/core/context/native-hook.ts` would produce; any doubt means delegation,
@@ -85,12 +86,20 @@ fn decide(input: &[u8], observe: bool) -> Option<String> {
     // zod `event` schema. A failed parse makes the TypeScript hook answer `{}`; we just delegate.
     let cwd = event.get("cwd")?.as_str()?;
     let session_id = event.get("session_id")?.as_str()?;
-    if session_id.is_empty() || event.get("hook_event_name")?.as_str()? != "PostToolUse" {
+    let hook_event = event.get("hook_event_name")?.as_str()?;
+    if session_id.is_empty() {
         return None;
     }
-    if event.get("tool_name").and_then(Value::as_str) != Some("Bash") {
-        return None;
+    let tool_name = match event.get("tool_name") {
+        None => None,
+        Some(v) => Some(v.as_str()?),
+    };
+    for key in ["source", "prompt"] {
+        if event.get(key).is_some_and(|v| !v.is_string()) {
+            return None;
+        }
     }
+    let post_bash = hook_event == "PostToolUse" && tool_name == Some("Bash");
     if let Some(ms) = event.get("duration_ms") {
         if !is_js_integer(ms) || ms.as_f64()? < 0.0 {
             return None;
@@ -103,6 +112,10 @@ fn decide(input: &[u8], observe: bool) -> Option<String> {
             }
         }
     }
+    // `--observe` answers `{}` for everything but a Claude Bash `PostToolUse`, before any check.
+    if observe && !post_bash {
+        return Some("{}".to_owned());
+    }
     // Same workspace only. Another workspace: `{}` and no write, exactly like TypeScript.
     let root = std::env::current_dir().ok()?;
     let root_real = fs::canonicalize(&root).ok()?;
@@ -113,6 +126,35 @@ fn decide(input: &[u8], observe: bool) -> Option<String> {
     crate::trace::mark("workspace");
     let session = hook_session(&root, session_id)?;
     let home = crate::project::home()?;
+    match hook_event {
+        // `ledger.checkpoint(session, root, [])`; outside Git, `forgetPresentations` only.
+        "PreCompact" => {
+            // The counter is written after the checkpoint: refuse a ledger it would reject first.
+            if !mana_core::session_state::Ledger::new(&home, &session)
+                .can_count_hook("claude.compaction")
+            {
+                return None;
+            }
+            mana_core::checkpoint::pre_compact(&home, &session, &root).ok()?;
+            count_hook(&home, &session, "claude.compaction").ok()?;
+            return Some("{}".to_owned());
+        }
+        "SessionStart" => return session_start(event, &home, &session),
+        // `promptPack` needs the evidence search (L5): only the empty prompt is answered here.
+        "UserPromptSubmit" => {
+            if event
+                .get("prompt")
+                .and_then(Value::as_str)
+                .is_some_and(|p| !p.is_empty())
+            {
+                return None;
+            }
+            count_hook(&home, &session, "claude.prompt-empty").ok()?;
+            return Some("{}".to_owned());
+        }
+        _ if !post_bash => return Some("{}".to_owned()),
+        _ => {}
+    }
     let reason = match shapes(event) {
         // zod `shell` (strict) or `command` rejected the payload: TypeScript only counts it.
         None => "claude.unsupported-shape",
@@ -299,6 +341,52 @@ fn replace(
                 JsValue::String("PostToolUse".into()),
             ),
             ("updatedToolOutput".into(), JsValue::Object(updated)),
+        ]),
+    )]);
+    Some(mana_core::js_json::stringify(&answer, ""))
+}
+
+/// `SessionStart`: a context rebuilt by a compaction or a resume gets the continuity pack
+/// (`resumePack`), charged in `retrievals.jsonl` as a `continuity` recall.
+fn session_start(
+    event: &serde_json::Map<String, Value>,
+    home: &Path,
+    session: &str,
+) -> Option<String> {
+    use mana_core::js_json::JsValue;
+    let source = event.get("source").and_then(Value::as_str).unwrap_or("");
+    if source != "compact" && source != "resume" {
+        count_hook(home, session, "claude.session-start-ignored").ok()?;
+        return Some("{}".to_owned());
+    }
+    let pack = mana_core::checkpoint::resume_pack(
+        home,
+        session,
+        mana_core::checkpoint::RESUME_PACK_BUDGET,
+    )
+    .ok()?;
+    if pack.is_empty() {
+        count_hook(home, session, "claude.session-start-empty").ok()?;
+        return Some("{}".to_owned());
+    }
+    // Checked before the first write: the ledger must be one the native writer reproduces.
+    let ledger = mana_core::session_state::Ledger::new(home, session);
+    if !ledger.can_count_hook("claude.session-start") {
+        return None;
+    }
+    ledger.count_hook("claude.session-start").ok()?;
+    let store = mana_core::retrieval::Store::new(home, session);
+    store
+        .record(Some(""), "continuity", "cli", Some(&pack), None)
+        .ok()?;
+    let answer = JsValue::Object(vec![(
+        "hookSpecificOutput".into(),
+        JsValue::Object(vec![
+            (
+                "hookEventName".into(),
+                JsValue::String("SessionStart".into()),
+            ),
+            ("additionalContext".into(), JsValue::String(pack)),
         ]),
     )]);
     Some(mana_core::js_json::stringify(&answer, ""))

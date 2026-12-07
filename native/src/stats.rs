@@ -528,7 +528,8 @@ fn num_text(v: Option<&JsValue>) -> String {
     }
 }
 
-/// `mana stats`, `mana gain [--history]`, `mana session`, `mana state`, `mana state goal …`:
+/// `mana stats`, `mana gain [--history]`, `mana session`, `mana state`, `mana state goal …`,
+/// `mana state checkpoint [files…]`, `mana state resume` ([`crate::checkpoint`]):
 /// `Some(exit)` when answered natively.
 pub fn run_cli(args: &[String]) -> Option<i32> {
     let (sub, rest) = args.split_first()?;
@@ -544,6 +545,7 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
     if sub == "state" {
         match rest.first().map(String::as_str) {
             None => {}
+            Some("checkpoint" | "resume") => {}
             Some("goal") => {
                 let clear = rest.get(1).map(String::as_str) == Some("--clear");
                 if !clear && js_json::js_trim(&rest[1..].join(" ")).is_empty() {
@@ -564,6 +566,24 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
     )
     .ok()?;
     let home = Path::new(&home);
+    if sub == "state"
+        && matches!(
+            rest.first().map(String::as_str),
+            Some("checkpoint" | "resume")
+        )
+    {
+        let text = crate::checkpoint::state_cli(home, &session, &cwd, rest)?;
+        let mut out = io::stdout().lock();
+        return Some(
+            match out
+                .write_all(format!("{text}\n").as_bytes())
+                .and_then(|()| out.flush())
+            {
+                Ok(()) => 0,
+                Err(_) => 1,
+            },
+        );
+    }
     let text = match sub.as_str() {
         "gain" => js_json::stringify(
             &collect_session_stats(home, &session, rest.iter().any(|a| a == "--history")).ok()?,
