@@ -17,6 +17,11 @@
  * Commands: `sh -c` on Unix, `cmd /d /c` on Windows, printing generated files (small, large and
  * repeated outputs, diagnostics, ANSI, CRLF, secrets to redact, Unicode), with exit codes 0..3,
  * a missing executable, a destructive warning, and a fake `liquibase` fed with the fixtures.
+ * Developer tools (`dev_tools.rs`): real `git` on a small repository built for the run (status,
+ * `status -z`, log, diff, branch, ls-tree, stash list), real `ls -1` and `find -print`, and on Unix
+ * fake `tsc`, `ng`, `psql`, `rg`, `npm`, `docker` and `make` (a declarative profile) that print the
+ * files named by `MANA_FAKE_OUT`/`MANA_FAKE_ERR` and exit with `MANA_FAKE_EXIT`. On Windows the
+ * fakes would be `.cmd` shims, which stay delegated, so only the real-tool steps run there.
  *
  * Usage: node benchmarks/native/run-parity.mjs <mana-launcher> [--scenarios=N] [--json]
  */
@@ -58,6 +63,22 @@ const data=path.join(work,"data");fs.mkdirSync(data);
 if(windows)fs.writeFileSync(path.join(tools,"liquibase.cmd"),"@type \"%~1\"\r\n@if not \"%~2\"==\"-\" type \"%~2\" 1>&2\r\n@exit /b %~3\r\n");
 else{fs.writeFileSync(path.join(tools,"liquibase"),"#!/bin/sh\ncat \"$1\"\n[ \"$2\" != - ] && cat \"$2\" >&2\nexit \"$3\"\n");fs.chmodSync(path.join(tools,"liquibase"),0o755);}
 
+// Fake developer tools (Unix only): print MANA_FAKE_OUT / MANA_FAKE_ERR, exit MANA_FAKE_EXIT.
+const fakes=["tsc","ng","psql","rg","npm","docker","make"];
+if(!windows)for(const name of fakes){fs.writeFileSync(path.join(tools,name),"#!/bin/sh\n[ -n \"$MANA_FAKE_OUT\" ] && cat \"$MANA_FAKE_OUT\"\n[ -n \"$MANA_FAKE_ERR\" ] && cat \"$MANA_FAKE_ERR\" >&2\nexit \"${MANA_FAKE_EXIT:-0}\"\n");fs.chmodSync(path.join(tools,name),0o755);}
+// A small real Git repository, shared read-only by every scenario (fixed identities and dates).
+const gitRepo=path.join(work,"gitRepo");fs.mkdirSync(gitRepo);
+const gitEnv={...process.env,GIT_AUTHOR_NAME:"A",GIT_AUTHOR_EMAIL:"a@x",GIT_COMMITTER_NAME:"A",GIT_COMMITTER_EMAIL:"a@x",GIT_AUTHOR_DATE:"2026-01-01T00:00:00Z",GIT_COMMITTER_DATE:"2026-01-01T00:00:00Z",GIT_CONFIG_NOSYSTEM:"1",HOME:work};
+const g=(...a)=>{const r=spawnSync("git",["-c","init.defaultBranch=main","-c","core.autocrlf=false",...a],{cwd:gitRepo,env:gitEnv});if(r.status!==0)throw Error("git "+a.join(" ")+": "+r.stderr);};
+g("init","-q");
+for(let i=0;i<30;i++){fs.mkdirSync(path.join(gitRepo,"src",i%3?"a":"b"),{recursive:true});fs.writeFileSync(path.join(gitRepo,"src",i%3?"a":"b","f"+i+".ts"),Array.from({length:40},(_,j)=>"line "+j+(j===20?" error here":"")).join("\n")+"\n");}
+g("add",".");g("commit","-qm","first commit\n\nbody text");g("branch","dev");g("branch","feature/x");
+for(let i=0;i<30;i+=4)fs.writeFileSync(path.join(gitRepo,"src",i%3?"a":"b","f"+i+".ts"),Array.from({length:40},(_,j)=>"line "+j+(j===10?" changed":"")).join("\n")+"\n");
+g("commit","-qam","second commit");
+for(let i=0;i<30;i+=7)fs.writeFileSync(path.join(gitRepo,"src",i%3?"a":"b","f"+i+".ts"),"rewritten "+i+"\n");
+fs.writeFileSync(path.join(gitRepo,"src","renamed.ts"),"x\n");
+for(let i=0;i<12;i++)fs.writeFileSync(path.join(gitRepo,"untracked"+String(i).padStart(2,"0")+".log"),"u\n");
+fs.writeFileSync(path.join(gitRepo,"note with space.md"),"n\n");
 const rng=seed=>()=>((seed=(seed*1103515245+12345)>>>0)/2**32);
 const pieces=["ok","\u001b[31mred\u001b[0m","line\r","ERROR boom","error: x","WARNING: y","ÉCHEC du test","FAILED","Exception in thread","same","same","é😀","\ttab","",
   "password=hunter2secret","Bearer abcdefghijklmnopqrstuvwxyz","at com.acme.Foo(Foo.java:42)","[INFO] Building","BUILD SUCCESS","Caused by: x","ORA-00942: table"];
@@ -69,8 +90,28 @@ function shell(out,err,code){
   return ["sh",["-c",(out?`cat '${out}'`:":")+(err?`; cat '${err}' >&2`:"")+`; exit ${code}`]];
 }
 const liquibaseFixtures=["liquibase-evidence-01","audit-liquibase-sql"].map(n=>path.join(repo,"benchmarks","fixtures",n));
+function devFile(r,kind){
+  const p=path.join(data,"d"+(fileNo++)+".txt");const n=Math.floor(r()*30);let lines;
+  if(kind==="tsc")lines=Array.from({length:n},()=>["src/a.ts(12,5): error TS2304: Cannot find name 'x'.","src/b.ts:3:9 - error TS7006: Parameter 'y' implicitly has an 'any' type.","error TS5083: Cannot read file.","plain line"][Math.floor(r()*4)]);
+  else if(kind==="psql"){const m=1+Math.floor(r()*6);lines=[" id | name ","----+------",...Array.from({length:m},(_,i)=>"  "+i+" | n"+i+" "),"("+m+" rows)"];}
+  else if(kind==="rg")lines=Array.from({length:n+20},(_,i)=>["src/a.ts","lib/b.js"][i%7?0:1]+":"+(i+1)+":"+["const x","error here","plain"][Math.floor(r()*3)]);
+  else lines=Array.from({length:n*4},()=>["added 1 package","same","same","make: *** [all] Error 2","gcc -c x.c","warning: unused","Entering directory '/x'","ok"][Math.floor(r()*8)]);
+  fs.writeFileSync(p,lines.join("\n")+"\n");return p;
+}
+function devStep(r){
+  const k=r();
+  if(k<0.55||windows){const argv=[["git","status"],["git","status","-z"],["git","status","--porcelain","-z"],["git","log"],["git","log","-n2"],["git","diff"],["git","branch"],["git","branch","-a"],["git","ls-tree","-r","--name-only","HEAD"],["git","stash","list"],["git","-C",gitRepo,"status"],["git","show","--stat","HEAD"]][Math.floor(r()*12)];
+    if(r()<0.15&&!windows)return {argv:["ls","-1",path.join(gitRepo,"src","a")],native:true};
+    if(r()<0.15&&!windows)return {argv:["find",path.join(gitRepo,"src"),"-name","*.ts","-print"],native:true};
+    return {argv,native:true,cwd:gitRepo};}
+  const tool=fakes[Math.floor(r()*fakes.length)];
+  const kind=tool==="tsc"||tool==="ng"?"tsc":tool==="psql"?"psql":tool==="rg"?"rg":"lines";
+  const argv=tool==="ng"?["ng","build"]:tool==="rg"?["rg","-n","x"]:tool==="psql"?["psql","-c","select"]:tool==="make"?["make"]:[tool,["install","ps","build"][Math.floor(r()*3)]];
+  return {argv,native:true,env:{MANA_FAKE_OUT:devFile(r,kind),...(r()<0.3?{MANA_FAKE_ERR:devFile(r,"lines")}:{}),MANA_FAKE_EXIT:String([0,0,0,1,2][Math.floor(r()*5)])}};
+}
 function step(r){
   const k=r();
+  if(k>=0.68)return devStep(r);
   if(k<0.08)return {argv:["mana-missing-tool-"+Math.floor(r()*3)],native:true};
   if(k<0.12)return {argv:windows?["cmd",["/d","/c","echo rm -rf build"]].flat():["sh","-c","echo rm -rf build"],native:true};
   if(k<0.28){const f=liquibaseFixtures[Math.floor(r()*liquibaseFixtures.length)];
@@ -95,9 +136,10 @@ function runEngine(engine,home,cwd,steps,env,fixedIds){
   for(const [i,s] of steps.entries()){
     const before=new Set(resultsOf(home));
     const guard=engine==="native"&&s.native?{NODE_OPTIONS:"--require="+path.join(work,"no-node-allowed.cjs")}:{};
-    const e={...clean,...env,MANA_HOME:home,MANA_TEST_RESULT_ID:fixedIds[i],...guard};
-    const r=engine==="native"?spawnSync(bin,["run","--",...s.argv],{cwd,env:e,windowsHide:true,timeout:60000})
-      :spawnSync(process.execPath,["--import",pathToFileURL(preload).href,cli,"run","--",...s.argv],{cwd,env:e,windowsHide:true,timeout:60000});
+    const e={...clean,...env,...(s.env??{}),MANA_HOME:home,MANA_TEST_RESULT_ID:fixedIds[i],...guard};
+    const where=s.cwd??cwd;
+    const r=engine==="native"?spawnSync(bin,["run","--",...s.argv],{cwd:where,env:e,windowsHide:true,timeout:60000})
+      :spawnSync(process.execPath,["--import",pathToFileURL(preload).href,cli,"run","--",...s.argv],{cwd:where,env:e,windowsHide:true,timeout:60000});
     if(r.error)throw r.error;
     const created=resultsOf(home).filter(id=>!before.has(id));
     ids.push(created[0]);
@@ -129,7 +171,7 @@ function snapshot(home,ids){
   return {files:out,problems};
 }
 
-const mismatches=[];let steps=0,nativeSteps=0;
+const mismatches=[];let steps=0,nativeSteps=0;const toolCounts={};
 for(let s=0;s<scenarios;s++){
   const r=rng(s+101);
   const cwd=path.join(work,"ws"+s);fs.mkdirSync(cwd);
@@ -141,6 +183,7 @@ for(let s=0;s<scenarios;s++){
   const ts=runEngine("ts",homes.ts,cwd,list,env,fixedIds),nat=runEngine("native",homes.native,cwd,list,env,fixedIds);
   for(const [i,id] of fixedIds.entries())if(ts.ids[i]&&ts.ids[i]!==id||nat.ids[i]&&nat.ids[i]!==id)mismatches.push({scenario:s,step:i,problem:"fixed id not used",ts:ts.ids[i],native:nat.ids[i]});
   steps+=list.length;nativeSteps+=list.filter(x=>x.native).length;
+  for(const x of list){const t=path.basename(x.argv[0]);toolCounts[t]=(toolCounts[t]??0)+1;}
   for(let i=0;i<list.length;i++){
     const a=ts.outputs[i],b=nat.outputs[i];
     const want={status:a.status,stdout:relabel(a.stdout,ts.ids),stderr:relabel(a.stderr,ts.ids),created:a.created};
@@ -153,7 +196,7 @@ for(let s=0;s<scenarios;s++){
   for(const k of keys)if(A.files[k]!==B.files[k])mismatches.push({scenario:s,file:k,want:A.files[k]?.slice(0,700),got:B.files[k]?.slice(0,700)});
 }
 fs.rmSync(work,{recursive:true,force:true});
-const report={format:"mana.run-parity.v1",platform:process.platform,scenarios,steps,nativeSteps,mismatches:mismatches.length};
+const report={format:"mana.run-parity.v1",platform:process.platform,scenarios,steps,nativeSteps,tools:toolCounts,mismatches:mismatches.length};
 if(process.argv.includes("--json"))process.stdout.write(JSON.stringify(report)+"\n");else console.log(report);
 for(const m of mismatches.slice(0,6))console.error(JSON.stringify(m).slice(0,1500));
 assert.equal(mismatches.length,0,"run parity mismatches");

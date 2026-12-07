@@ -10,10 +10,10 @@ pub struct Rule {
     pub replacement: String,
 }
 #[derive(Deserialize)]
-struct Message {
-    pattern: String,
-    unless: Option<String>,
-    message: String,
+pub struct Message {
+    pub pattern: String,
+    pub unless: Option<String>,
+    pub message: String,
 }
 #[derive(Deserialize)]
 pub struct Spec {
@@ -22,17 +22,17 @@ pub struct Spec {
     compiled: OnceLock<Result<Stages, regex::Error>>,
     #[serde(skip)]
     matcher: OnceLock<Result<Regex, regex::Error>>,
-    strip: Vec<String>,
-    keep: Vec<String>,
-    matches: Vec<Message>,
-    replace: Vec<Rule>,
-    ansi: bool,
+    pub strip: Vec<String>,
+    pub keep: Vec<String>,
+    pub matches: Vec<Message>,
+    pub replace: Vec<Rule>,
+    pub ansi: bool,
     pub stderr: bool,
-    head: usize,
-    tail: usize,
-    max: usize,
-    width: usize,
-    empty: String,
+    pub head: usize,
+    pub tail: usize,
+    pub max: usize,
+    pub width: usize,
+    pub empty: String,
 }
 impl Spec {
     /// Whether the profile's `command` pattern matches the rendered argv (`[cmd,...args].join(" ")`).

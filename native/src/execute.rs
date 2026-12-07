@@ -7,11 +7,12 @@
 //! What is native here: session resolution, result allocation, environment normalization, the
 //! spawn without shell, streaming redaction to `stdout.log`/`stderr.log` (0600), the 30-minute
 //! bound with tree stop, `metadata.json`, retention, the generic and Liquibase reducers,
-//! `SessionStateStore.deliver` and the CLI rendering.
+//! `SessionStateStore.deliver` and the CLI rendering, and the developer-tool reducers (git, rg, ls,
+//! find, cat, tsc, ng, psql, npm, docker and the declarative profiles, `dev_tools.rs`).
 //!
-//! Still delegated to the TypeScript launcher, **before anything runs**: Maven, the developer-tool
-//! reducers (git, rg, ls, find, cat, tsc, ng, psql, npm, docker, declarative profiles), Windows
-//! development shims (`mvn`, `npm`, `npx`, `tsc`, `ng`, `gradle`, `liquibase` need `cross-spawn`),
+//! Still delegated to the TypeScript launcher, **before anything runs**: Maven, the opt-in
+//! `MANA_RENDERER=native` renderer for npm/ng/tsc/psql, a declarative profile whose patterns do not
+//! compile natively, Windows development shims (`mvn`, `npm`, `npx`, `tsc`, `ng`, `gradle`, `liquibase` need `cross-spawn`),
 //! `--memory`, `--observe`, `MANA_STORAGE=memory`, `MANA_PROFILE_FILE`, and any failure before the
 //! child starts (the TypeScript launcher then reports it in its own words).
 //!
@@ -30,7 +31,7 @@ use crate::js_json::{self, JsValue};
 use crate::retention::{self, RetentionPolicy};
 use crate::security::{self, SecurityClass};
 use crate::session::{self, SessionEnv};
-use crate::{file_lock, generic, lifecycle, runtime, stream};
+use crate::{dev_tools, file_lock, generic, lifecycle, runtime, stream};
 use regex::Regex;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -724,15 +725,26 @@ pub fn reduce_liquibase(
     }
 }
 
+/// Reducer `reduceExecution` picks for an execution record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reducer {
+    /// `reduceGeneric`.
+    Generic,
+    /// `reduceLiquibase`.
+    Liquibase,
+    /// `reduceDeveloperTool` (TypeScript renderer).
+    Developer,
+}
+
 /// Which reducer `reduceExecution` would pick, or `None` when it is not native yet.
-pub fn native_reducer(command: &ParsedCommand) -> Option<&'static str> {
+pub fn native_reducer(command: &ParsedCommand) -> Option<Reducer> {
     let name = exec_route::executable_name(&command.executable);
     if matches!(name.as_str(), "mvn" | "mvnw" | "mvnd") {
         return None;
     }
     // `isLiquibase`: last segment, lower case, exactly liquibase[.bat|.cmd|.exe].
     if name == "liquibase" {
-        return Some("LIQUIBASE");
+        return Some(Reducer::Liquibase);
     }
     // `reduceExecution` routes the execution record, whose arguments are already redacted.
     let filters = std::env::var("MANA_FILTERS").ok();
@@ -743,43 +755,110 @@ pub fn native_reducer(command: &ParsedCommand) -> Option<&'static str> {
         cfg!(windows),
         filters.as_deref(),
     );
-    (!route.recognized).then_some("GENERIC")
+    if !route.recognized {
+        return Some(Reducer::Generic);
+    }
+    // `MANA_RENDERER=native` sends these families to the `dev-render` op, which `mana run` does
+    // not reproduce: keep that opt-in path on the TypeScript launcher.
+    if std::env::var("MANA_RENDERER").as_deref() == Ok("native")
+        && route.profile.is_none()
+        && matches!(
+            route.family.as_str(),
+            "NPM" | "ANGULAR" | "TYPESCRIPT" | "POSTGRESQL"
+        )
+    {
+        return None;
+    }
+    if let Some(profile) = &route.profile {
+        if !dev_tools::profile_supported(profile) {
+            return None;
+        }
+    }
+    Some(Reducer::Developer)
 }
 
 /// `reduceExecution(execution, store)`: reduce, add the observation fields, then deliver.
-pub fn reduce_execution(execution: &Execution, home: &str, kind: &str) -> io::Result<JsValue> {
+pub fn reduce_execution(
+    execution: &Execution,
+    home: &str,
+    reducer: Reducer,
+) -> io::Result<JsValue> {
     let reducer_started = Instant::now();
     let read = |p: &str| fs::read(p).map(|b| String::from_utf8_lossy(&b).into_owned());
     let stdout = read(&execution.paths.stdout)?;
     let stderr = read(&execution.paths.stderr)?;
-    let reduced = if kind == "LIQUIBASE" {
-        reduce_liquibase(
-            &stdout,
-            &stderr,
-            execution.exit_code,
-            execution.timed_out,
-            &execution.id,
-            crate::tokens,
-        )
-    } else {
-        let g = generic::reduce_generic(
-            &stdout,
-            &stderr,
-            execution.exit_code,
-            execution.timed_out,
-            &execution.id,
-            crate::tokens,
-        );
-        Reduced {
-            kind: "GENERIC",
-            status: g.status,
-            text: g.text,
-            raw_tokens: g.raw_tokens,
-            returned_tokens: g.returned_tokens,
-            lossy: g.lossy,
+    let s = |v: &str| JsValue::String(v.to_owned());
+    let mut result = match reducer {
+        Reducer::Developer => {
+            let filters = std::env::var("MANA_FILTERS").ok();
+            let route = exec_route::command_route(
+                &execution.executable,
+                &execution.args,
+                cfg!(windows),
+                filters.as_deref(),
+            );
+            dev_tools::reduce_developer_tool(
+                &dev_tools::DevInput {
+                    stdout: &stdout,
+                    stderr: &stderr,
+                    exit_code: execution.exit_code,
+                    timed_out: execution.timed_out,
+                    id: &execution.id,
+                    args: &execution.args,
+                },
+                &route.family,
+                &route,
+                crate::tokens,
+            )
+            .to_js(&execution.id, &execution.session)
+        }
+        Reducer::Liquibase | Reducer::Generic => {
+            let reduced = if reducer == Reducer::Liquibase {
+                reduce_liquibase(
+                    &stdout,
+                    &stderr,
+                    execution.exit_code,
+                    execution.timed_out,
+                    &execution.id,
+                    crate::tokens,
+                )
+            } else {
+                let g = generic::reduce_generic(
+                    &stdout,
+                    &stderr,
+                    execution.exit_code,
+                    execution.timed_out,
+                    &execution.id,
+                    crate::tokens,
+                );
+                Reduced {
+                    kind: "GENERIC",
+                    status: g.status,
+                    text: g.text,
+                    raw_tokens: g.raw_tokens,
+                    returned_tokens: g.returned_tokens,
+                    lossy: g.lossy,
+                }
+            };
+            JsValue::Object(vec![
+                ("resultId".into(), s(&execution.id)),
+                ("sessionId".into(), s(&execution.session)),
+                ("kind".into(), s(reduced.kind)),
+                ("status".into(), s(reduced.status)),
+                ("text".into(), s(&reduced.text)),
+                (
+                    "rawTokenEstimate".into(),
+                    JsValue::Number(reduced.raw_tokens as f64),
+                ),
+                (
+                    "returnedTokenEstimate".into(),
+                    JsValue::Number(reduced.returned_tokens as f64),
+                ),
+                ("lossy".into(), JsValue::Bool(reduced.lossy)),
+                ("retrievable".into(), JsValue::Bool(true)),
+            ])
         }
     };
-    let s = |v: &str| JsValue::String(v.to_owned());
     let process_status = if execution.timed_out {
         "timed_out"
     } else if execution.signal.is_some() {
@@ -790,33 +869,20 @@ pub fn reduce_execution(execution: &Execution, home: &str, kind: &str) -> io::Re
         "unknown"
     };
     let reducer_ms = (reducer_started.elapsed().as_secs_f64() * 1000.0 * 10.0).round() / 10.0;
-    let result = JsValue::Object(vec![
-        ("resultId".into(), s(&execution.id)),
-        ("sessionId".into(), s(&execution.session)),
-        ("kind".into(), s(reduced.kind)),
-        ("status".into(), s(reduced.status)),
-        ("text".into(), s(&reduced.text)),
-        (
-            "rawTokenEstimate".into(),
-            JsValue::Number(reduced.raw_tokens as f64),
-        ),
-        (
-            "returnedTokenEstimate".into(),
-            JsValue::Number(reduced.returned_tokens as f64),
-        ),
-        ("lossy".into(), JsValue::Bool(reduced.lossy)),
-        ("retrievable".into(), JsValue::Bool(true)),
-        ("observationVersion".into(), JsValue::Number(2.0)),
-        ("processStatus".into(), s(process_status)),
-        (
-            "exitCode".into(),
-            execution
-                .exit_code
-                .map_or(JsValue::Null, |c| JsValue::Number(c as f64)),
-        ),
-        ("timedOut".into(), JsValue::Bool(execution.timed_out)),
-        ("reducerMs".into(), JsValue::Number(reducer_ms)),
-    ]);
+    if let JsValue::Object(members) = &mut result {
+        members.extend([
+            ("observationVersion".into(), JsValue::Number(2.0)),
+            ("processStatus".into(), s(process_status)),
+            (
+                "exitCode".into(),
+                execution
+                    .exit_code
+                    .map_or(JsValue::Null, |c| JsValue::Number(c as f64)),
+            ),
+            ("timedOut".into(), JsValue::Bool(execution.timed_out)),
+            ("reducerMs".into(), JsValue::Number(reducer_ms)),
+        ]);
+    }
     let env = DeliveryEnv::from_process();
     let consumer = runtime::uuid_v4();
     delivery::deliver(
@@ -929,7 +995,7 @@ pub fn run_cli(command: ParsedCommand) -> CliOutcome {
             return CliOutcome::Exit(1);
         }
     };
-    match reduce_execution(&execution, &home, kind.unwrap_or("GENERIC")) {
+    match reduce_execution(&execution, &home, kind.unwrap_or(Reducer::Generic)) {
         Ok(result) => {
             let printed = match result.get("rawStreams") {
                 Some(raw @ JsValue::Object(_)) => {
