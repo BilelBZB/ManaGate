@@ -197,6 +197,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(code);
         }
     }
+    // `mana session hook`: hook JSON on stdin, scoped session ID on stdout.
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::session::hook_cli(args, &mut replay) {
+            trace::path("session-hook-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
     // Session metrics and state: `stats`, `gain`, `session`, `state`, `state goal`.
     if let Some(args) = text.as_deref() {
         if let Some(code) = mana_core::stats::run_cli(args) {

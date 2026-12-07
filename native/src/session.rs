@@ -263,6 +263,53 @@ pub fn resolve_session_id(
     })
 }
 
+/// `mana session hook`: JSON on stdin, the scoped session ID on stdout
+/// (`resolveSessionId(cwd, home, idle, input)`, `resolveHookSessionId`). The stdin bytes are kept in
+/// `replay` so a delegation can hand them to TypeScript (input over 64 KiB, invalid UTF-8, an
+/// invalid explicit session ID).
+pub fn hook_cli(args: &[String], replay: &mut Option<Vec<u8>>) -> Option<i32> {
+    use std::io::{Read, Write};
+    if args.first().map(String::as_str) != Some("session")
+        || args.get(1).map(String::as_str) != Some("hook")
+    {
+        return None;
+    }
+    let mut input = Vec::new();
+    std::io::stdin()
+        .take(64 * 1024 + 1)
+        .read_to_end(&mut input)
+        .ok()?;
+    *replay = Some(input.clone());
+    if input.len() > 64 * 1024 {
+        return None;
+    }
+    let text = std::str::from_utf8(&input).ok()?;
+    let stdin_id = match js_json::parse(text) {
+        Ok(v @ JsValue::Object(_)) => match v.get("session_id") {
+            Some(JsValue::String(id)) if !js_json::js_trim(id).is_empty() => Some(id.clone()),
+            _ => None,
+        },
+        _ => None,
+    };
+    let mut env = SessionEnv::from_process();
+    if stdin_id.is_some() {
+        env.ecc = stdin_id;
+    }
+    let cwd = std::env::current_dir().ok()?;
+    let home = std::path::PathBuf::from(crate::execute::mana_home()?);
+    let id = resolve_session_id(&cwd, &home, DEFAULT_IDLE_MS, &env, &runtime::now_ms).ok()?;
+    let mut out = std::io::stdout().lock();
+    Some(
+        match out
+            .write_all(format!("{id}\n").as_bytes())
+            .and_then(|()| out.flush())
+        {
+            Ok(()) => 0,
+            Err(_) => 1,
+        },
+    )
+}
+
 /// `mana internal session-resolve`: one `{cwd, home, idleMs?, now?, env}` request per line; the
 /// reply is `{id}` or `{error}`.
 pub fn run_internal() -> Result<(), Box<dyn std::error::Error>> {
