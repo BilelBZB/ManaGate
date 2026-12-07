@@ -1,8 +1,8 @@
 //! Mana Bridge (explicitly shared missions), native twin of `src/core/bridge/mission.ts` and of
 //! the `ManaBridge` operations of `service.ts` that do not need the graph (R6 L5): `import` (JSON,
 //! Markdown with YAML front matter, `~~~yaml` block, deltas), `export … json`, `diff`, `report`,
-//! `verify` and `record`. `export … md` (exact `yaml.stringify` layout), `context` (graph, L7) and
-//! `handoff` still delegate. Zod validation is reproduced field by field; anything it would
+//! `verify`, `record` and `handoff`. `export … md` (exact `yaml.stringify` layout) and `context`
+//! (graph, L7) still delegate. Zod validation is reproduced field by field; anything it would
 //! reject, or any conflict TypeScript reports by throwing, delegates before a write.
 
 use crate::js_json::{self, JsValue};
@@ -690,7 +690,154 @@ fn emit(home: &Path, session: &str, text: &str) -> R<i32> {
     Some(print(text))
 }
 
-/// `mana bridge import|export … json|diff|report|verify|record`.
+fn one_line(text: &str) -> String {
+    let mut out = String::new();
+    let mut gap = false;
+    for c in text.chars() {
+        if c == '\r' || c == '\n' {
+            gap = true;
+            continue;
+        }
+        if gap {
+            out.push(' ');
+            gap = false;
+        }
+        out.push(c);
+    }
+    if gap {
+        out.push(' ');
+    }
+    js_json::js_trim(&out).to_owned()
+}
+
+fn word_set(text: &str) -> Vec<String> {
+    let lower = text.to_lowercase();
+    let re = regex::Regex::new(r"[\p{L}\p{N}]+").expect("static pattern");
+    let mut out: Vec<String> = Vec::new();
+    for m in re.find_iter(&lower) {
+        if !out.iter().any(|w| w == m.as_str()) {
+            out.push(m.as_str().to_owned());
+        }
+    }
+    out
+}
+
+/// `handoffPack(bridge, doc, query, 600)`.
+fn handoff(home: &Path, cwd: &Path, doc: &JsValue, query: &str) -> R<String> {
+    let budget = crate::checkpoint::RESUME_PACK_BUDGET;
+    if units(query) > 256 || js_json::js_trim(query).is_empty() {
+        return None;
+    }
+    let wanted = word_set(query);
+    let id = match doc.get("id") {
+        Some(JsValue::String(i)) => i.clone(),
+        _ => return None,
+    };
+    let text_of = |v: &JsValue| match v {
+        JsValue::String(t) => t.clone(),
+        _ => String::new(),
+    };
+    let mut items: Vec<(String, String, Option<(String, String)>, usize)> = Vec::new();
+    if let Some(JsValue::Array(events)) = doc.get("events") {
+        for (i, e) in events.iter().enumerate() {
+            let proof = e.get("proof").map(|p| {
+                (
+                    text_of(p.get("result").unwrap_or(&JsValue::Null)),
+                    text_of(p.get("sha256").unwrap_or(&JsValue::Null)),
+                )
+            });
+            items.push((
+                text_of(e.get("kind").unwrap_or(&JsValue::Null)),
+                text_of(e.get("text").unwrap_or(&JsValue::Null)),
+                proof,
+                i + 1,
+            ));
+        }
+    }
+    for (kind, key) in [
+        ("decision", "decisions"),
+        ("criterion", "acceptance"),
+        ("task", "instructions"),
+    ] {
+        for t in spec_list(doc, key) {
+            items.push((kind.to_owned(), text_of(&t), None, 0));
+        }
+    }
+    let mut ranked: Vec<(usize, &(String, String, Option<(String, String)>, usize))> = items
+        .iter()
+        .map(|e| {
+            let words = word_set(&format!("{} {}", e.0, e.1));
+            (wanted.iter().filter(|w| words.contains(w)).count(), e)
+        })
+        .filter(|(score, _)| *score > 0)
+        .collect();
+    ranked.sort_by(|a, b| b.0.cmp(&a.0).then(b.1 .3.cmp(&a.1 .3)));
+    let version = js_json::number_to_string(match doc.get("version") {
+        Some(JsValue::Number(n)) => *n,
+        _ => return None,
+    });
+    let header = format!(
+        "Mission {id} v{version} base {} | {} matches | full: mana bridge export <id> json | status = evidence integrity, not claim validation",
+        mission_hash(doc),
+        ranked.len()
+    );
+    let spec = doc.get("spec")?;
+    let mut mandatory = vec![
+        header,
+        one_line(&format!("Objective: {}", text_of(spec.get("objective")?))),
+    ];
+    for c in spec_list(doc, "constraints") {
+        mandatory.push(one_line(&format!("Constraint: {}", text_of(&c))));
+    }
+    let mut packed = crate::checkpoint::within_budget(&mandatory, budget).ok()?;
+    if packed.split('\n').count() != mandatory.len() + 3 {
+        return None;
+    }
+    let mut lines = mandatory;
+    let mut included = 0;
+    for (_, e) in ranked {
+        if included >= 8 {
+            break;
+        }
+        let status =
+            match &e.2 {
+                None => "declared",
+                Some((result, sha)) => match report(home, cwd, &id, &[result.clone()], None)
+                    .and_then(|r| match r.get("evidence") {
+                        Some(JsValue::Array(list)) => list.first().cloned(),
+                        _ => None,
+                    }) {
+                    Some(first) => {
+                        if &format!(
+                            "{:x}",
+                            Sha256::digest(js_json::stringify(&first, "").as_bytes())
+                        ) == sha
+                        {
+                            "evidence unchanged"
+                        } else {
+                            "evidence changed"
+                        }
+                    }
+                    None => "evidence unavailable",
+                },
+            };
+        let proof =
+            e.2.as_ref()
+                .map_or(String::new(), |(r, _)| format!("; {r}"));
+        let line = one_line(&format!("[{}; {status}{proof}] {}", e.0, e.1));
+        let mut next = lines.clone();
+        next.push(line.clone());
+        let candidate = crate::checkpoint::within_budget(&next, budget).ok()?;
+        if candidate != packed {
+            lines.push(line);
+            packed = candidate;
+            included += 1;
+        }
+    }
+    Some(packed)
+}
+
+/// `mana bridge import|export … json|diff|report|verify|record|handoff`.
 pub fn run_cli(args: &[String]) -> R<i32> {
     let (sub, rest) = args.split_first()?;
     if sub != "bridge" {
@@ -771,6 +918,12 @@ pub fn run_cli(args: &[String]) -> R<i32> {
             ]);
             eprintln!("{}", js_json::stringify(&metrics, ""));
             Some(code)
+        }
+        "handoff" if arg.is_some() => {
+            let session = crate::session::mission_session(&cwd, id).ok()?;
+            let doc = revision(&home, &session, None)?;
+            let pack = handoff(&home, &cwd, &doc, &rest[2..].join(" "))?;
+            emit(&home, &session, &format!("{pack}\n"))
         }
         "report" => {
             let session = crate::session::mission_session(&cwd, id).ok()?;
