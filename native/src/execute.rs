@@ -424,9 +424,9 @@ pub fn run_command(
     let mut timed_out = false;
     let (exit_code, signal) = match lifecycle::spawn(launch) {
         Err(e) => {
-            stream::copy(io::empty(), &out_file).map_err(RunError::After)?;
+            stream::copy_text(io::empty(), &out_file).map_err(RunError::After)?;
             let text = spawn_error_text(&command.executable, &e);
-            stream::copy(text.as_bytes(), &err_file).map_err(RunError::After)?;
+            stream::copy_text(text.as_bytes(), &err_file).map_err(RunError::After)?;
             (None, None)
         }
         Ok(mut child) => {
@@ -437,10 +437,10 @@ pub fn run_command(
             let out_writer = out_file.try_clone().map_err(RunError::After)?;
             let err_writer = err_file.try_clone().map_err(RunError::After)?;
             std::thread::spawn(move || {
-                let _ = done.send(stream::copy(stdout, out_writer));
+                let _ = done.send(stream::copy_text(stdout, out_writer));
             });
             std::thread::spawn(move || {
-                let _ = other.send(stream::copy(stderr, err_writer));
+                let _ = other.send(stream::copy_text(stderr, err_writer));
             });
             let mut open = 2;
             let mut status: Option<ExitStatus> = None;
