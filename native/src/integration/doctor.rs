@@ -85,7 +85,7 @@ pub(super) fn run_cli(args:&[String])->Option<i32>{
             Err(e) if e.kind()==std::io::ErrorKind::NotFound=>"not-created",Err(_)=>"unavailable",
         };
         let mut out=JsValue::Object(vec![
-            ("runtime".into(),s("rust")),("version".into(),s(env!("CARGO_PKG_VERSION"))),
+            ("runtime".into(),s("rust")),("version".into(),s(serde_json::from_str::<serde_json::Value>(include_str!("../../../package.json")).ok().and_then(|v|v.get("version").and_then(|x|x.as_str()).map(str::to_owned)).as_deref().unwrap_or(env!("CARGO_PKG_VERSION")))),
             ("platform".into(),s(if cfg!(windows){"win32"}else if cfg!(target_os="macos"){"darwin"}else{std::env::consts::OS})),
             ("architecture".into(),s(std::env::consts::ARCH)),
             ("sqliteVersion".into(),from_serde(&probe["sqliteVersion"])),

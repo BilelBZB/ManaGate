@@ -25,6 +25,8 @@ Défauts connus de la sandbox Linux, sans lien avec le chantier : test unitaire 
 
 ## Prochaines étapes
 
+**Reprise ultérieure (branche ChatGPT)** : voir [REPRISE_CHATGPT_FINALISATION.md](REPRISE_CHATGPT_FINALISATION.md) pour le nouveau candidat, ses modifications non compilées et les travaux L5/L7/L8 restant réellement ouverts. L'état historique Claude ci-dessous est conservé comme référence de départ.
+
 État au commit `d5f6026` (`claude/r6-l2-run`) : contributions ChatGPT `cd733a4` (L7 graph core) et `269150f` (L8 verrou OS, sonde FTS5) fusionnées et compilées (`graph-core-parity` 819 cas 0 écart, `l8-os-lock-contract` 960/960, sonde FTS5 sur SQLite 3.54.1). L5 natif : recherche FTS5, `promptPack`, `tools search`, `skills search|show|sections|select [--multi [--compact]]`, `skills discover|open-local` (`local_skills.rs`, `yaml-rust2 =0.13.2`), classeur ECC (`ranking.rs`). `select`, `discover` et `open-local` n'ont qu'un contrôle ponctuel (sorties identiques) : **contrats à écrire** (`skills-parity` à étendre : select sur toutes les skills et objectifs générés ; discover/open-local sur racines synthétiques, `MANA_SKILL_ROOTS`, doublons, liens, YAML invalide, alias).
 
 Reste L5 (au commit `765cd44`) :

@@ -23,7 +23,7 @@ fn err(e: impl std::fmt::Display) -> io::Error { io::Error::other(e.to_string())
 pub fn digest(b: &[u8]) -> String { format!("{:x}", Sha256::digest(b)) }
 
 fn same_path(a: &Path, b: &Path) -> bool {
-    if cfg!(windows) { a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase() }
+    if cfg!(windows) { a.to_string_lossy().replace('/', "\\").to_lowercase() == b.to_string_lossy().replace('/', "\\").to_lowercase() }
     else { a == b }
 }
 

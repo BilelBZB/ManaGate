@@ -90,7 +90,7 @@ pub fn select_code(workspace:&Path,home:&Path,query:&str,budget:usize)->io::Resu
             let file_hits=overlap(file.rsplit('/').next().unwrap_or(file),&words);
             let linked=neighbor_ids.contains(&idx);
             if hits==0&&symbol_hits==0&&file_hits==0&&!linked{return;}
-            let score=(2*hits+3*symbol_hits+file_hits+usize::from(linked)) as f64+2.0/(rank+1) as f64;
+            let score=(2*hits+3*symbol_hits+file_hits+(if linked {1} else {0})) as f64+2.0/(rank+1) as f64;
             candidates.push(Candidate{file:file.clone(),start,end,lines:Arc::clone(&lines),hash:hash.to_owned(),score,node:idx,rank});
         };
         if lines.len()<=18{add(unit,1,lines.len());continue;}

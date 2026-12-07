@@ -19,7 +19,7 @@ fn string(v:Option<&JsValue>)->Option<&str>{match v{Some(JsValue::String(s))=>So
 fn quote(x:&str)->String{js_json::stringify(&s(x),"")}
 
 fn same(a:&Path,b:&Path)->bool{
-    if cfg!(windows){a.to_string_lossy().to_lowercase()==b.to_string_lossy().to_lowercase()}else{a==b}
+    if cfg!(windows){a.to_string_lossy().replace('/', "\\").to_lowercase()==b.to_string_lossy().replace('/', "\\").to_lowercase()}else{a==b}
 }
 fn linked(meta:&fs::Metadata)->bool{
     if meta.file_type().is_symlink(){return true;}
@@ -36,7 +36,7 @@ fn checked_file(root:&Path,relative:&str)->io::Result<PathBuf>{
     for (p,dir) in [(parent,true),(file.as_path(),false)]{
         match fs::symlink_metadata(p){
             Ok(m)=>{
-                if linked(&m)||if dir{!m.is_dir()}else{!m.is_file()}{
+                if linked(&m) || (if dir {!m.is_dir()} else {!m.is_file()}) {
                     return Err(err(format!("Linked or nonregular client configuration: {relative}")));
                 }
                 if !same(&crate::runtime::realpath(p)?,p){return Err(err("Client configuration changed physical path"));}
@@ -48,11 +48,23 @@ fn checked_file(root:&Path,relative:&str)->io::Result<PathBuf>{
     Ok(file)
 }
 fn read_text(file:&Path)->io::Result<Option<String>>{
-    match fs::read(file){
-        Ok(bytes)=>String::from_utf8(bytes).map(Some).map_err(|_|err("Client configuration is not UTF-8; refusing lossy restoration")),
-        Err(e) if e.kind()==io::ErrorKind::NotFound=>Ok(None),
-        Err(e)=>Err(e),
+    use std::io::Read;
+    let handle = match fs::File::open(file) {
+        Ok(handle) => handle,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    const MAX_CONFIG: u64 = 16 * 1024 * 1024;
+    let meta = handle.metadata()?;
+    if !meta.is_file() || meta.len() > MAX_CONFIG {
+        return Err(err("Client configuration is not a bounded regular file"));
     }
+    let mut bytes = Vec::new();
+    handle.take(MAX_CONFIG + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_CONFIG {
+        return Err(err("Client configuration exceeds size limit"));
+    }
+    String::from_utf8(bytes).map(Some).map_err(|_| err("Client configuration is not UTF-8; refusing lossy restoration"))
 }
 fn atomic_write(file:&Path,text:&str)->io::Result<()>{
     let parent=file.parent().ok_or_else(||err("Missing configuration parent"))?;

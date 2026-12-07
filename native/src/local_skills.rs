@@ -127,7 +127,7 @@ fn revision(header: &str, meta: &crate::file_identity::FileIdentity) -> String {
 
 fn same_path(a: &Path, b: &Path) -> bool {
     if cfg!(windows) {
-        a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+        a.to_string_lossy().replace('/', "\\").to_lowercase() == b.to_string_lossy().replace('/', "\\").to_lowercase()
     } else {
         a == b
     }
