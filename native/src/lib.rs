@@ -17,6 +17,8 @@ pub mod proof;
 pub mod registry;
 pub mod renderer;
 mod reservation;
+pub mod retention;
+pub mod security;
 pub mod session_state;
 pub mod stream;
 pub mod trace;

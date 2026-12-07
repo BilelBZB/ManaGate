@@ -29,8 +29,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let text: Option<Vec<String>> = args.iter().map(|s| s.to_str().map(str::to_owned)).collect();
     if let Some([internal, op, rest @ ..]) = text.as_deref() {
+        if internal == "internal" && op == "security" && rest.is_empty() {
+            return mana_core::security::run_internal();
+        }
         if internal == "internal" && op == "js-json" && rest.is_empty() {
             return mana_core::js_json::run_internal();
+        }
+        if internal == "internal" && op == "prune" {
+            return mana_core::retention::run_internal(rest);
         }
         if internal == "internal" && op == "state" {
             return mana_core::session_state::run_internal(rest);
