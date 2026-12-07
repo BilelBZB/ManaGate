@@ -43,11 +43,15 @@ Le lanceur traite aussi, à l'identique :
 
 Les sorties longues propres (réduction réelle) et les pipelines restent traités par TypeScript.
 
+## Correctif — nombres que JavaScript réécrit
+
+La sonde Windows de Codex a trouvé un registre valide contenant `"revision": 0.0` : le natif recopiait le littéral, TypeScript écrit `0`. Désormais, le natif ne met à jour le registre que si **chaque** nombre du fichier est écrit exactement comme `JSON.stringify` l'écrirait (entiers et décimaux simples entre 1e-6 et 1e21, sans exposant, sans `-0`, sans zéro inutile). Sinon il délègue. Le contrat ajoute `0.0`, `1e2` et `-0` (délégués, puis réécrits par TypeScript).
+
 ## Contrat de parité
 
 `benchmarks/native/hook-parity.mjs <lanceur>` (ajouté au profil `processes`, donc à `full`) :
 - 12 cas natifs exécutés **sans `node` dans le PATH** (une délégation échouerait au lieu de passer en silence) ; après chaque cas, les deux répertoires Mana (natif et TypeScript) doivent être identiques octet pour octet ;
-- 10 cas de délégation, qui doivent se terminer avec le même statut que TypeScript ;
+- 13 cas de délégation, qui doivent se terminer avec le même statut que TypeScript ;
 - mesure p50 du cas courant : **3,1 ms en natif contre 76,2 ms via Node** (Linux).
 
 ## Validation locale (Linux)
