@@ -1,6 +1,6 @@
 # Reprise du chantier Rust-only — note de passation entre sessions Claude
 
-Dernière mise à jour : 7 décembre 2026, fin de session. Le plan, l'analyse et la matrice d'avancement sont dans `docs/r2c/MIGRATION_RUST_ONLY.md`. Ce fichier-ci dit **où reprendre** et **comment travailler**.
+Dernière mise à jour : 7 décembre 2026, fin de la session 3. Le plan, l'analyse et la matrice d'avancement sont dans `docs/r2c/MIGRATION_RUST_ONLY.md`. Ce fichier-ci dit **où reprendre** et **comment travailler**.
 
 ## Branches (dans l'ordre d'empilement)
 
@@ -10,7 +10,7 @@ Dernière mise à jour : 7 décembre 2026, fin de session. Le plan, l'analyse et
 | `claude/mana-hybrid-reference` | `987de55` | référence hybride figée (oracle B) ; tag `mana-hybrid-reference` à créer par Codex | — |
 | `claude/r2c-span-dedup` | `ae18551` | L3 : `span_dedup.rs` + `span-dedup-parity` | en attente |
 | `claude/r6-l1-socle` | `dc8188f` | L1 : `file_lock.rs`, `js_json.rs`, `session_state.rs` (+ hook via le registre générique), `retention.rs`, `security.rs`, correction de `policy-rules.mjs` | en attente |
-| `claude/r6-l2-execution` | voir `git log` | L2 : `generic.rs` ; L3 commencé : `signals.rs` (scanSignals, GoalAnchors, excerpt, neededSupplement, regex ANSI de Node reconstruite et vérifiée par fuzz) — au-dessus de L1 | en attente |
+| `claude/r6-l2-execution` | voir `git log` | L2 : `generic.rs` (compilation corrigée pour tous les tokenizers) ; L3 : `signals.rs`, `codec.rs`, `raw_delta.rs`, `novelty.rs`, `engine_cost.rs`, `pack.rs` — au-dessus de L1 | en attente |
 
 `claude/r2c-span-dedup` part de `987de55` ; `claude/r6-l1-socle` part de `main`. À fusionner dans `main` après qualification Windows, dans cet ordre : span-dedup, L1, L2.
 
@@ -23,11 +23,11 @@ Dernière mise à jour : 7 décembre 2026, fin de session. Le plan, l'analyse et
 5. Compiler : `export MANA_LAB_POLICY=$PWD/.tmp-dist/local-validation/policy.json; node benchmarks/native/export-policy.mjs $MANA_LAB_POLICY; (cd native && cargo fmt --all && cargo build --offline --locked --release --no-default-features --features prebuilt)`. `npm run build` avant les contrats.
 6. Valider `npm run validate -- processes` et `fast`, committer (attribution Claude), pousser la branche (`test ! -e .github/workflows` avant). Mettre à jour la matrice et le journal de `MIGRATION_RUST_ONLY.md`.
 
-Défauts connus de la sandbox Linux, sans lien avec le chantier : test unitaire Maven (`launches.txt`), cas `memory` du banc `parity.mjs`, `child-lifecycle` intermittent, contrôle de confidentialité du paquet (`HOME=/root`). Le proxy refuse la publication des tags. La cible Windows ne peut pas être compilée ici : tout code `cfg(windows)` est vérifié par Codex.
+Contrats L3 ajoutés au profil `processes` : `codec-parity`, `raw-delta-parity`, `novelty-parity` (rapporte les bascules dues au compresseur sans échouer), `engine-cost-parity`, `pack-parity`. Défauts connus de la sandbox Linux, sans lien avec le chantier : test unitaire Maven (`launches.txt`), cas `memory` du banc `parity.mjs`, `child-lifecycle` intermittent, contrôle de confidentialité du paquet (`HOME=/root`). Le proxy refuse la publication des tags. La cible Windows ne peut pas être compilée ici : tout code `cfg(windows)` est vérifié par Codex.
 
 ## Prochaines étapes
 
-1. **L3 — livraison** (le cœur). Déjà faits : `span_dedup.rs` (autre branche), `signals.rs`. Restent, feuilles d'abord : `engine-cost.ts` (attention : le tri utilise `localeCompare`, collation ICU, à reproduire ou à cerner sur l'alphabet réel des clés), `novelty.ts` (MD5 et longueur `deflate` niveau 1 de zlib — la taille exacte dépend de l'implémentation zlib de Node : mesurer la divergence et la documenter), `codec.ts`/`nested-table.ts`/`json-layout.ts`, `raw-delta.ts`, `span-contract.ts`, `coverage/integrity.ts`, `pack.ts`, `minimal.ts`, puis l'orchestration. Porter `src/core/context/delivery.ts` (`makeAnchor`, `chooseDelivery`), `span-contract.ts` (veto `describeSpan`, `foldDeliveredSpans`, `targetsStillPresented`), `raw-delta.ts`, `codec.ts`, `engine-cost.ts` (Adaptive), puis `SessionStateStore.deliver` dans `session_state.rs`. Oracle : `deliver()` sur des résultats et des historiques d'observations générés.
+1. **L3 — livraison** (le cœur). Faits : `span_dedup.rs` (autre branche), `signals.rs`, `codec.rs`, `raw_delta.rs`, `novelty.rs`, `engine_cost.rs`, `pack.rs` (avec `preservesIntegrity`). Restent : `span-contract.ts` (veto `describeSpan`, `foldDeliveredSpans`, `targetsStillPresented`, `expandSpanBody`) **après fusion de `claude/r2c-span-dedup`** (il appelle `dedupBlocks`) ou sur une branche empilée sur les deux ; puis l'orchestration `src/core/context/delivery.ts` (`makeAnchor`, `consumerKey`, `chooseDelivery` : toutes ses feuilles sont maintenant natives sauf les spans), `minimal.ts`, `recall-origin.ts`, puis `SessionStateStore.deliver` dans `session_state.rs`. Oracle : `chooseDelivery()` sur des résultats et des historiques d'ancres générés (magasin temporaire, `MANA_CONTEXT_BUDGET` et `MANA_CONTEXT_MODE` variés). Penser à la divergence deflate de `novelty.rs` dans l'oracle de livraison : comparer la décision, et classer comme « compresseur » un écart limité au choix k / ⌊1,2k⌋.
 2. **L2 — exécution** : `finalizeResult`, `reduceExecution`, stratégie Maven et `reports.ts` (`maven/xml.rs` existe déjà), `coverage`, puis une route native complète `run`/`reduce` pour toute commande (le lanceur ne délègue plus à Node), en gardant les protections Build sous Windows.
 3. **L4** CLI et intégrations, **L5** Retrieval/Memory/Bridge/Skills (YAML, classement ECC), **L6** MCP natif (JSON-RPC stdio, profils `context`/`developer`/`full`), **L7** Graph (nouvelles crates : autorisation de Bilel requise), **L8** bascule sans Node et banc A/B/C/D.
 
