@@ -8,7 +8,7 @@
 use crate::js_json::{self, JsValue};
 use sha2::{Digest, Sha256};
 use std::path::Path;
-use yaml_rust2::{Yaml, YamlLoader};
+use yaml_rust2::Yaml;
 
 type R<T> = Option<T>;
 
@@ -232,7 +232,7 @@ fn yaml_to_js(y: &Yaml) -> R<JsValue> {
         Yaml::Null => JsValue::Null,
         Yaml::Boolean(b) => JsValue::Bool(*b),
         Yaml::Integer(i) => JsValue::Number(*i as f64),
-        Yaml::Real(r) => JsValue::Number(r.parse().ok()?),
+        Yaml::Real(r) => JsValue::Number(crate::metadata_yaml::real_number(r)?),
         Yaml::String(x) => s(x),
         Yaml::Array(a) => JsValue::Array(a.iter().map(yaml_to_js).collect::<R<_>>()?),
         Yaml::Hash(h) => {
@@ -240,7 +240,12 @@ fn yaml_to_js(y: &Yaml) -> R<JsValue> {
             for (k, v) in h {
                 let key = match k {
                     Yaml::String(x) => x.clone(),
-                    Yaml::Integer(i) => i.to_string(),
+                    Yaml::Integer(i) => js_json::number_to_string(*i as f64),
+                    Yaml::Null => "null".into(),
+                    Yaml::Boolean(b) => b.to_string(),
+                    Yaml::Real(r) => {
+                        crate::metadata_yaml::number_string(crate::metadata_yaml::real_number(r)?)
+                    }
                     _ => return None,
                 };
                 m.push((key, yaml_to_js(v)?));
@@ -252,15 +257,7 @@ fn yaml_to_js(y: &Yaml) -> R<JsValue> {
 }
 
 fn parse_yaml(text: &str) -> R<JsValue> {
-    if text.contains('&') && text.contains('*') {
-        return None;
-    }
-    let docs = YamlLoader::load_from_str(text).ok()?;
-    match docs.as_slice() {
-        [] => Some(JsValue::Null),
-        [one] => yaml_to_js(one),
-        _ => None,
-    }
+    yaml_to_js(&crate::metadata_yaml::read_single(text)?)
 }
 
 const HEADINGS: [(&str, &str); 6] = [
@@ -897,43 +894,73 @@ pub fn run_cli(args: &[String]) -> R<i32> {
             let session = crate::session::mission_session(&cwd, id).ok()?;
             let doc = revision(&home, &session, None)?;
             let query = rest[2..].join(" ");
-            if crate::js_json::js_trim(&query).is_empty() || units(&query) > 256 { return None; }
+            if crate::js_json::js_trim(&query).is_empty() || units(&query) > 256 {
+                return None;
+            }
             let graph = match crate::graph_workspace::mission_query(&cwd, &home, &query, 6.0) {
                 Ok(g) => g,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => JsValue::Object(vec![
-                    ("status".into(), s("index_missing"))]),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    JsValue::Object(vec![("status".into(), s("index_missing"))])
+                }
                 Err(_) => return None,
             };
-            let state = crate::session_state::Ledger::new(&home, &session).read().ok()?;
+            let state = crate::session_state::Ledger::new(&home, &session)
+                .read()
+                .ok()?;
             let mut memory = JsValue::Object(vec![]);
-            for k in ["goal","lastBuild"] {
-                if let Some(v) = state.get(k) { memory.set(k,v.clone()); }
+            for k in ["goal", "lastBuild"] {
+                if let Some(v) = state.get(k) {
+                    memory.set(k, v.clone());
+                }
             }
             if matches!(state.get("checkpoint"), Some(JsValue::Object(_))) {
-                let resumed = crate::checkpoint::resume(&home,&session,&cwd).ok()?;
-                if let Some(at) = resumed.get("checkpoint").and_then(|c|c.get("createdAt")) { memory.set("checkpointAt",at.clone()); }
-                if let Some(v) = resumed.get("stale") { memory.set("stale",v.clone()); }
-                if let Some(v) = resumed.get("unavailableEvidence") { memory.set("unavailableEvidence",v.clone()); }
+                let resumed = crate::checkpoint::resume(&home, &session, &cwd).ok()?;
+                if let Some(at) = resumed.get("checkpoint").and_then(|c| c.get("createdAt")) {
+                    memory.set("checkpointAt", at.clone());
+                }
+                if let Some(v) = resumed.get("stale") {
+                    memory.set("stale", v.clone());
+                }
+                if let Some(v) = resumed.get("unavailableEvidence") {
+                    memory.set("unavailableEvidence", v.clone());
+                }
             }
-            let JsValue::Object(fields) = doc.get("spec")? else { return None; };
+            let JsValue::Object(fields) = doc.get("spec")? else {
+                return None;
+            };
             let lower = query.to_lowercase();
             let mut matches = Vec::new();
             for (field, values) in fields {
-                let items: Vec<&JsValue> = match values { JsValue::Array(a)=>a.iter().collect(), v=>vec![v] };
+                let items: Vec<&JsValue> = match values {
+                    JsValue::Array(a) => a.iter().collect(),
+                    v => vec![v],
+                };
                 for v in items {
-                    if let JsValue::String(value)=v {
+                    if let JsValue::String(value) = v {
                         if value.to_lowercase().contains(&lower) {
-                            matches.push(JsValue::Object(vec![("field".into(),s(field)),("value".into(),s(value))]));
+                            matches.push(JsValue::Object(vec![
+                                ("field".into(), s(field)),
+                                ("value".into(), s(value)),
+                            ]));
                         }
                     }
                 }
             }
-            let omitted = matches.len().saturating_sub(8); matches.truncate(8);
-            let result=JsValue::Object(vec![
-                ("id".into(),s(id)),("version".into(),doc.get("version")?.clone()),
-                ("matches".into(),JsValue::Array(matches)),("omitted".into(),JsValue::Number(omitted as f64)),
-                ("graph".into(),graph),("memory".into(),memory)]);
-            emit(&home,&session,&format!("{}\n",js_json::stringify(&result,"")))
+            let omitted = matches.len().saturating_sub(8);
+            matches.truncate(8);
+            let result = JsValue::Object(vec![
+                ("id".into(), s(id)),
+                ("version".into(), doc.get("version")?.clone()),
+                ("matches".into(), JsValue::Array(matches)),
+                ("omitted".into(), JsValue::Number(omitted as f64)),
+                ("graph".into(), graph),
+                ("memory".into(), memory),
+            ]);
+            emit(
+                &home,
+                &session,
+                &format!("{}\n", js_json::stringify(&result, "")),
+            )
         }
         "diff" if arg.is_some() => {
             let session = crate::session::mission_session(&cwd, id).ok()?;

@@ -11,7 +11,7 @@ use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use yaml_rust2::{Yaml, YamlLoader};
+use yaml_rust2::Yaml;
 
 #[derive(Clone)]
 struct Meta {
@@ -81,25 +81,7 @@ fn js_string(v: &Yaml) -> Option<String> {
     Some(match v {
         Yaml::String(s) => s.clone(),
         Yaml::Integer(i) => js_json::number_to_string(*i as f64),
-        Yaml::Real(r) => {
-            let x = match r.to_ascii_lowercase().as_str() {
-                ".inf" | "+.inf" => f64::INFINITY,
-                "-.inf" => f64::NEG_INFINITY,
-                ".nan" => f64::NAN,
-                other => other.parse().ok()?,
-            };
-            if x.is_nan() {
-                "NaN".into()
-            } else if x.is_infinite() {
-                if x > 0.0 {
-                    "Infinity".into()
-                } else {
-                    "-Infinity".into()
-                }
-            } else {
-                js_json::number_to_string(x)
-            }
-        }
+        Yaml::Real(r) => crate::metadata_yaml::number_string(crate::metadata_yaml::real_number(r)?),
         Yaml::Boolean(b) => b.to_string(),
         _ => return None,
     })
@@ -127,7 +109,8 @@ fn revision(header: &str, meta: &crate::file_identity::FileIdentity) -> String {
 
 fn same_path(a: &Path, b: &Path) -> bool {
     if cfg!(windows) {
-        a.to_string_lossy().replace('/', "\\").to_lowercase() == b.to_string_lossy().replace('/', "\\").to_lowercase()
+        a.to_string_lossy().replace('/', "\\").to_lowercase()
+            == b.to_string_lossy().replace('/', "\\").to_lowercase()
     } else {
         a == b
     }
@@ -168,7 +151,9 @@ fn inventory(root: &Path) -> Option<Vec<(Meta, PathBuf)>> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(_) => return None,
         };
-        if !same_path(&crate::runtime::resolve(dir), &real) || visited.iter().any(|p| same_path(p, &real)) {
+        if !same_path(&crate::runtime::resolve(dir), &real)
+            || visited.iter().any(|p| same_path(p, &real))
+        {
             continue;
         }
         visited.push(real.clone());
@@ -198,22 +183,20 @@ fn inventory(root: &Path) -> Option<Vec<(Meta, PathBuf)>> {
                 continue;
             }
             let mut buffer = Vec::new();
-            (&mut handle).take(meta.size.min(8192)).read_to_end(&mut buffer).ok()?;
+            (&mut handle)
+                .take(meta.size.min(8192))
+                .read_to_end(&mut buffer)
+                .ok()?;
             if !crate::file_identity::unchanged(&handle, &file, &meta).ok()?
-                || !same_path(&crate::runtime::realpath(&file).ok()?, &file) {
+                || !same_path(&crate::runtime::realpath(&file).ok()?, &file)
+            {
                 continue;
             }
             let head = String::from_utf8_lossy(&buffer).into_owned();
             let Some(h) = header_re().captures(&head) else {
                 continue;
             };
-            if h[1].contains('*') && h[1].contains('&') {
-                continue;
-            }
-            let Ok(docs) = YamlLoader::load_from_str(&h[1]) else {
-                continue;
-            };
-            let Some(v) = docs.into_iter().next() else {
+            let Some(v) = crate::metadata_yaml::read_single(&h[1]) else {
                 continue;
             };
             let get = |k: &str| match &v {
@@ -325,7 +308,8 @@ pub fn open(root: &Path, id: &str, wanted: &str) -> Option<String> {
     let header = header_re().find(&source)?.as_str().to_owned();
     if !crate::file_identity::unchanged(&handle, &file, &before).ok()?
         || !same_path(&crate::runtime::realpath(&file).ok()?, &file)
-        || revision(&header, &before) != wanted {
+        || revision(&header, &before) != wanted
+    {
         return None;
     }
     let body = crate::filters::redact(&source[header.len()..]);

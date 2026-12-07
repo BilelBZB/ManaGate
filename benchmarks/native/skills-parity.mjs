@@ -72,6 +72,10 @@ skill(local,"bad-yaml","---\nname: bad-yaml\ndescription: [invalid\n---\nignored
 skill(configured,"dup",fixture("dup","SQL duplicate"));
 skill(local,"dup",fixture("dup","SQL duplicate"));
 skill(configured,"yaml-alias","---\nname: yaml-alias\ndescription: &d SQL\ntechnologies: [*d]\n---\nignored");
+skill(local,"yaml-literal",fixture("yaml-literal","'SQL A & B * text'").replace("version: 1.2","version: 0o17"));
+skill(local,"yaml-infinity",fixture("yaml-infinity","SQL inventory").replace("version: 1.2","version: .Inf"));
+skill(local,"yaml-null",fixture("yaml-null","SQL transaction").replace("version: 1.2","version: NULL"));
+skill(local,"yaml-anchor",fixture("yaml-anchor","&sample SQL transaction"));
 clean.MANA_SKILL_ROOTS=JSON.stringify([configured]);
 const found=JSON.parse(run(["skills","discover","SQL transaction"],true));
 assert.ok(found.some(x=>x.id==="sql-safe"));
