@@ -67,6 +67,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     if let Some([internal, op]) = text.as_deref() {
+        if internal == "internal" && op == "span-dedup" {
+            return mana_core::span_dedup::run_internal();
+        }
         if internal == "internal" && op == "maven-collect" {
             return mana_core::maven::collect::run();
         }

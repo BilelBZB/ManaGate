@@ -26,6 +26,7 @@ pub mod retention;
 pub mod security;
 pub mod session_state;
 pub mod signals;
+pub mod span_dedup;
 pub mod stream;
 pub mod trace;
 
