@@ -635,6 +635,100 @@ pub fn resume_pack(home: &Path, session: &str, budget: usize) -> Result<String, 
     within_budget(&lines, budget)
 }
 
+/// `PROMPT_PACK_BUDGET`.
+pub const PROMPT_PACK_BUDGET: usize = 300;
+
+/// `citedTerms(prompt)`: distinctive ASCII words of at least five characters, first seen first.
+fn cited_terms(prompt: &str) -> Vec<String> {
+    let lower = prompt.to_lowercase();
+    let mut terms: Vec<String> = Vec::new();
+    let bytes = lower.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let start_ok = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_';
+        if !start_ok(bytes[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        i += 1;
+        while i < bytes.len() && (start_ok(bytes[i]) || bytes[i] == b'.' || bytes[i] == b'-') {
+            i += 1;
+        }
+        let word = &lower[start..i];
+        if word.len() < 5 || terms.iter().any(|t| t == word) {
+            continue;
+        }
+        terms.push(word.to_owned());
+        if terms.len() == 12 {
+            break;
+        }
+    }
+    terms
+}
+
+/// `promptPack(session, store, prompt, budget)`: evidence this session already holds for the
+/// distinctive words of a prompt, or the empty string. `Err` delegates.
+pub fn prompt_pack(
+    home: &Path,
+    session: &str,
+    prompt: &str,
+    budget: usize,
+) -> Result<String, Native> {
+    let terms = cited_terms(prompt);
+    if terms.is_empty() {
+        return Ok(String::new());
+    }
+    let joined = terms.join(" ");
+    let query = &joined[..joined.len().min(256)];
+    let store = crate::retrieval::Store::new(home, session);
+    // `findEvidence(...).catch(() => undefined)`: a failed search says nothing. Only a ledger
+    // shape this port does not model is handed back to TypeScript.
+    let found = match crate::search::find_evidence(&store, query, "cli") {
+        Ok(found) => found,
+        Err(crate::search::SearchError::Fatal(e)) if e == "ledger shape" => {
+            return Err(Native::Delegate)
+        }
+        Err(_) => return Ok(String::new()),
+    };
+    let cited: Vec<&JsValue> = match found.get("hits") {
+        Some(JsValue::Array(hits)) => hits
+            .iter()
+            .filter(|h| {
+                let excerpt = match h.get("excerpt") {
+                    Some(JsValue::String(e)) => e.to_lowercase(),
+                    _ => String::new(),
+                };
+                terms.iter().any(|t| excerpt.contains(t.as_str()))
+            })
+            .collect(),
+        _ => vec![],
+    };
+    if cited.is_empty() {
+        return Ok(String::new());
+    }
+    let field = |h: &JsValue, k: &str| js_string(h.get(k)).unwrap_or_default();
+    let mut lines = vec![format!(
+        "mana evidence for this prompt ({} excerpts, {} observations searched)",
+        cited.len(),
+        js_string(found.get("searched"))?
+    )];
+    for h in cited.iter().take(6) {
+        lines.push(format!(
+            "result {} {}:{} {}",
+            field(h, "result"),
+            field(h, "stream"),
+            field(h, "line"),
+            field(h, "excerpt")
+        ));
+    }
+    lines.push(format!(
+        "recall: mana result show {}",
+        field(cited[0], "result")
+    ));
+    within_budget(&lines, budget)
+}
+
 /// Outcome of the `PreCompact` hook branch.
 pub fn pre_compact(home: &Path, session: &str, root: &Path) -> Result<(), Native> {
     match checkpoint(home, session, root, &[]) {

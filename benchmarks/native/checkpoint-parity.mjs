@@ -1,6 +1,6 @@
 /**
  * Contract: native checkpoints and continuity (native/src/checkpoint.rs, the `PreCompact`,
- * `SessionStart` and empty `UserPromptSubmit` branches of native/src/hook_fast.rs, for the Claude,
+ * `SessionStart` and `UserPromptSubmit` (prompt evidence through the FTS5 search) branches of native/src/hook_fast.rs, for the Claude,
  * Codex and Gemini clients) against
  * `revisionEvidence`, `checkpointReceipts`, `verifyReceipts`, `SessionStateStore.checkpoint/resume`
  * (src/core/state) and `resumePack` (src/core/context/resume-pack.ts).
@@ -77,7 +77,7 @@ function result(home,session,id,finishedAt,{tamper=false,foreign=false,reduced=t
 
 const hookSession=(workspace,raw)=>"H"+crypto.createHash("sha256").update(JSON.stringify([workspace,raw])).digest("hex").toUpperCase().slice(0,32);
 
-let steps=0,nativeSteps=0,packs=0;const outcomes={};
+let steps=0,nativeSteps=0,packs=0,promptPacks=0;const outcomes={};
 for(let s=0;s<SCENARIOS;s++){
   const base=path.join(work,"s"+s);fs.mkdirSync(base);
   const project=path.join(base,"project");fs.mkdirSync(project);
@@ -126,7 +126,11 @@ for(let s=0;s<SCENARIOS;s++){
       case "precompact":{const c=pick(["claude","codex","gemini"]);args=["hook",c];input=hook(r()<0.85?(c==="gemini"?"PreCompress":"PreCompact"):pick(["PreCompact","PreCompress"]),{trigger:"auto"});break;}
       case "start":args=["hook",pick(["claude","claude","codex","gemini"])];input=hook("SessionStart",{source:pick(["compact","resume"])});break;
       case "start-other":args=["hook",pick(["claude","codex","gemini"]),...(r()<0.3?[pick(["--observe","--other"])]:[])];input=hook(r()<0.8?"SessionStart":pick(["Stop","PostToolUse"]),r()<0.3?{}:{source:pick(["startup","clear"])});break;
-      case "prompt":args=["hook",pick(["claude","codex","gemini"])];input=hook("UserPromptSubmit",r()<0.5?{prompt:""}:{});break;
+      case "prompt":{
+        const known=seedResults.filter(x=>!x.opts.foreign).map(x=>x.id.toLowerCase());
+        const k=r();
+        const prompt=k<0.2?"":k<0.3?undefined:k<0.7&&known.length?"Why did "+pick(known)+" fail? check output "+pick(known):k<0.85?"short words only":"please investigate unrelated-things carefully";
+        args=["hook",pick(["claude","claude","codex","gemini"])];input=hook("UserPromptSubmit",prompt===undefined?{}:{prompt});break;}
     }
     // A resume is native once a checkpoint exists in a Git workspace; the harness cannot know it
     // statically, so it first tries without node and falls back only when the step may delegate.
@@ -139,10 +143,10 @@ for(let s=0;s<SCENARIOS;s++){
     assert.equal(maskText(a.stdout.toString()),maskText(b.stdout.toString()),`${label}: stdout`);
     const X=tree(homes.native),Y=tree(homes.node);
     for(const k of new Set([...Object.keys(X),...Object.keys(Y)]))assert.equal(X[k],Y[k],`${label}: ${k}`);
-    steps++;if(!delegated)nativeSteps++;if(a.stdout.includes("additionalContext"))packs++;
+    steps++;if(!delegated)nativeSteps++;if(a.stdout.includes("additionalContext"))packs++;if(a.stdout.includes("UserPromptSubmit"))promptPacks++;
     const key=step+(delegated?":delegated":"");outcomes[key]=(outcomes[key]??0)+1;
   }
 }
 fs.rmSync(work,{recursive:true,force:true});
-const report={format:"mana.checkpoint-parity.v1",platform:process.platform,scenarios:SCENARIOS,steps,nativeSteps,packs,outcomes,mismatches:0};
+const report={format:"mana.checkpoint-parity.v1",platform:process.platform,scenarios:SCENARIOS,steps,nativeSteps,packs,promptPacks,outcomes,mismatches:0};
 if(process.argv.includes("--json"))process.stdout.write(JSON.stringify(report)+"\n");else console.log(report);

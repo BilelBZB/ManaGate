@@ -10,7 +10,7 @@
 //! (`unregistered-command`, `no-token-benefit`, `simulated`, `replaced`: observation, reduction and
 //! delivery through `observe_cli::observe_capture`; contract `hook-replace-parity.mjs`). It
 //! answers `PreCompact` (checkpoint, `crate::checkpoint`), `SessionStart` (continuity pack) and
-//! an empty `UserPromptSubmit`; it counts pipelines (`crate::pipeline`) and delegates everything else (prompt evidence, other
+//! `UserPromptSubmit` (prompt evidence through `crate::search`); it counts pipelines (`crate::pipeline`) and delegates everything else (prompt evidence, other
 //! clients) to the TypeScript hook with the same stdin bytes.
 //! The rule is asymmetric on purpose: the native path acts only when it can prove the result is
 //! byte-for-byte what `src/core/context/native-hook.ts` would produce; any doubt means delegation,
@@ -153,15 +153,12 @@ fn decide(input: &[u8], client: &'static str, observe: bool) -> Option<String> {
         "SessionStart" if continuity => return session_start(event, client, &home, &session),
         // `promptPack` needs the evidence search (L5): only the empty prompt is answered here.
         "UserPromptSubmit" if continuity => {
-            if event
-                .get("prompt")
-                .and_then(Value::as_str)
-                .is_some_and(|p| !p.is_empty())
-            {
-                return None;
+            let prompt = event.get("prompt").and_then(Value::as_str).unwrap_or("");
+            if prompt.is_empty() {
+                count_hook(&home, &session, &format!("{client}.prompt-empty")).ok()?;
+                return Some("{}".to_owned());
             }
-            count_hook(&home, &session, &format!("{client}.prompt-empty")).ok()?;
-            return Some("{}".to_owned());
+            return prompt_evidence(prompt, client, &home, &session);
         }
         _ if !post_bash => return Some("{}".to_owned()),
         _ => {}
@@ -407,6 +404,47 @@ fn session_start(
             (
                 "hookEventName".into(),
                 JsValue::String("SessionStart".into()),
+            ),
+            ("additionalContext".into(), JsValue::String(pack)),
+        ]),
+    )]);
+    Some(mana_core::js_json::stringify(&answer, ""))
+}
+
+/// `UserPromptSubmit` with a prompt: `promptPack`, charged as a `continuity` recall when it says
+/// something.
+fn prompt_evidence(prompt: &str, client: &str, home: &Path, session: &str) -> Option<String> {
+    use mana_core::js_json::JsValue;
+    let ledger = mana_core::session_state::Ledger::new(home, session);
+    // Both counters are written after the search records its retrieval: refuse first.
+    let (unmatched, matched) = (
+        format!("{client}.prompt-unmatched"),
+        format!("{client}.prompt-evidence"),
+    );
+    if !ledger.can_count_hook(&unmatched) || !ledger.can_count_hook(&matched) {
+        return None;
+    }
+    let pack = mana_core::checkpoint::prompt_pack(
+        home,
+        session,
+        prompt,
+        mana_core::checkpoint::PROMPT_PACK_BUDGET,
+    )
+    .ok()?;
+    if pack.is_empty() {
+        count_hook(home, session, &unmatched).ok()?;
+        return Some("{}".to_owned());
+    }
+    ledger.count_hook(&matched).ok()?;
+    mana_core::retrieval::Store::new(home, session)
+        .record(Some(""), "continuity", "cli", Some(&pack), None)
+        .ok()?;
+    let answer = JsValue::Object(vec![(
+        "hookSpecificOutput".into(),
+        JsValue::Object(vec![
+            (
+                "hookEventName".into(),
+                JsValue::String("UserPromptSubmit".into()),
             ),
             ("additionalContext".into(), JsValue::String(pack)),
         ]),
