@@ -6,7 +6,7 @@ use std::process::Command;
 mod dashboard;
 mod hook_fast;
 mod project;
-mod trace;
+use mana_core::trace;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     trace::start();

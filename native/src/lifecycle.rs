@@ -87,7 +87,9 @@ pub(crate) fn capture_pipes<A: Send, B: Send>(
 ) -> io::Result<(A, B, Completion)> {
     #[cfg(unix)]
     let (signal, wake) = std::os::unix::net::UnixStream::pair()?;
+    crate::trace::mark("spawn-start");
     let mut child = spawn(command)?;
+    crate::trace::mark("spawn-end");
     let stdout = child.stdout().take().expect("piped stdout");
     let stderr = child.stderr().take().expect("piped stderr");
     #[cfg(unix)]

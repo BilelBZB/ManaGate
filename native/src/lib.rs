@@ -16,6 +16,7 @@ pub mod registry;
 pub mod renderer;
 mod reservation;
 pub mod stream;
+pub mod trace;
 
 /// Exact ordinary-token count for the installed o200k_base policy.
 pub fn tokens(text: &str) -> usize {

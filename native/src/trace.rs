@@ -20,24 +20,22 @@ struct State {
 static STATE: OnceLock<Option<Mutex<State>>> = OnceLock::new();
 
 fn state() -> Option<&'static Mutex<State>> {
-    STATE
-        .get_or_init(|| {
-            std::env::var_os("MANA_NATIVE_TRACE")
-                .filter(|v| !v.is_empty() && v != "0")
-                .map(|_| {
-                    Mutex::new(State {
-                        start: Instant::now(),
-                        path: "other",
-                        phases: Vec::new(),
-                    })
-                })
-        })
-        .as_ref()
+    STATE.get().and_then(Option::as_ref)
 }
 
-/// Start the clock. Call first thing in `main`.
+/// Start the clock only for a traced launcher. Library-only workers keep tracing dormant.
 pub fn start() {
-    let _ = state();
+    STATE.get_or_init(|| {
+        std::env::var_os("MANA_NATIVE_TRACE")
+            .filter(|v| !v.is_empty() && v != "0")
+            .map(|_| {
+                Mutex::new(State {
+                    start: Instant::now(),
+                    path: "other",
+                    phases: Vec::new(),
+                })
+            })
+    });
 }
 
 /// Name the dispatch path taken (`hook`, `reduce-native`, `delegate`…).

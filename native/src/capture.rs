@@ -162,6 +162,7 @@ pub fn run_with_deadline(
             }
         },
     )?;
+    crate::trace::mark("wait-and-drain-end");
     let (out, streamed_out, mut left) = a?;
     let (err, streamed_err, mut right) = b?;
     let code = exit_code(&completion);
@@ -210,7 +211,9 @@ pub fn run_with_deadline(
         && code == 0
         && err.is_empty()
         && (policy != "store" || committed);
+    crate::trace::mark("reduce-start");
     let body = can_reduce.then(|| registry::reduce(&route, &out)).flatten();
+    crate::trace::mark("reduce-end");
     // Exact comparison includes the actual receipt. Avoid BPE entirely for identical/passthrough bodies.
     let candidate = body
         .filter(|s| {
@@ -231,14 +234,17 @@ pub fn run_with_deadline(
             let packed = format!(
                 "[{family}] process_status=PASS exit_code=0 timed_out=false\n{body}\nresult={id}\n"
             );
+            crate::trace::mark("bpe-start");
             let raw = count(&out);
             let sent = count(&packed);
-            (sent < raw).then(|| Selection {
+            let selection = (sent < raw).then(|| Selection {
                 text: packed,
                 raw,
                 sent,
                 envelope: sent.saturating_sub(count(&body)),
-            })
+            });
+            crate::trace::mark("bpe-end");
+            selection
         });
     if policy == "auto"
         && (candidate.is_some()
@@ -251,6 +257,7 @@ pub fn run_with_deadline(
             reservation.take(1),
             reservation.ticket(),
         ) {
+            crate::trace::mark("persist-start");
             a.record(out.as_bytes());
             b.record(err.as_bytes());
             committed = t
@@ -265,6 +272,7 @@ pub fn run_with_deadline(
                     candidate.as_ref(),
                 )
                 .is_ok();
+            crate::trace::mark("persist-end");
         }
     }
     Ok(Observation {
