@@ -7,12 +7,16 @@
  * - every step: exit code, stdout and stderr, result IDs replaced by their rank in the scenario;
  * - after the sequence: the store file tree, the redacted logs byte for byte, `metadata.json`,
  *   `reduced.json`, `state.json` and the workspace pointer, with clocks (`at`, `startedAt`,
- *   `finishedAt`, `durationMs`, `reducerMs`, `lastUsedAt`, `.last-prune`) masked. Both engines
+ *   `finishedAt`, `durationMs`, `reducerMs`, `lastUsedAt`, `expiresAt`, the expiry in span lease
+ *   names, `.last-prune`) masked. Both engines
  *   receive the same result IDs (`MANA_TEST_RESULT_ID`, and a preload feeding `createShortId` on the
  *   TypeScript side), so token counts and hashes of texts carrying an ID are compared exactly.
  * Steps the native path owns run with `NODE_OPTIONS` pointing at a missing preload, so any hidden
  * delegation to Node fails the step. Commands still delegated (Liquibase through a Windows shim)
  * run without the guard and must also match.
+ *
+ * Invalid UTF-8 (code page 850, Latin-1, truncated, overlong, surrogate and final incomplete
+ * sequences) is written into a share of the generated files: the stored logs must hold U+FFFD.
  *
  * Commands: `sh -c` on Unix, `cmd /d /c` on Windows, printing generated files (small, large and
  * repeated outputs, diagnostics, ANSI, CRLF, secrets to redact, Unicode), with exit codes 0..3,
@@ -65,6 +69,10 @@ else{fs.writeFileSync(path.join(tools,"liquibase"),"#!/bin/sh\ncat \"$1\"\n[ \"$
 
 // Fake developer tools (Unix only): print MANA_FAKE_OUT / MANA_FAKE_ERR, exit MANA_FAKE_EXIT.
 const fakes=["tsc","ng","psql","rg","npm","docker","make"];
+// Fake Maven (Unix): optionally copies MANA_FAKE_REPORTS (a fixture workspace) into its cwd first,
+// so the reports it leaves are fresh; a later step without copy sees them stale.
+if(!windows){fs.writeFileSync(path.join(tools,"mvn"),"#!/bin/sh\n[ -n \"$MANA_FAKE_REPORTS\" ] && cp -R \"$MANA_FAKE_REPORTS/.\" .\n[ -n \"$MANA_FAKE_OUT\" ] && cat \"$MANA_FAKE_OUT\"\n[ -n \"$MANA_FAKE_ERR\" ] && cat \"$MANA_FAKE_ERR\" >&2\nexit \"${MANA_FAKE_EXIT:-0}\"\n");fs.chmodSync(path.join(tools,"mvn"),0o755);}
+const mavenFixtures=fs.readdirSync(path.join(repo,"benchmarks","fixtures")).filter(n=>n.startsWith("maven-")).map(n=>path.join(repo,"benchmarks","fixtures",n));
 if(!windows)for(const name of fakes){fs.writeFileSync(path.join(tools,name),"#!/bin/sh\n[ -n \"$MANA_FAKE_OUT\" ] && cat \"$MANA_FAKE_OUT\"\n[ -n \"$MANA_FAKE_ERR\" ] && cat \"$MANA_FAKE_ERR\" >&2\nexit \"${MANA_FAKE_EXIT:-0}\"\n");fs.chmodSync(path.join(tools,name),0o755);}
 // A small real Git repository, shared read-only by every scenario (fixed identities and dates).
 const gitRepo=path.join(work,"gitRepo");fs.mkdirSync(gitRepo);
@@ -83,8 +91,15 @@ const rng=seed=>()=>((seed=(seed*1103515245+12345)>>>0)/2**32);
 const pieces=["ok","\u001b[31mred\u001b[0m","line\r","ERROR boom","error: x","WARNING: y","ÉCHEC du test","FAILED","Exception in thread","same","same","é😀","\ttab","",
   "password=hunter2secret","Bearer abcdefghijklmnopqrstuvwxyz","at com.acme.Foo(Foo.java:42)","[INFO] Building","BUILD SUCCESS","Caused by: x","ORA-00942: table"];
 let fileNo=0;
+// Invalid UTF-8 as console tools print it (OEM code page 850 `é` = 0x82, Latin-1, a lone
+// continuation byte, truncated and overlong sequences, a surrogate encoding): TypeScript decodes
+// the streams with StringDecoder("utf8"), so the stored evidence holds U+FFFD for each.
+const invalid=[[0x82],[0xe9],[0x80],[0xc3],[0xe2,0x82],[0xf0,0x9f,0x98],[0xc0,0xaf],[0xed,0xa0,0x80],[0xff,0xfe]];
 function textFile(r,lines){const p=path.join(data,"f"+(fileNo++)+".txt");
-  fs.writeFileSync(p,Array.from({length:lines},()=>pieces[Math.floor(r()*pieces.length)]+(r()<0.3?" "+Math.floor(r()*1000):"")).join(r()<0.2?"\r\n":"\n")+(r()<0.6?"\n":""));return p;}
+  const text=Array.from({length:lines},()=>pieces[Math.floor(r()*pieces.length)]+(r()<0.3?" "+Math.floor(r()*1000):"")).join(r()<0.2?"\r\n":"\n")+(r()<0.6?"\n":"");
+  if(r()<0.3){const parts=text.split("\n").map(l=>Buffer.from(l+"\n"));for(let i=0;i<parts.length;i++)if(r()<0.2)parts[i]=Buffer.concat([Buffer.from("Fichier sp"),Buffer.from(invalid[Math.floor(r()*invalid.length)]),Buffer.from("cifi\u00e9 "),parts[i]]);
+    const all=Buffer.concat(parts);fs.writeFileSync(p,r()<0.3?Buffer.concat([all,Buffer.from(invalid[Math.floor(r()*invalid.length)])]):all);}
+  else fs.writeFileSync(p,text);return p;}
 function shell(out,err,code){
   if(windows)return ["cmd",["/d","/c",(out?`type "${out}"`:"ver>nul")+(err?` & type "${err}" 1>&2`:"")+` & exit /b ${code}`]];
   return ["sh",["-c",(out?`cat '${out}'`:":")+(err?`; cat '${err}' >&2`:"")+`; exit ${code}`]];
@@ -109,8 +124,16 @@ function devStep(r){
   const argv=tool==="ng"?["ng","build"]:tool==="rg"?["rg","-n","x"]:tool==="psql"?["psql","-c","select"]:tool==="make"?["make"]:[tool,["install","ps","build"][Math.floor(r()*3)]];
   return {argv,native:true,env:{MANA_FAKE_OUT:devFile(r,kind),...(r()<0.3?{MANA_FAKE_ERR:devFile(r,"lines")}:{}),MANA_FAKE_EXIT:String([0,0,0,1,2][Math.floor(r()*5)])}};
 }
+function mavenStep(r){
+  const f=mavenFixtures[Math.floor(r()*mavenFixtures.length)];
+  const reports=fs.existsSync(path.join(f,"workspace"))&&r()<0.75?path.join(f,"workspace"):"";
+  const exit=fs.readFileSync(path.join(f,"exit_code"),"utf8").trim();
+  return {argv:["mvn",...[["test"],["-q","verify"],["-B","test"],["--batch-mode","package"]][Math.floor(r()*4)]],native:true,maven:true,
+    env:{MANA_FAKE_OUT:path.join(f,"raw.stdout"),MANA_FAKE_ERR:fs.existsSync(path.join(f,"raw.stderr"))?path.join(f,"raw.stderr"):"",MANA_FAKE_EXIT:r()<0.8?exit:"0",MANA_FAKE_REPORTS:reports}};
+}
 function step(r){
   const k=r();
+  if(!windows&&k>=0.6&&k<0.68)return mavenStep(r);
   if(k>=0.68)return devStep(r);
   if(k<0.08)return {argv:["mana-missing-tool-"+Math.floor(r()*3)],native:true};
   if(k<0.12)return {argv:windows?["cmd",["/d","/c","echo rm -rf build"]].flat():["sh","-c","echo rm -rf build"],native:true};
@@ -137,7 +160,7 @@ function runEngine(engine,home,cwd,steps,env,fixedIds){
     const before=new Set(resultsOf(home));
     const guard=engine==="native"&&s.native?{NODE_OPTIONS:"--require="+path.join(work,"no-node-allowed.cjs")}:{};
     const e={...clean,...env,...(s.env??{}),MANA_HOME:home,MANA_TEST_RESULT_ID:fixedIds[i],...guard};
-    const where=s.cwd??cwd;
+    const where=s.cwd??(s.maven?path.join(cwd,"m"):cwd);
     const r=engine==="native"?spawnSync(bin,["run","--",...s.argv],{cwd:where,env:e,windowsHide:true,timeout:60000})
       :spawnSync(process.execPath,["--import",pathToFileURL(preload).href,cli,"run","--",...s.argv],{cwd:where,env:e,windowsHide:true,timeout:60000});
     if(r.error)throw r.error;
@@ -148,7 +171,7 @@ function runEngine(engine,home,cwd,steps,env,fixedIds){
   return {ids,outputs};
 }
 function relabel(text,ids){for(const [i,id] of ids.entries())if(id)text=text.split(id).join("R"+(i+1));return text;}
-const CLOCKS=new Set(["at","startedAt","finishedAt","durationMs","reducerMs","lastUsedAt","updatedAt"]);
+const CLOCKS=new Set(["at","startedAt","finishedAt","durationMs","reducerMs","lastUsedAt","updatedAt","expiresAt"]);
 function normalizeJson(value){
   if(Array.isArray(value))return value.map(normalizeJson);
   if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,CLOCKS.has(k)?"<clock>":normalizeJson(v)]));
@@ -158,7 +181,8 @@ function snapshot(home,ids){
   const out={},problems=[];
   const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);
     if(e.isDirectory()){walk(p);continue;}
-    const rel=relabel(path.relative(home,p).split(path.sep).join("/"),ids);
+    // Span leases are named <id>.<expiry in ms>: the expiry is a clock.
+    const rel=relabel(path.relative(home,p).split(path.sep).join("/"),ids).replace(/(\/leases\/[^/]+)\.\d+$/,"$1.<clock>");
     let text=fs.readFileSync(p,"utf8");
     if(rel===".last-prune"){out[rel]="<clock>";continue;}
     if(rel.endsWith(".json")){
@@ -180,7 +204,10 @@ for(let s=0;s<scenarios;s++){
   const env={MANA_SESSION_ID:"parity"+s,MANA_CONTEXT_ID:"ctx"+(s%3),...(r()<0.3?{MANA_CONTEXT_BUDGET:String([64,256,2000][s%3])}:{})};
   const homes={ts:path.join(work,"home-ts-"+s),native:path.join(work,"home-native-"+s)};
   const fixedIds=list.map(nextId);
-  const ts=runEngine("ts",homes.ts,cwd,list,env,fixedIds),nat=runEngine("native",homes.native,cwd,list,env,fixedIds);
+  // Each engine starts from an empty Maven workspace, so report freshness depends on its own steps.
+  const resetMaven=()=>{fs.rmSync(path.join(cwd,"m"),{recursive:true,force:true});fs.mkdirSync(path.join(cwd,"m"));};
+  resetMaven();const ts=runEngine("ts",homes.ts,cwd,list,env,fixedIds);
+  resetMaven();const nat=runEngine("native",homes.native,cwd,list,env,fixedIds);
   for(const [i,id] of fixedIds.entries())if(ts.ids[i]&&ts.ids[i]!==id||nat.ids[i]&&nat.ids[i]!==id)mismatches.push({scenario:s,step:i,problem:"fixed id not used",ts:ts.ids[i],native:nat.ids[i]});
   steps+=list.length;nativeSteps+=list.filter(x=>x.native).length;
   for(const x of list){const t=path.basename(x.argv[0]);toolCounts[t]=(toolCounts[t]??0)+1;}
@@ -193,7 +220,10 @@ for(let s=0;s<scenarios;s++){
   const A=snapshot(homes.ts,ts.ids),B=snapshot(homes.native,nat.ids);
   for(const p of [...A.problems,...B.problems])mismatches.push({scenario:s,problem:p});
   const keys=new Set([...Object.keys(A.files),...Object.keys(B.files)]);
-  for(const k of keys)if(A.files[k]!==B.files[k])mismatches.push({scenario:s,file:k,want:A.files[k]?.slice(0,700),got:B.files[k]?.slice(0,700)});
+  for(const k of keys)if(A.files[k]!==B.files[k]){
+    mismatches.push({scenario:s,file:k,want:A.files[k]?.slice(0,700),got:B.files[k]?.slice(0,700)});
+    if(process.env.MANA_RUN_PARITY_DUMP)fs.appendFileSync(process.env.MANA_RUN_PARITY_DUMP,JSON.stringify({scenario:s,file:k,want:A.files[k],got:B.files[k]})+"\n");
+  }
 }
 fs.rmSync(work,{recursive:true,force:true});
 const report={format:"mana.run-parity.v1",platform:process.platform,scenarios,steps,nativeSteps,tools:toolCounts,mismatches:mismatches.length};

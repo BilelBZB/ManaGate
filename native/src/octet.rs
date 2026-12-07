@@ -47,6 +47,39 @@ pub fn append(input: &[u8], final_chunk: bool, pending: &mut String) -> usize {
     i
 }
 
+/// Decode like Node's `StringDecoder("utf8")` (WHATWG): each maximal invalid subpart becomes one
+/// U+FFFD, and an incomplete sequence at the end of the stream becomes one U+FFFD. Valid text is
+/// appended as is (no private-use escaping: nothing is restored afterwards). Returns how many
+/// bytes were consumed; an incomplete tail of a non-final chunk is left for the next one.
+pub fn append_lossy(input: &[u8], final_chunk: bool, pending: &mut String) -> usize {
+    let mut i = 0;
+    while i < input.len() {
+        match std::str::from_utf8(&input[i..]) {
+            Ok(valid) => {
+                pending.push_str(valid);
+                return input.len();
+            }
+            Err(error) => {
+                let end = i + error.valid_up_to();
+                pending.push_str(std::str::from_utf8(&input[i..end]).unwrap());
+                i = end;
+                match error.error_len() {
+                    Some(len) => {
+                        pending.push('\u{FFFD}');
+                        i += len;
+                    }
+                    None if final_chunk => {
+                        pending.push('\u{FFFD}');
+                        return input.len();
+                    }
+                    None => return i,
+                }
+            }
+        }
+    }
+    i
+}
+
 pub struct Decode<W> {
     output: W,
     escaped: bool,

@@ -2,6 +2,11 @@
 pub mod collect;
 mod lanes;
 pub(crate) mod xml;
+
+/// Redacted Surefire/Failsafe projection of one report (`None` when unusable).
+pub(crate) fn xml_project(xml: &str) -> Option<Vec<serde_json::Value>> {
+    xml::project(xml)
+}
 use lanes::{detect_phase, MvnPhase};
 use regex::Regex;
 use serde::Deserialize;

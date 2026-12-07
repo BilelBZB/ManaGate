@@ -10,8 +10,11 @@
 //! `SessionStateStore.deliver` and the CLI rendering, and the developer-tool reducers (git, rg, ls,
 //! find, cat, tsc, ng, psql, npm, docker and the declarative profiles, `dev_tools.rs`).
 //!
-//! Still delegated to the TypeScript launcher, **before anything runs**: Maven, the opt-in
-//! `MANA_RENDERER=native` renderer for npm/ng/tsc/psql, a declarative profile whose patterns do not
+//! Maven runs natively too (`maven_run.rs`: batch mode, report inventory before the build, fresh
+//! report archive, TypeScript renderer).
+//!
+//! Still delegated to the TypeScript launcher, **before anything runs**: the opt-in
+//! `MANA_RENDERER=native` renderers (npm/ng/tsc/psql, and Maven with `MANA_MAVEN_RENDERER`), a declarative profile whose patterns do not
 //! compile natively, Windows development shims (`mvn`, `npm`, `npx`, `tsc`, `ng`, `gradle`, `liquibase` need `cross-spawn`),
 //! `--memory`, `--observe`, `MANA_STORAGE=memory`, `MANA_PROFILE_FILE`, and any failure before the
 //! child starts (the TypeScript launcher then reports it in its own words).
@@ -31,7 +34,7 @@ use crate::js_json::{self, JsValue};
 use crate::retention::{self, RetentionPolicy};
 use crate::security::{self, SecurityClass};
 use crate::session::{self, SessionEnv};
-use crate::{dev_tools, file_lock, generic, lifecycle, runtime, stream};
+use crate::{dev_tools, file_lock, generic, lifecycle, maven_run, runtime, stream};
 use regex::Regex;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -425,9 +428,9 @@ pub fn run_command(
     let mut timed_out = false;
     let (exit_code, signal) = match lifecycle::spawn(launch) {
         Err(e) => {
-            stream::copy(io::empty(), &out_file).map_err(RunError::After)?;
+            stream::copy_text(io::empty(), &out_file).map_err(RunError::After)?;
             let text = spawn_error_text(&command.executable, &e);
-            stream::copy(text.as_bytes(), &err_file).map_err(RunError::After)?;
+            stream::copy_text(text.as_bytes(), &err_file).map_err(RunError::After)?;
             (None, None)
         }
         Ok(mut child) => {
@@ -438,10 +441,10 @@ pub fn run_command(
             let out_writer = out_file.try_clone().map_err(RunError::After)?;
             let err_writer = err_file.try_clone().map_err(RunError::After)?;
             std::thread::spawn(move || {
-                let _ = done.send(stream::copy(stdout, out_writer));
+                let _ = done.send(stream::copy_text(stdout, out_writer));
             });
             std::thread::spawn(move || {
-                let _ = other.send(stream::copy(stderr, err_writer));
+                let _ = other.send(stream::copy_text(stderr, err_writer));
             });
             let mut open = 2;
             let mut status: Option<ExitStatus> = None;
@@ -734,13 +737,15 @@ pub enum Reducer {
     Liquibase,
     /// `reduceDeveloperTool` (TypeScript renderer).
     Developer,
+    /// `reduceMaven` (TypeScript renderer), after `prepareMaven` and `reportFiles`.
+    Maven,
 }
 
 /// Which reducer `reduceExecution` would pick, or `None` when it is not native yet.
 pub fn native_reducer(command: &ParsedCommand) -> Option<Reducer> {
     let name = exec_route::executable_name(&command.executable);
-    if matches!(name.as_str(), "mvn" | "mvnw" | "mvnd") {
-        return None;
+    if maven_run::is_maven(&command.executable) {
+        return (!maven_run::native_renderer_requested()).then_some(Reducer::Maven);
     }
     // `isLiquibase`: last segment, lower case, exactly liquibase[.bat|.cmd|.exe].
     if name == "liquibase" {
@@ -782,6 +787,7 @@ pub fn reduce_execution(
     execution: &Execution,
     home: &str,
     reducer: Reducer,
+    maven_before: Option<&maven_run::Scan>,
 ) -> io::Result<JsValue> {
     let reducer_started = Instant::now();
     let read = |p: &str| fs::read(p).map(|b| String::from_utf8_lossy(&b).into_owned());
@@ -789,6 +795,30 @@ pub fn reduce_execution(
     let stderr = read(&execution.paths.stderr)?;
     let s = |v: &str| JsValue::String(v.to_owned());
     let mut result = match reducer {
+        Reducer::Maven => {
+            let empty = maven_run::Scan::default();
+            let results_dir = Path::new(&execution.paths.stdout)
+                .parent()
+                .unwrap_or(Path::new("."));
+            let evidence = maven_run::collect_reports(
+                Path::new(&execution.cwd),
+                results_dir,
+                maven_before.unwrap_or(&empty),
+            )?;
+            maven_run::reduce_maven(
+                &maven_run::MavenInput {
+                    stdout: &stdout,
+                    stderr: &stderr,
+                    exit_code: execution.exit_code,
+                    timed_out: execution.timed_out,
+                    signal: execution.signal.as_deref(),
+                    id: &execution.id,
+                    session: &execution.session,
+                },
+                &evidence,
+                crate::tokens,
+            )
+        }
         Reducer::Developer => {
             let filters = std::env::var("MANA_FILTERS").ok();
             let route = exec_route::command_route(
@@ -980,7 +1010,18 @@ pub fn run_cli(command: ParsedCommand) -> CliOutcome {
             }
         };
     }
-    let execution = match run_command(&command, &session, &home) {
+    // `executeManaCommand`: Maven runs in batch mode, and its reports are inventoried first.
+    let maven = kind == Some(Reducer::Maven);
+    let prepared = if maven {
+        ParsedCommand {
+            args: maven_run::prepare_args(&command.args),
+            ..command.clone()
+        }
+    } else {
+        command.clone()
+    };
+    let before = maven.then(|| maven_run::report_files(Path::new(&command.cwd)));
+    let execution = match run_command(&prepared, &session, &home) {
         Ok(e) => e,
         Err(RunError::BeforeSpawn(_)) => return CliOutcome::Delegate,
         Err(RunError::Unpublished(execution, _)) => {
@@ -995,7 +1036,12 @@ pub fn run_cli(command: ParsedCommand) -> CliOutcome {
             return CliOutcome::Exit(1);
         }
     };
-    match reduce_execution(&execution, &home, kind.unwrap_or(Reducer::Generic)) {
+    match reduce_execution(
+        &execution,
+        &home,
+        kind.unwrap_or(Reducer::Generic),
+        before.as_ref(),
+    ) {
         Ok(result) => {
             let printed = match result.get("rawStreams") {
                 Some(raw @ JsValue::Object(_)) => {

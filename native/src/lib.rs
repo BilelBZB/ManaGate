@@ -1,6 +1,7 @@
 pub mod capture;
 pub mod cascade;
 pub mod codec;
+pub mod collate;
 pub mod delivery;
 pub mod dev_tools;
 mod developer;
@@ -18,6 +19,7 @@ pub mod js_regex;
 mod lifecycle;
 pub mod liquibase;
 pub mod maven;
+pub mod maven_run;
 pub mod novelty;
 mod octet;
 pub mod pack;
