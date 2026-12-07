@@ -73,3 +73,13 @@ Linux, p50 : 6,9 ms par la route native contre 58,5 ms par Node (brut : 2,3 ms).
 1. Rejouer `hot-path-profile` et `validate full` sur Windows, publier les chiffres.
 2. Vérifier sur Windows la dérivation de session (minuscules, `path.resolve`), le verrou (`create_new` contre `wx`) et `rename` remplaçant.
 3. Ensuite seulement, décider des lots suivants (route `reduce` pour d'autres commandes, cas `session-start-ignored`, autres clients), selon le profil Windows.
+
+## Traçage des phases (`MANA_NATIVE_TRACE=1`)
+
+Pour expliquer les temps Windows (hook Rust à 173,7 ms en debug alors qu'il travaille moins d'une milliseconde sous Linux), le lanceur peut écrire sur stderr une ligne `{"manaNativeTrace":{"path":…,"phases":[[nom,µs],…],"total":µs}}`. Sans la variable, rien n'est enregistré ni affiché : sorties et fichiers inchangés.
+
+`node benchmarks/native/hot-path-profile.mjs <lanceur> 15 --trace` ajoute à chaque ligne du lanceur :
+- `outside` : temps mur moins le total interne, soit la création du processus, le chargement et la sortie vus par l'appelant ;
+- `inside` et les phases : `stdin`, `parse`, `workspace`, `lock`, `write`, `unlock`, `output` pour le hook ; `scope`, `capture`, `output` pour `reduce`.
+
+Linux (release) : hook court, 2,5 ms au total, dont 2,0 ms hors processus et 0,5 ms à l'intérieur (écriture du registre ≈ 0,35 ms) ; `git status` natif, 7 ms, dont 4,9 ms de capture contre 2,3 ms pour la commande brute.

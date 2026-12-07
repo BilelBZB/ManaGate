@@ -80,6 +80,7 @@ pub fn handle(args: &[String]) -> Option<Outcome> {
     {
         return Some(Outcome::Delegate(input));
     }
+    crate::trace::mark("stdin");
     if input.len() > MAX_INPUT {
         return Some(Outcome::Answer("{}"));
     }
@@ -99,6 +100,7 @@ fn decide(input: &[u8]) -> Option<&'static str> {
     }
     let text = std::str::from_utf8(input).ok()?;
     let event: Value = serde_json::from_str(text).ok()?;
+    crate::trace::mark("parse");
     let event = event.as_object()?;
     // zod `event` schema. A failed parse makes the TypeScript hook answer `{}`; we just delegate.
     let cwd = event.get("cwd")?.as_str()?;
@@ -128,6 +130,7 @@ fn decide(input: &[u8]) -> Option<&'static str> {
         Ok(real) if real == root_real => {}
         _ => return Some("{}"),
     }
+    crate::trace::mark("workspace");
     let session = hook_session(&root, session_id)?;
     let reason = match shapes(event) {
         // zod `shell` (strict) or `command` rejected the payload: TypeScript only counts it.
@@ -273,6 +276,7 @@ fn count_hook(home: &Path, session: &str, reason: &str) -> io::Result<()> {
     let lock = Lock(lock_path);
     lock_file.write_all(format!("{}\n", std::process::id()).as_bytes())?;
     drop(lock_file);
+    crate::trace::mark("lock");
     let original = fs::read_to_string(&file)?;
     let updated = increment(&original, session, reason)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "non-canonical ledger"))?;
@@ -291,7 +295,9 @@ fn count_hook(home: &Path, session: &str, reason: &str) -> io::Result<()> {
     if written.is_err() {
         let _ = fs::remove_file(&temp);
     }
+    crate::trace::mark("write");
     drop(lock);
+    crate::trace::mark("unlock");
     written
 }
 

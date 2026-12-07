@@ -6,8 +6,10 @@ use std::process::Command;
 mod dashboard;
 mod hook_fast;
 mod project;
+mod trace;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    trace::start();
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     if args.first().is_some_and(|op| op == "reduce")
         && args.get(1).is_some_and(|flag| flag == "--shell")
@@ -70,11 +72,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some((memory, command, argv)) = parsed {
             if let Some(route) = mana_core::registry::classify(command, argv) {
                 if !(cfg!(windows) && matches!(route, mana_core::registry::Route::Build)) {
+                    trace::path("reduce-native");
                     let scope = if memory {
                         None
                     } else {
                         project::scope(package)?
                     };
+                    trace::mark("scope");
                     let mut request = vec![
                         if scope.is_some() { "auto" } else { "memory" }.to_owned(),
                         command.clone(),
@@ -87,8 +91,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         scope.as_ref().map(|s| s.home.as_path()),
                         scope.as_ref().map_or("", |s| &s.session),
                     )?;
+                    trace::mark("capture");
                     io::stdout().write_all(result.stdout.as_bytes())?;
                     io::stderr().write_all(result.stderr.as_bytes())?;
+                    trace::mark("output");
+                    trace::flush();
                     std::process::exit(result.exit);
                 }
             }
@@ -100,6 +107,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         match outcome {
             hook_fast::Outcome::Answer(json) => {
                 println!("{json}");
+                trace::path("hook-native");
+                trace::mark("output");
+                trace::flush();
                 return Ok(());
             }
             hook_fast::Outcome::Delegate(input) => {
@@ -123,7 +133,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         return Err(e.into());
                     }
                 }
-                std::process::exit(child.wait()?.code().unwrap_or(1));
+                let code = child.wait()?.code().unwrap_or(1);
+                trace::path("hook-delegated");
+                trace::mark("node");
+                trace::flush();
+                std::process::exit(code);
             }
         }
     }
@@ -132,6 +146,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let mut node = Command::new("node");
     node.arg(entry).args(args);
+    trace::path("node");
+    trace::flush();
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;

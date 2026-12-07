@@ -6,7 +6,11 @@
  * (Windows first) before deciding what to migrate: if Node start and module loading dominate,
  * moving algorithms to Rust inside a Node process gains nothing; a native hot path does.
  *
- * Usage: node benchmarks/native/hot-path-profile.mjs <mana-launcher> [runs] [--json]
+ * With --trace, launcher rows also run with MANA_NATIVE_TRACE=1 and report the median of each
+ * internal phase (µs since main) and `outsideMs`: wall time minus the launcher's own total, i.e.
+ * process creation, loading and exit as seen by the caller.
+ *
+ * Usage: node benchmarks/native/hot-path-profile.mjs <mana-launcher> [runs] [--json] [--trace]
  * Local only: runs `git status` in a throwaway repository, no network, no provider call.
  */
 import assert from "node:assert/strict";
@@ -36,16 +40,31 @@ for(let i=0;i<10;i++)fs.appendFileSync(path.join(project,`f${i}.txt`),"changed\n
 
 const env={...process.env,MANA_HOME:path.join(work,"home")};
 for(const k of ["MANA_PROFILE_FILE","MANA_MISSION_ID","MANA_SESSION_ID","MANA_STORAGE"])delete env[k];
+const tracing=process.argv.includes("--trace");
+const med=xs=>{const s=[...xs].sort((a,b)=>a-b);return s[Math.floor(s.length/2)];};
 const sample=(exe,args,input)=>{
-  const ms=[];let last;
+  const traced=tracing&&exe===bin;
+  const ms=[],traces=[];let last;
   for(let i=0;i<runs+2;i++){
     const t=performance.now();
-    last=spawnSync(exe,args,{cwd:project,env,input,windowsHide:true,timeout:60000});
-    if(i>=2)ms.push(performance.now()-t); // two warm-up runs: file cache, not the cold start
+    last=spawnSync(exe,args,{cwd:project,env:traced?{...env,MANA_NATIVE_TRACE:"1"}:env,input,windowsHide:true,timeout:60000});
+    if(i<2)continue; // two warm-up runs: file cache, not the cold start
+    const wall=performance.now()-t;ms.push(wall);
+    if(traced){
+      const line=last.stderr.toString().split(/\r?\n/).find(l=>l.startsWith('{"manaNativeTrace"'));
+      if(line)traces.push({wall,...JSON.parse(line).manaNativeTrace});
+    }
   }
   if(last.error)throw last.error;
   ms.sort((a,b)=>a-b);
-  return {p50:+ms[Math.floor(ms.length/2)].toFixed(1),min:+ms[0].toFixed(1),max:+ms.at(-1).toFixed(1),status:last.status};
+  const row={p50:+ms[Math.floor(ms.length/2)].toFixed(1),min:+ms[0].toFixed(1),max:+ms.at(-1).toFixed(1),status:last.status};
+  if(traces.length){
+    const names=[...new Set(traces.flatMap(t=>t.phases.map(p=>p[0])))];
+    row.trace={path:traces.at(-1).path,
+      phasesUs:Object.fromEntries(names.map(n=>[n,med(traces.map(t=>t.phases.find(p=>p[0]===n)?.[1]).filter(v=>v!==undefined))])),
+      totalUs:med(traces.map(t=>t.total)),outsideMs:+med(traces.map(t=>t.wall-t.total/1000)).toFixed(1)};
+  }
+  return row;
 };
 const hook=JSON.stringify({cwd:fs.realpathSync(project),session_id:"profile",hook_event_name:"PostToolUse",tool_name:"Bash",
   tool_input:{command:"git status"},tool_response:{stdout:"On branch main\n",stderr:"",interrupted:false,exitCode:0}});
@@ -72,4 +91,7 @@ const report={format:"mana.hot-path-profile.v1",platform:process.platform,arch:p
 fs.rmSync(work,{recursive:true,force:true});
 if(process.argv.includes("--json"))process.stdout.write(JSON.stringify(report)+"\n");
 else{console.log(`${report.platform} ${report.arch} node ${report.node}, ${runs} runs (p50 / min / max ms)`);
-  for(const [k,v] of Object.entries(rows))console.log(`${k.padEnd(54)} ${String(v.p50).padStart(7)} ${String(v.min).padStart(7)} ${String(v.max).padStart(7)}  exit ${v.status}`);}
+  for(const [k,v] of Object.entries(rows)){
+    console.log(`${k.padEnd(54)} ${String(v.p50).padStart(7)} ${String(v.min).padStart(7)} ${String(v.max).padStart(7)}  exit ${v.status}`);
+    if(v.trace)console.log(`${"".padEnd(4)}trace ${v.trace.path}: outside ${v.trace.outsideMs} ms, inside ${(v.trace.totalUs/1000).toFixed(2)} ms, phases (µs) ${JSON.stringify(v.trace.phasesUs)}`);
+  }}
