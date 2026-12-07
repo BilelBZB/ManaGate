@@ -15,6 +15,7 @@ pub mod liquibase;
 pub mod maven;
 pub mod novelty;
 mod octet;
+pub mod pack;
 mod postgres;
 pub mod proof;
 pub mod raw_delta;
