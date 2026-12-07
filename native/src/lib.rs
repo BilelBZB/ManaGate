@@ -12,6 +12,7 @@ pub mod js_json;
 mod lifecycle;
 pub mod liquibase;
 pub mod maven;
+pub mod novelty;
 mod octet;
 mod postgres;
 pub mod proof;

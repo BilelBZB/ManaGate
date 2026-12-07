@@ -509,6 +509,7 @@ dependencies = [
  "bpe-openai",
  "crossterm",
  "ctrlc",
+ "flate2",
  "nix 0.31.4",
  "process-wrap",
  "ratatui",
