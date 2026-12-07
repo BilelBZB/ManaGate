@@ -17,12 +17,14 @@ export interface ExecuteOptions {
   readonly store?: ResultStore;
   readonly timeoutMs?: number;
   readonly allowPassthrough?: boolean;
+  readonly observeOnly?:boolean;
 }
 
 export interface ExecuteOutcome {
   readonly result?: ManaResult;
   readonly exitCode: number | null;
   readonly passthrough: boolean;
+  readonly observedStreams?:{stdout:string;stderr:string};
 }
 
 /**
@@ -54,16 +56,17 @@ export async function executeManaCommand(command: ParsedCommand, options: Execut
   }));
 
   try{
-    const result=await reduceExecution(execution,store,reports);
-    return {result,exitCode:execution.exitCode,passthrough:false};
+    const result=await reduceExecution(execution,store,reports,options.observeOnly);
+    const observedStreams=options.observeOnly?{stdout:execution.stdoutPath,stderr:execution.stderrPath}:undefined;
+    return {result,exitCode:execution.exitCode,passthrough:false,observedStreams};
   }catch(error){
-    if(storageDenied(error))throw new UnpublishedExecution(execution,error);
+    if(options.observeOnly || storageDenied(error))throw new UnpublishedExecution(execution,error);
     throw error;
   }
 }
 
 /** Reduce completed redacted evidence without launching a process. */
-export async function reduceExecution(execution:CommandExecution, store:ResultStore,reports?:Awaited<ReturnType<typeof import("../../reducers/maven/reports.js").reportFiles>>) {
+export async function reduceExecution(execution:CommandExecution, store:ResultStore,reports?:Awaited<ReturnType<typeof import("../../reducers/maven/reports.js").reportFiles>>,observeOnly=false) {
   const prepared=execution;
   const reducerStarted = performance.now();
   const start=performance.now(),route=commandRoute(prepared);
@@ -82,5 +85,9 @@ export async function reduceExecution(execution:CommandExecution, store:ResultSt
     timedOut: execution.timedOut,
     reducerMs: Math.round((performance.now() - reducerStarted) * 10) / 10,
   };
+  if(observeOnly){
+    const {recordSimulation}=await import("../context/observation.js");
+    return recordSimulation(reduced,execution,store);
+  }
   return finalizeResult(reduced, store, undefined, execution);
 }

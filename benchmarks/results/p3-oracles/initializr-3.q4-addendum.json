@@ -1,0 +1,118 @@
+{
+  "format": "mana.p3a.oracle.v2",
+  "mission": "initializr-comprehension-v3",
+  "source": "https://github.com/spring-io/initializr",
+  "revision": "f5016362d39dbb9227b735d0380aa26a5f9b474c",
+  "mutation": null,
+  "questions": [
+    {
+      "id": "Q1",
+      "answer": "ProjectGenerationController.springTgz",
+      "evidence": [
+        {
+          "file": "initializr-web/src/main/java/io/spring/initializr/web/controller/ProjectGenerationController.java",
+          "anchors": [
+            "path = \"/starter.tgz\"",
+            "springTgz(R request)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Q2",
+      "answer": "getUnixMode",
+      "evidence": [
+        {
+          "file": "initializr-web/src/main/java/io/spring/initializr/web/controller/ProjectGenerationController.java",
+          "anchors": [
+            "private int getUnixMode(String wrapperScript, String entryName, Path path)",
+            "? 0755 : UnixStat.DEFAULT_FILE_PERM"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Q3",
+      "answer": "getWrapperScript",
+      "evidence": [
+        {
+          "file": "initializr-web/src/main/java/io/spring/initializr/web/controller/ProjectGenerationController.java",
+          "anchors": [
+            "private static String getWrapperScript(ProjectDescription description)",
+            "buildSystem.id().equals(MavenBuildSystem.ID) ? \"mvnw\" : \"gradlew\""
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Q4",
+      "answer": "0755",
+      "evidence": [
+        {
+          "file": "initializr-web/src/main/java/io/spring/initializr/web/controller/ProjectGenerationController.java",
+          "anchors": [
+            "? 0755 : UnixStat.DEFAULT_FILE_PERM",
+            "setMode.accept(entry, getUnixMode(wrapperScript, entryName, path));"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Q5",
+      "answer": "MavenWrapperContributor",
+      "evidence": [
+        {
+          "file": "initializr-generator-spring/src/main/java/io/spring/initializr/generator/spring/build/maven/MavenWrapperContributor.java",
+          "anchors": [
+            "class MavenWrapperContributor extends MultipleResourcesProjectContributor",
+            "super(\"classpath:maven/\" + mavenVersion + \"/wrapper\","
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Q6",
+      "answer": "mavenWrapperContributor",
+      "evidence": [
+        {
+          "file": "initializr-generator-spring/src/main/java/io/spring/initializr/generator/spring/build/maven/MavenProjectGenerationConfiguration.java",
+          "anchors": [
+            "MavenWrapperContributor mavenWrapperContributor()",
+            "return new MavenWrapperContributor(\"3\");"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Q7",
+      "answer": "MultipleResourcesProjectContributor.contribute",
+      "evidence": [
+        {
+          "file": "initializr-generator/src/main/java/io/spring/initializr/generator/project/contributor/MultipleResourcesProjectContributor.java",
+          "anchors": [
+            "public void contribute(Path projectRoot) throws IOException",
+            "output.toFile().setExecutable(this.executable.test(filename));"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Q8",
+      "answer": "mavenGitAttributesCustomizer",
+      "evidence": [
+        {
+          "file": "initializr-generator-spring/src/main/java/io/spring/initializr/generator/spring/scm/git/GitProjectGenerationConfiguration.java",
+          "anchors": [
+            "GitAttributesCustomizer mavenGitAttributesCustomizer()",
+            "gitAttributes.add(\"/mvnw\", \"text\", \"eol=lf\");"
+          ]
+        }
+      ]
+    }
+  ],
+  "addendum": {
+    "base_sha256": "a447caa8fe84a971d688f0382a296ec17425e111d6811e29752eece5be2bca7f",
+    "change": "Q4: ajout du repère du site d'appel de getUnixMode (citation légitime rejetée à tort)",
+    "date": "2026-12-06"
+  }
+}

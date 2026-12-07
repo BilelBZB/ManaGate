@@ -24,7 +24,8 @@ function launcher(command:ParsedCommand,source:ExecutionSource="cli"):typeof spa
   return spawn;
 }
 
-function processTimeout(child:import("node:child_process").ChildProcess,timeoutMs?:number,killGraceMs=5000){
+/** Bound an owned subprocess and its Windows descendants, returning its timeout receipt on close. */
+export function processTimeout(child:import("node:child_process").ChildProcess,timeoutMs?:number,killGraceMs=5000){
   let timedOut = false,treeKillFailed=false;
   let escalationTimer: NodeJS.Timeout | undefined;
   const timeout = timeoutMs

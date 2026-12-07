@@ -1,0 +1,52 @@
+[
+  {
+    "skill": "springboot-tdd",
+    "question": "How can I isolate a controller HTTP response without starting the full application?",
+    "section": "Web Layer Tests (MockMvc)"
+  },
+  {
+    "skill": "springboot-tdd",
+    "question": "Which slice exercises JPA repositories and persists a record during a test?",
+    "section": "Persistence Tests (DataJpaTest)"
+  },
+  {
+    "skill": "springboot-tdd",
+    "question": "Where do I wire a real PostgreSQL container URL into the Spring context?",
+    "section": "Testcontainers"
+  },
+  {
+    "skill": "springboot-tdd",
+    "question": "What runs the coverage reporting goal in Maven's verify phase?",
+    "section": "Coverage (JaCoCo)"
+  },
+  {
+    "skill": "postgres-patterns",
+    "question": "Which index family supports filtering JSONB values?",
+    "section": "Index Cheat Sheet"
+  },
+  {
+    "skill": "postgres-patterns",
+    "question": "How do I locate foreign keys missing an index and check table bloat?",
+    "section": "Anti-Pattern Detection"
+  },
+  {
+    "skill": "postgres-patterns",
+    "question": "Where can I configure the idle transaction timeout alongside work memory?",
+    "section": "Configuration Template"
+  },
+  {
+    "skill": "postgres-patterns",
+    "question": "Quel type choisir pour stocker un horodatage avec fuseau ?",
+    "section": "Data Type Quick Reference"
+  },
+  {
+    "skill": "springboot-tdd",
+    "question": "Explain how to rotate a hardware security module attestation key.",
+    "section": null
+  },
+  {
+    "skill": "postgres-patterns",
+    "question": "Describe CSS flexbox layout for mobile browsers.",
+    "section": null
+  }
+]

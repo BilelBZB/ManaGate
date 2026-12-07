@@ -1,3 +1,10 @@
 * text=auto eol=lf
 # Exact source snapshots must retain upstream bytes, even if an upstream file uses CRLF.
 references/upstream/snapshots/** -text
+
+# Preserve the externally supplied benchmark prompt byte for byte.
+benchmarks/p3/comprehension/mission-v2.md -text
+benchmarks/p3/comprehension/mission-v3.md -text
+
+# Preserve the exact bytes committed to by the external evaluator.
+benchmarks/results/p3-oracles/*.json -text

@@ -1,5 +1,22 @@
 import {usageFromRows} from "../../dist/core/metrics/transcript.js";
-import {explorationOf} from "../replay/exploration.mjs";
+import path from "node:path";
+import {displayedPowerShell} from "./access-command.mjs";
+import {tokenize,explorationOf} from "../replay/exploration.mjs";
+
+/** Count a direct RTK command or a literal invocation of the identified executable. */
+function literalRtk(display){
+  const cmd=(displayedPowerShell(display)??display).trim();
+  const invocation=/^&\s+/.test(cmd);
+  const source=invocation?cmd.replace(/^&\s+/,""):cmd;
+  if(!invocation&&!/^rtk(?:\.exe|\.cmd)?\s/i.test(source))return false;
+  const segments=tokenize(source,true),s=segments[0];
+  if(segments.length!==1||s.uncertain||s.sep||!/^[a-z][a-z-]*$/i.test(s.args[1]??""))return false;
+  const exe=s.args[0];
+  if(/^rtk(?:\.exe|\.cmd)?$/i.test(exe))return true;
+  const pinned=process.env.MANA_P3_RTK;
+  return Boolean(invocation&&pinned&&path.win32.isAbsolute(exe)&&path.win32.isAbsolute(pinned)&&
+    path.win32.relative(exe,pinned)===""&&/^rtk(?:\.exe|\.cmd)$/i.test(path.win32.basename(exe)));
+}
 
 /** Aggregate events from one fresh exec stream. Only tool invocation fields can establish adoption. */
 export async function measure(rows,cwd,synthetic=false){
@@ -39,8 +56,12 @@ export async function measure(rows,cwd,synthetic=false){
     if(e?.type==="search")activity.searches++;
     // A shell wrapper containing dynamic or compound code is deliberately unattributed.
     const normalized=cmd.replace(/^(?:"[^"]*(?:powershell|pwsh)(?:\.exe)?"|\S*(?:powershell|pwsh)(?:\.exe)?)\s+(?:-NoProfile\s+)?-Command\s+"([^"]+)"$/i,"$1").trim();
+    if(literalRtk(cmd)){
+      activity.rtk++;if(i.exit_code===0)activity.rtkSucceeded++;
+      continue;
+    }
     if(/[;&|$\r\n]/.test(normalized)){activity.unclassified++;continue;}
-    const match=normalized.match(/^(mana|rtk)(?:\.exe|\.cmd)?\s+([a-z-]+)\b(.*)$/i);
+    const match=normalized.match(/^(mana)(?:\.exe|\.cmd)?\s+([a-z-]+)\b(.*)$/i);
     if(!match){if(!e)activity.unclassified++;continue;}
     const name=match[1].toLowerCase(),op=match[2].toLowerCase(),rest=match[3];activity[name]++;
     if(i.exit_code===0)activity[name+"Succeeded"]++;

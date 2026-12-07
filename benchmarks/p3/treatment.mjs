@@ -21,9 +21,10 @@ export async function activate(arm,trial,options={}){
   if(!["N","R","H0","H1","H2"].includes(arm))throw Error("Unknown arm");
   const home=path.join(trial.dir,".p3-state"),cli=options.cli??path.join(repo,"dist/cli/index.js");
   await fs.mkdir(home);
-  const env=await mavenScratchEnv(trial.dir,clientEnv({MANA_HOME:home,MANA_CONTEXT_ID:path.basename(trial.dir),MANA_MCP_ROOT:trial.dir,
+  const base=clientEnv({MANA_HOME:home,MANA_CONTEXT_ID:path.basename(trial.dir),MANA_MCP_ROOT:trial.dir,
     MANA_MCP_PROFILE:"full",RTK_DB_PATH:path.join(home,"rtk.db"),RTK_RECALL_DB:path.join(home,"recall.db"),
-    RTK_TELEMETRY_DISABLED:"1",RTK_TEE:"0",RTK_TEE_DIR:home,RTK_RECALL:"0"}));
+    RTK_TELEMETRY_DISABLED:"1",RTK_TEE:"0",RTK_TEE_DIR:home,RTK_RECALL:"0"});
+  const env=options.sourceOnly?base:await mavenScratchEnv(trial.dir,base);
   if(arm==="H2")env.MANA_P3_DISCOVERY="contextual";
   const privateFiles=new Map();
   async function add(name,text){await fs.writeFile(path.join(trial.dir,name),text,{flag:"wx"});privateFiles.set(name,text);}
@@ -46,11 +47,19 @@ export async function activate(arm,trial,options={}){
   async function connect(){
     if(!mana)throw Error("MCP unavailable for this arm");
     if(!mcp){mcp=new Client({name:"mana-p3-preflight",version:"1"});
-      await mcp.connect(new StdioClientTransport({command:process.execPath,args:[cli,"mcp"],cwd:trial.dir,env,stderr:"pipe"}));}
+      const spec=options.mcpTransport?.(env)??{command:process.execPath,args:[cli,"mcp"]};
+      await mcp.connect(new StdioClientTransport({...spec,cwd:trial.dir,env,stderr:"pipe"}));}
     return mcp;
   }
-  if(mana){const c=await connect();schemaTokens=await countTokens(JSON.stringify((await c.listTools()).tools));}
+  if(mana){
+    const c=await connect(),tools=(await c.listTools()).tools;
+    if(options.sourceOnly&&tools.map(t=>t.name).sort().join()!=="mana_lookup,mana_result_around,mana_result_grep,mana_run,mana_state"){
+      await c.close();throw Error("Unexpected comprehension MCP tools");
+    }
+    schemaTokens=await countTokens(JSON.stringify(tools));
+  }
   return {arm,home,env,cli,rtk,instructionTokens:await countTokens(instructions),schemaTokens,
+    async checkTool(name,args){return (await connect()).callTool({name,arguments:args});},
     async lookup(kind,query){
       const c=await connect();const result=await c.callTool({name:"mana_lookup",arguments:{kind,query}});
       if(result.isError||typeof result.content?.[0]?.text!=="string")throw Error("Lookup unavailable ("+kind+"): "+String(result.content?.[0]?.text??"").slice(-500));return result.content[0].text;

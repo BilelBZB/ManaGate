@@ -4,6 +4,8 @@ GitHub Actions est désactivé sur `BilelBZB/ManaGate`. Les trois définitions h
 
 ## Profils
 
+Quand la consigne disque impose uniquement TypeScript, Node et les tests Rust debug, utiliser `node scripts/validate.mjs full --debug-only`. Son reçu porte le profil distinct `full-debug-only` et énumère les étapes natives omises. La qualification de release et les contrôles exigeant un reçu `full` conservent leurs exigences habituelles.
+
 Exécuter depuis le worktree existant avec Node 22+, Git, Cargo, rustfmt et les dépendances du lockfile présentes. Sur Windows PowerShell, `node` fonctionne directement et `npm.cmd run validate -- fast` est également disponible.
 
 | Commande | Opérations |

@@ -20,8 +20,9 @@ const groups={
   maven:["typescript","rust","maven"],tui:["typescript","rust","rust-tests"],
   research:["typescript","research"],tokenizers:["typescript","rust","tokenizers"]
 };
-if(profile==="--help"){console.log("node scripts/validate.mjs <"+Object.keys(groups).join("|")+"> [--samples=2..50 for benchmark]");process.exit(0);}
-if(!Object.hasOwn(groups,profile) || options.length>1 || options.some(s=>profile!=="benchmark"||!/^--samples=(?:[2-9]|[1-4]\d|50)$/.test(s)))throw Error("Unknown profile or option. See --help.");
+const debugOnly=profile==="full" && options.length===1 && options[0]==="--debug-only";
+if(profile==="--help"){console.log("node scripts/validate.mjs <"+Object.keys(groups).join("|")+"> [--samples=2..50 for benchmark] [--debug-only for full]");process.exit(0);}
+if(!Object.hasOwn(groups,profile) || options.length>1 || !debugOnly && options.some(s=>profile!=="benchmark"||!/^--samples=(?:[2-9]|[1-4]\d|50)$/.test(s)))throw Error("Unknown profile or option. See --help.");
 if(process.env.GITHUB_ACTIONS==="true")throw Error("Mana Gate validation requires a local host");
 const require=createRequire(import.meta.url);
 const git=(...args)=>{const r=spawn.sync("git",["-c","safe.directory="+path.resolve(root).replaceAll("\\","/"),...args],{encoding:"utf8"});if(r.status!==0)throw Error(r.stderr||"Git failed");return r.stdout.trim();};
@@ -38,7 +39,8 @@ try {
   fs.mkdirSync(output);fs.mkdirSync(work);
   const env=localEnvironment(root,work,profile === "release");
   const samples=Number(options[0]?.split("=")[1]??10);
-  const report={profile,runId,head,dirty:dirty(),os:process.platform,arch:process.arch,node:process.version,
+  const selected=debugOnly?["sources","typescript","unit","fixtures","rust-tests"]:groups[profile];
+  const report={profile:debugOnly?"full-debug-only":profile,skipped:debugOnly?groups.full.filter(step=>!selected.includes(step)):[],runId,head,dirty:dirty(),os:process.platform,arch:process.arch,node:process.version,
     root:path.resolve(root),scratch:work,cargoTarget:env.CARGO_TARGET_DIR,freeBefore:free(root),steps:[],status:"running"};
   const save=()=>fs.writeFileSync(path.join(output,"report.json"),JSON.stringify(report,null,2)+"\n");
   console.log("Local report",output);save();
@@ -56,7 +58,7 @@ try {
     console.log("PASS",label,step.ms+" ms");
   }
   const node=(name,args,file)=>run(name,process.execPath,args,file);
-  const nativeArgs=["--manifest-path","native/Cargo.toml","--offline","--locked","--release","--no-default-features","--features","prebuilt"];
+  const nativeArgs=["--manifest-path","native/Cargo.toml","--offline","--locked",...(debugOnly?[]:["--release"]),"--no-default-features","--features","prebuilt"];
   const suffix=process.platform==="win32"?".exe":"";
   const lab=path.join(env.CARGO_TARGET_DIR,"release","mana-representation-lab"+suffix),bin=path.join(path.dirname(lab),"mana"+suffix);
   const suite=(name,script)=>node(name,["benchmarks/native/"+script+".mjs",lab],name+".json");
@@ -89,7 +91,7 @@ try {
       node("token-index",["scripts/build-token-index.mjs"]);
     },
     unit(){
-      node("p3-contracts",["--test","benchmarks/p3/contracts.test.mjs","benchmarks/p3/sealed.test.mjs","benchmarks/p3/windows.test.mjs","benchmarks/p3/qualification.test.mjs","benchmarks/p3/f14.test.mjs"]);compileTests();const files=fs.readdirSync("tests",{recursive:true}).filter(p=>p.endsWith(".test.ts")).sort().map(p=>path.join(testDir,"tests",p.replace(/\.ts$/,".js")));
+      node("p3-contracts",["--test","benchmarks/p3/comprehension/contracts.test.mjs","benchmarks/p3/comprehension/review-v3.test.mjs","benchmarks/p3/contracts.test.mjs","benchmarks/p3/sealed.test.mjs","benchmarks/p3/windows.test.mjs","benchmarks/p3/qualification.test.mjs","benchmarks/p3/f14.test.mjs","benchmarks/replay/observed-loops.test.mjs"]);compileTests();const files=fs.readdirSync("tests",{recursive:true}).filter(p=>p.endsWith(".test.ts")).sort().map(p=>path.join(testDir,"tests",p.replace(/\.ts$/,".js")));
       if(!files.length)throw Error("No unit tests");node("unit",["--test",...files]);},
     fixtures(){compileTests();node("fixtures",[path.join(testDir,"benchmarks/run-fixtures.js")]);},
     rust(){diskBudget();node("native-policy",["benchmarks/native/export-policy.mjs",env.MANA_LAB_POLICY]);run("rust-version","rustc",["-vV"]);run("cargo-fmt","cargo",["fmt","--manifest-path","native/Cargo.toml","--all","--check"]);run("rust-build","cargo",["build",...nativeArgs]);},
@@ -133,7 +135,7 @@ try {
       if(dirty()||git("rev-parse","HEAD")!==head)throw Error("Source changed during qualification");
     }
   };
-  try{for(const key of groups[profile].flatMap(k=>k==="full"?groups.full:[k]))steps[key]();report.status="passed";}
+  try{for(const key of selected.flatMap(k=>k==="full"?groups.full:[k]))steps[key]();report.status="passed";}
   catch(error){report.status="failed";report.error=error.message;throw error;}
   finally{report.freeAfter=free(root);save();}
 } finally{fs.unlinkSync(lock);}

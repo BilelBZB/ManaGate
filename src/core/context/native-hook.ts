@@ -41,10 +41,12 @@ export async function nativeHook(
   input: unknown,
   root: string,
   store = new ResultStore(),
+  observeOnly=false,
 ) {
   const parsed = event.safeParse(input);
   if (!parsed.success) return {};
   const data = parsed.data;
+  if(observeOnly && (client!=="claude" || data.hook_event_name!=="PostToolUse" || data.tool_name!=="Bash"))return {};
   if (
     (await fs.realpath(data.cwd).catch(() => null)) !==
     (await fs.realpath(root))
@@ -125,8 +127,9 @@ export async function nativeHook(
     root,
     session,
     store,
-    data.session_id,
+    data.session_id,observeOnly,
   );
+  if(observeOnly)return keep("simulated");
   const original = await countTokens(response.data.stdout);
   if (observation.returnedTokenEstimate >= original) {
     await new SessionStateStore(store.getHome()).markNotPresented(session,observation.resultId);

@@ -36,7 +36,7 @@ function usage(): never {
   console.error(`Mana Gate
 
 Usage:
-  mana run -- <command> [args...]
+  mana run [--observe] -- <command> [args...]
   mana reduce [--memory] -- <command> [args...]
   mana reduce --shell <powershell|bash> -- <one pipeline argument>
   mana session policy
@@ -49,6 +49,10 @@ Usage:
   mana debug raw <id|last> [max-lines]
   mana stats | gain
   mana activate <codex|gemini> --minimal [--mcp]
+  mana activate <codex|claude> --adoption
+  mana adoption report [--verify]
+  mana adoption label <codex|claude> <call-id> <requested|spontaneous>
+  mana activate claude --observe
   mana activate <codex|claude|gemini> [--prompt-evidence] | deactivate <codex|claude|gemini>
   mana doctor [--context] | mcp
   mana hook <codex|claude|gemini>
@@ -72,7 +76,9 @@ Usage:
   mana state checkpoint [files...]
   mana state resume
   mana skills search <terms>
-  mana skills show <id>
+  mana skills select <id> [--multi [--compact]] <goal>
+  mana skills sections <id>
+  mana skills show <id> [--section <line> <sha256>]
   mana skills discover <terms>
   mana skills open-local <id> <revision>
   mana bridge import <mission.md|mission.json|delta.json>
@@ -132,8 +138,26 @@ async function main(): Promise<void> {
       const text=rest[0]==="discover"?JSON.stringify(await discoverSkills(cwd,rest.slice(1).join(" "))):await openSkill(cwd,rest[1]??"",rest[2]??"");
       await emitContext(text+"\n","skill",cwd);return;
     }
+    if(rest[0]==="select"&&rest[1]){
+      const {selectSkillSection,selectSkillSections}=await import("../core/tools/skill-sections.js");
+      const multi=rest[2]==="--multi";
+      const compact=multi && rest[3]==="--compact";
+      const goal=rest.slice(compact?4:multi?3:2).join(" ");
+      const body=await readSkill(rest[1]);
+      if(compact){
+        const {compactSkillSelection}=await import("../core/tools/skill-envelope.js");
+        await emitContext(compactSkillSelection(await selectSkillSections(rest[1],body,goal)),"skill",cwd);
+      }else{
+        const result=multi?await selectSkillSections(rest[1],body,goal):await selectSkillSection(rest[1],body,goal);
+        await emitContext(JSON.stringify(result)+"\n","skill",cwd);
+      }
+      return;
+    }
     if (rest[0] === "search") await emitContext(JSON.stringify(findSkills(rest.slice(1).join(" ")))+"\n","skill",cwd);
-    else if (rest[0] === "show" && rest[1]) await emitContext(await readSkill(rest[1]),"skill",cwd);
+    else if(rest[1] && (rest[0]==="sections"||rest[0]==="show"&&rest.length>2)){
+      const {skillExcerpt}=await import("../core/tools/skill-sections.js");
+      await emitContext(skillExcerpt(await readSkill(rest[1]),rest[0],rest.slice(2)),"skill",cwd);
+    }else if (rest[0] === "show" && rest[1]) await emitContext(await readSkill(rest[1]),"skill",cwd);
     else usage();
     return;
   }
@@ -204,7 +228,7 @@ async function main(): Promise<void> {
     for await(const chunk of process.stdin){size+=Buffer.byteLength(chunk);if(size>16*1024*1024){console.log("{}");return;}input+=chunk;}
     const {timed,recordTime}=await import("../core/metrics/profile.js");
     recordTime("hook.dispatch",performance.now());
-    console.log(JSON.stringify(await timed("hook.body",()=>nativeHook(rest[0]!,JSON.parse(input),cwd))));
+    console.log(JSON.stringify(await timed("hook.body",()=>nativeHook(rest[0]!,JSON.parse(input),cwd,undefined,rest[1]==="--observe"))));
     return;
   }
   if(subcommand==="activate"||subcommand==="deactivate"){
@@ -212,12 +236,24 @@ async function main(): Promise<void> {
     const minimal=flags.includes("--minimal"),promptEvidence=flags.includes("--prompt-evidence");
     // `--minimal` and `--mcp` stay Codex/Gemini only; `--prompt-evidence` applies to any client
     // that defines a per-turn event, and never to a deactivation, which replays its journal.
-    const known=["--minimal","--mcp","--prompt-evidence"];
-    const badShape=flags.some(f=>!known.includes(f))||new Set(flags).size!==flags.length
+    const observing=flags.includes("--observe"),adopting=flags.includes("--adoption");
+    const known=["--minimal","--mcp","--prompt-evidence","--observe","--adoption"];
+    const badShape=(adopting&&(flags.length!==1||client==="gemini"))||(observing&&(client!=="claude"||flags.length!==1))||flags.some(f=>!known.includes(f))||new Set(flags).size!==flags.length
       ||(flags.includes("--mcp")&&!minimal)||(minimal&&(client==="claude"||promptEvidence));
     if((client!=="codex"&&client!=="claude"&&client!=="gemini")||flags.length&&(subcommand!=="activate"||badShape))usage();
     const {configureClient}=await import("../core/integration/activate.js");
-    console.log(JSON.stringify({client,promptEvidence,state:await configureClient(cwd,client,subcommand==="activate",fileURLToPath(import.meta.url),minimal?(flags.includes("--mcp")?"minimal-mcp":"minimal"):"standard",promptEvidence)}));return;
+    console.log(JSON.stringify({client,promptEvidence,state:await configureClient(cwd,client,subcommand==="activate",fileURLToPath(import.meta.url),adopting?"adoption":observing?"observe":minimal?(flags.includes("--mcp")?"minimal-mcp":"minimal"):"standard",promptEvidence)}));return;
+  }
+  if(subcommand==="adoption"){
+    const {adoptionReport,labelAdoption}=await import("../core/integration/adoption-receipts.js");
+    const [operation,client,id,origin]=rest;
+    if(operation==="report" && (rest.length===1||rest.length===2&&client==="--verify")){
+      console.log(JSON.stringify(await adoptionReport(cwd,client==="--verify")));return;
+    }
+    if(operation==="label" && rest.length===4 && (client==="codex"||client==="claude") && /^[1-9]\d*$/.test(id??"") && (origin==="requested"||origin==="spontaneous")){
+      await labelAdoption(cwd,client,Number(id),origin);return;
+    }
+    return usage();
   }
   if(subcommand==="doctor" && rest[0]==="--context"){
     const {instructionCost}=await import("../core/integration/instruction-cost.js");
@@ -234,9 +270,11 @@ async function main(): Promise<void> {
       installed:await installedContinuity(cwd,client),
       ...versions[client],
     }])));
+    const {clientAdoption}=await import("../core/integration/adoption.js");
+    const [codex,claude]=await Promise.all([clientAdoption(cwd,"codex",clients.codex),clientAdoption(cwd,"claude",clients.claude)]);
     let fts5=false;
     try{const {DatabaseSync}=await import("node:sqlite");const db=new DatabaseSync(":memory:");try{db.exec("CREATE VIRTUAL TABLE probe USING fts5(body)");fts5=true;}finally{db.close();}}catch{}
-    console.log(JSON.stringify({node:process.version,platform:process.platform,fts5,clients,continuity,contextMode:process.env.MANA_CONTEXT_MODE??"auto",tokenizer:"o200k_base",store:new ResultStore().getHome()}));return;
+    console.log(JSON.stringify({node:process.version,platform:process.platform,fts5,clients,adoption:{codex,claude},continuity,contextMode:process.env.MANA_CONTEXT_MODE??"auto",tokenizer:"o200k_base",store:new ResultStore().getHome()}));return;
   }
   if(subcommand==="benchmark" && rest[0]==="transcript" && rest[1]){
     const {transcriptMetrics}=await import("../core/metrics/transcript.js");
@@ -258,11 +296,12 @@ async function main(): Promise<void> {
     }
     const separator=rest.indexOf("--");
     const flags=separator<0?[]:rest.slice(0,separator);
-    if(flags.some(f=>f!=="--memory"))usage();
+    const observing=flags.includes("--observe");
+    if(flags.some(f=>f!=="--memory" && f!=="--observe") || (observing && (subcommand!=="run" || flags.length!==1 || process.env.MANA_STORAGE==="memory")))usage();
     const [executable,...args]=separator<0?rest:rest.slice(separator+1);
     if(!executable)usage();
     const {runCli}=await import("./run.js");
-    return runCli({executable,args,cwd},subcommand==="reduce",flags.includes("--memory")||process.env.MANA_STORAGE==="memory");
+    return runCli({executable,args,cwd},subcommand==="reduce",flags.includes("--memory")||process.env.MANA_STORAGE==="memory",observing);
   }
   const sessionId = await resolveSessionId(cwd);
   const store = new ResultStore();

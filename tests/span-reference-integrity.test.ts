@@ -46,6 +46,7 @@ test("one delivery can point at several earlier results, and leases all of them"
     // A third observation repeating both runs must name both of them, not just the nearest.
     const both = await run(dir, results, session, ["--all"], blockA + "\n" + blockB + "\ncomponent inventory total 260 rows\n");
     assert.equal(both.delivery?.mode, "spans", JSON.stringify(both.delivery));
+    assert.equal(both.rawStreams, undefined, "the CLI must emit the selected pointers");
     const named = pointers(both.text).sort();
     assert.deepEqual(named, [first.resultId, second.resultId].sort(), both.text.slice(0, 300));
 

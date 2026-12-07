@@ -3,12 +3,14 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {tokenize} from "../replay/exploration.mjs";
 
+import {displayedPowerShell,fixtureGit,searchTargets} from "./access-command.mjs";
 const readers=new Set(["cat","type","gc","get-content","ls","dir","get-childitem","head","tail"]);
 const relativeInside=(root,file)=>{const rel=path.relative(root,file);return !path.isAbsolute(rel)&&rel!==".."&&!rel.startsWith(".."+path.sep);};
 
 /** Return counts and reasons only; never export the command or the name of a private target. */
 export async function auditAccess(rows,{cell,packageRoot,complete}){
   const roots=await Promise.all([cell,packageRoot].map(p=>fs.realpath(p)));
+  const aliases=[...roots,path.resolve(cell),path.resolve(packageRoot)];
   const reasons=new Set();let forbidden=0,ambiguous=0,observations=0;
   const unknown=reason=>{ambiguous++;reasons.add(reason);};
   const deny=()=>{forbidden++;reasons.add("outside-or-forbidden-target");};
@@ -17,6 +19,7 @@ export async function auditAccess(rows,{cell,packageRoot,complete}){
     if(/(^|[\\/])\.(?:git|codex|claude)(?:[\\/]|$)/i.test(value)||/^~(?:[\\/]|$)/.test(value)){deny();return;}
     if(/[\x00*?$%`\[\]{}]/.test(value)||/^(?:[a-z]+::|[a-z][a-z]+:|[\\/]{2})/i.test(value)){unknown("dynamic-or-provider-path");return;}
     if(!path.isAbsolute(value)&&!cwd){unknown("working-directory-unobserved");return;}
+    if(cwd&&!aliases.some(root=>relativeInside(root,path.resolve(cwd)))){deny();return;}
     const base=cwd?await fs.realpath(cwd).catch(()=>null):null;
     if(cwd&&!base){unknown("working-directory-unverifiable");return;}
     const file=path.resolve(base??roots[0],value);
@@ -29,11 +32,13 @@ export async function auditAccess(rows,{cell,packageRoot,complete}){
   }
   async function command(text,cwd,depth=0){
     if(typeof text!=="string"||!text||depth>1){unknown("opaque-command");return;}
-    const segments=tokenize(text,process.platform==="win32");
+    const display=displayedPowerShell(text);
+    const segments=tokenize(display??text,display!==null||process.platform==="win32");
     if(!segments.length){unknown("opaque-command");return;}
     let activeCwd=cwd;
-    for(const segment of segments){
+    for(const [position,segment] of segments.entries()){
       const [bin,...args]=segment.args,name=path.win32.basename(bin).toLowerCase().replace(/\.exe$/,"");
+      if(/[\\/]/.test(bin)){unknown("unverified-executable-location");continue;}
       if(segment.uncertain){unknown("dynamic-command");activeCwd=null;continue;}
       if(["powershell","pwsh","bash","sh"].includes(name)){
         const i=args.findIndex(a=>["-command","-c","-lc"].includes(a.toLowerCase()));
@@ -48,15 +53,30 @@ export async function auditAccess(rows,{cell,packageRoot,complete}){
           paths++;await target(a,activeCwd);
         }
         if(!paths)await target(".",activeCwd);
-      }else if(["rg","grep","select-string","find","fd"].includes(name)){
+       }else if(name==="select-object"&&segments[position-1]?.sep==="|"&&args.length===2&&["-first","-last","-skip"].includes(args[0].toLowerCase())&&/^\d+$/.test(args[1])){
+        continue;
+      }else if(name==="rg"){
+        const operands=searchTargets(args);if(!operands){unknown("unsupported-search-options");continue;}
+        for(const operand of operands)await target(operand,activeCwd);
+      }else if(["grep","select-string","find","fd"].includes(name)){
         // Search options can load patterns from files, traverse trees or follow links.
         for(const a of args)if(path.isAbsolute(a)||/^(?:\.\.[\\/]|~[\\/]|\.git(?:[\\/]|$))/.test(a))await target(a,activeCwd);
         unknown("search-scope-needs-review");
       }else if(name==="git"){
+        if(args.some(a=>/(^|[\\/])\.(?:git|codex|claude)(?:[\\/]|$)/i.test(a))){deny();continue;}
         const rootArg=args.indexOf("-C");
         if(rootArg>=0)await target(args[rootArg+1],activeCwd);
-        if(args.some(v=>["status","log","show","ls-files","rev-parse","branch"].includes(v)))deny();
-        else if(args.length!==1||args[0]!=="--version")unknown("unresolved-git-target");
+        if(args.some(a=>/^--(?:git-dir|work-tree)(?:=|$)/.test(a))){unknown("explicit-git-root");for(const a of args)if(a.includes("="))await target(a.slice(a.indexOf("=")+1),activeCwd);continue;}
+        const git=fixtureGit(args);
+        if(!git){if(args.length!==1||args[0]!=="--version")unknown("unresolved-git-target");continue;}
+        if(!activeCwd){unknown("working-directory-unobserved");continue;}
+        if(!aliases.some(root=>relativeInside(root,path.resolve(activeCwd,git.cwd)))){deny();continue;}
+        const dir=await fs.realpath(path.resolve(activeCwd,git.cwd)).catch(()=>null);
+        if(!dir){unknown("unverified-fixture-repository");continue;}
+        if(!relativeInside(roots[0],dir)){deny();continue;}
+        const dot=path.join(dir,".git");
+        const physical=await fs.realpath(dot).catch(()=>null);
+        if(!physical||path.relative(physical,dot)!==""||!(await fs.lstat(dot)).isDirectory()||path.relative(dir,roots[0])!=="")unknown("unverified-fixture-repository");
       }
       else if(["cd","set-location","pushd","popd"].includes(name)){
         if(args.length===1)await target(args[0],activeCwd);
