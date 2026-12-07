@@ -1,4 +1,4 @@
-//! Native fast path for `mana hook claude [--observe]`.
+//! Native fast path for `mana hook <claude|codex|gemini> [--observe]`.
 //!
 //! Every Bash tool call in Claude Code fires `PostToolUse`. For most of them the TypeScript hook
 //! only increments one `hookCounts` reason in the session ledger and answers `{}`. Starting Node
@@ -46,11 +46,16 @@ pub enum Outcome {
 /// Returns `None` when the arguments are not a hook invocation this module understands; the
 /// caller then keeps its usual dispatch (stdin untouched).
 pub fn handle(args: &[String]) -> Option<Outcome> {
-    let observe = match args {
-        [op, client] if op == "hook" && client == "claude" => false,
-        [op, client, flag] if op == "hook" && client == "claude" && flag == "--observe" => true,
+    let clients = ["claude", "codex", "gemini"];
+    let (client, observe) = match args {
+        [op, client] if op == "hook" && clients.contains(&client.as_str()) => (client, false),
+        // Any second argument other than `--observe` is ignored by the TypeScript dispatcher.
+        [op, client, flag] if op == "hook" && clients.contains(&client.as_str()) => {
+            (client, flag == "--observe")
+        }
         _ => return None,
     };
+    let client: &'static str = clients.into_iter().find(|c| c == client)?;
     // `--observe`: a long clean output is simulated (`recordSimulation`) instead of delivered.
     let mut input = Vec::new();
     // Read at most MAX_INPUT + 1 bytes: enough to know the TypeScript reader would give up.
@@ -65,14 +70,14 @@ pub fn handle(args: &[String]) -> Option<Outcome> {
     if input.len() > MAX_INPUT {
         return Some(Outcome::Answer("{}".to_owned()));
     }
-    Some(match decide(&input, observe) {
+    Some(match decide(&input, client, observe) {
         Some(answer) => Outcome::Answer(answer),
         None => Outcome::Delegate(input),
     })
 }
 
 /// Pure decision plus the single ledger write. `None` means "delegate".
-fn decide(input: &[u8], observe: bool) -> Option<String> {
+fn decide(input: &[u8], client: &'static str, observe: bool) -> Option<String> {
     for key in ["MANA_PROFILE_FILE", "MANA_MISSION_ID", "MANA_SESSION_ID"] {
         // The TypeScript side tests these for truthiness; any non-empty value changes its path.
         if std::env::var_os(key).is_some_and(|v| !v.is_empty()) {
@@ -99,7 +104,7 @@ fn decide(input: &[u8], observe: bool) -> Option<String> {
             return None;
         }
     }
-    let post_bash = hook_event == "PostToolUse" && tool_name == Some("Bash");
+    let post_bash = client == "claude" && hook_event == "PostToolUse" && tool_name == Some("Bash");
     if let Some(ms) = event.get("duration_ms") {
         if !is_js_integer(ms) || ms.as_f64()? < 0.0 {
             return None;
@@ -126,22 +131,28 @@ fn decide(input: &[u8], observe: bool) -> Option<String> {
     crate::trace::mark("workspace");
     let session = hook_session(&root, session_id)?;
     let home = crate::project::home()?;
+    let compaction = if client == "gemini" {
+        "PreCompress"
+    } else {
+        "PreCompact"
+    };
+    // `continuitySupport(client)`: Claude and Codex define both events, Gemini none.
+    let continuity = client != "gemini";
     match hook_event {
         // `ledger.checkpoint(session, root, [])`; outside Git, `forgetPresentations` only.
-        "PreCompact" => {
+        e if e == compaction => {
+            let reason = format!("{client}.compaction");
             // The counter is written after the checkpoint: refuse a ledger it would reject first.
-            if !mana_core::session_state::Ledger::new(&home, &session)
-                .can_count_hook("claude.compaction")
-            {
+            if !mana_core::session_state::Ledger::new(&home, &session).can_count_hook(&reason) {
                 return None;
             }
             mana_core::checkpoint::pre_compact(&home, &session, &root).ok()?;
-            count_hook(&home, &session, "claude.compaction").ok()?;
+            count_hook(&home, &session, &reason).ok()?;
             return Some("{}".to_owned());
         }
-        "SessionStart" => return session_start(event, &home, &session),
+        "SessionStart" if continuity => return session_start(event, client, &home, &session),
         // `promptPack` needs the evidence search (L5): only the empty prompt is answered here.
-        "UserPromptSubmit" => {
+        "UserPromptSubmit" if continuity => {
             if event
                 .get("prompt")
                 .and_then(Value::as_str)
@@ -149,7 +160,7 @@ fn decide(input: &[u8], observe: bool) -> Option<String> {
             {
                 return None;
             }
-            count_hook(&home, &session, "claude.prompt-empty").ok()?;
+            count_hook(&home, &session, &format!("{client}.prompt-empty")).ok()?;
             return Some("{}".to_owned());
         }
         _ if !post_bash => return Some("{}".to_owned()),
@@ -359,13 +370,14 @@ fn replace(
 /// (`resumePack`), charged in `retrievals.jsonl` as a `continuity` recall.
 fn session_start(
     event: &serde_json::Map<String, Value>,
+    client: &str,
     home: &Path,
     session: &str,
 ) -> Option<String> {
     use mana_core::js_json::JsValue;
     let source = event.get("source").and_then(Value::as_str).unwrap_or("");
     if source != "compact" && source != "resume" {
-        count_hook(home, session, "claude.session-start-ignored").ok()?;
+        count_hook(home, session, &format!("{client}.session-start-ignored")).ok()?;
         return Some("{}".to_owned());
     }
     let pack = mana_core::checkpoint::resume_pack(
@@ -375,15 +387,16 @@ fn session_start(
     )
     .ok()?;
     if pack.is_empty() {
-        count_hook(home, session, "claude.session-start-empty").ok()?;
+        count_hook(home, session, &format!("{client}.session-start-empty")).ok()?;
         return Some("{}".to_owned());
     }
     // Checked before the first write: the ledger must be one the native writer reproduces.
     let ledger = mana_core::session_state::Ledger::new(home, session);
-    if !ledger.can_count_hook("claude.session-start") {
+    let reason = format!("{client}.session-start");
+    if !ledger.can_count_hook(&reason) {
         return None;
     }
-    ledger.count_hook("claude.session-start").ok()?;
+    ledger.count_hook(&reason).ok()?;
     let store = mana_core::retrieval::Store::new(home, session);
     store
         .record(Some(""), "continuity", "cli", Some(&pack), None)

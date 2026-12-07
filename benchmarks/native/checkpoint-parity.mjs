@@ -1,6 +1,7 @@
 /**
  * Contract: native checkpoints and continuity (native/src/checkpoint.rs, the `PreCompact`,
- * `SessionStart` and empty `UserPromptSubmit` branches of native/src/hook_fast.rs) against
+ * `SessionStart` and empty `UserPromptSubmit` branches of native/src/hook_fast.rs, for the Claude,
+ * Codex and Gemini clients) against
  * `revisionEvidence`, `checkpointReceipts`, `verifyReceipts`, `SessionStateStore.checkpoint/resume`
  * (src/core/state) and `resumePack` (src/core/context/resume-pack.ts).
  *
@@ -122,10 +123,10 @@ for(let s=0;s<SCENARIOS;s++){
       case "cpfiles":args=["state","checkpoint",...files.filter(()=>r()<0.5),...(r()<0.3?["missing.txt","src/../a.txt"]:[]),...(r()<0.2?[path.join(projectReal,"a.txt")]:[])];env={MANA_SESSION_ID:session};mayDelegate=!inGit;break;
       case "cperr":args=["state","checkpoint",pick([".hidden","link.txt","../x","src/.git","",projectReal])];env={MANA_SESSION_ID:session};mayDelegate=true;break;
       case "resume":args=["state","resume"];env={MANA_SESSION_ID:session};mayDelegate=true;break;
-      case "precompact":args=["hook","claude"];input=hook("PreCompact",{trigger:"auto"});break;
-      case "start":args=["hook","claude"];input=hook("SessionStart",{source:pick(["compact","resume"])});break;
-      case "start-other":args=["hook","claude",...(r()<0.3?["--observe"]:[])];input=hook("SessionStart",r()<0.3?{}:{source:pick(["startup","clear"])});break;
-      case "prompt":args=["hook","claude"];input=hook("UserPromptSubmit",r()<0.5?{prompt:""}:{});break;
+      case "precompact":{const c=pick(["claude","codex","gemini"]);args=["hook",c];input=hook(r()<0.85?(c==="gemini"?"PreCompress":"PreCompact"):pick(["PreCompact","PreCompress"]),{trigger:"auto"});break;}
+      case "start":args=["hook",pick(["claude","claude","codex","gemini"])];input=hook("SessionStart",{source:pick(["compact","resume"])});break;
+      case "start-other":args=["hook",pick(["claude","codex","gemini"]),...(r()<0.3?[pick(["--observe","--other"])]:[])];input=hook(r()<0.8?"SessionStart":pick(["Stop","PostToolUse"]),r()<0.3?{}:{source:pick(["startup","clear"])});break;
+      case "prompt":args=["hook",pick(["claude","codex","gemini"])];input=hook("UserPromptSubmit",r()<0.5?{prompt:""}:{});break;
     }
     // A resume is native once a checkpoint exists in a Git workspace; the harness cannot know it
     // statically, so it first tries without node and falls back only when the step may delegate.
