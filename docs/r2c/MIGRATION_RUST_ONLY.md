@@ -75,6 +75,7 @@ A : outils natifs sans Mana Gate. B : Mana Gate hybride (`mana-hybrid-reference`
 
 ## Journal
 
+- 2026-12-07 : L2 — `generic.rs` (629 cas, 0 écart). L3 — `signals.rs` (829 cas, 32 223 lignes critiques, extraits, 0 écart).
 - 2026-12-07 : L1 — `retention.rs` (200 magasins synthétiques, 3 467 entrées supprimées, arbres identiques) ; `security.rs` (20 067 commandes, 0 écart). **Écart préexistant corrigé** : le masquage Rust traitait `U+FEFF` comme un caractère de secret (le `\s` de Rust diffère de celui de JavaScript) ; `policy-rules.mjs` traduit désormais `\s`, `\S`, `\d` et `\w` dans leur sens JavaScript. Défauts préexistants de la sandbox Linux, sans lien : test unitaire Maven `launches.txt`, cas `memory` du banc `parity`, contrat `child-lifecycle` intermittent.
 - 2026-12-07 : L1 — `file_lock.rs` (verrou interopérable, contrat mixte TS/Rust), `js_json.rs` (JSON fidèle à JavaScript : nombres, égalités décimales, ordre des clés ; 22 031 documents, 0 écart), `session_state.rs` (2 400 opérations comparées, 0 écart) ; le hook Claude passe par le registre générique : 27 cas natifs sur 36 au lieu de 12, plus de délégation pour les décimaux ni le premier événement d'une session. Branche `claude/r6-l1-socle`.
 - 2026-12-07 : L0 ouvert (tag, matrice). L3 commencé : `native/src/span_dedup.rs` et le contrat `span-dedup-parity` (2 005 cas, 0 écart sous Linux), branche `claude/r2c-span-dedup` en attente de qualification Windows.

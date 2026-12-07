@@ -10,7 +10,7 @@ Dernière mise à jour : 7 décembre 2026, fin de session. Le plan, l'analyse et
 | `claude/mana-hybrid-reference` | `987de55` | référence hybride figée (oracle B) ; tag `mana-hybrid-reference` à créer par Codex | — |
 | `claude/r2c-span-dedup` | `ae18551` | L3 : `span_dedup.rs` + `span-dedup-parity` | en attente |
 | `claude/r6-l1-socle` | `dc8188f` | L1 : `file_lock.rs`, `js_json.rs`, `session_state.rs` (+ hook via le registre générique), `retention.rs`, `security.rs`, correction de `policy-rules.mjs` | en attente |
-| `claude/r6-l2-execution` | `eae55be` | L2 : `generic.rs` (au-dessus de L1) | en attente |
+| `claude/r6-l2-execution` | voir `git log` | L2 : `generic.rs` ; L3 commencé : `signals.rs` (scanSignals, GoalAnchors, excerpt, neededSupplement, regex ANSI de Node reconstruite et vérifiée par fuzz) — au-dessus de L1 | en attente |
 
 `claude/r2c-span-dedup` part de `987de55` ; `claude/r6-l1-socle` part de `main`. À fusionner dans `main` après qualification Windows, dans cet ordre : span-dedup, L1, L2.
 
@@ -27,7 +27,7 @@ Défauts connus de la sandbox Linux, sans lien avec le chantier : test unitaire 
 
 ## Prochaines étapes
 
-1. **L3 — livraison** (le cœur) : porter `src/core/context/delivery.ts` (`makeAnchor`, `chooseDelivery`), `span-contract.ts` (veto `describeSpan`, `foldDeliveredSpans`, `targetsStillPresented`), `raw-delta.ts`, `codec.ts`, `engine-cost.ts` (Adaptive), puis `SessionStateStore.deliver` dans `session_state.rs`. Oracle : `deliver()` sur des résultats et des historiques d'observations générés.
+1. **L3 — livraison** (le cœur). Déjà faits : `span_dedup.rs` (autre branche), `signals.rs`. Restent, feuilles d'abord : `engine-cost.ts` (attention : le tri utilise `localeCompare`, collation ICU, à reproduire ou à cerner sur l'alphabet réel des clés), `novelty.ts` (MD5 et longueur `deflate` niveau 1 de zlib — la taille exacte dépend de l'implémentation zlib de Node : mesurer la divergence et la documenter), `codec.ts`/`nested-table.ts`/`json-layout.ts`, `raw-delta.ts`, `span-contract.ts`, `coverage/integrity.ts`, `pack.ts`, `minimal.ts`, puis l'orchestration. Porter `src/core/context/delivery.ts` (`makeAnchor`, `chooseDelivery`), `span-contract.ts` (veto `describeSpan`, `foldDeliveredSpans`, `targetsStillPresented`), `raw-delta.ts`, `codec.ts`, `engine-cost.ts` (Adaptive), puis `SessionStateStore.deliver` dans `session_state.rs`. Oracle : `deliver()` sur des résultats et des historiques d'observations générés.
 2. **L2 — exécution** : `finalizeResult`, `reduceExecution`, stratégie Maven et `reports.ts` (`maven/xml.rs` existe déjà), `coverage`, puis une route native complète `run`/`reduce` pour toute commande (le lanceur ne délègue plus à Node), en gardant les protections Build sous Windows.
 3. **L4** CLI et intégrations, **L5** Retrieval/Memory/Bridge/Skills (YAML, classement ECC), **L6** MCP natif (JSON-RPC stdio, profils `context`/`developer`/`full`), **L7** Graph (nouvelles crates : autorisation de Bilel requise), **L8** bascule sans Node et banc A/B/C/D.
 

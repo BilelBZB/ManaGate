@@ -21,6 +21,7 @@ mod reservation;
 pub mod retention;
 pub mod security;
 pub mod session_state;
+pub mod signals;
 pub mod stream;
 pub mod trace;
 
