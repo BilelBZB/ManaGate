@@ -1,6 +1,7 @@
 pub mod capture;
 pub mod cascade;
 pub mod codec;
+pub mod delivery;
 mod developer;
 pub mod engine_cost;
 mod explore;
@@ -26,6 +27,7 @@ pub mod retention;
 pub mod security;
 pub mod session_state;
 pub mod signals;
+pub mod span_contract;
 pub mod span_dedup;
 pub mod stream;
 pub mod trace;
