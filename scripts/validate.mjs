@@ -99,6 +99,7 @@ try {
     parity(){suite("filter-token-redaction","parity");suite("developer-reducers","reducer-contract");},
     maven(){compileTests();node("maven-liquibase",[path.join(testDir,"benchmarks/native/maven-parity.js"),lab],"maven-liquibase.json");},
     processes(){suite("child-lifecycle","lifecycle-contract");node("pipeline-streams",["benchmarks/native/pipeline-contract.mjs",bin,"--check-only"],"pipeline-streams.json");
+      node("profile-native-contract",["benchmarks/native/profile-native-contract.mjs",bin,"--json"],"profile-native-contract.json");
       node("cli-usage-parity",["benchmarks/native/cli-usage-parity.mjs",bin,"--json"],"cli-usage-parity.json");
       node("doctor-native-contract",["benchmarks/native/doctor-native-contract.mjs",bin,"--json"],"doctor-native-contract.json");
       node("graph-ast-parity",["benchmarks/native/graph-ast-parity.mjs",bin,"--json"],"graph-ast-parity.json");

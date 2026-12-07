@@ -24,7 +24,7 @@
 //! `MANA_RENDERER=native` renderers (npm/ng/tsc/psql, and Maven with `MANA_MAVEN_RENDERER`), a shim
 //! `cross-spawn` would not resolve, a shim script with a shebang, a line break in a shim argument, a declarative profile whose patterns do not
 //! compile natively,
-//! `MANA_PROFILE_FILE`, and any failure before the
+//! and any failure before the
 //! child starts (the TypeScript launcher then reports it in its own words).
 //!
 //! Deliberate differences, all on paths TypeScript leaves unbounded or racy:
@@ -1272,14 +1272,12 @@ pub fn run_memory(command: &ParsedCommand) -> Option<i32> {
 
 /// `mana run [--memory|--observe] -- <command…>` (`runCli(command, reduce=false, memory, observe)`).
 pub fn run_cli(command: ParsedCommand, flags: RunFlags) -> CliOutcome {
-    if std::env::var_os("MANA_PROFILE_FILE").is_some() {
-        return CliOutcome::Delegate;
-    }
     if flags.reduce {
         // `runCli(reduce=true)`: the whole process runs in minimal context mode.
         std::env::set_var("MANA_CONTEXT_MODE", "minimal");
     }
     if flags.memory {
+        crate::trace::disable_profile_file();
         return match run_memory(&command) {
             Some(code) => CliOutcome::Exit(code),
             None => CliOutcome::Delegate,
@@ -1296,6 +1294,7 @@ pub fn run_cli(command: ParsedCommand, flags: RunFlags) -> CliOutcome {
             filters.as_deref(),
         );
         if route.recognized && route.mode == exec_route::Mode::Native {
+            crate::trace::disable_profile_file();
             return match run_memory(&command) {
                 Some(code) => CliOutcome::Exit(code),
                 None => CliOutcome::Delegate,

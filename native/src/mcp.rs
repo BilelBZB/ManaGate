@@ -98,11 +98,11 @@ fn selected_profile(root: &Path, home: &Path) -> Option<Profile> {
 }
 
 /// A connection owns a single native profile; tools cannot delegate individual requests to Node.
-/// The still-hybrid optional renderer and profiler retain their existing pre-connection fallback.
+/// The still-hybrid optional renderer retains its pre-connection fallback.
 pub fn native_profile() -> bool {
     let renderer = std::env::var("MANA_RENDERER").as_deref() == Ok("native")
         || std::env::var("MANA_MAVEN_RENDERER").as_deref() == Ok("native");
-    if renderer || std::env::var_os("MANA_PROFILE_FILE").is_some() {
+    if renderer {
         return false;
     }
     let root = runtime::resolve(Path::new(

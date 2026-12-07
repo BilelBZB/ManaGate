@@ -172,6 +172,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         project::scope(package)?
                     };
                     trace::mark("scope");
+                    if scope.is_none() {
+                        trace::disable_profile_file();
+                    }
                     let mut request = vec![
                         if scope.is_some() { "auto" } else { "memory" }.to_owned(),
                         command.clone(),
@@ -197,8 +200,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // `mana mcp` with the developer profile: the native stdio server.
     if text.as_deref() == Some(&["mcp".to_owned()][..]) && mana_core::mcp::native_profile() {
         trace::path("mcp-native");
-        trace::flush();
-        mana_core::mcp::serve()?;
+        trace::mark("mcp.ready");
+        trace::flush_trace();
+        let result = mana_core::mcp::serve();
+        trace::mark("mcp.serve");
+        trace::flush_profile();
+        result?;
         return Ok(());
     }
     // `mana observe <capture|->`: a client-reported observation.
