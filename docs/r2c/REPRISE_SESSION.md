@@ -1,6 +1,6 @@
 # Reprise du chantier Rust-only — note de passation entre sessions Claude
 
-Dernière mise à jour : 7 décembre 2026, session 5 — branche active `claude/r6-l2-run`. Le plan, l'analyse et la matrice d'avancement sont dans `docs/r2c/MIGRATION_RUST_ONLY.md`. Ce fichier-ci dit **où reprendre** et **comment travailler**.
+Dernière mise à jour : 7 décembre 2026, session 5 (suite) — branche active `claude/r6-l2-run`. Le plan, l'analyse et la matrice d'avancement sont dans `docs/r2c/MIGRATION_RUST_ONLY.md`. Ce fichier-ci dit **où reprendre** et **comment travailler**.
 
 ## Branches
 
@@ -8,7 +8,7 @@ Dernière mise à jour : 7 décembre 2026, session 5 — branche active `claude/
 |---|---|---|---|
 | `main` | `5d34160` | R6 ouvert, `ae18551` (span-dedup), `9bcd6fe` (L1 + correctif du verrou, L2 générique, L3 signaux/codecs/deltas/nouveauté/coût/paquets), `7feddd7` (L3 livraison : span-contract, delivery) | **qualifié** (Codex, réserves dans ses rapports) |
 | `claude/r6-l2-run-fix` | `56581cf` | `8286a4e` + correctif d'encodage des preuves (`stream::copy_text`) — **candidat de fusion L2 Run** | requalification demandée (Codex a vu 157 écarts à `8286a4e`) |
-| `claude/r6-l2-run` | voir `git log` | `56581cf` fusionné + outils de développement, Maven, shims Windows, `--memory`, `--observe` natifs | en attente |
+| `claude/r6-l2-run` | `e086abf` (+ documentation) | `56581cf` fusionné + L2 étendu, retrieval, stats/état, observe, MCP `developer`/`auto`, hook complet sauf preuves d'invite, checkpoints, pipelines, coverage, codec, benchmark, doctor --context, adoption | en attente (prompt unique de qualification) |
 
 Fusion dans `main` après qualification Windows : d'abord `claude/r6-l2-run-fix` (`56581cf`), puis `claude/r6-l2-run`. `claude/r6-l3-delivery` est absorbée jusqu'à `7feddd7` ; son dernier commit (`abb48e9`, documentation) arrive avec `claude/r6-l2-run`. Les branches `claude/r2c-span-dedup`, `claude/r6-l1-socle` et `claude/r6-l2-execution` sont absorbées par `main` jusqu'aux SHA qualifiés ; les commits de documentation postérieurs arrivent avec les fusions suivantes.
 
@@ -25,11 +25,11 @@ Défauts connus de la sandbox Linux, sans lien avec le chantier : test unitaire 
 
 ## Prochaines étapes
 
-1. **L2 — reste** : `mana reduce` hors routes natives (`runCli(reduce=true)` : `MANA_CONTEXT_MODE=minimal`, flux en mémoire pour les routes `native` reconnues, repli en mémoire si le stockage est refusé) ; `observe()` client (hook, MCP) avec L6 ; `pipeline.ts` (classification seulement).
-2. **L3 — restes** : `recall-origin`, `resume-pack`, `native-hook`, `session-policy`.
-3. **L4** CLI et intégrations, **L5** Retrieval/Memory/Bridge/Skills (YAML, classement ECC), **L6** MCP natif (JSON-RPC stdio, profils `context`/`developer`/`full`), **L7** Graph (nouvelles crates : autorisation de Bilel requise), **L8** bascule sans Node, verrou système, qualification des tokenizers (écart U+FEFF), banc A/B/C/D.
+1. **Qualification Windows** du prompt Codex unique (`56581cf` puis tête de `claude/r6-l2-run`), puis fusions dans `main`.
+2. **Décisions du propriétaire avant de continuer** : (a) autoriser les crates de L5 (SQLite FTS5 embarqué pour `context find/search`, `promptPack`, profils MCP `context`/`full` ; un analyseur YAML pour skills et bridge) et de L7 (analyseurs TS/JS et Java) ; (b) L8 : ce que `mana activate` écrit dans la configuration client (binaire natif `mana mcp` au lieu de `node dist/cli/index.js mcp`), et ce que `mana doctor` rapporte à la place de `node`/`fts5`.
+3. Puis **L5**, **L7**, **L8** (archive sans Node, installation et mise à jour, verrou système, qualification des tokenizers dont l'écart U+FEFF, banc A/B/C/D).
 
-Outils de la session 5 réutilisables : `js_regex.rs` (regex JavaScript sans `u` → Rust), `collate.rs` (`localeCompare` ASCII), `win_shim.rs` (`cross-spawn`), `stream::copy_text` (décodage `StringDecoder`). `run-parity` accepte `MANA_RUN_PARITY_DUMP=<fichier>` pour vider les écarts complets.
+Outils de la session 5 réutilisables : `js_regex.rs` (regex JavaScript sans `u` → Rust), `collate.rs` (`localeCompare` ASCII), `win_shim.rs` (`cross-spawn`), `stream::copy_text` (décodage `StringDecoder`), `codec::read_local_text` (`readLocalText`), `integration.rs` (journal d'activation), `checkpoint.rs` (`withinBudget`). Les contrats CLI comparent sortie, code et magasin, et comptent les réponses natives par `MANA_NATIVE_TRACE`. `run-parity` accepte `MANA_RUN_PARITY_DUMP=<fichier>` pour vider les écarts complets.
 
 ## Règles du propriétaire (rappel)
 
