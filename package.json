@@ -24,7 +24,8 @@
     "upstream:fetch": "node scripts/import-upstream.mjs --fetch",
     "upstream:import": "node scripts/import-upstream.mjs --import",
     "upstream:verify": "node scripts/import-upstream.mjs --verify",
-    "publish:private": "node scripts/publish-private.mjs"
+    "publish:private": "node scripts/publish-private.mjs",
+    "native:build": "node scripts/build-native.mjs"
   },
   "engines": {
     "node": ">=22"

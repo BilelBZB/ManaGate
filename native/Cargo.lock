@@ -108,8 +108,6 @@ dependencies = [
 [[package]]
 name = "bpe-openai"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b25deec0a72cf5d8b66a6e487c5ee9757b0639f3e16d687f6c6dea834812000c"
 dependencies = [
  "base64 0.22.1",
  "bpe",
