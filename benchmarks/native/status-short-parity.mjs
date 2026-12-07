@@ -48,7 +48,9 @@ const check=state=>{
     const nodeRun=spawnSync(process.execPath,[cli,"reduce","--","git","status",flag],{cwd:project,windowsHide:true,
       env:{...clean,MANA_HOME:path.join(work,"home-node")}});
     assert.equal(nativeRun.status,nodeRun.status,`${state} ${flag}: status (native stderr ${nativeRun.stderr})`);
-    assert.equal(nativeRun.stdout.toString(),nodeRun.stdout.toString(),`${state} ${flag}: stdout`);
+    assert.equal(nodeRun.status,0,`${state} ${flag}: TypeScript reference failed`);
+    assert.deepEqual(nativeRun.stdout,nodeRun.stdout,`${state} ${flag}: stdout bytes`);
+    assert.deepEqual(nativeRun.stderr,nodeRun.stderr,`${state} ${flag}: stderr bytes`);
     results.push({state,flag,bytes:nativeRun.stdout.length});
   }
 };
