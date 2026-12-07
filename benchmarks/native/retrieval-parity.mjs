@@ -3,7 +3,8 @@
  * (native/src/stats.rs) against the TypeScript CLI for `mana recall …`, `mana result
  * show|page|grep|around|report|diagnostics …`, `mana debug raw …`, `mana stats`, `mana gain
  * [--history]`, `mana session [policy]`, `mana state`, `mana state goal <text|--clear>`, `mana coverage
- * result <id>` (one raw stream and one report tampered) and `mana codec decode <file>`.
+ * result <id>` (one report tampered, then one raw stream halfway), `mana codec decode <file>`, `mana context find`
+ * and `mana context search [--passages|--hybrid]` (FTS5 index shared on disk, typos, glossary).
  *
  * A store is built once with `mana run` (generated outputs: diagnostics, long, CRLF, invalid UTF-8,
  * multibyte characters on page boundaries, stderr, a > 512 KiB stream, Maven reports through a fake
@@ -104,7 +105,6 @@ const word=()=>pick(["error","same","é","Caused","€","x","TS2304","nothing-he
 const num=(...v)=>String(pick(v));
 // Integrity targets and codec inputs ------------------------------------------------------------
 // One result with a tampered raw stream and one with a tampered report, for `coverage result`.
-if(ids[1])fs.appendFileSync(path.join(sessionsDir,session,"results",ids[1],"stdout.log"),"tampered\n");
 if(reported[1])fs.appendFileSync(path.join(sessionsDir,session,"results",reported[1],"reports","1.json"),"\n");
 const {encodeTable}=await import(new URL("file://"+path.join(repo,"dist","core","context","codec.js")).href);
 const codecFiles=[];
@@ -117,7 +117,7 @@ codecFiles.push(path.join(cwd,"bad.json"),path.join(cwd,"missing.json"),cwd);
 
 const commands=[];
 for(let i=0;i<total;i++){
-  const k=Math.floor(r()*31);
+  const k=Math.floor(r()*33);
   const c=[
     ()=>["recall",ref()],
     ()=>["recall",ref(),pick(["stdout","stderr"]),num(0,1,2,3,100,8191,99999999,-1,"abc"),num(4,8192,100,3,65536,65537,7)],
@@ -150,6 +150,8 @@ for(let i=0;i<total;i++){
     ()=>["context","pack",num(512)],
     ()=>["coverage","result",ref()],
     ()=>["codec","decode",pick(codecFiles)],
+    ()=>["context","find",...pick([["error"],["same","line"],["Caused"],["errro"],["TS2304","Cannot"],["nothing-here"],["é","€"],["   "],["!!!"],["x".repeat(300)],["erreur","fichier"]])],
+    ()=>["context","search",ref(),...pick([[],["--passages"],["--hybrid"]]),...pick([["error"],["same","line"],["Causde","linne"],["how","does","it","fail"],["TS2304"],["Cannot","find","name"],["erreur"],["!!!"],["the","and"],["unicode","é"]])],
   ][k]();
   commands.push(c);
 }
@@ -159,6 +161,8 @@ const homes={ts:path.join(work,"home-ts"),native:path.join(work,"home-native")};
 for(const h of Object.values(homes))fs.cpSync(home,h,{recursive:true});
 const mismatches=[];let native=0;const byCommand={};
 for(const [i,c] of commands.entries()){
+  // Halfway through, one raw stream is tampered in both stores (integrity checks, find refusal).
+  if(i===Math.floor(commands.length/2)&&ids[1])for(const h of Object.values(homes))fs.appendFileSync(path.join(h,path.relative(home,sessionsDir),session,"results",ids[1],"stdout.log"),"tampered\n");
   const run=(engine)=>{
     const e={...env,MANA_HOME:homes[engine]};
     if(engine==="native"){e.MANA_NATIVE_TRACE="1";return spawnSync(bin,c,{cwd,env:e,windowsHide:true,maxBuffer:64*1024*1024});}
@@ -171,8 +175,10 @@ for(const [i,c] of commands.entries()){
   const key=["stats","gain","session","state","context","coverage","codec"].includes(c[0])?c.slice(0,2).join(" "):c[0]==="recall"?"recall "+(c[2]?.startsWith("--")?c[2]:c[2]?"page":"default"):c[0]+" "+c[1];
   byCommand[key]=(byCommand[key]??0)+(handled?1:0);
   const bErr=traced.filter(l=>!l.startsWith('{"manaNativeTrace"')).join("\n");
-  const want={status:a.status,stdout:a.stdout.toString(),stderr:a.stderr.toString().replace(/\n    at .*/g,"")};
-  const got={status:b.status,stdout:b.stdout.toString(),stderr:bErr.replace(/\n    at .*/g,"")};
+  // Node's own warning for node:sqlite is a property of the Node runtime, not of Mana.
+  const nodeWarning=t=>t.replace(/\(node:\d+\) ExperimentalWarning: SQLite is an experimental feature[^\n]*\n\(Use `node --trace-warnings[^\n]*\n/g,"");
+  const want={status:a.status,stdout:a.stdout.toString(),stderr:nodeWarning(a.stderr.toString().replace(/\n    at .*/g,""))};
+  const got={status:b.status,stdout:b.stdout.toString(),stderr:nodeWarning(bErr.replace(/\n    at .*/g,""))};
   try{assert.deepEqual(got,want);}catch{mismatches.push({i,command:c,want:JSON.stringify(want).slice(0,600),got:JSON.stringify(got).slice(0,600)});}
 }
 

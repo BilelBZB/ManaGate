@@ -1,0 +1,947 @@
+//! Evidence search over the per-result FTS5 index, native twin of `searchEvidence`
+//! (`src/core/retrieval/search.ts`), `searchPassages` (`passages.ts`), `hybridAnchors` and
+//! `wordParts` (`hybrid.ts`), `suggestTerms` (`spelling.ts`), `verifyRaw` (`verified-raw.ts`) and
+//! `findEvidence` (`find.ts`) (R6 L5).
+//!
+//! The index is the same file TypeScript builds with `node:sqlite` (`search.sqlite` next to the
+//! evidence, table `lines`, optional `symbols_v1`), built under the same `.fts.lock`, with the same
+//! SQLite release (3.54.1, bundled by `libsqlite3-sys`), so either engine can read what the other
+//! wrote. Numbers are bound as REAL like `node:sqlite`. Lines are cut as `readline` does and split
+//! into 4096 UTF-16 unit parts without separating a surrogate pair.
+//! Contract: `benchmarks/native/search-parity.mjs`.
+
+use crate::file_lock::{with_file_lock, LockOptions};
+use crate::js_json::{self, JsValue};
+use crate::retrieval::{Selection, Store};
+use regex::Regex;
+use rusqlite::{params, types::Value, Connection};
+use std::path::Path;
+use std::sync::OnceLock;
+
+/// Search failure. `Expired` is what `findEvidence` counts as an expired copy (`ENOENT`,
+/// unknown or expired result ID); anything else is thrown by TypeScript.
+#[derive(Debug)]
+pub enum SearchError {
+    /// Missing evidence or unknown ID.
+    Expired(String),
+    /// Any other failure.
+    Fatal(String),
+}
+
+type Res<T> = Result<T, SearchError>;
+
+fn fatal<E: std::fmt::Display>(e: E) -> SearchError {
+    SearchError::Fatal(e.to_string())
+}
+
+fn io_err(e: std::io::Error) -> SearchError {
+    if e.kind() == std::io::ErrorKind::NotFound {
+        SearchError::Expired(format!("ENOENT: {e}"))
+    } else {
+        SearchError::Fatal(e.to_string())
+    }
+}
+
+fn from_store(e: String) -> SearchError {
+    if e.starts_with("Unknown or expired result ID") {
+        SearchError::Expired(e)
+    } else {
+        SearchError::Fatal(e)
+    }
+}
+
+/// Search mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// One row per matching line part.
+    Line,
+    /// Passages around ranked matches.
+    Passage,
+    /// Passages for narrative questions, lines otherwise.
+    Auto,
+    /// Passages with sparse identifier postings fused in.
+    Hybrid,
+}
+
+fn re(cell: &'static OnceLock<Regex>, source: &str) -> &'static Regex {
+    cell.get_or_init(|| Regex::new(source).expect("static pattern"))
+}
+
+/// `query.match(/[\p{L}\p{N}_]+/gu)?.slice(0, 12)`.
+pub fn query_words(query: &str) -> Vec<String> {
+    static CELL: OnceLock<Regex> = OnceLock::new();
+    re(&CELL, r"[\p{L}\p{N}_]+")
+        .find_iter(query)
+        .take(12)
+        .map(|m| m.as_str().to_owned())
+        .collect()
+}
+
+/// One row of an FTS query.
+#[derive(Debug, Clone)]
+struct Row {
+    rowid: i64,
+    stream: JsValue,
+    line: JsValue,
+    part: JsValue,
+    excerpt: JsValue,
+    rank: JsValue,
+    all_terms: JsValue,
+}
+
+fn js(v: Value) -> JsValue {
+    match v {
+        Value::Null => JsValue::Null,
+        Value::Integer(i) => JsValue::Number(i as f64),
+        Value::Real(r) => JsValue::Number(r),
+        Value::Text(t) => JsValue::String(t),
+        Value::Blob(_) => JsValue::Null,
+    }
+}
+
+fn number(v: &JsValue) -> f64 {
+    match v {
+        JsValue::Number(n) => *n,
+        JsValue::String(s) => crate::delivery::js_number(s),
+        JsValue::Null => 0.0,
+        _ => f64::NAN,
+    }
+}
+
+fn js_string(v: &JsValue) -> String {
+    match v {
+        JsValue::String(s) => s.clone(),
+        JsValue::Number(n) => js_json::number_to_string(*n),
+        JsValue::Null => "null".into(),
+        other => js_json::stringify(other, ""),
+    }
+}
+
+/// Rows of a query whose columns are `rowid?, stream, line, part, excerpt, rank, allTerms`.
+fn query_rows(
+    db: &Connection,
+    sql: &str,
+    args: &[&dyn rusqlite::ToSql],
+    with_rowid: bool,
+) -> Res<Vec<Row>> {
+    let mut stmt = db.prepare_cached(sql).map_err(fatal)?;
+    let rows = stmt
+        .query_map(args, |r| {
+            let o = usize::from(with_rowid);
+            Ok(Row {
+                rowid: if with_rowid { r.get(0)? } else { 0 },
+                stream: js(r.get(o)?),
+                line: js(r.get(o + 1)?),
+                part: js(r.get(o + 2)?),
+                excerpt: js(r.get(o + 3)?),
+                rank: js(r.get(o + 4)?),
+                all_terms: js(r.get(o + 5)?),
+            })
+        })
+        .map_err(fatal)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(fatal)?;
+    Ok(rows)
+}
+
+/// `readline` lines (`\r\n`, `\n`, lone `\r`) of the decoded stream.
+fn readline_lines(text: &str) -> Vec<String> {
+    if text.is_empty() {
+        return vec![];
+    }
+    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    let mut lines: Vec<String> = normalized.split('\n').map(str::to_owned).collect();
+    if normalized.ends_with('\n') {
+        lines.pop();
+    }
+    lines
+}
+
+/// Build the `lines` table when it is absent.
+fn ensure_index(db: &Connection, stdout: &Path, stderr: &Path) -> Res<()> {
+    let exists: Option<String> = db
+        .query_row(
+            "SELECT name FROM sqlite_master WHERE name='lines'",
+            [],
+            |r| r.get(0),
+        )
+        .ok();
+    if exists.is_some() {
+        return Ok(());
+    }
+    db.execute_batch("BEGIN IMMEDIATE").map_err(fatal)?;
+    let built = (|| -> Res<()> {
+        db.execute_batch(
+            "CREATE VIRTUAL TABLE lines USING fts5(body,stream UNINDEXED,line UNINDEXED,part UNINDEXED)",
+        )
+        .map_err(fatal)?;
+        let mut insert = db
+            .prepare("INSERT INTO lines VALUES(?,?,?,?)")
+            .map_err(fatal)?;
+        for (stream, file) in [("stdout", stdout), ("stderr", stderr)] {
+            let bytes = std::fs::read(file).map_err(io_err)?;
+            let text = String::from_utf8_lossy(&bytes);
+            for (n, line) in readline_lines(&text).iter().enumerate() {
+                let units: Vec<u16> = line.encode_utf16().collect();
+                let mut offset = 0;
+                while offset < units.len() {
+                    let mut end = (offset + 4096).min(units.len());
+                    if end < units.len() && (0xD800..=0xDBFF).contains(&units[end - 1]) {
+                        end -= 1;
+                    }
+                    let body = String::from_utf16_lossy(&units[offset..end]);
+                    insert
+                        .execute(params![body, stream, (n + 1) as f64, offset as f64])
+                        .map_err(fatal)?;
+                    offset = end;
+                }
+            }
+        }
+        db.execute_batch("COMMIT").map_err(fatal)
+    })();
+    if built.is_err() {
+        // TypeScript leaves the transaction open and closes the database, which rolls it back.
+        let _ = db.execute_batch("ROLLBACK");
+    }
+    built
+}
+
+const STOP_WORDS: &str = "a an the and or of to in on at by is be it as do i for are but not you all can how its who did with this that from have which where what does when les des une pour dans avec";
+
+/// `wordParts(text)`.
+pub fn word_parts(text: &str) -> Vec<String> {
+    static A: OnceLock<Regex> = OnceLock::new();
+    static B: OnceLock<Regex> = OnceLock::new();
+    static W: OnceLock<Regex> = OnceLock::new();
+    let first = re(&A, r"(\p{Lu})(\p{Lu}\p{Ll})").replace_all(text, "$1 $2");
+    let second = re(&B, r"(\p{Ll}|[0-9])(\p{Lu})").replace_all(&first, "$1 $2");
+    let lower = second.to_lowercase();
+    re(&W, r"[\p{L}0-9]+")
+        .find_iter(&lower)
+        .map(|m| m.as_str().to_owned())
+        .collect()
+}
+
+fn glossary(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "erreur" => "error",
+        "échec" => "failure",
+        "colonne" => "column",
+        "requête" => "query",
+        "commande" => "command",
+        "fichier" => "file",
+        "chemin" => "path",
+        "révision" => "revision",
+        "délai" => "timeout",
+        "rappel" => "recall",
+        "verrou" => "lock",
+        "mémoire" => "memory",
+        _ => return None,
+    })
+}
+
+fn quote(s: &str) -> String {
+    format!("\"{}\"", s.replace('"', "\"\""))
+}
+
+/// `indexSymbols(db)`: sparse postings for compound identifiers.
+fn index_symbols(db: &Connection) -> Res<()> {
+    let exists = db
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE name='symbols_v1'",
+            [],
+            |_| Ok(()),
+        )
+        .is_ok();
+    if exists {
+        return Ok(());
+    }
+    static TOKENS: OnceLock<Regex> = OnceLock::new();
+    db.execute_batch("BEGIN IMMEDIATE").map_err(fatal)?;
+    let built = (|| -> Res<()> {
+        db.execute_batch("CREATE VIRTUAL TABLE symbols_v1 USING fts5(parts,content='')")
+            .map_err(fatal)?;
+        let rows: Vec<(i64, String)> = {
+            let mut stmt = db.prepare("SELECT rowid,body FROM lines").map_err(fatal)?;
+            let collected = stmt
+                .query_map([], |r| Ok((r.get(0)?, js_string(&js(r.get(1)?)))))
+                .map_err(fatal)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(fatal)?;
+            collected
+        };
+        let mut add = db
+            .prepare("INSERT INTO symbols_v1(rowid,parts) VALUES(?,?)")
+            .map_err(fatal)?;
+        for (rowid, body) in rows {
+            let mut parts: Vec<String> = Vec::new();
+            for token in re(&TOKENS, r"[\p{L}0-9_]+").find_iter(&body) {
+                let sub = word_parts(token.as_str());
+                if sub.len() > 1 {
+                    for w in sub {
+                        if !parts.contains(&w) {
+                            parts.push(w);
+                        }
+                    }
+                }
+            }
+            if !parts.is_empty() {
+                add.execute(params![rowid as f64, parts.join(" ")])
+                    .map_err(fatal)?;
+            }
+        }
+        db.execute_batch("COMMIT").map_err(fatal)
+    })();
+    if built.is_err() {
+        let _ = db.execute_batch("ROLLBACK");
+    }
+    built
+}
+
+/// `hybridAnchors(db, words, original, limit)`: reciprocal rank fusion of literal lines,
+/// identifier parts and glossary translations.
+fn hybrid_anchors(
+    db: &Connection,
+    words: &[String],
+    original: Vec<Row>,
+    limit: i64,
+) -> Res<Vec<Row>> {
+    index_symbols(db)?;
+    let mut expanded: Vec<String> = Vec::new();
+    for w in words {
+        let mut add = word_parts(w);
+        if let Some(g) = glossary(&w.to_lowercase()) {
+            add.push(g.to_owned());
+        }
+        for x in add {
+            if !expanded.contains(&x) {
+                expanded.push(x);
+            }
+        }
+    }
+    expanded.truncate(20);
+    if expanded.is_empty() {
+        return Ok(original);
+    }
+    let quoted: Vec<String> = expanded.iter().map(|s| quote(s)).collect();
+    let expr = quoted.join(" OR ");
+    let exact = quoted.join(" AND ");
+    let mut lanes = vec![
+        original,
+        query_rows(
+            db,
+            "SELECT l.rowid,l.stream,l.line,l.part,substr(l.body,1,400) excerpt,bm25(symbols_v1) rank,(l.rowid IN (SELECT rowid FROM symbols_v1 WHERE symbols_v1 MATCH ?)) allTerms FROM symbols_v1 JOIN lines l ON l.rowid=symbols_v1.rowid WHERE symbols_v1 MATCH ? ORDER BY allTerms DESC,rank,l.rowid LIMIT ?",
+            &[&exact, &expr, &limit],
+            true,
+        )?,
+    ];
+    if words.iter().any(|w| glossary(&w.to_lowercase()).is_some()) {
+        lanes.push(query_rows(
+            db,
+            "SELECT rowid,stream,line,part,snippet(lines,0,'','','...',24) excerpt,bm25(lines) rank,0 allTerms FROM lines WHERE lines MATCH ? ORDER BY rank,rowid LIMIT ?",
+            &[&expr, &limit],
+            true,
+        )?);
+    }
+    let mut merged: Vec<(i64, Row, f64)> = Vec::new();
+    for (lane, rows) in lanes.into_iter().enumerate() {
+        for (i, row) in rows.into_iter().enumerate() {
+            let weight = if lane == 0 {
+                1.0
+            } else if lane == 1 && row.all_terms == JsValue::Number(1.0) {
+                1.05
+            } else {
+                0.65
+            };
+            let add = weight / (12 + i) as f64;
+            match merged.iter_mut().find(|(id, _, _)| *id == row.rowid) {
+                Some(m) => m.2 += add,
+                None => merged.push((row.rowid, row, add)),
+            }
+        }
+    }
+    merged.sort_by(|a, b| {
+        b.2.partial_cmp(&a.2)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.0.cmp(&b.0))
+    });
+    Ok(merged.into_iter().map(|(_, r, _)| r).collect())
+}
+
+/// Bounded edit distance with adjacent transpositions (`spelling.ts`), on UTF-16 units.
+fn distance(a: &[u16], b: &[u16], max: usize) -> usize {
+    if a.len().abs_diff(b.len()) > max {
+        return max + 1;
+    }
+    let mut previous: Vec<usize> = (0..=b.len()).collect();
+    let mut older = previous.clone();
+    for i in 1..=a.len() {
+        let mut current = vec![i];
+        let mut best = i;
+        for j in 1..=b.len() {
+            let mut d = (previous[j] + 1)
+                .min(current[j - 1] + 1)
+                .min(previous[j - 1] + usize::from(a[i - 1] != b[j - 1]));
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                d = d.min(older[j - 2] + 1);
+            }
+            current.push(d);
+            best = best.min(d);
+        }
+        if best > max {
+            return max + 1;
+        }
+        older = previous;
+        previous = current;
+    }
+    previous[b.len()]
+}
+
+/// `suggestTerms(db, words)`: `(words, substitutions)` or `None`.
+fn suggest_terms(
+    db: &Connection,
+    words: &[String],
+) -> Res<Option<(Vec<String>, Vec<(String, String)>)>> {
+    let possible: Vec<&String> = words
+        .iter()
+        .filter(|w| (5..=48).contains(&w.len()) && w.bytes().all(|b| b.is_ascii_lowercase()))
+        .collect();
+    if possible.is_empty() {
+        return Ok(None);
+    }
+    db.execute_batch(
+        "CREATE VIRTUAL TABLE IF NOT EXISTS temp.mana_vocab USING fts5vocab(main,lines,'row')",
+    )
+    .map_err(fatal)?;
+    let mut changes: Vec<(String, String)> = Vec::new();
+    let mut done: Vec<&String> = Vec::new();
+    for word in possible {
+        if done.contains(&word) {
+            continue;
+        }
+        done.push(word);
+        let upper = format!("{word}\u{ffff}");
+        let present = db
+            .prepare_cached("SELECT term FROM mana_vocab WHERE term>=? AND term<? LIMIT 1")
+            .map_err(fatal)?
+            .query_row(params![word, upper], |_| Ok(()))
+            .is_ok();
+        if present {
+            continue;
+        }
+        let prefix: String = word.chars().take(1).collect();
+        let candidates: Vec<(JsValue, JsValue)> = {
+            let mut stmt = db
+                .prepare_cached(
+                    "SELECT term,doc FROM mana_vocab WHERE term>=? AND term<? LIMIT 513",
+                )
+                .map_err(fatal)?;
+            let collected = stmt
+                .query_map(params![prefix, format!("{prefix}\u{ffff}")], |r| {
+                    Ok((js(r.get(0)?), js(r.get(1)?)))
+                })
+                .map_err(fatal)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(fatal)?;
+            collected
+        };
+        if candidates.len() > 512 {
+            continue;
+        }
+        let max = if word.len() >= 8 { 2 } else { 1 };
+        let target: Vec<u16> = word.encode_utf16().collect();
+        let (mut winner, mut score, mut frequency): (Option<String>, usize, f64) =
+            (None, max + 1, 0.0);
+        for (term, doc) in candidates {
+            let term = js_string(&term);
+            if term.is_empty() || !term.bytes().all(|b| b.is_ascii_lowercase()) {
+                continue;
+            }
+            let units: Vec<u16> = term.encode_utf16().collect();
+            let d = distance(&target, &units, max);
+            let doc = number(&doc);
+            if d <= max && (d < score || (d == score && doc > frequency)) {
+                winner = Some(term);
+                score = d;
+                frequency = doc;
+            }
+        }
+        if let Some(w) = winner {
+            changes.push((word.clone(), w));
+        }
+        if changes.len() == 2 {
+            break;
+        }
+    }
+    if changes.is_empty() {
+        return Ok(None);
+    }
+    let mapped = words
+        .iter()
+        .map(|w| {
+            changes
+                .iter()
+                .find(|(k, _)| k == w)
+                .map_or_else(|| w.clone(), |(_, v)| v.clone())
+        })
+        .collect();
+    Ok(Some((mapped, changes)))
+}
+
+/// `searchPassages(db, words, limit, hybrid)`.
+fn search_passages(
+    db: &Connection,
+    words: &[String],
+    limit: usize,
+    hybrid: bool,
+) -> Res<Vec<JsValue>> {
+    let mut unique: Vec<String> = Vec::new();
+    for w in words {
+        let l = w.to_lowercase();
+        if !unique.contains(&l) {
+            unique.push(l);
+        }
+    }
+    let stop: Vec<&str> = STOP_WORDS.split(' ').collect();
+    let meaningful: Vec<String> = unique
+        .iter()
+        .filter(|w| !stop.contains(&w.as_str()))
+        .cloned()
+        .collect();
+    let wanted = if meaningful.is_empty() {
+        unique
+    } else {
+        meaningful
+    };
+    let cap = 100.min(limit * 3) as i64;
+    let search = |words: &[String]| -> Res<Vec<Row>> {
+        let terms: Vec<String> = words
+            .iter()
+            .map(|w| {
+                let literal = quote(w);
+                if w.bytes().any(|b| b.is_ascii_digit() || b == b'_') {
+                    literal
+                } else {
+                    literal + "*"
+                }
+            })
+            .collect();
+        query_rows(
+            db,
+            "SELECT rowid,stream,line,part,snippet(lines,0,'','','...',24) AS excerpt,bm25(lines) AS rank, (rowid IN (SELECT rowid FROM lines WHERE lines MATCH ?)) AS allTerms FROM lines WHERE lines MATCH ? ORDER BY allTerms DESC,rank,rowid LIMIT ?",
+            &[&terms.join(" AND "), &terms.join(" OR "), &cap],
+            true,
+        )
+    };
+    let literal = search(&wanted)?;
+    let original = if hybrid {
+        hybrid_anchors(db, words, literal, cap)?
+    } else {
+        literal
+    };
+    let one = JsValue::Number(1.0);
+    let suggestions = if original.iter().any(|r| r.all_terms == one) {
+        None
+    } else {
+        suggest_terms(db, &wanted)?
+    };
+    let corrected: Vec<Row> = match &suggestions {
+        Some((words, _)) => search(words)?
+            .into_iter()
+            .filter(|r| r.all_terms == one)
+            .collect(),
+        None => vec![],
+    };
+    let corrected_ids: Vec<i64> = corrected.iter().map(|r| r.rowid).collect();
+    let mut anchors = corrected;
+    anchors.extend(
+        original
+            .into_iter()
+            .filter(|r| !corrected_ids.contains(&r.rowid)),
+    );
+    let mut hits = Vec::new();
+    let mut displayed: Vec<i64> = Vec::new();
+    for m in anchors {
+        let id = m.rowid;
+        if displayed.contains(&id) {
+            continue;
+        }
+        let line = number(&m.line);
+        let part = number(&m.part);
+        let stream = js_string(&m.stream);
+        let mut excerpt = js_string(&m.excerpt);
+        let (mut from, mut to) = (line, line);
+        if part == 0.0 {
+            let mut stmt = db
+                .prepare_cached("SELECT rowid,body,line,part,stream FROM lines WHERE rowid BETWEEN ? AND ? ORDER BY rowid")
+                .map_err(fatal)?;
+            let neighbors: Vec<(i64, String, f64, JsValue, JsValue)> = stmt
+                .query_map(params![(id - 3).max(1) as f64, (id + 3) as f64], |r| {
+                    Ok((
+                        r.get(0)?,
+                        js_string(&js(r.get(1)?)),
+                        number(&js(r.get(2)?)),
+                        js(r.get(3)?),
+                        js(r.get(4)?),
+                    ))
+                })
+                .map_err(fatal)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(fatal)?
+                .into_iter()
+                .filter(|row| {
+                    row.4 == JsValue::String(stream.clone()) && (row.2 - line).abs() <= 2.0
+                })
+                .collect();
+            let center = neighbors.iter().position(|row| row.0 == id);
+            let usable = |i: isize| {
+                i >= 0
+                    && (i as usize) < neighbors.len()
+                    && neighbors[i as usize].3 == JsValue::Number(0.0)
+                    && neighbors[i as usize].1.len() <= 400
+            };
+            if let Some(center) = center.filter(|c| usable(*c as isize)) {
+                let (mut start, mut end) = (center, center);
+                let mut bytes = neighbors[center].1.len() as f64;
+                for step in [1isize, -1] {
+                    let mut i = center as isize + step;
+                    while usable(i) {
+                        let row = &neighbors[i as usize];
+                        if displayed.contains(&row.0) {
+                            break;
+                        }
+                        let gap = (row.2 - neighbors[(i - step) as usize].2).abs();
+                        let cost = row.1.len() as f64 + gap;
+                        if !(1.0..=2.0).contains(&gap) || bytes + cost > 720.0 {
+                            break;
+                        }
+                        bytes += cost;
+                        start = start.min(i as usize);
+                        end = end.max(i as usize);
+                        i += step;
+                    }
+                }
+                let rows = &neighbors[start..=end];
+                from = rows[0].2;
+                to = rows[rows.len() - 1].2;
+                excerpt = rows
+                    .iter()
+                    .enumerate()
+                    .map(|(i, row)| {
+                        let gap = if i == 0 { 0.0 } else { row.2 - rows[i - 1].2 };
+                        "\n".repeat(gap.max(0.0) as usize) + &row.1
+                    })
+                    .collect();
+                for row in rows {
+                    displayed.push(row.0);
+                }
+            }
+        }
+        displayed.push(id);
+        let via = corrected_ids.contains(&id);
+        let mut hit = vec![
+            ("stream".to_owned(), JsValue::String(stream)),
+            ("line".to_owned(), JsValue::Number(line)),
+            ("part".to_owned(), JsValue::Number(part)),
+            ("from".to_owned(), JsValue::Number(from)),
+            ("to".to_owned(), JsValue::Number(to)),
+            ("excerpt".to_owned(), JsValue::String(excerpt)),
+            (
+                "allTerms".to_owned(),
+                JsValue::Number(if via { 0.0 } else { number(&m.all_terms) }),
+            ),
+            ("rank".to_owned(), JsValue::Number(number(&m.rank))),
+        ];
+        if via {
+            let subs = suggestions
+                .as_ref()
+                .map(|s| s.1.clone())
+                .unwrap_or_default();
+            hit.push((
+                "matchedVia".to_owned(),
+                js_json::from_entries(subs.into_iter().map(|(k, v)| (k, JsValue::String(v)))),
+            ));
+        }
+        hits.push(JsValue::Object(hit));
+        if hits.len() == limit {
+            break;
+        }
+    }
+    Ok(hits)
+}
+
+/// `/^(?:how|what|…|où)(?=\s|[?!]|$)/iu` on the trimmed query.
+fn narrative(query: &str) -> bool {
+    static CELL: OnceLock<Regex> = OnceLock::new();
+    re(
+        &CELL,
+        "(?i)^(?:how|what|why|where|which|when|comment|pourquoi|quel(?:le)?s?|où)(?:[\t\n\u{b}\u{c}\r \u{a0}\u{1680}\u{2000}-\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}?!]|$)",
+    )
+    .is_match(js_json::js_trim(query))
+}
+
+/// `verifyRaw(store, session, id)`.
+fn verify_raw(store: &Store, id: &str) -> Res<()> {
+    let reduced = store.read_reduced(id).map_err(SearchError::Fatal)?;
+    let expected = reduced
+        .as_ref()
+        .and_then(|r| r.get("delivery"))
+        .and_then(|d| d.get("rawSha256"));
+    let expected = match expected {
+        None | Some(JsValue::Null) | Some(JsValue::Bool(false)) => return Ok(()),
+        Some(JsValue::String(s)) if s.is_empty() => return Ok(()),
+        Some(JsValue::Number(n)) if *n == 0.0 || n.is_nan() => return Ok(()),
+        Some(v) => v.clone(),
+    };
+    let paths = store.paths(id);
+    let hash = crate::raw_delta::evidence_hash(Path::new(&paths.stdout), Path::new(&paths.stderr))
+        .map_err(io_err)?;
+    if JsValue::String(hash) != expected {
+        return Err(SearchError::Fatal(format!(
+            "RAW integrity mismatch for {id}"
+        )));
+    }
+    Ok(())
+}
+
+/// `searchEvidence(store, session, ref, query, limit, source, mode)`.
+pub fn search_evidence(
+    store: &Store,
+    reference: &str,
+    query: &str,
+    limit: usize,
+    source: &str,
+    mode: Mode,
+) -> Res<JsValue> {
+    let words = query_words(query);
+    if words.is_empty() || !(1..=50).contains(&limit) {
+        return Err(SearchError::Fatal(
+            "Expected search terms and a limit of 1..50".into(),
+        ));
+    }
+    let id = store.resolve(reference).map_err(from_store)?;
+    verify_raw(store, &id)?;
+    let paths = store.paths(&id);
+    let directory = Path::new(&paths.directory);
+    let mut outcome: Option<Res<Vec<JsValue>>> = None;
+    let locked = with_file_lock(&directory.join(".fts.lock"), LockOptions::default(), || {
+        outcome = Some((|| {
+            let db = Connection::open(directory.join("search.sqlite")).map_err(fatal)?;
+            ensure_index(&db, Path::new(&paths.stdout), Path::new(&paths.stderr))?;
+            let passages = mode == Mode::Hybrid
+                || mode == Mode::Passage
+                || (mode == Mode::Auto && narrative(query));
+            if passages {
+                let n = if mode == Mode::Auto {
+                    limit.min(3)
+                } else {
+                    limit
+                };
+                return search_passages(&db, &words, n, mode == Mode::Hybrid);
+            }
+            let and = words
+                .iter()
+                .map(|w| format!("\"{w}\""))
+                .collect::<Vec<_>>()
+                .join(" AND ");
+            let or = words
+                .iter()
+                .map(|w| format!("\"{w}\""))
+                .collect::<Vec<_>>()
+                .join(" OR ");
+            let rows = query_rows(
+                &db,
+                "SELECT stream,line,part,snippet(lines,0,'[',']','...',24) AS excerpt,bm25(lines) AS rank, (rowid IN (SELECT rowid FROM lines WHERE lines MATCH ?)) AS allTerms FROM lines WHERE lines MATCH ? ORDER BY allTerms DESC,rank,rowid LIMIT ?",
+                &[&and, &or, &(limit as i64)],
+                false,
+            )?;
+            Ok(rows
+                .into_iter()
+                .map(|r| {
+                    JsValue::Object(vec![
+                        ("stream".into(), r.stream),
+                        ("line".into(), r.line),
+                        ("part".into(), r.part),
+                        ("excerpt".into(), r.excerpt),
+                        ("rank".into(), r.rank),
+                        ("allTerms".into(), r.all_terms),
+                    ])
+                })
+                .collect())
+        })());
+        Ok(())
+    });
+    locked.map_err(fatal)?;
+    let hits = outcome.unwrap_or_else(|| Err(SearchError::Fatal("lock".into())))?;
+    let found = !hits.is_empty();
+    let output = JsValue::Object(vec![
+        ("result".into(), JsValue::String(id.clone())),
+        ("hits".into(), JsValue::Array(hits)),
+    ]);
+    if source != "internal" {
+        let candidates = if found { vec![id.clone()] } else { vec![] };
+        store
+            .record(
+                Some(&id),
+                "search",
+                source,
+                Some(&js_json::stringify(&output, "")),
+                Some(&Selection::Search(candidates)),
+            )
+            .map_err(SearchError::Fatal)?;
+    }
+    Ok(output)
+}
+
+/// `findEvidence(store, session, query, source)`: lexical rank and recency across this session's
+/// recent evidence.
+pub fn find_evidence(store: &Store, query: &str, source: &str) -> Res<JsValue> {
+    if js_json::js_trim(query).is_empty() || js_json::utf16_len(query) > 256 {
+        return Err(SearchError::Fatal("Supply 1..256 characters".into()));
+    }
+    let state = crate::session_state::Ledger::new(&store.home, &store.session)
+        .read()
+        .map_err(fatal)?;
+    let refs = crate::checkpoint::recent_evidence(&state)
+        .map_err(|_| SearchError::Fatal("ledger shape".into()))?;
+    let mode = if std::env::var("MANA_RETRIEVAL_MODE").as_deref() == Ok("hybrid") {
+        Mode::Hybrid
+    } else {
+        Mode::Line
+    };
+    struct Hit {
+        result: String,
+        stream: String,
+        line: f64,
+        part: f64,
+        excerpt: String,
+        all_terms: bool,
+        score: f64,
+    }
+    let mut hits: Vec<Hit> = Vec::new();
+    let (mut expired, mut visited, mut expired_copies) = (0usize, 0usize, 0usize);
+    for (age, ids) in refs.iter().take(32).enumerate() {
+        if age >= 8 && age % 8 == 0 && hits.iter().any(|h| h.all_terms) {
+            break;
+        }
+        visited += 1;
+        let mut available = false;
+        for id in ids {
+            match search_evidence(store, id, query, 6, "internal", mode) {
+                Ok(answer) => {
+                    if let Some(JsValue::Array(list)) = answer.get("hits") {
+                        for (index, hit) in list.iter().enumerate() {
+                            let field = |k: &str| hit.get(k).cloned().unwrap_or(JsValue::Null);
+                            hits.push(Hit {
+                                result: id.clone(),
+                                stream: js_string(&field("stream")),
+                                line: number(&field("line")),
+                                part: number(&field("part")),
+                                excerpt: js_string(&field("excerpt")),
+                                all_terms: field("allTerms") == JsValue::Number(1.0),
+                                score: 1.0 / (61 + index) as f64 + 1.0 / (61 + age) as f64,
+                            });
+                        }
+                    }
+                    available = true;
+                    break;
+                }
+                Err(SearchError::Expired(_)) => expired_copies += 1,
+                Err(e) => return Err(e),
+            }
+        }
+        if !available {
+            expired += 1;
+        }
+    }
+    hits.sort_by(|a, b| {
+        b.all_terms.cmp(&a.all_terms).then(
+            b.score
+                .partial_cmp(&a.score)
+                .unwrap_or(std::cmp::Ordering::Equal),
+        )
+    });
+    let mut seen: Vec<(String, String)> = Vec::new();
+    let (mut distinct, mut duplicates) = (Vec::new(), Vec::new());
+    for (i, hit) in hits.iter().enumerate() {
+        let key = (hit.stream.clone(), hit.excerpt.clone());
+        if seen.contains(&key) {
+            duplicates.push(i);
+            continue;
+        }
+        seen.push(key);
+        distinct.push(i);
+    }
+    let mut page: Vec<usize> = distinct.iter().chain(duplicates.iter()).copied().collect();
+    page.sort_by(|a, b| hits[*b].all_terms.cmp(&hits[*a].all_terms));
+    page.truncate(8);
+    let duplicate_excerpts = duplicates.iter().filter(|i| !page.contains(i)).count();
+    let mut ids: Vec<String> = Vec::new();
+    for i in &page {
+        if !ids.contains(&hits[*i].result) {
+            ids.push(hits[*i].result.clone());
+        }
+    }
+    let num = |x: usize| JsValue::Number(x as f64);
+    let mut result: Vec<(String, JsValue)> = Vec::new();
+    if duplicate_excerpts > 0 {
+        result.push(("duplicateExcerpts".into(), num(duplicate_excerpts)));
+    }
+    result.push(("searched".into(), num(visited - expired)));
+    result.push(("expired".into(), num(expired)));
+    if expired_copies > expired {
+        result.push(("expiredCopies".into(), num(expired_copies)));
+    }
+    result.push(("olderOmitted".into(), num(refs.len() - visited)));
+    if visited > 8 {
+        result.push(("coldSearched".into(), num(visited - 8)));
+    }
+    result.push((
+        "hits".into(),
+        JsValue::Array(
+            page.iter()
+                .map(|i| {
+                    let h = &hits[*i];
+                    JsValue::Object(vec![
+                        ("result".into(), JsValue::String(h.result.clone())),
+                        ("stream".into(), JsValue::String(h.stream.clone())),
+                        ("line".into(), JsValue::Number(h.line)),
+                        ("part".into(), JsValue::Number(h.part)),
+                        ("excerpt".into(), JsValue::String(h.excerpt.clone())),
+                        ("allTerms".into(), JsValue::Bool(h.all_terms)),
+                        ("score".into(), JsValue::Number(h.score)),
+                    ])
+                })
+                .collect(),
+        ),
+    ));
+    let result = JsValue::Object(result);
+    let result_id = (ids.len() == 1).then(|| ids[0].clone());
+    store
+        .record(
+            result_id.as_deref(),
+            "search",
+            source,
+            Some(&js_json::stringify(&result, "")),
+            Some(&Selection::Search(ids)),
+        )
+        .map_err(SearchError::Fatal)?;
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parts_and_narrative() {
+        assert_eq!(
+            word_parts("parseHTTPResponse2xx"),
+            ["parse", "http", "response2xx"]
+        );
+        assert!(narrative("  Why does it fail?"));
+        assert!(narrative("OÙ est l'erreur"));
+        assert!(!narrative("whyever"));
+        assert_eq!(readline_lines("a\r\nb\rc\n"), ["a", "b", "c"]);
+    }
+}

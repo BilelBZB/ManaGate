@@ -242,8 +242,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Evidence retrieval: `recall`, `result show|page|grep|around|report|diagnostics`, `debug raw`,
     // `coverage result`.
     if let Some([op, ..]) = text.as_deref() {
+        let second = text.as_deref().and_then(|t| t.get(1)).map(String::as_str);
+        let nonempty = |i: usize| {
+            text.as_deref()
+                .and_then(|t| t.get(i))
+                .is_some_and(|t| !t.is_empty())
+        };
         let pack = op == "context"
-            && text.as_deref().and_then(|t| t.get(1)).map(String::as_str) == Some("pack");
+            && (second == Some("pack")
+                || (second == Some("find") && nonempty(2))
+                || (second == Some("search") && nonempty(2) && nonempty(3)));
         let coverage = op == "coverage"
             && matches!(
                 text.as_deref().and_then(|t| t.get(1)).map(String::as_str),

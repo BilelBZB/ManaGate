@@ -39,6 +39,7 @@ mod reservation;
 pub mod retention;
 pub mod retrieval;
 pub mod runtime;
+pub mod search;
 pub mod security;
 pub mod session;
 pub mod session_state;

@@ -407,7 +407,7 @@ fn plain_id(v: &JsValue) -> Result<String, Native> {
 
 /// `SessionStateStore.recentEvidence(session)`: handles grouped by identical raw evidence,
 /// newest first.
-fn recent_evidence(state: &Stored) -> Result<Vec<Vec<String>>, Native> {
+pub(crate) fn recent_evidence(state: &Stored) -> Result<Vec<Vec<String>>, Native> {
     let mut entries: Vec<(String, Option<JsValue>, f64)> = Vec::new();
     match state.get("observations") {
         None | Some(JsValue::Null) => {}

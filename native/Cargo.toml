@@ -31,6 +31,9 @@ sha2 = "0.10"
 # Already locked and cached: build dependency of the vendored bpe-openai (prebuilt tokenizer).
 # Used for the deflate-ratio check of novelty.rs (zlib format, level 1).
 flate2 = { version = "=1.1.11" }
+# R6 L5 (authorised by Bilel, 2026-12-07): the evidence index Node builds with node:sqlite
+# (FTS5, bm25, snippet, fts5vocab), shared on disk with TypeScript during the migration.
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 tiktoken-rs = { version = "=0.9.1", optional = true }

@@ -136,7 +136,7 @@ impl Store {
         }
     }
 
-    fn paths(&self, id: &str) -> ResultPaths {
+    pub(crate) fn paths(&self, id: &str) -> ResultPaths {
         result_paths(&self.home.to_string_lossy(), &self.session, id)
     }
 
@@ -1589,6 +1589,33 @@ pub fn run_cli(args: &[String]) -> Outcome {
                 let ok = print(&format!("{text}\n"));
                 Outcome::Exit(if !ok || damaged { 1 } else { 0 })
             }
+            Err(_) => Outcome::Delegate,
+        };
+    }
+    if sub == "context" && rest.first().map(String::as_str) == Some("find") && rest.len() > 1 {
+        return match crate::search::find_evidence(&store, &rest[1..].join(" "), "cli") {
+            Ok(v) => Outcome::Exit(if print(&format!("{}\n", js_json::stringify(&v, ""))) {
+                0
+            } else {
+                1
+            }),
+            Err(_) => Outcome::Delegate,
+        };
+    }
+    if sub == "context" && rest.first().map(String::as_str) == Some("search") && rest.len() > 2 {
+        use crate::search::Mode;
+        let mode = match rest[2].as_str() {
+            "--hybrid" => Mode::Hybrid,
+            "--passages" => Mode::Passage,
+            _ => Mode::Line,
+        };
+        let query = rest[if mode == Mode::Line { 2 } else { 3 }..].join(" ");
+        return match crate::search::search_evidence(&store, &rest[1], &query, 10, "cli", mode) {
+            Ok(v) => Outcome::Exit(if print(&format!("{}\n", js_json::stringify(&v, ""))) {
+                0
+            } else {
+                1
+            }),
             Err(_) => Outcome::Delegate,
         };
     }
