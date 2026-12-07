@@ -2,7 +2,7 @@ import type {ResultStore} from "../storage/store.js";
 import {SessionStateStore} from "../state/store.js";
 import {searchEvidence} from "./search.js";
 
-/** Fuse within-result lexical rank and recency, as in Context Mode's project-scope search. */
+/** Combine lexical rank and recency across project results. */
 export async function findEvidence(store:ResultStore,session:string,query:string,source:"cli"|"mcp"){
   if(!query.trim()||query.length>256)throw Error("Supply 1..256 characters");
   const refs=await new SessionStateStore(store.getHome()).recentEvidence(session);

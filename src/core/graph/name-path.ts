@@ -1,6 +1,6 @@
 import type { ManaGraph } from "./validate.js";
 
-/** Resolve Serena-style name path patterns against declared AST ownership within one file. */
+/** Resolve symbol name paths using declared AST ownership within one file. */
 export function namePathMatches(graph:ManaGraph, expression:string) {
   if (!expression || expression.length>256) throw Error("Supply a symbol path of 1..256 characters");
   const absolute=expression.startsWith("/");

@@ -7,7 +7,7 @@ use std::{collections::HashSet, sync::LazyLock};
 const MAX_MVN_FAILING_CLASSES: usize = 10;
 
 /// Hard cap on [`Lanes`] growth. Real reactors have a bounded module count
-/// (dozens, not thousands); 256 is generous headroom above any real build.
+/// (dozens, not thousands); 256 leaves room for unusually large builds.
 /// Invariant: `Lanes::route`'s linear scan is O(`MAX_LANES`), never
 /// O(distinct tags seen) — once the cap is hit, no further tag mints a new
 /// lane, so neither the lane count nor the per-line scan can grow with a

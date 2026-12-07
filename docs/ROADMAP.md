@@ -1,4 +1,4 @@
-# MANA GATE — FEUILLE DE ROUTE CONSOLIDÉE (Claude + ChatGPT)
+# MANA GATE — FEUILLE DE ROUTE CONSOLIDÉE
 
 Version du 6 décembre 2026, à valider par Bilel.
 Bases : main `ed57a3b`, PR nº 3 `b1e5546` (ouverte et fusionnable), branche v3 `308e574`.
@@ -7,20 +7,20 @@ Bases : main `ed57a3b`, PR nº 3 `b1e5546` (ouverte et fusionnable), branche v3 
 
 Livrer régulièrement un Mana utilisable, obtenir que les agents s'en servent vraiment, mesurer ce qu'il rapporte, puis augmenter progressivement son intelligence. Les critères de qualification servent à piloter, pas à bloquer les livraisons. On distingue toujours quatre choses : la capacité technique, l'adoption par les agents, les économies locales et les économies fournisseur.
 
-Aucun moteur historique ni aucun lot OpenJarvis n'est abandonné. Seul l'ordre des priorités change.
+Mana Gate conserve ses moteurs, le code tiers intégré et les contrats existants. Les travaux Rust-first restent guidés par les mesures de performance et les tests de compatibilité.
 
 ## Ordre et parallélisme
 
 ```
 R0 ──► R1.1 (qualif. technique) ──► R4a alpha ──► R1.2 adoption observée
                                          │
-                                         ├──► R2  skills (OJ4)        ┐
+                                         ├──► R2  skills              ┐
                                          ├──► R2b moteurs historiques ├─ en parallèle, sans attendre
                                          ├──► R2c noyau natif Rust    │
                                          └──► R3  rentabilité         ┘
                                                      │
                                          R4b Windows 1.0 (après la 1re revue R3)
-                                         R5  OpenJarvis avancé (au fil des données)
+                                         R5  Capacités avancées (au fil des données)
 ```
 
 Aucune période d'attente sans développement : pendant que l'usage quotidien alimente les mesures, R2, R2b et R3 avancent.
@@ -30,9 +30,9 @@ Aucune période d'attente sans développement : pendant que l'usage quotidien al
 | R0 consolidation, R1 adoption, R4a alpha | P0 |
 | R2 skills, R3 mesures, R2b Graph/Retrieval/Adaptive | P1 |
 | R2c étapes 0–1 : profilage et chemin chaud natif | P1 |
-| R4b Windows 1.0, OJ3 learning, R2c étapes 2–5 | P2 |
-| OJ2 Loop Guard avancé | P3 |
-| OJ7 intelligence hybride locale | P4 |
+| R4b Windows 1.0, apprentissage hors ligne, R2c étapes 2–5 | P2 |
+| Détection avancée des répétitions | P3 |
+| Intelligence hybride locale | P4 |
 
 ---
 
@@ -72,9 +72,9 @@ Aucune période d'attente sans développement : pendant que l'usage quotidien al
 
 **Sortie :** installation qualifiée ; CLI, TUI et `doctor` qui démarrent ; activation réversible ; parcours locaux essentiels fonctionnels.
 
-## R2 — OJ4 : sélection intelligente des skills
+## R2 — Sélection intelligente des skills
 
-- Réutiliser le classement ECC, les sommaires, sections, métadonnées et objectifs. Garder coordonnées, versions et empreintes. Permettre l'abstention et le retour au document complet. Conserver prérequis, restrictions et dépendances.
+- Réutiliser le classement des skills, les sommaires, sections, métadonnées et objectifs. Garder coordonnées, versions et empreintes. Permettre l'abstention et le retour au document complet. Conserver prérequis, restrictions et dépendances.
 - Corpus indépendant figé avant tout réglage, avec empreinte commitée et éléments critiques annotés. On ne règle pas le classement sur ce corpus.
 
 **Sortie :** rappel ≥ 90 % ; 100 % des éléments critiques ; coût moyen ≤ 30 % du document complet (sommaires, requêtes, sections et rappels inclus) ; aucun passage inventé ; cas multi-sections et document complet publiés. L'objectif de coût ne justifie jamais l'omission d'une contrainte critique.
@@ -83,14 +83,14 @@ Aucune période d'attente sans développement : pendant que l'usage quotidien al
 
 | Domaine | Écart observé | Garde-fou |
 |---|---|---|
-| Graph Java/Spring (Graphify, Serena, Aider) | Petclinic : meilleure couverture, mais pas encore d'économie à qualité égale | Pas de LSP global ni de dépendance lourde pour l'instant |
-| Retrieval (Context Mode, Distill) | Top-5 par passages : 45/50 contre 49/50 | Pas de promotion automatique de l'hybride, plus coûteux |
-| Réduction (RTK, Headroom, SQZ, TOON) | Familles à opportunité mesurée | Ne pas compresser plus si les rappels annulent le gain |
-| Continuité (ECC, OpenHands, Bridge) | Pertinence des checkpoints et des reprises | Mesurer l'information récupérée et le coût complet |
+| Graph Java/Spring | Petclinic : meilleure couverture, mais pas encore d'économie à qualité égale | Pas de LSP global ni de dépendance lourde pour l'instant |
+| Retrieval | Top-5 par passages : 45/50 contre 49/50 | Pas de promotion automatique de l'hybride, plus coûteux |
+| Réduction | Familles à opportunité mesurée | Ne pas compresser plus si les rappels annulent le gain |
+| Continuité et Mana Bridge | Pertinence des checkpoints et des reprises | Mesurer l'information récupérée et le coût complet |
 
 **Règle d'entrée pour chaque amélioration :** un problème observé, un scénario reproductible, une comparaison avant/après, une qualité au moins égale, un coût net mesuré. Ce n'est pas un programme de réécriture.
 
-## R2c — Noyau natif Rust, d'abord le chemin chaud (amendement ChatGPT, ajusté par Claude)
+## R2c — Noyau natif Rust, d’abord le chemin chaud
 
 **Cible :** une architecture Rust-first pour les traitements exécutés à chaque commande. TypeScript reste la façade : intégrations clients, MCP, orchestration, Memory/Bridge/Skills tant qu'aucun besoin de performance n'est mesuré. Aucun objectif de pourcentage de code Rust. Aucune réécriture complète.
 
@@ -98,14 +98,14 @@ Aucune période d'attente sans développement : pendant que l'usage quotidien al
 
 **Ordre :**
 0. **Profilage du chemin chaud** (Windows, commandes réelles), avec ventilation démarrage / modules / traitement. Ce profil décide de la suite.
-1. Chemin chaud natif : capture (déjà en Rust), filtres Reduce/RTK (`native/src/filters.rs`, `git_diff.rs`, `maven/`, `liquibase.rs`, `postgres.rs` existent déjà), masquage (parité TS=Rust déjà testée), tokenizer, écriture du reçu et des preuves (`proof.rs`).
+1. Chemin chaud natif : capture (déjà en Rust), filtres Mana Reduce (`native/src/filters.rs`, `git_diff.rs`, `maven/`, `liquibase.rs`, `postgres.rs` existent déjà), masquage (parité TS=Rust déjà testée), tokenizer, écriture du reçu et des preuves (`proof.rs`).
 2. Décision Adaptive dans ce même chemin, si le profil montre qu'elle oblige à démarrer Node.
-3. Headroom (déduplication), SQZ et codecs, si mesurés sur le chemin chaud.
+3. Déduplication, vieillissement et codecs, si mesurés sur le chemin chaud.
 4. Retrieval et indexation Graph : seulement sur gain mesuré (indexation lourde, gros dépôts). Ils sont appelés rarement, le démarrage y pèse peu.
 5. Memory, Bridge, Skills : rester en TypeScript, sauf besoin mesuré.
 
 **Règles :**
-- Réutiliser `native/` et les sources upstream compatibles (RTK, Distill, OpenJarvis Rust) plutôt que réécrire.
+- Réutiliser les moteurs de `native/` et les composants intégrés compatibles.
 - Chaque migration est comparée avant/après sur latence, mémoire, tokens, intégrité des preuves et qualité. Résultat de sortie **identique octet pour octet** sur le corpus de rejeu existant, sauf écart justifié.
 - Double implémentation tolérée uniquement le temps de la qualification, avec un test de parité TS/Rust. L'ancien parcours TS est retiré seulement après qualification et décision consignée. Pas de duplication permanente.
 - Aucune nouvelle dépendance lourde sans justification.
@@ -121,7 +121,7 @@ Aucune période d'attente sans développement : pendant que l'usage quotidien al
 - Trois niveaux séparés : économie locale observée, potentiel simulé (mode observation), consommation fournisseur rapportée. Le premier ne permet pas de déduire le troisième.
 - Mesures : tokens bruts et livrés, enveloppes, rappels, instructions, schémas MCP, consultations Graph/Skills/Memory, latence, mémoire, disque, qualité.
 - Les coûts fixes se comptent à la session ; une éventuelle répartition par moteur suit une convention explicite. Aucune double comptabilisation entre moteurs.
-- OJ3 en préparation : réutiliser `engine-cost.ts` et l'arbitre existant. Pas de second système d'apprentissage.
+- Apprentissage hors ligne en préparation : réutiliser `engine-cost.ts` et l'arbitre existant. Pas de second système d'apprentissage.
 - Première revue après environ 10 à 15 sessions normales **et** au moins 30 occasions pertinentes. Sinon, verdict « insuffisamment mesuré ». Ce sont des seuils de pilotage, pas une preuve statistique.
 - Un moteur déficitaire n'est pas désactivé globalement. On préfère une désactivation contextuelle ou un retour au natif, selon la famille de commande et la taille. La capacité reste disponible explicitement.
 
@@ -141,14 +141,14 @@ Aucune période d'attente sans développement : pendant que l'usage quotidien al
 
 Linux et macOS restent dans le périmètre de portabilité, sans bloquer la 1.0.
 
-## R5 — OpenJarvis avancé
+## R5 — Capacités avancées de Mana Gate
 
-- **OJ2 Loop Guard :** mode consultatif sur des répétitions observées ; on distingue les relances légitimes ; aucun blocage sans preuve de non-régression.
-- **OJ3 Learning :** évaluation hors ligne face à l'arbitre existant, avec OJ1 comme filtre. Bandit actif seulement avec assez d'observations comparables par famille. Aucune optimisation autonome des permissions.
-- **OJ4 Skills/Memory :** suite de R2 (composition de workflows, mémoire contextualisée). Aucune injection d'instructions non vérifiées.
-- **OJ5 Sécurité :** les protections de base (masquage, intégrité, isolation des projets, droits minimaux, traçabilité) s'appliquent à tous les jalons ; les améliorations avancées arrivent progressivement.
-- **OJ6 Qualification :** couvert par R3, R4a et R4b. Pas d'infrastructure de benchmark séparée.
-- **OJ7 Hybride :** exploratoire ; aucun modèle, runtime lourd ou service supplémentaire sans justification.
+- **Détection des répétitions :** mode consultatif sur des répétitions observées ; on distingue les relances légitimes ; aucun blocage sans preuve de non-régression.
+- **Apprentissage hors ligne :** évaluation hors ligne face à l'arbitre existant, avec les critères de qualification de Mana Gate. Bandit actif seulement avec assez d'observations comparables par famille. Aucune optimisation autonome des permissions.
+- **Skills et mémoire :** suite de R2 (composition de workflows, mémoire contextualisée). Aucune injection d'instructions non vérifiées.
+- **Sécurité :** les protections de base (masquage, intégrité, isolation des projets, droits minimaux, traçabilité) s'appliquent à tous les jalons ; les améliorations avancées arrivent progressivement.
+- **Qualification :** couvert par R3, R4a et R4b. Pas d'infrastructure de benchmark séparée.
+- **Parcours hybride :** exploratoire ; aucun modèle, runtime lourd ou service supplémentaire sans justification.
 
 ## Contraintes permanentes
 

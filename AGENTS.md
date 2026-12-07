@@ -35,6 +35,12 @@
 - Provider campaigns require an explicit budget and authorization. Local profiles make zero provider calls. No aesthetic TUI work until the core engines are qualified.
 - Commands, logs, receipts, publication and rollback are documented in docs/validation-locale.md.
 
+## Mana Gate naming
+
+- Use Mana Gate names for product surfaces, current guides, new commit subjects, branch names and pull request titles.
+- Keep third-party attribution and historical provenance in the dedicated notices, internal records and applicable source headers. Retain compatibility identifiers and upstream paths required by existing tools.
+- Keep the existing engines and integrated third-party code. Assess Rust-first work through measured runtime benefits and compatibility tests.
+
 ## Verification
 
 Run:
@@ -49,7 +55,7 @@ A reducer change is incomplete until critical-evidence and no-invention checks p
 ## Mana Gate V2 — instructions prioritaires de reprise
 
 - Lire `docs/reprise/PROMPT_CODEX_FINAL.md` et `docs/reprise/ETAT_REPRISE.md` avant tout travail. Le code effectivement présent prime sur les anciennes cartes de conception.
-- Reuse First : importer les composants, règles et tests existants dans le dépôt, garder leur provenance, adapter seulement ce qui apporte de la valeur. Aucun sous-module ni installation séparée de Graphify/ECC/RTK.
+- Reuse First : importer les composants, règles et tests existants dans le dépôt, garder leur provenance, adapter seulement ce qui apporte de la valeur. Aucun sous-module ni installation séparée des composants intégrés.
 - `references/upstream/sources.lock.json` contient les commits de référence. Les snapshots sont des copies exactes, non exécutées automatiquement ; le code adapté va dans `src/` (ou un module natif justifié).
 - Ne pas déclencher des API externes, hooks globaux ou commandes dangereuses automatiquement. Les nouveaux modes graphe/catalogue sont CLI locaux uniquement à ce stade.
 - Ne jamais déplacer ou nettoyer un worktree, `C:\tmp`, une base, un cache ou des fichiers ignorés sans vérification et accord ciblé. Voir `docs/reprise/WORKTREES_TMP.md`.

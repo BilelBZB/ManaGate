@@ -34,7 +34,7 @@ export function skillExcerpt(body:string,operation:string,args:string[]):string 
   return lines.slice(section.line-1,next?next.line-1:undefined).join("");
 }
 
-/** Build one ECC index for the bounded queries on this skill revision. */
+/** Reuse one skill index for the bounded queries on this revision. */
 async function prepareSelector(id:string,body:string){
   const {sections,lines,digest,notices}=outline(body);
   const fullCommand="mana skills show "+id;
