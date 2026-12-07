@@ -121,7 +121,7 @@ fn hook_id(env: &SessionEnv) -> Option<&str> {
 }
 
 /// zod v3 `z.string().uuid()`: `^[0-9a-f]{8}\b-[0-9a-f]{4}\b-…-[0-9a-f]{12}$/i`.
-fn is_uuid(id: &str) -> bool {
+pub fn is_uuid(id: &str) -> bool {
     let parts: Vec<&str> = id.split('-').collect();
     parts.len() == 5
         && parts

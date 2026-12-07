@@ -1,3 +1,4 @@
+pub mod bridge;
 pub mod capture;
 pub mod cascade;
 pub mod catalog;

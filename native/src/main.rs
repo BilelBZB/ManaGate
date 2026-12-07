@@ -213,6 +213,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(code);
         }
     }
+    // `mana bridge import|export … json|diff|report|verify|record`: shared missions.
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::bridge::run_cli(args) {
+            trace::path("bridge-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
     // `mana skills search|show|sections …`: the bundled reviewed skills.
     if let Some(args) = text.as_deref() {
         if let Some(code) = mana_core::skills::run_cli(args, package) {

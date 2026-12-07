@@ -1,0 +1,882 @@
+//! Mana Bridge (explicitly shared missions), native twin of `src/core/bridge/mission.ts` and of
+//! the `ManaBridge` operations of `service.ts` that do not need the graph (R6 L5): `import` (JSON,
+//! Markdown with YAML front matter, `~~~yaml` block, deltas), `export … json`, `diff`, `report`,
+//! `verify` and `record`. `export … md` (exact `yaml.stringify` layout), `context` (graph, L7) and
+//! `handoff` still delegate. Zod validation is reproduced field by field; anything it would
+//! reject, or any conflict TypeScript reports by throwing, delegates before a write.
+
+use crate::js_json::{self, JsValue};
+use sha2::{Digest, Sha256};
+use std::path::Path;
+use yaml_rust2::{Yaml, YamlLoader};
+
+type R<T> = Option<T>;
+
+const LIST_KEYS: [&str; 4] = ["decisions", "constraints", "acceptance", "instructions"];
+const KINDS: [&str; 11] = [
+    "objective",
+    "decision",
+    "hypothesis",
+    "proposal",
+    "task",
+    "state",
+    "file",
+    "symbol",
+    "test",
+    "issue",
+    "criterion",
+];
+
+fn s(v: &str) -> JsValue {
+    JsValue::String(v.to_owned())
+}
+
+fn units(v: &str) -> usize {
+    v.encode_utf16().count()
+}
+
+fn is_digest(v: &str) -> bool {
+    v.len() == 64 && v.bytes().all(|b| matches!(b, b'a'..=b'f' | b'0'..=b'9'))
+}
+
+/// `z.string().trim().min(1).max(n)`.
+fn trimmed(v: Option<&JsValue>, max: usize) -> R<String> {
+    match v {
+        Some(JsValue::String(x)) => {
+            let t = js_json::js_trim(x);
+            (units(t) >= 1 && units(t) <= max).then(|| t.to_owned())
+        }
+        _ => None,
+    }
+}
+
+fn object_keys_within(v: &JsValue, allowed: &[&str]) -> bool {
+    match v {
+        JsValue::Object(m) => m.iter().all(|(k, _)| allowed.contains(&k.as_str())),
+        _ => false,
+    }
+}
+
+fn list(v: Option<&JsValue>, min: usize) -> R<Vec<String>> {
+    match v {
+        Some(JsValue::Array(a)) if a.len() <= 128 && a.len() >= min => {
+            a.iter().map(|x| trimmed(Some(x), 4096)).collect()
+        }
+        _ => None,
+    }
+}
+
+fn int(v: Option<&JsValue>, min: f64) -> R<f64> {
+    match v {
+        Some(JsValue::Number(n)) if n.is_finite() && n.fract() == 0.0 && *n >= min => Some(*n),
+        _ => None,
+    }
+}
+
+/// zod `spec`, redacted like `parseMission`.
+fn parse_spec(v: Option<&JsValue>) -> R<JsValue> {
+    let v = v?;
+    if !object_keys_within(
+        v,
+        &[
+            "title",
+            "objective",
+            "decisions",
+            "constraints",
+            "acceptance",
+            "instructions",
+        ],
+    ) {
+        return None;
+    }
+    let red = |x: String| JsValue::String(crate::filters::redact(&x));
+    let mut m = vec![
+        ("title".to_owned(), red(trimmed(v.get("title"), 4096)?)),
+        (
+            "objective".to_owned(),
+            red(trimmed(v.get("objective"), 12000)?),
+        ),
+    ];
+    for k in LIST_KEYS {
+        let items = list(v.get(k), usize::from(k == "acceptance"))?;
+        m.push((
+            k.to_owned(),
+            JsValue::Array(items.into_iter().map(red).collect()),
+        ));
+    }
+    Some(JsValue::Object(m))
+}
+
+fn proof_id(v: &str) -> bool {
+    v.len() == 8
+        && v.bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+}
+
+/// zod `events` (redacted text).
+fn parse_events(v: Option<&JsValue>) -> R<Option<Vec<JsValue>>> {
+    let list = match v {
+        None => return Some(None),
+        Some(JsValue::Array(a)) if a.len() <= 64 => a,
+        _ => return None,
+    };
+    let mut out = Vec::new();
+    for e in list {
+        if !object_keys_within(e, &["kind", "text", "proof"]) {
+            return None;
+        }
+        let kind = match e.get("kind") {
+            Some(JsValue::String(k)) if KINDS.contains(&k.as_str()) => k.clone(),
+            _ => return None,
+        };
+        let text = crate::filters::redact(&trimmed(e.get("text"), 512)?);
+        let mut m = vec![("kind".to_owned(), s(&kind)), ("text".to_owned(), s(&text))];
+        if let Some(p) = e.get("proof") {
+            if !object_keys_within(p, &["result", "sha256"]) {
+                return None;
+            }
+            let (Some(JsValue::String(r)), Some(JsValue::String(h))) =
+                (p.get("result"), p.get("sha256"))
+            else {
+                return None;
+            };
+            if !proof_id(r) || !is_digest(h) {
+                return None;
+            }
+            m.push((
+                "proof".into(),
+                JsValue::Object(vec![("result".into(), s(r)), ("sha256".into(), s(h))]),
+            ));
+        }
+        out.push(JsValue::Object(m));
+    }
+    Some(Some(out))
+}
+
+/// `parseMission(input)`.
+pub fn parse_mission(input: &JsValue) -> R<JsValue> {
+    if !object_keys_within(
+        input,
+        &["schema", "id", "version", "parent", "spec", "events"],
+    ) {
+        return None;
+    }
+    if input.get("schema") != Some(&s("mana.mission.v1")) {
+        return None;
+    }
+    let id = match input.get("id") {
+        None => None,
+        Some(JsValue::String(i)) if crate::session::is_uuid(i) => Some(i.clone()),
+        _ => return None,
+    };
+    let version = match input.get("version") {
+        None => 1.0,
+        v => int(v, 1.0)?,
+    };
+    let parent = match input.get("parent") {
+        None => None,
+        Some(JsValue::String(p)) if is_digest(p) => Some(p.clone()),
+        _ => return None,
+    };
+    let spec = parse_spec(input.get("spec"))?;
+    let events = parse_events(input.get("events"))?;
+    if version > 1.0 && (id.is_none() || parent.is_none()) {
+        return None;
+    }
+    let mut m = vec![("schema".to_owned(), s("mana.mission.v1"))];
+    if let Some(i) = &id {
+        m.push(("id".into(), s(i)));
+    }
+    m.push(("version".into(), JsValue::Number(version)));
+    if let Some(p) = parent {
+        m.push(("parent".into(), s(&p)));
+    }
+    m.push(("spec".into(), spec));
+    if id.is_none() {
+        m.push(("id".into(), s(&crate::runtime::uuid_v4())));
+    }
+    if let Some(e) = events.filter(|e| !e.is_empty()) {
+        m.push(("events".into(), JsValue::Array(e)));
+    }
+    Some(JsValue::Object(m))
+}
+
+/// `missionHash(doc)`.
+pub fn mission_hash(d: &JsValue) -> String {
+    let spec = d.get("spec").cloned().unwrap_or(JsValue::Null);
+    let field = |k: &str| spec.get(k).cloned().unwrap_or(JsValue::Null);
+    let mut parts = vec![
+        d.get("id").cloned().unwrap_or(JsValue::Null),
+        d.get("version").cloned().unwrap_or(JsValue::Null),
+        d.get("parent").cloned().unwrap_or(JsValue::Null),
+        field("title"),
+        field("objective"),
+    ];
+    for k in LIST_KEYS {
+        parts.push(field(k));
+    }
+    if let Some(JsValue::Array(e)) = d.get("events") {
+        if !e.is_empty() {
+            parts.push(JsValue::Array(e.clone()));
+        }
+    }
+    format!(
+        "{:x}",
+        Sha256::digest(js_json::stringify(&JsValue::Array(parts), "").as_bytes())
+    )
+}
+
+/// YAML (core schema) to the value `yaml.parse` returns; aliases refused.
+fn yaml_to_js(y: &Yaml) -> R<JsValue> {
+    Some(match y {
+        Yaml::Null => JsValue::Null,
+        Yaml::Boolean(b) => JsValue::Bool(*b),
+        Yaml::Integer(i) => JsValue::Number(*i as f64),
+        Yaml::Real(r) => JsValue::Number(r.parse().ok()?),
+        Yaml::String(x) => s(x),
+        Yaml::Array(a) => JsValue::Array(a.iter().map(yaml_to_js).collect::<R<_>>()?),
+        Yaml::Hash(h) => {
+            let mut m = Vec::new();
+            for (k, v) in h {
+                let key = match k {
+                    Yaml::String(x) => x.clone(),
+                    Yaml::Integer(i) => i.to_string(),
+                    _ => return None,
+                };
+                m.push((key, yaml_to_js(v)?));
+            }
+            js_json::from_entries(m)
+        }
+        _ => return None,
+    })
+}
+
+fn parse_yaml(text: &str) -> R<JsValue> {
+    if text.contains('&') && text.contains('*') {
+        return None;
+    }
+    let docs = YamlLoader::load_from_str(text).ok()?;
+    match docs.as_slice() {
+        [] => Some(JsValue::Null),
+        [one] => yaml_to_js(one),
+        _ => None,
+    }
+}
+
+const HEADINGS: [(&str, &str); 6] = [
+    ("title", "Titre"),
+    ("objective", "Objectif"),
+    ("decisions", "Décisions validées"),
+    ("constraints", "Contraintes"),
+    ("acceptance", "Critères d’acceptation"),
+    ("instructions", "Instructions"),
+];
+
+/// `decodeTransfer(text)`.
+pub fn decode_transfer(text: &str) -> R<JsValue> {
+    if text.len() > 256 * 1024 {
+        return None;
+    }
+    let normalized = text
+        .strip_prefix('\u{feff}')
+        .unwrap_or(text)
+        .replace("\r\n", "\n");
+    let source = js_json::js_trim(&normalized);
+    if source.starts_with('{') {
+        return js_json::parse(source).ok();
+    }
+    if let Some(rest) = source.strip_prefix("---\n") {
+        if let Some(end) = rest.find("\n---\n# Mana Bridge\n") {
+            let metadata = parse_yaml(&rest[..end])?;
+            let body = &rest[end + "\n---\n# Mana Bridge\n".len()..];
+            let mut fields: Vec<(String, Vec<String>)> = Vec::new();
+            let mut active: Option<&str> = None;
+            for line in body.split('\n') {
+                if line.is_empty() {
+                    continue;
+                }
+                if let Some(title) = line.strip_prefix("## ") {
+                    let key = HEADINGS
+                        .iter()
+                        .find(|(_, t)| *t == title)
+                        .map(|(k, _)| *k)?;
+                    if fields.iter().any(|(k, _)| k == key) {
+                        return None;
+                    }
+                    fields.push((key.to_owned(), vec![]));
+                    active = Some(key);
+                    continue;
+                }
+                let key = active?;
+                let items = &mut fields.last_mut()?.1;
+                if key == "title" || key == "objective" {
+                    items.push(line.strip_prefix("> ")?.to_owned());
+                } else if let Some(item) = line.strip_prefix("- ") {
+                    items.push(item.to_owned());
+                } else if line.starts_with("  ") && !items.is_empty() {
+                    let last = items.last_mut()?;
+                    last.push('\n');
+                    last.push_str(&line[2..]);
+                } else {
+                    return None;
+                }
+            }
+            let spec = JsValue::Object(
+                fields
+                    .into_iter()
+                    .map(|(k, v)| {
+                        let value = if k == "title" || k == "objective" {
+                            s(&v.join("\n"))
+                        } else {
+                            JsValue::Array(v.into_iter().map(|x| s(&x)).collect())
+                        };
+                        (k, value)
+                    })
+                    .collect(),
+            );
+            let mut doc = match metadata {
+                JsValue::Object(m) => JsValue::Object(m),
+                JsValue::Null => JsValue::Object(vec![]),
+                _ => return None,
+            };
+            doc.set("spec", spec);
+            return Some(doc);
+        }
+    }
+    let rest = source.strip_prefix("# Mana Bridge")?;
+    let rest = rest
+        .strip_prefix("\r\n")
+        .or_else(|| rest.strip_prefix('\n'))?;
+    let rest = rest.trim_start_matches(|c: char| js_json::is_js_space(c));
+    let rest = rest.strip_prefix("~~~yaml")?;
+    let rest = rest
+        .strip_prefix("\r\n")
+        .or_else(|| rest.strip_prefix('\n'))?;
+    let inner = rest.strip_suffix("~~~")?;
+    let inner = inner.strip_suffix('\n')?;
+    let inner = inner.strip_suffix('\r').unwrap_or(inner);
+    parse_yaml(inner)
+}
+
+fn spec_list(d: &JsValue, k: &str) -> Vec<JsValue> {
+    match d.get("spec").and_then(|s| s.get(k)) {
+        Some(JsValue::Array(a)) => a.clone(),
+        _ => vec![],
+    }
+}
+
+/// `missionDelta(base, target)`.
+pub fn mission_delta(base: &JsValue, target: &JsValue) -> R<JsValue> {
+    let num = |d: &JsValue| match d.get("version") {
+        Some(JsValue::Number(n)) => *n,
+        _ => f64::NAN,
+    };
+    if base.get("id") != target.get("id")
+        || num(target) <= num(base)
+        || target.get("parent").is_none()
+    {
+        return None;
+    }
+    let mut changes = Vec::new();
+    for k in ["title", "objective"] {
+        let a = base.get("spec").and_then(|s| s.get(k));
+        let b = target.get("spec").and_then(|s| s.get(k));
+        if a != b {
+            changes.push((k.to_owned(), b.cloned().unwrap_or(JsValue::Null)));
+        }
+    }
+    for k in LIST_KEYS {
+        let (a, b) = (spec_list(base, k), spec_list(target, k));
+        let mut start = 0;
+        while start < a.len() && start < b.len() && a[start] == b[start] {
+            start += 1;
+        }
+        if start == a.len() && start == b.len() {
+            continue;
+        }
+        let mut suffix = 0;
+        while suffix < a.len() - start
+            && suffix < b.len() - start
+            && a[a.len() - 1 - suffix] == b[b.len() - 1 - suffix]
+        {
+            suffix += 1;
+        }
+        changes.push((
+            k.to_owned(),
+            JsValue::Object(vec![
+                ("at".into(), JsValue::Number(start as f64)),
+                (
+                    "remove".into(),
+                    JsValue::Number((a.len() - start - suffix) as f64),
+                ),
+                (
+                    "insert".into(),
+                    JsValue::Array(b[start..b.len() - suffix].to_vec()),
+                ),
+            ]),
+        ));
+    }
+    let mut m = vec![
+        ("schema".to_owned(), s("mana.mission.delta.v1")),
+        ("id".to_owned(), base.get("id")?.clone()),
+        ("from".to_owned(), JsValue::Number(num(base))),
+        ("to".to_owned(), JsValue::Number(num(target))),
+        ("base".to_owned(), s(&mission_hash(base))),
+    ];
+    let ev = |d: &JsValue| d.get("events").map(|e| js_json::stringify(e, ""));
+    if ev(base) != ev(target) {
+        m.push((
+            "events".into(),
+            target
+                .get("events")
+                .cloned()
+                .unwrap_or(JsValue::Array(vec![])),
+        ));
+    }
+    m.push(("target".into(), s(&mission_hash(target))));
+    m.push(("targetParent".into(), target.get("parent")?.clone()));
+    m.push(("changes".into(), JsValue::Object(changes)));
+    Some(JsValue::Object(m))
+}
+
+/// `applyDelta(base, input)`.
+pub fn apply_delta(base: &JsValue, d: &JsValue) -> R<JsValue> {
+    if !object_keys_within(
+        d,
+        &[
+            "schema",
+            "id",
+            "from",
+            "to",
+            "base",
+            "target",
+            "targetParent",
+            "events",
+            "changes",
+        ],
+    ) || d.get("schema") != Some(&s("mana.mission.delta.v1"))
+    {
+        return None;
+    }
+    let id = match d.get("id") {
+        Some(JsValue::String(i)) if crate::session::is_uuid(i) => i.clone(),
+        _ => return None,
+    };
+    let (from, to) = (int(d.get("from"), 1.0)?, int(d.get("to"), 1.0)?);
+    for k in ["base", "target", "targetParent"] {
+        match d.get(k) {
+            Some(JsValue::String(h)) if is_digest(h) => {}
+            _ => return None,
+        }
+    }
+    let events = parse_events(d.get("events"))?;
+    let changes = d.get("changes")?;
+    if !object_keys_within(
+        changes,
+        &[
+            "title",
+            "objective",
+            "decisions",
+            "constraints",
+            "acceptance",
+            "instructions",
+        ],
+    ) {
+        return None;
+    }
+    if base.get("id") != Some(&s(&id))
+        || base.get("version") != Some(&JsValue::Number(from))
+        || to <= from
+        || d.get("base") != Some(&s(&mission_hash(base)))
+    {
+        return None;
+    }
+    let mut spec = base.get("spec")?.clone();
+    if let Some(t) = changes.get("title") {
+        spec.set("title", s(&trimmed(Some(t), 4096)?));
+    }
+    if let Some(o) = changes.get("objective") {
+        match o {
+            JsValue::String(x) if !x.is_empty() && units(x) <= 12000 => {
+                spec.set("objective", o.clone())
+            }
+            _ => return None,
+        }
+    }
+    for k in LIST_KEYS {
+        let Some(op) = changes.get(k) else { continue };
+        if !object_keys_within(op, &["at", "remove", "insert"]) {
+            return None;
+        }
+        let at = int(op.get("at"), 0.0)? as usize;
+        let remove = int(op.get("remove"), 0.0)? as usize;
+        let insert = list(op.get("insert"), 0)?;
+        let mut items = spec_list(base, k);
+        if at + remove > items.len() {
+            return None;
+        }
+        items.splice(at..at + remove, insert.into_iter().map(|x| s(&x)));
+        spec.set(k, JsValue::Array(items));
+    }
+    let mut doc = vec![
+        ("schema".to_owned(), s("mana.mission.v1")),
+        ("id".to_owned(), s(&id)),
+        ("version".to_owned(), JsValue::Number(to)),
+        ("parent".to_owned(), d.get("targetParent")?.clone()),
+        ("spec".to_owned(), spec),
+    ];
+    match events
+        .map(JsValue::Array)
+        .or_else(|| base.get("events").cloned())
+    {
+        Some(e) => doc.push(("events".into(), e)),
+        None => {}
+    }
+    let parsed = parse_mission(&JsValue::Object(doc))?;
+    (Some(&s(&mission_hash(&parsed))) == d.get("target")).then_some(parsed)
+}
+
+/// Mission history in this project.
+fn history(home: &Path, session: &str) -> R<Vec<JsValue>> {
+    match crate::session_state::Ledger::new(home, session)
+        .read()
+        .ok()?
+        .get("missions")
+    {
+        None | Some(JsValue::Null) => Some(vec![]),
+        Some(JsValue::Array(a)) => Some(a.clone()),
+        _ => None,
+    }
+}
+
+fn revision(home: &Path, session: &str, version: Option<f64>) -> R<JsValue> {
+    let h = history(home, session)?;
+    match version {
+        None => h.last().cloned(),
+        Some(v) => h
+            .into_iter()
+            .find(|d| d.get("version") == Some(&JsValue::Number(v))),
+    }
+}
+
+fn put(home: &Path, session: &str, doc: JsValue, expected: Option<&str>) -> R<JsValue> {
+    let id = doc.get("id")?.clone();
+    let (version, hash, created) = crate::session_state::Ledger::new(home, session)
+        .put_mission(doc, expected, mission_hash)
+        .ok()??;
+    Some(JsValue::Object(vec![
+        ("id".into(), id),
+        ("version".into(), JsValue::Number(version)),
+        ("hash".into(), s(&hash)),
+        ("created".into(), JsValue::Bool(created)),
+    ]))
+}
+
+fn file_sha(path: &str) -> R<String> {
+    Some(format!("{:x}", Sha256::digest(std::fs::read(path).ok()?)))
+}
+
+/// `ManaBridge.report(id, requested, version)`.
+fn report(
+    home: &Path,
+    cwd: &Path,
+    id: &str,
+    requested: &[String],
+    version: Option<f64>,
+) -> R<JsValue> {
+    if requested.len() > 12 {
+        return None;
+    }
+    let session = crate::session::mission_session(cwd, id).ok()?;
+    let doc = revision(home, &session, version)?;
+    let store = crate::retrieval::Store::new(home, &session);
+    let mut evidence = Vec::new();
+    for reference in requested {
+        let result = store.resolve(reference).ok()?;
+        let paths = store.paths(&result);
+        let raw = std::fs::read(&paths.metadata).ok()?;
+        let meta = js_json::parse(&String::from_utf8_lossy(&raw)).ok()?;
+        let meta_cwd = match meta.get("cwd") {
+            Some(JsValue::String(c)) => c.clone(),
+            _ => return None,
+        };
+        if meta.get("sessionId") != Some(&s(&session))
+            || meta.get("id") != Some(&s(&result))
+            || crate::runtime::realpath(Path::new(&meta_cwd)).ok()?
+                != crate::runtime::realpath(cwd).ok()?
+        {
+            return None;
+        }
+        let origin = if meta.get("captureOrigin") == Some(&s("client")) {
+            "client-reported"
+        } else {
+            "mana-runner"
+        };
+        let mut e = vec![
+            ("result".to_owned(), s(&result)),
+            ("origin".to_owned(), s(origin)),
+        ];
+        for k in ["exitCode", "timedOut", "signal", "finishedAt"] {
+            if let Some(v) = meta.get(k) {
+                e.push((k.to_owned(), v.clone()));
+            }
+        }
+        e.push((
+            "metadataSha256".into(),
+            s(&format!("{:x}", Sha256::digest(&raw))),
+        ));
+        e.push(("stdoutSha256".into(), s(&file_sha(&paths.stdout)?)));
+        e.push(("stderrSha256".into(), s(&file_sha(&paths.stderr)?)));
+        e.push(("source".into(), s(&format!("mana result show {result}"))));
+        evidence.push(JsValue::Object(e));
+    }
+    Some(JsValue::Object(vec![
+        ("id".into(), s(id)),
+        ("version".into(), doc.get("version")?.clone()),
+        ("title".into(), doc.get("spec")?.get("title")?.clone()),
+        ("specSha256".into(), s(&mission_hash(&doc))),
+        ("evidence".into(), JsValue::Array(evidence)),
+        (
+            "acceptance".into(),
+            JsValue::Array(
+                spec_list(&doc, "acceptance")
+                    .into_iter()
+                    .map(|c| {
+                        JsValue::Object(vec![
+                            ("criterion".into(), c),
+                            ("status".into(), s("unassessed")),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+    ]))
+}
+
+/// `isDeepStrictEqual` on JSON values (object key order ignored).
+fn deep_equal(a: &JsValue, b: &JsValue) -> bool {
+    match (a, b) {
+        (JsValue::Object(x), JsValue::Object(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(k, v)| y.iter().any(|(k2, v2)| k == k2 && deep_equal(v, v2)))
+        }
+        (JsValue::Array(x), JsValue::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| deep_equal(p, q))
+        }
+        _ => a == b,
+    }
+}
+
+fn print(text: &str) -> i32 {
+    use std::io::Write;
+    let mut out = std::io::stdout().lock();
+    if out
+        .write_all(text.as_bytes())
+        .and_then(|()| out.flush())
+        .is_ok()
+    {
+        0
+    } else {
+        1
+    }
+}
+
+/// Charge `text` as a `bridge` recall in the mission session, then print it.
+fn emit(home: &Path, session: &str, text: &str) -> R<i32> {
+    crate::retrieval::Store::new(home, session)
+        .record(Some(""), "bridge", "cli", Some(text), None)
+        .ok()?;
+    Some(print(text))
+}
+
+/// `mana bridge import|export … json|diff|report|verify|record`.
+pub fn run_cli(args: &[String]) -> R<i32> {
+    let (sub, rest) = args.split_first()?;
+    if sub != "bridge" {
+        return None;
+    }
+    let operation = rest.first().map(String::as_str)?;
+    let id = rest.get(1).filter(|i| !i.is_empty())?;
+    let arg = rest.get(2).filter(|a| !a.is_empty());
+    let version = rest.get(3);
+    let home = std::path::PathBuf::from(crate::execute::mana_home()?);
+    let cwd = std::env::current_dir().ok()?;
+    match operation {
+        "import" => {
+            let input = decode_transfer(&crate::codec::read_local_text(id, 256 * 1024)?)?;
+            let out = if input.get("schema") == Some(&s("mana.mission.delta.v1")) {
+                let mission = match input.get("id") {
+                    Some(JsValue::String(m)) if crate::session::is_uuid(m) => m.clone(),
+                    _ => return None,
+                };
+                let session = crate::session::mission_session(&cwd, &mission).ok()?;
+                let from = input.get("from").cloned();
+                let base = history(&home, &session)?
+                    .into_iter()
+                    .find(|d| d.get("version") == from.as_ref())?;
+                let doc = apply_delta(&base, &input)?;
+                let expected = match input.get("base") {
+                    Some(JsValue::String(b)) => b.clone(),
+                    _ => return None,
+                };
+                put(&home, &session, doc, Some(&expected))?
+            } else {
+                let doc = parse_mission(&input)?;
+                let mission = match doc.get("id") {
+                    Some(JsValue::String(m)) => m.clone(),
+                    _ => return None,
+                };
+                let session = crate::session::mission_session(&cwd, &mission).ok()?;
+                put(&home, &session, doc, None)?
+            };
+            Some(print(&format!("{}\n", js_json::stringify(&out, ""))))
+        }
+        "export" if arg.map(String::as_str) == Some("json") => {
+            let session = crate::session::mission_session(&cwd, id).ok()?;
+            let v = match version {
+                Some(v) => Some(crate::delivery::js_number(v)),
+                None => None,
+            };
+            let doc = revision(&home, &session, v)?;
+            emit(
+                &home,
+                &session,
+                &format!("{}\n", js_json::stringify(&doc, "  ")),
+            )
+        }
+        "diff" if arg.is_some() => {
+            let session = crate::session::mission_session(&cwd, id).ok()?;
+            let base = revision(&home, &session, Some(crate::delivery::js_number(arg?)))?;
+            let target = revision(
+                &home,
+                &session,
+                version.map(|v| crate::delivery::js_number(v)),
+            )?;
+            let payload = format!(
+                "{}\n",
+                js_json::stringify(&mission_delta(&base, &target)?, "")
+            );
+            let full = format!("{}\n", js_json::stringify(&target, "  "));
+            if full.contains('\u{feff}') || payload.contains('\u{feff}') {
+                return None;
+            }
+            let (f, d) = (crate::tokens(&full) as f64, crate::tokens(&payload) as f64);
+            let code = emit(&home, &session, &payload)?;
+            let metrics = JsValue::Object(vec![
+                ("encoding".into(), s("o200k_base")),
+                ("fullTokens".into(), JsValue::Number(f)),
+                ("deltaTokens".into(), JsValue::Number(d)),
+                ("savedTokens".into(), JsValue::Number(f - d)),
+            ]);
+            eprintln!("{}", js_json::stringify(&metrics, ""));
+            Some(code)
+        }
+        "report" => {
+            let session = crate::session::mission_session(&cwd, id).ok()?;
+            let r = report(&home, &cwd, id, &rest[2..], None)?;
+            emit(
+                &home,
+                &session,
+                &format!("{}\n", js_json::stringify(&r, "")),
+            )
+        }
+        "verify" if arg.is_some() => {
+            let input = js_json::parse(&crate::codec::read_local_text(arg?, 256 * 1024)?).ok()?;
+            if !matches!(input, JsValue::Object(_)) || input.get("id") != Some(&s(id)) {
+                return None;
+            }
+            let v = int(input.get("version"), f64::NEG_INFINITY)
+                .filter(|v| v.abs() <= 9007199254740991.0)?;
+            let refs: Vec<String> = match input.get("evidence") {
+                Some(JsValue::Array(e)) if e.len() <= 12 => e
+                    .iter()
+                    .map(|x| match x.get("result") {
+                        Some(JsValue::String(r))
+                            if r.len() == 8
+                                && (r.bytes().all(|b| matches!(b, b'A'..=b'Z' | b'2'..=b'9'))
+                                    || r.bytes()
+                                        .all(|b| matches!(b, b'A'..=b'F' | b'0'..=b'9'))) =>
+                        {
+                            Some(r.clone())
+                        }
+                        _ => None,
+                    })
+                    .collect::<R<_>>()?,
+                _ => return None,
+            };
+            let expected = report(&home, &cwd, id, &refs, Some(v))?;
+            if !deep_equal(&expected, &input) {
+                return None;
+            }
+            let out = JsValue::Object(vec![
+                ("id".into(), s(id)),
+                ("version".into(), JsValue::Number(v)),
+                (
+                    "verifiedEvidence".into(),
+                    JsValue::Number(refs.len() as f64),
+                ),
+                ("specSha256".into(), expected.get("specSha256")?.clone()),
+            ]);
+            Some(print(&format!("{}\n", js_json::stringify(&out, ""))))
+        }
+        "record" if arg.is_some() && version.is_some() && rest.len() == 4 => {
+            let base = arg?;
+            let request = js_json::parse(&crate::codec::read_local_text(version?, 8192)?).ok()?;
+            if !object_keys_within(&request, &["kind", "text", "result"]) {
+                return None;
+            }
+            let kind = match request.get("kind") {
+                Some(JsValue::String(k)) if KINDS.contains(&k.as_str()) => k.clone(),
+                _ => return None,
+            };
+            let text = trimmed(request.get("text"), 512)?;
+            let result = match request.get("result") {
+                None => None,
+                Some(JsValue::String(r)) if proof_id(r) => Some(r.clone()),
+                _ => return None,
+            };
+            let session = crate::session::mission_session(&cwd, id).ok()?;
+            let doc = revision(&home, &session, None)?;
+            if &mission_hash(&doc) != base {
+                return None;
+            }
+            let mut event = vec![("kind".to_owned(), s(&kind)), ("text".to_owned(), s(&text))];
+            if let Some(r) = result {
+                let rep = report(&home, &cwd, id, &[r], None)?;
+                let first = match rep.get("evidence") {
+                    Some(JsValue::Array(e)) => e.first()?.clone(),
+                    _ => return None,
+                };
+                let sha = format!(
+                    "{:x}",
+                    Sha256::digest(js_json::stringify(&first, "").as_bytes())
+                );
+                event.push((
+                    "proof".into(),
+                    JsValue::Object(vec![
+                        ("result".into(), first.get("result")?.clone()),
+                        ("sha256".into(), s(&sha)),
+                    ]),
+                ));
+            }
+            let mut events = match doc.get("events") {
+                Some(JsValue::Array(e)) => e.clone(),
+                _ => vec![],
+            };
+            events.push(JsValue::Object(event));
+            let mut next = doc.clone();
+            let version = match doc.get("version") {
+                Some(JsValue::Number(n)) => *n,
+                _ => return None,
+            };
+            next.set("version", JsValue::Number(version + 1.0));
+            next.set("parent", s(base));
+            next.set("events", JsValue::Array(events));
+            let updated = parse_mission(&next)?;
+            let out = put(&home, &session, updated, Some(base))?;
+            Some(print(&format!("{}\n", js_json::stringify(&out, ""))))
+        }
+        _ => None,
+    }
+}

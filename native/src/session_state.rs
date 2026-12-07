@@ -290,6 +290,66 @@ impl Ledger {
         })
     }
 
+    /// `putMission(session, doc, expected)` with the hashes computed by the caller
+    /// (`crate::bridge::mission_hash`). `Ok(None)` is a conflict TypeScript reports by throwing.
+    pub fn put_mission(
+        &self,
+        doc: JsValue,
+        expected: Option<&str>,
+        hash_of: impl Fn(&JsValue) -> String,
+    ) -> io::Result<Option<(f64, String, bool)>> {
+        self.locked(|l| {
+            let mut next = l.read()?;
+            let history = match next.get("missions") {
+                None | Some(JsValue::Null) => vec![],
+                Some(JsValue::Array(a)) => a.clone(),
+                Some(_) => return Err(bad("non-array missions")),
+            };
+            let hash = hash_of(&doc);
+            let version = match doc.get("version") {
+                Some(JsValue::Number(v)) => *v,
+                _ => return Err(bad("version")),
+            };
+            let parent = match doc.get("parent") {
+                Some(JsValue::String(p)) => Some(p.clone()),
+                _ => None,
+            };
+            if let Some(last) = history.last() {
+                let last_hash = hash_of(last);
+                let last_version = match last.get("version") {
+                    Some(JsValue::Number(v)) => *v,
+                    _ => return Err(bad("version")),
+                };
+                if last_hash == hash {
+                    return Ok(Some((last_version, hash, false)));
+                }
+                let wanted = expected.map(str::to_owned).or(parent.clone());
+                if last.get("id") != doc.get("id")
+                    || Some(last_hash) != wanted
+                    || version <= last_version
+                    || (expected.is_none() && version != last_version + 1.0)
+                {
+                    return Ok(None);
+                }
+            } else if expected.is_some()
+                || (version == 1.0 && parent.is_some())
+                || (version > 1.0 && parent.is_none())
+            {
+                return Ok(None);
+            }
+            if history.len() >= 256 {
+                return Ok(None);
+            }
+            let revision = next.revision();
+            let mut missions = history;
+            missions.push(doc);
+            next.set("missions", Some(JsValue::Array(missions)));
+            next.set("revision", Some(JsValue::Number(revision + 1.0)));
+            l.write(&next)?;
+            Ok(Some((version, hash, true)))
+        })
+    }
+
     /// `forgetPresentations`.
     pub fn forget_presentations(&self) -> io::Result<()> {
         self.locked(|l| {
