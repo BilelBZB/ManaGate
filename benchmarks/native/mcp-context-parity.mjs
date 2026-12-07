@@ -31,7 +31,11 @@ assert.equal(init.status,0,init.stderr);
 // Seed the same explicit session with one observation for lookup. No provider call.
 const capture=spawnSync(process.execPath,[cli,"run","--",process.execPath,"-e","console.log('inventory transaction verified')"],{cwd:root,env:{...clean,MANA_HOME:seed},encoding:"utf8",timeout:60000});
 assert.equal(capture.status,0,capture.stderr);
-const sessionDir=path.join(seed,"sessions","mcp-context");
+const sessionIds=fs.readdirSync(path.join(seed,"sessions"));
+assert.equal(sessionIds.length,1,"The oracle must persist one seeded session");
+const [sessionId]=sessionIds;
+assert.match(sessionId,/^mcp-context(?:_[0-9a-f]{32})?$/);
+const sessionDir=path.join(seed,"sessions",sessionId);
 const resultId=fs.readdirSync(path.join(sessionDir,"results"))[0];
 assert.ok(resultId);
 const lookup=(kind,query,resultId)=>({method:"tools/call",params:{name:"mana_lookup",arguments:{kind,query,...(resultId?{resultId}:{})}}});
@@ -68,15 +72,16 @@ async function run(profile,engine,home){
     child.stdin.end();assert.equal(await closed,0,stderr);
   }catch(e){child.kill();throw e;}
   if(engine==="rust")assert.ok(stderr.includes('"path":"mcp-native"'),"MCP unexpectedly delegated");
-  const receipts=path.join(home,"sessions","mcp-context","retrievals.jsonl");
+  const receipts=path.join(home,"sessions",sessionId,"retrievals.jsonl");
   const ledger=fs.existsSync(receipts)?fs.readFileSync(receipts,"utf8").replace(/"at":"[^"]+"/g,'"at":"<clock>"'):"";
   return {responses,ledger};
 }
 let cases=0;
-for(const profile of ["context","full"]){
+const profiles=["developer","context","full","auto"];
+for(const profile of profiles){
   const ts=await run(profile,"ts",path.join(work,profile+"-ts"));
   const rust=await run(profile,"rust",path.join(work,profile+"-rust"));
   for(let i=0;i<ts.responses.length;i++){assert.deepEqual(rust.responses[i],ts.responses[i],profile+" request "+i);cases++;}
   assert.equal(rust.ledger,ts.ledger,profile+" retrieval metering");
 }
-console.log(JSON.stringify({format:"mana.mcp-context-parity.v1",platform:process.platform,profiles:2,cases,mismatches:0,work}));
+console.log(JSON.stringify({format:"mana.mcp-context-parity.v1",platform:process.platform,profiles:profiles.length,cases,mismatches:0,work}));
