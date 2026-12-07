@@ -39,12 +39,21 @@ for (const name of ["NODE_OPTIONS", "MANA_PROFILE_FILE", "MANA_NATIVE_TRACE", "M
   delete env[name];
 }
 const cli = path.join(repo, "dist", "cli", "index.js");
+const windows = process.platform === "win32";
+const locate = windows ? path.join(process.env.SystemRoot, "System32", "where.exe") : "which";
+const git = execFileSync(locate, [windows ? "git.exe" : "git"], {encoding:"utf8"}).split(/\r?\n/)
+  .map(line=>line.trim()).filter(path.isAbsolute)
+  .find(file => !fs.existsSync(path.join(path.dirname(file), windows ? "node.exe" : "node")));
+assert.ok(git, "The native fixture requires a Git directory without Node");
+assert.ok(!fs.existsSync(path.join(path.dirname(launcher), windows ? "node.exe" : "node")));
+const runtimeEnv = Object.fromEntries(Object.entries(env).filter(([key])=>key.toLowerCase()!=="path"));
+runtimeEnv.PATH = path.dirname(git);
 function index(home, useNative) {
   const cmd = useNative ? launcher : process.execPath;
   const args = [...(useNative ? [] : [cli]), "graph", "index"];
   return spawnSync(cmd, args, {
     cwd: project,
-    env: { ...env, MANA_HOME: home, MANA_EXPERIMENTAL_GRAPH_AST: useNative ? "1" : "0" },
+    env: { ...(useNative ? runtimeEnv : env), MANA_HOME: home, MANA_EXPERIMENTAL_GRAPH_AST: useNative ? "1" : "0" },
     encoding: "utf8",
     timeout: 60000,
   });
@@ -79,6 +88,14 @@ assert.equal(changed.status, 0, changed.stderr);
 assert.deepEqual(JSON.parse(changed.stdout), { parsed: 2, reused: 1, skipped: 0, removed: 1 });
 assert.deepEqual(Object.keys(JSON.parse(read(native)).entries).sort(), ["Warehouse.java", "client.ts", "schema.sql"]);
 
+write("module.js", "export function total() { return Math.abs(-1); }");
+const javascript = index(native, true);
+assert.equal(javascript.status, 0, javascript.stderr);
+assert.deepEqual(JSON.parse(javascript.stdout), { parsed: 1, reused: 3, skipped: 0, removed: 0 });
+const jsGraph = JSON.parse(read(native)).entries["module.js"].graph;
+assert.deepEqual(jsGraph.nodes.map(n => n.label), ["module.js", "total", "abs"]);
+assert.equal(jsGraph.edges[1].source, jsGraph.nodes[1].id);
+
 const files = Object.keys(expected).sort();
 let mismatches = 0;
 for (const file of files) {
@@ -89,5 +106,5 @@ for (const file of files) {
     ++mismatches;
   }
 }
-console.log(JSON.stringify({format:"mana.graph-ast-parity.v1",platform:process.platform,files:files.length,mismatches}));
+console.log(JSON.stringify({format:"mana.graph-ast-parity.v1",platform:process.platform,files:files.length,nativeOnlyJavaScript:1,nodeOnPath:false,mismatches}));
 process.exitCode = Number(mismatches !== 0);
