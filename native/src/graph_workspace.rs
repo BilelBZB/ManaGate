@@ -72,6 +72,7 @@ fn admitted(file: &str) -> bool {
         .any(|e| name.ends_with(e))
         && !["package.json", "tsconfig.json", "angular.json"].contains(&name)
         && !(experimental_ast()
+            && std::env::var("MANA_EXPERIMENTAL_GRAPH_JS").as_deref() == Ok("1")
             && [".js", ".jsx", ".mjs", ".cjs"]
                 .iter()
                 .any(|e| name.ends_with(e)))

@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use std::io;
 use tree_sitter::{Node, Parser};
 
-pub(crate) const VERSION: &str = "rust-ast-1";
+pub(crate) const VERSION: &str = "rust-ast-2";
 
 fn children(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
     (0..node.named_child_count()).filter_map(move |index| node.named_child(index as u32))
@@ -31,12 +31,24 @@ impl Graph<'_> {
     }
 
     fn add(&mut self, label: &str, at: Node<'_>, relation: &str, parent: &str) -> String {
-        let line = at.start_position().row + 1;
-        let id = format!(
-            "file:{}#{relation}:{}",
-            self.file,
-            self.offset(at.start_byte())
-        );
+        self.add_at(
+            label,
+            at.start_byte(),
+            at.start_position().row + 1,
+            relation,
+            parent,
+        )
+    }
+
+    fn add_at(
+        &mut self,
+        label: &str,
+        at: usize,
+        line: usize,
+        relation: &str,
+        parent: &str,
+    ) -> String {
+        let id = format!("file:{}#{relation}:{}", self.file, self.offset(at));
         self.nodes.push(json!({"id":id,"label":label,"file_type":"code","source_file":self.file,"source_location":line}));
         self.edges.push(json!({"source":parent,"target":id,"relation":relation,"confidence":"EXTRACTED","source_file":self.file,"source_location":line}));
         id
@@ -116,7 +128,14 @@ impl Graph<'_> {
                     format!("{namespace}.{label}")
                 };
                 info["qualified"] = json!(&name);
-                if callable.is_some() {
+                let enclosed_by_method =
+                    callable.is_some_and(|id| owner.is_none_or(|(owner, _)| id != owner));
+                let local_owner = owner.is_some_and(|(owner, _)| {
+                    self.nodes
+                        .iter()
+                        .any(|entry| entry["id"] == owner && entry["java"]["local"] == true)
+                });
+                if enclosed_by_method || local_owner {
                     info["local"] = json!(true);
                 }
                 info["headerEndLine"] = json!(
@@ -147,6 +166,7 @@ impl Graph<'_> {
                 self.java_info(node, None);
             }
         } else if matches!(node.kind(), "type_identifier" | "scoped_type_identifier")
+            && text(node, self.source) != "var"
             && node
                 .parent()
                 .is_some_and(|p| p.kind() != "scoped_type_identifier")
@@ -194,9 +214,14 @@ impl Graph<'_> {
             } else {
                 node
             };
-            let field = attributes.kind() == "field_declaration";
+            let record_component = node.kind() == "formal_parameter"
+                && node
+                    .parent()
+                    .and_then(|params| params.parent())
+                    .is_some_and(|container| container.kind() == "record_declaration");
+            let field = attributes.kind() == "field_declaration" || record_component;
             let mut info = json!({"kind":if field {"field"} else {"binding"},
-                "declared":attributes.child_by_field_name("type").map(|n| type_name(n,self.source)).unwrap_or_default()});
+                "declared":attributes.child_by_field_name("type").map(|n| type_name(n,self.source)).filter(|name|name!="var").unwrap_or_default()});
             if let Some((id, _)) = owner {
                 info["owner"] = json!(id);
             }
@@ -236,6 +261,38 @@ impl Graph<'_> {
             }
             self.add(text(name, self.source), name, "declares", parent);
             self.java_info(node, Some(info));
+        } else if matches!(
+            node.kind(),
+            "resource" | "catch_formal_parameter" | "enhanced_for_statement"
+        ) {
+            if let Some(name) = node.child_by_field_name("name") {
+                self.add(text(name, self.source), name, "declares", parent);
+                let range = if node.kind() == "enhanced_for_statement" {
+                    name
+                } else {
+                    node
+                };
+                self.java_info(range, None);
+            }
+        } else if node.kind() == "lambda_expression" {
+            if let Some(parameters) = node.child_by_field_name("parameters") {
+                if parameters.kind() == "identifier" {
+                    self.add(
+                        text(parameters, self.source),
+                        parameters,
+                        "declares",
+                        parent,
+                    );
+                    self.java_info(node, None);
+                } else if parameters.kind() == "inferred_parameters" {
+                    for parameter in
+                        children(parameters).filter(|child| child.kind() == "identifier")
+                    {
+                        self.add(text(parameter, self.source), parameter, "declares", parent);
+                        self.java_info(parameters, None);
+                    }
+                }
+            }
         } else if node.kind() == "method_invocation" {
             if let Some(name) = node.child_by_field_name("name") {
                 let receiver = node.child_by_field_name("object").map_or("this", |object| {
@@ -290,11 +347,7 @@ impl Graph<'_> {
             .as_deref()
             .map(|name| (scoped_parent, name))
             .or(owner);
-        let scoped_callable = if matches!(kind, Some("method" | "constructor")) {
-            declaration.as_deref()
-        } else {
-            callable
-        };
+        let scoped_callable = declaration.as_deref().or(callable);
         for child in children(node) {
             self.java(
                 child,
@@ -322,12 +375,163 @@ impl Graph<'_> {
         }
     }
 
+    fn estree(
+        &mut self,
+        node: &Value,
+        parent: &str,
+        lines: &[usize],
+        depth: usize,
+    ) -> io::Result<()> {
+        if depth > 512 {
+            return Err(io::Error::other("Graph syntax nesting exceeds its limit"));
+        }
+        let kind = node["type"].as_str().unwrap_or("");
+        let mut scope = None;
+        let declaration = match kind {
+            "ClassDeclaration"
+            | "FunctionDeclaration"
+            | "TSDeclareFunction"
+            | "TSInterfaceDeclaration"
+            | "TSTypeAliasDeclaration"
+            | "TSEnumDeclaration" => node.get("id"),
+            "MethodDefinition" | "TSAbstractMethodDefinition" if node["kind"] != "constructor" => {
+                node.get("key")
+            }
+            _ => None,
+        };
+        if let Some(target) = declaration.filter(|v| v.is_object()) {
+            let at = estree_span(target, self.source)?;
+            // TypeScript prints the cooked label only for a string-literal name.
+            let name = match target["value"]
+                .as_str()
+                .filter(|_| target["type"] == "Literal")
+            {
+                Some(name) => name,
+                None => &self.source[at.clone()],
+            };
+            scope = Some(self.add_at(
+                name,
+                at.start,
+                lines.partition_point(|begin| *begin <= at.start),
+                "declares",
+                parent,
+            ));
+        } else if kind == "ImportDeclaration" {
+            let target = &node["source"];
+            if let Some(module) = target["value"].as_str() {
+                if module == "@angular/common/http" {
+                    return Err(io::Error::new(
+                        io::ErrorKind::Unsupported,
+                        "Graph fallback cannot resolve Angular HttpClient receivers",
+                    ));
+                }
+                let at = estree_span(target, self.source)?.start;
+                self.add_at(
+                    module,
+                    at,
+                    lines.partition_point(|begin| *begin <= at),
+                    "imports",
+                    parent,
+                );
+            }
+        } else if kind == "CallExpression" {
+            let function = &node["callee"];
+            let name = match function["type"].as_str() {
+                Some("Identifier") => Some(function),
+                Some("MemberExpression") if function["computed"] == false => {
+                    function.get("property")
+                }
+                _ => None,
+            };
+            if let Some(name) = name {
+                let at = estree_span(name, self.source)?;
+                self.add_at(
+                    &self.source[at.clone()],
+                    at.start,
+                    lines.partition_point(|begin| *begin <= at.start),
+                    "call_site",
+                    parent,
+                );
+            }
+        }
+        let mut kids = Vec::new();
+        if let Some(values) = node.as_object() {
+            for (name, value) in values {
+                if matches!(name.as_str(), "comments" | "tokens" | "range" | "loc") {
+                    continue;
+                }
+                if value["type"].is_string() {
+                    kids.push(value);
+                } else if let Some(array) = value.as_array() {
+                    kids.extend(array.iter().filter(|item| item["type"].is_string()));
+                }
+            }
+        }
+        kids.sort_by_key(|child| child["start"].as_u64().unwrap_or(u64::MAX));
+        for child in kids {
+            self.estree(child, scope.as_deref().unwrap_or(parent), lines, depth + 1)?;
+        }
+        Ok(())
+    }
+
     fn script(&mut self, node: Node<'_>, parent: &str, depth: usize) -> io::Result<()> {
+        self.script_with_decorators(node, parent, depth, &[])
+    }
+
+    fn script_with_decorators(
+        &mut self,
+        node: Node<'_>,
+        parent: &str,
+        depth: usize,
+        decorators: &[Node<'_>],
+    ) -> io::Result<()> {
         if depth > 512 {
             return Err(io::Error::other("Graph syntax nesting exceeds its limit"));
         }
         let mut scope = None;
         let kind = node.kind();
+        if kind == "class_body" {
+            let mut pending = Vec::new();
+            for member in children(node) {
+                if member.kind() == "decorator" {
+                    pending.push(member);
+                } else if member.kind() == "method_definition" {
+                    self.script_with_decorators(member, parent, depth + 1, &pending)?;
+                    pending.clear();
+                } else {
+                    for decorator in pending.drain(..) {
+                        self.script(decorator, parent, depth + 1)?;
+                    }
+                    self.script(member, parent, depth + 1)?;
+                }
+            }
+            for decorator in pending {
+                self.script(decorator, parent, depth + 1)?;
+            }
+            return Ok(());
+        }
+        if kind == "export_statement" {
+            if let Some(declaration) = node.child_by_field_name("declaration").filter(|child| {
+                matches!(
+                    child.kind(),
+                    "class_declaration" | "abstract_class_declaration"
+                )
+            }) {
+                let decorators: Vec<_> = children(node)
+                    .filter(|child| child.kind() == "decorator")
+                    .collect();
+                if !decorators.is_empty() {
+                    // Tree-sitter attaches decorators before the export token to the wrapper.
+                    // The TypeScript oracle treats them as children of the declared class.
+                    return self.script_with_decorators(
+                        declaration,
+                        parent,
+                        depth + 1,
+                        &decorators,
+                    );
+                }
+            }
+        }
         if matches!(
             kind,
             "class_declaration"
@@ -390,7 +594,7 @@ impl Graph<'_> {
                 }
             }
         }
-        for child in children(node) {
+        for child in decorators.iter().copied().chain(children(node)) {
             self.script(child, scope.as_deref().unwrap_or(parent), depth + 1)?;
         }
         Ok(())
@@ -618,6 +822,60 @@ fn type_name(node: Node<'_>, source: &str) -> String {
         .collect()
 }
 
+fn estree_span(node: &Value, source: &str) -> io::Result<std::ops::Range<usize>> {
+    let offsets = node["start"].as_u64().zip(node["end"].as_u64());
+    offsets
+        .map(|(start, end)| start as usize..end as usize)
+        .filter(|range| source.get(range.clone()).is_some())
+        .ok_or_else(|| io::Error::other("Graph parser returned invalid source coordinates"))
+}
+
+fn line_starts(source: &str) -> Vec<usize> {
+    let mut starts = vec![0];
+    let mut chars = source.char_indices().peekable();
+    while let Some((byte, ch)) = chars.next() {
+        if ch == '\r' && chars.peek().is_some_and(|(_, next)| *next == '\n') {
+            continue;
+        }
+        if matches!(ch, '\r' | '\n' | '\u{2028}' | '\u{2029}') {
+            starts.push(byte + ch.len_utf8());
+        }
+    }
+    starts
+}
+
+fn typescript_fallback(graph: &mut Graph<'_>, root: &str) -> io::Result<()> {
+    if graph.source.len() > 512 * 1024 {
+        return Err(io::Error::other("Graph fallback exceeds its source budget"));
+    }
+    let allocator = oxc_allocator::Allocator::default();
+    let kind = oxc_span::SourceType::from_path(graph.file).map_err(io::Error::other)?;
+    let parsed = oxc_parser::Parser::new(&allocator, graph.source, kind).parse();
+    if parsed.fatal_error || !parsed.diagnostics.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Strict TypeScript parser did not accept the source",
+        ));
+    }
+    let ast = serde_json::from_str(&parsed.program.to_estree_json(true, false))
+        .map_err(io::Error::other)?;
+    graph.estree(&ast, root, &line_starts(graph.source), 0)
+}
+
+fn first_syntax_issue(root: Node<'_>) -> Node<'_> {
+    let mut node = root;
+    while !node.is_error() && !node.is_missing() {
+        let Some(child) = (0..node.child_count())
+            .filter_map(|index| node.child(index as u32))
+            .find(|child| child.has_error())
+        else {
+            break;
+        };
+        node = child;
+    }
+    node
+}
+
 fn string_literal(raw: &str) -> io::Result<String> {
     if raw.starts_with('"') {
         if let Ok(value) = serde_json::from_str(raw) {
@@ -661,12 +919,6 @@ pub(crate) fn extract(file: &str, source: &str) -> io::Result<Value> {
     let tree = parser
         .parse(input, None)
         .ok_or_else(|| io::Error::other("Graph parser returned no tree"))?;
-    if tree.root_node().has_error() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("Native graph parser could not read {file}"),
-        ));
-    }
     let root = format!("file:{file}");
     let mut offset = 0;
     let mut utf16: Vec<_> = source
@@ -687,6 +939,25 @@ pub(crate) fn extract(file: &str, source: &str) -> io::Result<Value> {
         nodes: vec![json!({"id":root,"label":file,"file_type":"code","source_file":file})],
         edges: Vec::new(),
     };
+    if tree.root_node().has_error()
+        && matches!(extension.as_deref(), Some("ts" | "tsx"))
+        && typescript_fallback(&mut graph, &root).is_ok()
+    {
+        return Ok(json!({"nodes":graph.nodes,"edges":graph.edges}));
+    }
+    if tree.root_node().has_error() {
+        let issue = first_syntax_issue(tree.root_node());
+        let at = issue.start_position();
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "Native graph parser could not read {file}:{}:{} ({})",
+                at.row + 1,
+                at.column + 1,
+                issue.kind()
+            ),
+        ));
+    }
     if extension.as_deref() == Some("java") {
         let root_node = tree.root_node();
         let package = children(root_node)
@@ -737,5 +1008,13 @@ mod tests {
         assert_eq!(edges[3]["source"], nodes[3]["id"]);
         assert_eq!(nodes[1]["label"], "./x");
         assert_eq!(nodes[4]["source_location"], 2);
+    }
+    #[test]
+    fn typescript_import_type_preserves_declared_symbols_without_inventing_calls() {
+        let source = "export interface S { readonly value?: { rows: import('./items').Item[]; done: boolean }; }";
+        let result = extract("a.ts", source).unwrap();
+        assert_eq!(result["nodes"].as_array().unwrap().len(), 2);
+        assert_eq!(result["edges"][0]["relation"], "declares");
+        assert_eq!(result["nodes"][1]["label"], "S");
     }
 }

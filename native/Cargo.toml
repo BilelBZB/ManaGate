@@ -43,6 +43,11 @@ tree-sitter = "=0.26.9"
 tree-sitter-typescript = "=0.23.2"
 tree-sitter-javascript = "=0.25.0"
 tree-sitter-java = "=0.23.5"
+# Strict TypeScript parser for grammar gaps in the experimental graph extractor.
+oxc_allocator = "=0.159.0"
+oxc_parser = { version = "=0.159.0", default-features = false }
+oxc_ast = { version = "=0.159.0", features = ["serialize"] }
+oxc_span = "=0.159.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 tiktoken-rs = { version = "=0.9.1", optional = true }

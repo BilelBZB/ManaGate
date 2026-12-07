@@ -53,7 +53,7 @@ function index(home, useNative) {
   const args = [...(useNative ? [] : [cli]), "graph", "index"];
   return spawnSync(cmd, args, {
     cwd: project,
-    env: { ...(useNative ? runtimeEnv : env), MANA_HOME: home, MANA_EXPERIMENTAL_GRAPH_AST: useNative ? "1" : "0" },
+    env: { ...(useNative ? runtimeEnv : env), MANA_HOME: home, MANA_EXPERIMENTAL_GRAPH_AST: useNative ? "1" : "0", MANA_EXPERIMENTAL_GRAPH_JS: useNative ? "1" : "0" },
     encoding: "utf8",
     timeout: 60000,
   });
@@ -71,7 +71,7 @@ assert.equal(cold.status, 0, cold.stderr);
 assert.deepEqual(JSON.parse(cold.stdout), { parsed: 3, reused: 0, skipped: 0, removed: 0 });
 const initial = read(native);
 const parsed = JSON.parse(initial);
-assert.equal(parsed.extractor, "rust-ast-1", "Index must be produced by the native AST route");
+assert.equal(parsed.extractor, "rust-ast-2", "Index must be produced by the native AST route");
 const expected = JSON.parse(read(oracle)).entries;
 assert.deepEqual(Object.keys(parsed.entries).sort(), ["Stock.java", "client.ts", "schema.sql"]);
 const incremental = index(native, true);
