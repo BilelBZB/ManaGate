@@ -7,6 +7,7 @@ pub mod filters;
 mod git_diff;
 #[cfg(feature = "prebuilt")]
 pub mod indexed;
+pub mod js_json;
 mod lifecycle;
 pub mod liquibase;
 pub mod maven;
