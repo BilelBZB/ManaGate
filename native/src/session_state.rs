@@ -297,6 +297,38 @@ impl Ledger {
         })
     }
 
+    /// `markRecalled(sessionId, id, sha, consumer)`: the first live full presentation of `id` to
+    /// `consumer` in the current generation, whose text hash is `sha`, records that it was recalled.
+    pub fn mark_recalled(&self, id: &str, sha: &str, consumer: &str, now: f64) -> io::Result<()> {
+        self.locked(|l| {
+            let mut state = l.read()?;
+            let generation = state.number("generation", 0.0)?;
+            let Some(JsValue::Array(items)) = state.get("observations").cloned() else {
+                return Ok(());
+            };
+            let s = |v: &str| Some(JsValue::String(v.into()));
+            let index = items.iter().position(|a| {
+                a.get("id").cloned() == s(id)
+                    && a.get("mode").cloned() == s("full")
+                    && a.get("presented") != Some(&JsValue::Bool(false))
+                    && a.get("consumer").cloned() == s(consumer)
+                    && a.get("generation") == Some(&JsValue::Number(generation))
+                    && a.get("textSha").cloned() == s(sha)
+                    && matches!(a.get("at"), Some(JsValue::Number(at)) if at + SPAN_REFERENCE_TTL_MS > now)
+            });
+            let Some(index) = index else { return Ok(()) };
+            if items[index].get("recalledSha").cloned() == s(sha) {
+                return Ok(());
+            }
+            let revision = state.number("recallRevision", 0.0)?;
+            state.set("recallRevision", Some(JsValue::Number(revision + 1.0)));
+            let mut items = items;
+            items[index].set("recalledSha", JsValue::String(sha.into()));
+            state.set("observations", Some(JsValue::Array(items)));
+            l.write(&state)
+        })
+    }
+
     /// `markNotPresented`, with `now` in milliseconds since the epoch (`Date.now()`).
     pub fn mark_not_presented(&self, id: &str, now: f64) -> io::Result<()> {
         self.locked(|l| {

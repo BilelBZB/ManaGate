@@ -30,6 +30,7 @@ pub mod registry;
 pub mod renderer;
 mod reservation;
 pub mod retention;
+pub mod retrieval;
 pub mod runtime;
 pub mod security;
 pub mod session;

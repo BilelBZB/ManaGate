@@ -1,0 +1,152 @@
+/**
+ * Contract: native evidence retrieval (native/src/retrieval.rs) against the TypeScript CLI for
+ * `mana recall …`, `mana result show|page|grep|around|report|diagnostics …` and `mana debug raw …`.
+ *
+ * A store is built once with `mana run` (generated outputs: diagnostics, long, CRLF, invalid UTF-8,
+ * multibyte characters on page boundaries, stderr, a > 512 KiB stream, Maven reports through a fake
+ * `mvn` on Unix), with a fixed `MANA_CONTEXT_ID` so presentations, spans and recall attribution
+ * involve one consumer. The store is copied for each engine; the same generated sequence of
+ * retrievals (exact IDs, prefixes, `last`, unknown IDs, offsets inside characters, budgets out of
+ * range, line windows and ranges, previews by age, canonical ranges, report numbers, diagnostics
+ * pages) runs on both copies, in order.
+ *
+ * Compared after every command: exit status, stdout, stderr (the native side may hand an error
+ * back to TypeScript, which then prints the identical message and stack). Compared at the end: every
+ * file of both stores except clocks (`at`, `lastUsedAt`, `updatedAt`, ...) and directory times —
+ * `retrievals.jsonl`, `state.json`, engine-cost ledgers.
+ * Reported: how many commands the native launcher answered itself (`MANA_NATIVE_TRACE`).
+ *
+ * Usage: node benchmarks/native/retrieval-parity.mjs <mana-launcher> [--commands=N] [--json]
+ */
+import assert from "node:assert/strict";
+import {spawnSync} from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+
+const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..","..");
+const given=path.resolve(process.argv[2]??"");
+assert.ok(fs.existsSync(given),"usage: retrieval-parity.mjs <mana-launcher>");
+const cli=path.join(repo,"dist","cli","index.js");
+const total=Number(/^--commands=(\d+)$/.exec(process.argv.find(a=>a.startsWith("--commands="))??"")?.[1]??400);
+const windows=process.platform==="win32";
+const work=fs.mkdtempSync(path.join(process.env.MANA_VALIDATION_DIR??os.tmpdir(),"retrieval-parity-"));
+// The launcher hands errors back to `dist/cli/index.js` next to itself: stage a package when the
+// given binary comes straight from Cargo's target directory.
+let bin=given;
+if(!fs.existsSync(path.join(path.dirname(given),"dist","cli","index.js"))){
+  const pkg=path.join(work,"package");fs.mkdirSync(pkg);
+  bin=path.join(pkg,path.basename(given));fs.copyFileSync(given,bin);fs.chmodSync(bin,0o755);
+  fs.symlinkSync(path.join(repo,"dist"),path.join(pkg,"dist"),"junction");
+  fs.symlinkSync(path.join(repo,"node_modules"),path.join(pkg,"node_modules"),"junction");
+  fs.copyFileSync(path.join(repo,"package.json"),path.join(pkg,"package.json"));
+}
+const rng=seed=>()=>((seed=(seed*1103515245+12345)>>>0)/2**32);
+const r=rng(7);
+const pick=a=>a[Math.floor(r()*a.length)];
+
+// Store building -------------------------------------------------------------------------------
+const cwd=path.join(work,"ws");fs.mkdirSync(cwd);
+const tools=path.join(work,"tools");fs.mkdirSync(tools);
+const data=path.join(work,"data");fs.mkdirSync(data);
+if(!windows){fs.writeFileSync(path.join(tools,"mvn"),"#!/bin/sh\n[ -n \"$MANA_FAKE_REPORTS\" ] && cp -R \"$MANA_FAKE_REPORTS/.\" .\ncat \"$MANA_FAKE_OUT\"\nexit \"$MANA_FAKE_EXIT\"\n");fs.chmodSync(path.join(tools,"mvn"),0o755);}
+const home=path.join(work,"home-base");
+const env={...process.env,MANA_HOME:home,MANA_CONTEXT_ID:"retrieval-parity",PATH:tools+path.delimiter+process.env.PATH};
+for(const k of ["MANA_SESSION_ID","MANA_STORAGE","MANA_CONTEXT_MODE","MANA_PROFILE_FILE","MANA_RENDERER"])delete env[k];
+const pieces=["ok","error TS2304: Cannot find name 'x'.","WARNING something","  at com.acme.Foo(Foo.java:12)","Caused by: boom","FAILED tests","é😀 café","\ttab","plain line","same","same","same","résumé €"];
+let n=0;
+function file(lines,{crlf=false,invalid=false,big=false}={}){
+  const p=path.join(data,"f"+(n++)+".txt");
+  let text=Array.from({length:lines},(_,i)=>pick(pieces)+(r()<0.3?" "+i:"")).join(crlf?"\r\n":"\n")+"\n";
+  if(big)text=text.repeat(Math.ceil(600*1024/Math.max(1,text.length)));
+  fs.writeFileSync(p,invalid?Buffer.concat([Buffer.from(text),Buffer.from([0x82,0x0a,0xe2,0x82])]):text);return p;
+}
+const shell=windows?(o,e,c)=>["cmd","/d","/c",`type "${o}"`+(e?` & type "${e}" 1>&2`:"")+` & exit /b ${c}`]
+  :(o,e,c)=>["sh","-c",`cat "$1"; ${e?'cat "$2" >&2; ':""}exit ${c}`,"sh",o,e??""];
+const runs=[];
+for(let i=0;i<14;i++)runs.push(shell(file(1+Math.floor(r()*(i%4===0?400:40)),{crlf:i%5===1,invalid:i%6===2,big:i===9}),i%3===0?file(5):undefined,i%4===1?1:0));
+for(const argv of runs){const res=spawnSync(bin,["run","--",...argv],{cwd,env,windowsHide:true});assert.ok(res.status!==null,"run failed");}
+if(!windows){
+  const f=path.join(repo,"benchmarks","fixtures");
+  for(const name of ["maven-failure-01","maven-success-01","maven-multimodule-failure-01"]){
+    const ws=path.join(f,name,"workspace");if(!fs.existsSync(ws))continue;
+    spawnSync(bin,["run","--","mvn","test"],{cwd,env:{...env,MANA_FAKE_REPORTS:ws,MANA_FAKE_OUT:path.join(f,name,"raw.stdout"),MANA_FAKE_EXIT:fs.readFileSync(path.join(f,name,"exit_code"),"utf8").trim()},windowsHide:true});
+  }
+}
+const sessionsDir=path.join(home,"sessions");
+const session=fs.readdirSync(sessionsDir).find(d=>fs.existsSync(path.join(sessionsDir,d,"results")));
+const ids=fs.readdirSync(path.join(sessionsDir,session,"results")).sort();
+assert.ok(ids.length>=10,"store has too few results");
+
+// Commands --------------------------------------------------------------------------------------
+const reported=ids.filter(id=>fs.existsSync(path.join(sessionsDir,session,"results",id,"reports","index.json")));
+const ref=()=>{const id=pick(ids);const k=r();return k<0.6?id:k<0.7?id.slice(0,3).toLowerCase():k<0.8?"last":k<0.85?"ZZZZZZZZ":k<0.9?id.slice(0,1):id;};
+const word=()=>pick(["error","same","é","Caused","€","x","TS2304","nothing-here","line","\t"]);
+const num=(...v)=>String(pick(v));
+const commands=[];
+for(let i=0;i<total;i++){
+  const k=Math.floor(r()*17);
+  const c=[
+    ()=>["recall",ref()],
+    ()=>["recall",ref(),pick(["stdout","stderr"]),num(0,1,2,3,100,8191,99999999,-1,"abc"),num(4,8192,100,3,65536,65537,7)],
+    ()=>["recall",ref(),"--grep",word()],
+    ()=>["recall",ref(),"--lines",pick(["stdout","stderr"]),num(1,2,5,40,0,1000),num(1,3,20,200,201)],
+    ()=>["recall",ref(),"--ranges",pick(["stdout","stderr"]),pick(["1","1-3","2,4-6","1-2,2-3","5-4","1-300","3-3,10-12","x"])],
+    ()=>["recall",ref(),"--preview",pick(["stdout","stderr"]),num(0,9,10,25,-1)],
+    ()=>["result","show",ref()],
+    ()=>["result","show",ref(),pick(["1-1","1-3","2-5","0-1","3-2","1-9999"])],
+    ()=>["result","page",ref(),pick(["stdout","stderr"]),num(0,1,10,5000),num(4,64,8192)],
+    ()=>["result","grep",ref(),word()],
+    ()=>["result","around",ref(),word(),num(1,3,20,150)],
+    ()=>["result","report",reported.length&&r()<0.8?pick(reported):ref(),num(0,1,2,5),num(0,10,100000)],
+    ()=>["result","diagnostics",ref(),num(0,1,24,1000)],
+    ()=>["debug","raw",ref()],
+    ()=>["debug","raw",ref(),num(1,3,50)],
+    ()=>["result","show",ref(),"1-2","extra"],
+    ()=>["recall",ref(),"--lines","stdout","1"],
+  ][k]();
+  commands.push(c);
+}
+
+// Engines ---------------------------------------------------------------------------------------
+const homes={ts:path.join(work,"home-ts"),native:path.join(work,"home-native")};
+for(const h of Object.values(homes))fs.cpSync(home,h,{recursive:true});
+const mismatches=[];let native=0;const byCommand={};
+for(const [i,c] of commands.entries()){
+  const run=(engine)=>{
+    const e={...env,MANA_HOME:homes[engine]};
+    if(engine==="native"){e.MANA_NATIVE_TRACE="1";return spawnSync(bin,c,{cwd,env:e,windowsHide:true,maxBuffer:64*1024*1024});}
+    return spawnSync(process.execPath,[cli,...c],{cwd,env:e,windowsHide:true,maxBuffer:64*1024*1024});
+  };
+  const a=run("ts"),b=run("native");
+  const traced=b.stderr.toString().split("\n");
+  const handled=traced.some(l=>l.includes('"path":"retrieval-native"'));
+  if(handled)native++;
+  const key=c[0]==="recall"?"recall "+(c[2]?.startsWith("--")?c[2]:c[2]?"page":"default"):c[0]+" "+c[1];
+  byCommand[key]=(byCommand[key]??0)+(handled?1:0);
+  const bErr=traced.filter(l=>!l.startsWith('{"manaNativeTrace"')).join("\n");
+  const want={status:a.status,stdout:a.stdout.toString(),stderr:a.stderr.toString().replace(/\n    at .*/g,"")};
+  const got={status:b.status,stdout:b.stdout.toString(),stderr:bErr.replace(/\n    at .*/g,"")};
+  try{assert.deepEqual(got,want);}catch{mismatches.push({i,command:c,want:JSON.stringify(want).slice(0,600),got:JSON.stringify(got).slice(0,600)});}
+}
+
+// Stores ----------------------------------------------------------------------------------------
+const CLOCKS=new Set(["at","lastUsedAt","updatedAt","startedAt","finishedAt","durationMs","reducerMs","expiresAt"]);
+const mask=v=>Array.isArray(v)?v.map(mask):v&&typeof v==="object"?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,CLOCKS.has(k)?"<clock>":mask(x)])):v;
+const norm=(rel,buf)=>{
+  const t=buf.toString("utf8");
+  if(rel.endsWith(".jsonl"))return t.split("\n").map(l=>l?JSON.stringify(mask(JSON.parse(l))):l).join("\n");
+  if(rel.endsWith(".json")){try{return JSON.stringify(mask(JSON.parse(t)));}catch{return t;}}
+  return t;
+};
+function snapshot(h){const out={};const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);
+  if(e.isDirectory())walk(p);else if(!e.name.endsWith(".lock")&&e.name!==".last-prune"){const rel=path.relative(h,p).split(path.sep).join("/");out[rel]=norm(rel,fs.readFileSync(p));}}};walk(h);return out;}
+const A=snapshot(homes.ts),B=snapshot(homes.native);
+for(const k of new Set([...Object.keys(A),...Object.keys(B)]))if(A[k]!==B[k])mismatches.push({file:k,want:A[k]?.slice(0,600),got:B[k]?.slice(0,600)});
+
+fs.rmSync(work,{recursive:true,force:true});
+const report={format:"mana.retrieval-parity.v1",platform:process.platform,results:ids.length,reported:reported.length,commands:commands.length,native,byCommand,mismatches:mismatches.length};
+if(process.argv.includes("--json"))process.stdout.write(JSON.stringify(report)+"\n");else console.log(report);
+for(const m of mismatches.slice(0,6))console.error(JSON.stringify(m));
+assert.equal(mismatches.length,0,"retrieval parity mismatches");

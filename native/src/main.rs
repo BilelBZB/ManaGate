@@ -178,6 +178,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
+    // Evidence retrieval: `recall`, `result show|page|grep|around|report|diagnostics`, `debug raw`.
+    if let Some([op, ..]) = text.as_deref() {
+        if matches!(op.as_str(), "recall" | "result" | "debug") {
+            if let mana_core::retrieval::Outcome::Exit(code) =
+                mana_core::retrieval::run_cli(text.as_deref().unwrap_or(&[]))
+            {
+                trace::path("retrieval-native");
+                trace::flush();
+                std::process::exit(code);
+            }
+        }
+    }
     // `mana reduce -- <command…>` outside the native fast routes: `runCli(reduce=true)`.
     if let Some([op, rest @ ..]) = text.as_deref() {
         if op == "reduce" && rest.first().map(String::as_str) != Some("--shell") {
