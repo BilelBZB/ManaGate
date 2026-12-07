@@ -3,6 +3,7 @@ pub mod cascade;
 pub mod checkpoint;
 pub mod codec;
 pub mod collate;
+pub mod coverage;
 pub mod delivery;
 pub mod dev_tools;
 mod developer;

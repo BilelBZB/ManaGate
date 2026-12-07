@@ -221,7 +221,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let pack = op == "context"
             && text.as_deref().and_then(|t| t.get(1)).map(String::as_str) == Some("pack");
         let coverage = op == "coverage"
-            && text.as_deref().and_then(|t| t.get(1)).map(String::as_str) == Some("result")
+            && matches!(
+                text.as_deref().and_then(|t| t.get(1)).map(String::as_str),
+                Some("result" | "codex" | "claude")
+            )
             && text
                 .as_deref()
                 .and_then(|t| t.get(2))
