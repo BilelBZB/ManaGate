@@ -365,8 +365,18 @@ fn relative(cwd: &Path, file: &Path) -> String {
 }
 
 /// `collectReports(execution, before)` on the TypeScript path (no native worker).
-pub fn collect_reports(cwd: &Path, results_dir: &Path, before: &Scan) -> io::Result<Evidence> {
-    let scan = report_files(cwd);
+pub fn collect_reports(
+    cwd: &Path,
+    results_dir: &Path,
+    before: &Scan,
+    client: bool,
+) -> io::Result<Evidence> {
+    // A client-reported observation names no report: its build state is not certified here.
+    let scan = if client {
+        Scan::default()
+    } else {
+        report_files(cwd)
+    };
     let mut ev = Evidence {
         unreadable: scan.unreadable + before.unreadable,
         ..Evidence::default()

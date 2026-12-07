@@ -21,6 +21,7 @@ pub mod liquibase;
 pub mod maven;
 pub mod maven_run;
 pub mod novelty;
+pub mod observe_cli;
 mod octet;
 pub mod pack;
 mod postgres;

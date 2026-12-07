@@ -329,12 +329,46 @@ pub struct Execution {
     pub security: SecurityClass,
     /// The deadline stopped the command.
     pub timed_out: bool,
+    /// `captureOrigin: "client"` for an observation reported by an approved client shell.
+    pub client: bool,
 }
 
 impl Execution {
-    /// The metadata object, keys in `runCommand` order (`treeKillFailed` is never set natively).
+    /// The metadata object, keys in `runCommand` order (`treeKillFailed` is never set natively),
+    /// or in `observe` order for a client capture.
     pub fn to_js(&self) -> JsValue {
         let s = |v: &str| JsValue::String(v.to_owned());
+        if self.client {
+            return JsValue::Object(vec![
+                ("executable".into(), s(&self.executable)),
+                (
+                    "args".into(),
+                    JsValue::Array(self.args.iter().map(|a| s(a)).collect()),
+                ),
+                ("cwd".into(), s(&self.cwd)),
+                ("id".into(), s(&self.id)),
+                ("sessionId".into(), s(&self.session)),
+                ("captureOrigin".into(), s("client")),
+                ("source".into(), s(self.source)),
+                (
+                    "signal".into(),
+                    self.signal.as_deref().map_or(JsValue::Null, s),
+                ),
+                (
+                    "exitCode".into(),
+                    self.exit_code
+                        .map_or(JsValue::Null, |c| JsValue::Number(c as f64)),
+                ),
+                ("timedOut".into(), JsValue::Bool(self.timed_out)),
+                ("startedAt".into(), s(&self.started_at)),
+                ("finishedAt".into(), s(&self.finished_at)),
+                ("durationMs".into(), JsValue::Number(self.duration_ms)),
+                ("stdoutPath".into(), s(&self.paths.stdout)),
+                ("stderrPath".into(), s(&self.paths.stderr)),
+                ("normalizedEnvironment".into(), JsValue::Object(Vec::new())),
+                ("securityClass".into(), s(self.security.as_str())),
+            ]);
+        }
         JsValue::Object(vec![
             ("id".into(), s(&self.id)),
             ("sessionId".into(), s(&self.session)),
@@ -452,7 +486,7 @@ impl<W: Write> Write for CaptureSink<W> {
     }
 }
 
-fn create_private(path: &str, read: bool) -> io::Result<File> {
+pub(crate) fn create_private(path: &str, read: bool) -> io::Result<File> {
     let mut options = OpenOptions::new();
     options.write(true).read(read).create_new(true);
     #[cfg(unix)]
@@ -474,7 +508,7 @@ fn requested_id() -> Option<String> {
 }
 
 /// `store.create` with ten attempts on an ID collision.
-fn allocate(home: &str, session: &str) -> io::Result<(String, ResultPaths)> {
+pub(crate) fn allocate(home: &str, session: &str) -> io::Result<(String, ResultPaths)> {
     let mut requested = requested_id();
     for _ in 0..10 {
         let id = requested.take().unwrap_or_else(|| runtime::short_id(8));
@@ -668,6 +702,7 @@ pub fn run_command(
         normalized,
         security,
         timed_out,
+        client: false,
     };
     {
         use std::sync::atomic::Ordering;
@@ -725,6 +760,7 @@ pub fn run_passthrough(
         normalized,
         security: security::classify(&command.executable, &command.args),
         timed_out: false,
+        client: false,
     };
     write_json(&execution.paths.metadata, &execution.to_js()).map_err(RunError::After)?;
     Ok(execution)
@@ -973,6 +1009,7 @@ pub fn reduce_execution(
                 Path::new(&execution.cwd),
                 results_dir,
                 maven_before.unwrap_or(&empty),
+                execution.client,
             )?;
             maven_run::reduce_maven(
                 &maven_run::MavenInput {

@@ -14,6 +14,7 @@
  * Steps the native path owns run with `NODE_OPTIONS` pointing at a missing preload, so any hidden
  * delegation to Node fails the step.
  *
+ * About 5 % of the steps are `mana observe` captures (file or stdin; invalid ones are delegated).
  * About 10 % of the steps run as `mana reduce` (minimal context mode), 8 % with `--memory` (redacted streams, nothing stored) and 8 % with
  * `--observe` (raw streams printed, `recordSimulation` stored).
  *
@@ -138,8 +139,26 @@ function mavenStep(r){
   return {argv:["mvn",...[["test"],["-q","verify"],["-B","test"],["--batch-mode","package"]][Math.floor(r()*4)]],native:true,maven:true,
     env:{MANA_FAKE_OUT:path.join(f,"raw.stdout"),MANA_FAKE_ERR:fs.existsSync(path.join(f,"raw.stderr"))?path.join(f,"raw.stderr"):"",MANA_FAKE_EXIT:r()<0.8?exit:"0",MANA_FAKE_REPORTS:reports}};
 }
+// `mana observe`: a capture reported by a client shell (valid ones native, the others delegated).
+function observeStep(r){
+  const lines=n=>Array.from({length:n},()=>pieces[Math.floor(r()*pieces.length)]).join("\n")+(n?"\n":"");
+  const pick=a=>a[Math.floor(r()*a.length)];
+  const [executable,args]=pick([["sh",["-c","make"]],["git",["status"]],["git",["status","-z"]],["mvn",["test"]],["liquibase",["update"]],["tsc",["--noEmit"]],["rg",["-n","x"]],["mana-tool",["--token=sk-abcdefghijklmnopqrstuvwxyz123456"]]]);
+  const doc={executable,args,stdout:executable==="git"&&args[1]==="-z"?"M  a.ts\0?? b c.ts\0":lines(Math.floor(r()*60)),stderr:r()<0.3?lines(3):"",
+    exitCode:pick([0,0,1,2,null]),timedOut:r()<0.1,startedAt:"2026-12-07T10:00:00.000Z",finishedAt:pick(["2026-12-07T10:00:01.234Z","2026-12-07T11:00:02.5+01:00","2026-12-07T10:00:00.1239Z"])};
+  if(r()<0.3)doc.signal=null;
+  let valid=true;const k=r();
+  if(k<0.05){doc.extra=1;valid=false;}else if(k<0.1){doc.exitCode=1.5;valid=false;}else if(k<0.13){doc.signal=pick(["SIGTERM","SIGKILL","SIGBOGUS"]);doc.exitCode=null;valid=doc.signal!=="SIGBOGUS"&&process.platform!=="darwin";}
+  else if(k<0.16){doc.finishedAt="2026-12-07T09:00:00Z";valid=false;}else if(k<0.19){doc.startedAt=pick(["2026-12-07T10:00Z","2026-12-07T11:00:00+0100"]);}
+  else if(k<0.2){doc.startedAt="2026-12-07T10:00:00.5+01";valid=false;}
+  else if(k<0.21){delete doc.stdout;valid=false;}
+  const file=path.join(data,"capture"+(fileNo++)+".json");fs.writeFileSync(file,JSON.stringify(doc));
+  if(r()<0.25)return {observe:"-",stdin:fs.readFileSync(file),argv:["observe"],native:valid};
+  return {observe:file,argv:["observe"],native:valid};
+}
 function step(r){
   const k=r();
+  if(k>=0.55&&k<0.6)return observeStep(r);
   if(k>=0.6&&k<0.68)return mavenStep(r);
   if(k>=0.68)return devStep(r);
   if(k<0.08)return {argv:["mana-missing-tool-"+Math.floor(r()*3)],native:true};
@@ -168,9 +187,10 @@ function runEngine(engine,home,cwd,steps,env,fixedIds){
     const guard=engine==="native"&&s.native?{NODE_OPTIONS:"--require="+path.join(work,"no-node-allowed.cjs")}:{};
     const e={...clean,...env,...(s.env??{}),MANA_HOME:home,MANA_TEST_RESULT_ID:fixedIds[i],...guard};
     const where=s.cwd??(s.maven?path.join(cwd,"m"):cwd);
-    const run=[s.sub??"run",...(s.flags??[]),"--",...s.argv];
-    const r=engine==="native"?spawnSync(bin,run,{cwd:where,env:e,windowsHide:true,timeout:60000})
-      :spawnSync(process.execPath,["--import",pathToFileURL(preload).href,cli,...run],{cwd:where,env:e,windowsHide:true,timeout:60000});
+    const run=s.observe?["observe",s.observe]:[s.sub??"run",...(s.flags??[]),"--",...s.argv];
+    const input=s.stdin;
+    const r=engine==="native"?spawnSync(bin,run,{cwd:where,env:e,windowsHide:true,timeout:60000,input})
+      :spawnSync(process.execPath,["--import",pathToFileURL(preload).href,cli,...run],{cwd:where,env:e,windowsHide:true,timeout:60000,input});
     if(r.error)throw r.error;
     const created=resultsOf(home).filter(id=>!before.has(id));
     ids.push(created[0]);
@@ -215,8 +235,8 @@ for(let s=0;s<scenarios;s++){
     // `mana reduce` (minimal context mode) on 10 % of the steps, for commands outside the Alpha
     // native routes (`registry::classify`: git, rg, builds…), which keep their own adaptive engine
     // (docs/reprise/ALPHA_NATIVE.md) and are not a TypeScript twin.
-    const reducible=["sh","cmd","liquibase"].includes(base.argv[0])&&!base.flags;
-    const f=r();list.push(f<0.08?{...base,flags:["--memory"],native:base.native&&!base.argv[0].startsWith("mana-missing-tool")}:f<0.16?{...base,flags:["--observe"]}
+    const reducible=["sh","cmd","liquibase"].includes(base.argv[0])&&!base.flags&&!base.observe;
+    const f=base.observe?1:r();list.push(f<0.08?{...base,flags:["--memory"],native:base.native&&!base.argv[0].startsWith("mana-missing-tool")}:f<0.16?{...base,flags:["--observe"]}
       :f<0.26&&reducible?{...base,sub:"reduce"}:base);
   }
   const env={MANA_SESSION_ID:"parity"+s,MANA_CONTEXT_ID:"ctx"+(s%3),...(r()<0.3?{MANA_CONTEXT_BUDGET:String([64,256,2000][s%3])}:{})};
@@ -226,7 +246,7 @@ for(let s=0;s<scenarios;s++){
   const resetMaven=()=>{fs.rmSync(path.join(cwd,"m"),{recursive:true,force:true});fs.mkdirSync(path.join(cwd,"m"));};
   resetMaven();const ts=runEngine("ts",homes.ts,cwd,list,env,fixedIds);
   resetMaven();const nat=runEngine("native",homes.native,cwd,list,env,fixedIds);
-  for(const [i,id] of fixedIds.entries())if(ts.ids[i]&&ts.ids[i]!==id||nat.ids[i]&&nat.ids[i]!==id)mismatches.push({scenario:s,step:i,problem:"fixed id not used",ts:ts.ids[i],native:nat.ids[i]});
+  for(const [i,id] of fixedIds.entries())if(ts.ids[i]&&ts.ids[i]!==id||nat.ids[i]&&nat.ids[i]!==id)mismatches.push({scenario:s,step:i,problem:"fixed id not used",ts:ts.ids[i],native:nat.ids[i],step_:{argv:list[i].argv,flags:list[i].flags,sub:list[i].sub,observe:list[i].observe,native:list[i].native}});
   steps+=list.length;nativeSteps+=list.filter(x=>x.native).length;
   for(const x of list){const t=path.basename(x.argv[0]);toolCounts[t]=(toolCounts[t]??0)+1;for(const k of [x.sub,...(x.flags??[])])if(k)toolCounts[k]=(toolCounts[k]??0)+1;}
   for(let i=0;i<list.length;i++){

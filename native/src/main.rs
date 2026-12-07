@@ -178,6 +178,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
+    // `mana observe <capture|->`: a client-reported observation.
+    let mut replay: Option<Vec<u8>> = None;
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::observe_cli::run_cli(args, &mut replay) {
+            trace::path("observe-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
     // Session metrics and state: `stats`, `gain`, `session`, `state`, `state goal`.
     if let Some(args) = text.as_deref() {
         if let Some(code) = mana_core::stats::run_cli(args) {
@@ -257,6 +266,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if !entry.is_file() {
         return Err("missing Mana TypeScript entry in the installed package".into());
+    }
+    if let Some(input) = replay {
+        // stdin was consumed by the native attempt: hand the same bytes to TypeScript.
+        let mut child = Command::new("node")
+            .arg(&entry)
+            .args(&args)
+            .stdin(std::process::Stdio::piped())
+            .spawn()?;
+        let _ = child
+            .stdin
+            .take()
+            .ok_or("stdin unavailable")?
+            .write_all(&input);
+        trace::path("node");
+        trace::flush();
+        std::process::exit(child.wait()?.code().unwrap_or(1));
     }
     let mut node = Command::new("node");
     node.arg(entry).args(args);
