@@ -92,7 +92,9 @@ Aucune période d'attente sans développement : pendant que l'usage quotidien al
 
 ## R2c — Noyau natif Rust, d’abord le chemin chaud
 
-**Cible :** une architecture Rust-first pour les traitements exécutés à chaque commande. TypeScript reste la façade : intégrations clients, MCP, orchestration, Memory/Bridge/Skills tant qu'aucun besoin de performance n'est mesuré. Aucun objectif de pourcentage de code Rust. Aucune réécriture complète.
+> **Mise à jour du 7 décembre 2026 :** R2c est prolongé par **R6 — Exécution Rust-only** (ci-dessous). Les étapes ci-après restent valables comme première phase.
+
+**Cible initiale :** une architecture Rust-first pour les traitements exécutés à chaque commande.
 
 **Constat qui oriente l'ordre.** L'écart historique `git status` 219 ms (TS) contre 93 ms (Rust autonome) vient probablement surtout du démarrage de Node à chaque commande, et non des algorithmes. À vérifier en premier par une mesure : temps de démarrage Node seul, puis chargement des modules, puis traitement. Migrer un module dans un processus Node déjà lancé n'enlève pas ce coût. Le gain principal vient d'un **chemin chaud entièrement natif** : hook ou `run` → capture → filtre → masquage → tokenizer → reçu, sans démarrer Node.
 
@@ -115,6 +117,18 @@ Aucune période d'attente sans développement : pendant que l'usage quotidien al
 **Priorité : P1 pour l'étape 0 (profilage) et l'étape 1 (chemin chaud) ; P2 pour la suite.** R2c ne doit pas retarder R1 ni l'alpha R4a.
 
 **Sortie de l'étape 1 :** sur Windows, la latence ajoutée par Mana sur les commandes courantes (`git status`, `git diff`, `mvn test`) est mesurée et publiée, avec une cible indicative ≤ 100 ms au p50. La parité de sortie est vérifiée et `validate full` est vert.
+
+## R6 — Exécution Rust-only (décision du 7 décembre 2026)
+
+**Cible :** Mana Gate fonctionne sans Node.js ni Python. Un exécutable principal porte la CLI, le MCP, les hooks et la TUI, sous Windows (prioritaire), Linux et macOS. Toutes les fonctionnalités, tous les formats, contrats, preuves, licences et attributions sont conservés.
+
+**Méthode :** lots L0 à L8 décrits dans `docs/r2c/MIGRATION_RUST_ONLY.md`, qui tient aussi la matrice d'avancement. L'implémentation TypeScript, figée sous le tag `mana-hybrid-reference`, sert d'oracle : chaque moteur porté reçoit un contrat différentiel ajouté à `validate`. Claude développe ; Codex qualifie chaque lot sous Windows ; Claude fusionne après une qualification verte. Le lanceur délègue à Node tout ce qui n'est pas porté, si bien que le produit reste utilisable à chaque étape.
+
+**Réserves :** la migration n'économise pas de tokens par elle-même. Le graphe (L7) change d'analyseurs (TypeScript et Lezer vers des crates Rust), d'où une parité mesurée sur le graphe produit. Les nouvelles crates demandent un téléchargement unique autorisé par Bilel.
+
+**Sortie :** archive sans Node, matrice entièrement « qualifié », banc A/B/C/D publié (natif, hybride, Rust, outils tiers).
+
+**Décisions réservées à Bilel :** le téléchargement des nouvelles crates et la bascule L8 (retrait de Node de l'archive).
 
 ## R3 — Rentabilité et attribution
 

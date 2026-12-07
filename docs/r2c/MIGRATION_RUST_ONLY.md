@@ -1,0 +1,78 @@
+# Migration Rust-only de l'exécution — plan de chantier et état
+
+Orientation décidée le 7 décembre 2026 (propriétaire, sur proposition de ChatGPT, analysée par Claude) : Mana Gate doit fonctionner sans Node.js ni Python. Un exécutable principal porte la CLI, le MCP, les hooks et la TUI. Ce document est la référence de reprise du chantier entre sessions : chaque lot met à jour la matrice et l'état.
+
+## Analyse technique (Claude)
+
+**Orientation validée, avec quatre réserves.**
+
+1. **Gain attendu.** L'autonomie (plus de prérequis Node.js, un seul binaire, installation simple) et la latence. Sous Windows, l'appel Node coûte 280 à 410 ms contre 160 à 200 ms pour le lanceur Rust : le plancher de création de processus du poste (environ 160 à 200 ms, aussi pour `hostname.exe`) reste incompressible. **Aucun gain de tokens n'est attendu de la migration elle-même** : le banc A/B/C/D doit le montrer, et les gains de tokens restent l'objet de R2 et R3.
+2. **Volume.** 117 fichiers TypeScript, 10 988 lignes denses, contre 7 990 lignes Rust aujourd'hui. Le portage représente plusieurs sessions de travail. Il se fait par lots fusionnables et qualifiés un par un, jamais d'un bloc.
+3. **Analyseurs du graphe (lot L7, le plus risqué).** Le graphe utilise l'API du compilateur TypeScript (fichiers TS/JS) et `@lezer/java` (Java). En Rust, il faudra d'autres analyseurs (`oxc_parser` pour TS/JS ; `tree-sitter-java` ou un analyseur Java dédié). Leurs arbres diffèrent : la parité se mesure sur le graphe produit (nœuds, arêtes, routes Spring) à partir des corpus existants. Toute divergence est documentée. `tree-sitter` demande un compilateur C pour Windows.
+4. **Dépendances Rust nouvelles.** YAML (front-matter des skills, missions Bridge), XML (rapports Surefire) et les analyseurs ci-dessus imposent des crates absentes du cache Cargo du poste Windows. La compilation locale étant hors ligne, il faudra **un téléchargement unique autorisé par le propriétaire** (`cargo fetch` vers crates.io), ou bien un dossier `native/vendor` pour les plus petites. Le serveur MCP sera écrit à la main en JSON-RPC sur stdio, sans SDK. Les validations `zod` deviennent des contrôles `serde` explicites.
+
+## Règles du chantier
+
+- Référence figée : tag `mana-hybrid-reference` sur `987de55`. L'implémentation TypeScript reste l'**oracle** de chaque lot jusqu'à la qualification indépendante de Codex. Rien n'est supprimé avant.
+- Chaque moteur porté a un **contrat différentiel** TypeScript/Rust (modèle : `hook-parity`, `status-short-parity`, `span-dedup-parity`), ajouté à `validate`.
+- On conserve à l'identique les formats de stockage, les sessions, les preuves, les contrats CLI et MCP, les licences et les attributions (en-têtes de provenance repris dans les fichiers Rust).
+- Un lot n'est fusionné dans `main` qu'après une qualification Windows verte par Codex. Le lanceur continue de déléguer à Node tout ce qui n'est pas encore porté : le produit reste utilisable à chaque étape.
+- Bascule finale (L8) : retrait de Node de l'archive seulement quand la matrice est entièrement « porté et qualifié ».
+
+## Lots
+
+| Lot | Contenu | Dépend de |
+|---|---|---|
+| L0 | Référence figée, matrice, banc A/B de référence (natif, hybride) | — |
+| L1 | Socle : stockage, chemins, verrous, état de session, masquage, sécurité, métriques et tokenizer, types du domaine | L0 |
+| L2 | Exécution : processus, capture, stratégies, tous les réducteurs (Maven, Liquibase, génériques), couverture | L1 |
+| L3 | Contexte : livraison, déduplication (**commencé** : `span_dedup.rs`), contrats de spans, deltas, codecs, Adaptive et coût des moteurs, paquets de reprise | L1, L2 |
+| L4 | CLI complète et intégrations : activation, adoption, profils, hooks des trois clients | L1–L3 |
+| L5 | Retrieval, Memory et Bridge (missions YAML), outils et skills (classement ECC porté depuis le CommonJS épinglé), catalogue | L1, L3 |
+| L6 | Serveur MCP natif (JSON-RPC stdio), mêmes outils, schémas et profils `context`, `developer` et `full` | L3–L5 |
+| L7 | Graph : indexation TS/JS et Java, routes Spring, impact, chemins de noms, SQL | L1 |
+| L8 | Bascule : archive sans Node, installation et mise à jour, banc A/B/C/D complet, alpha autonome | tous |
+
+## Matrice (état au démarrage)
+
+Statut de chaque module : « TS » (non porté), « en cours », « porté » (contrat vert sous Linux), « qualifié » (Windows vert par Codex), « bascule » (Node retiré pour ce module).
+
+| Module | Fichiers | Lignes TS | Dépendances npm à remplacer | Lot | Statut |
+|---|---:|---:|---|---|---|
+| `src/core/environment` | 1 | 26 | — | L1 | TS |
+| `src/core/locking` | 1 | 100 | — | L1 | TS |
+| `src/core/metrics` | 7 | 507 | gpt-tokenizer/encodingParams/constants, zod | L1 | TS |
+| `src/core/redaction` | 3 | 365 | — | L1 | TS |
+| `src/core/result` | 1 | 27 | — | L1 | TS |
+| `src/core/security` | 1 | 115 | — | L1 | TS |
+| `src/core/state` | 6 | 590 | — | L1 | TS |
+| `src/core/storage` | 4 | 391 | — | L1 | TS |
+| `src/domain` | 1 | 83 | — | L1 | TS |
+| `src/core/coverage` | 2 | 136 | — | L2 | TS |
+| `src/core/execution` | 4 | 414 | zod | L2 | TS |
+| `src/core/process` | 3 | 310 | — | L2 | TS |
+| `src/reducers` | 10 | 1777 | — | L2 | TS |
+| `src/reducers/generic` | 1 | 95 | — | L2 | TS |
+| `src/reducers/liquibase` | 2 | 63 | — | L2 | TS |
+| `src/reducers/maven` | 4 | 293 | fast-xml-parser | L2 | TS |
+| `src/strategies` | 1 | 13 | — | L2 | TS |
+| `src/core/context` | 21 | 1917 | zod | L3 | en cours |
+| `src/cli` | 4 | 591 | — | L4 | TS |
+| `src/core/integration` | 5 | 563 | — | L4 | TS |
+| `src/core/bridge` | 3 | 360 | yaml, zod | L5 | TS |
+| `src/core/retrieval` | 12 | 706 | zod | L5 | TS |
+| `src/core/tools` | 7 | 352 | yaml | L5 | TS |
+| `src/mcp` | 2 | 231 | @modelcontextprotocol/sdk/server/mcp.js, @modelcontextprotocol/sdk/server/stdio.js, zod | L6 | TS |
+| `src/core/graph` | 11 | 963 | @lezer/java, typescript | L7 | TS |
+
+Déjà natifs avant ce chantier : capture et cycle de vie des processus, filtres et registre des routes, Git (status, diff), Maven (collecte, lanes, XML), Liquibase, Postgres, preuves, tokenizer o200k, TUI, hook Claude (cas courants), `git status -s`.
+
+Hors exécution, à conserver en TypeScript ou JavaScript : `benchmarks/`, `tests/`, `scripts/` de validation et `references/`, qui servent d'oracles et d'outils.
+
+## Banc A/B/C/D (L0 puis L8)
+
+A : outils natifs sans Mana Gate. B : Mana Gate hybride (`mana-hybrid-reference`). C : Mana Gate Rust. D : outils tiers déjà présents dans les bancs (RTK 0.49.0, Context Mode), quand la comparaison a du sens. Mêmes corpus, paramètres et poste. Mesures : démarrage à froid et à chaud, latence CLI et MCP, CPU, mémoire, taille du binaire et de l'installation, tokens de sortie, coût des rappels, qualité des réductions et rappel des faits critiques, précision du graphe et du retrieval, skills, intégrité des preuves. Réduction locale de tokens et économie fournisseur restent séparées. Aucune campagne fournisseur sans autorisation.
+
+## Journal
+
+- 2026-12-07 : L0 ouvert (tag, matrice). L3 commencé : `native/src/span_dedup.rs` et le contrat `span-dedup-parity` (2 005 cas, 0 écart sous Linux), branche `claude/r2c-span-dedup` en attente de qualification Windows.
