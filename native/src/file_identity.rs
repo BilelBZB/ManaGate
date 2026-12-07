@@ -32,7 +32,10 @@ pub fn identity(file: &File) -> io::Result<FileIdentity> {
     use std::os::unix::fs::MetadataExt;
     let m = file.metadata()?;
     if !m.is_file() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Not a regular file"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Not a regular file",
+        ));
     }
     Ok(FileIdentity {
         dev: m.dev(),
@@ -48,11 +51,14 @@ pub fn identity(file: &File) -> io::Result<FileIdentity> {
     use std::mem::{size_of, MaybeUninit};
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{
-        GetFileInformationByHandle, GetFileInformationByHandleEx, FileBasicInfo,
+        FileBasicInfo, GetFileInformationByHandle, GetFileInformationByHandleEx,
         BY_HANDLE_FILE_INFORMATION, FILE_BASIC_INFO,
     };
     if !file.metadata()?.is_file() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Not a regular file"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Not a regular file",
+        ));
     }
     let h = file.as_raw_handle();
     let mut info = MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::zeroed();
@@ -64,8 +70,12 @@ pub fn identity(file: &File) -> io::Result<FileIdentity> {
             return Err(io::Error::last_os_error());
         }
         if GetFileInformationByHandleEx(
-            h, FileBasicInfo, basic.as_mut_ptr().cast(), size_of::<FILE_BASIC_INFO>() as u32,
-        ) == 0 {
+            h,
+            FileBasicInfo,
+            basic.as_mut_ptr().cast(),
+            size_of::<FILE_BASIC_INFO>() as u32,
+        ) == 0
+        {
             return Err(io::Error::last_os_error());
         }
         (info.assume_init(), basic.assume_init())
@@ -89,7 +99,10 @@ pub fn identity(file: &File) -> io::Result<FileIdentity> {
 
 #[cfg(not(any(unix, windows)))]
 pub fn identity(_: &File) -> io::Result<FileIdentity> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "File identity unavailable"))
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "File identity unavailable",
+    ))
 }
 
 /// Check the currently named file against the original handle. A replaced file cannot

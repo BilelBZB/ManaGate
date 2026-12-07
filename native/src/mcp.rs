@@ -44,35 +44,56 @@ const TOOLS: &str = r#"[{"name":"mana_run","description":"Run an allowed finite 
 /// Lookup schema matches the MCP SDK's Zod-generated shape and ordering.
 const LOOKUP: &str = r#"{"name":"mana_lookup","description":"Find bounded project matches with sources.","inputSchema":{"type":"object","properties":{"kind":{"type":"string","enum":["graph","skill","catalog","evidence"]},"query":{"type":"string","minLength":1,"maxLength":256},"resultId":{"type":"string","maxLength":128}},"required":["kind","query"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"},"execution":{"taskSupport":"forbidden"}}"#;
 
-#[derive(Clone,Copy,PartialEq,Eq)]
-enum Profile { Developer, Context, Full }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Profile {
+    Developer,
+    Context,
+    Full,
+}
 impl Profile {
-    fn parse(name:&str)->Option<Self>{
-        match name{"developer"=>Some(Self::Developer),"context"=>Some(Self::Context),"full"=>Some(Self::Full),_=>None}
+    fn parse(name: &str) -> Option<Self> {
+        match name {
+            "developer" => Some(Self::Developer),
+            "context" => Some(Self::Context),
+            "full" => Some(Self::Full),
+            _ => None,
+        }
     }
-    fn schemas(self)->JsValue{
-        let JsValue::Array(mut tools)=js_json::parse(TOOLS).expect("tool schemas") else{unreachable!()};
-        let lookup=js_json::parse(LOOKUP).expect("lookup schema");
-        match self{
-            Self::Developer=>{},
-            Self::Context=>tools=vec![lookup],
-            Self::Full=>tools.insert(1,lookup),
+    fn schemas(self) -> JsValue {
+        let JsValue::Array(mut tools) = js_json::parse(TOOLS).expect("tool schemas") else {
+            unreachable!()
+        };
+        let lookup = js_json::parse(LOOKUP).expect("lookup schema");
+        match self {
+            Self::Developer => {}
+            Self::Context => tools = vec![lookup],
+            Self::Full => tools.insert(1, lookup),
         }
         JsValue::Array(tools)
     }
-    fn allows(self,name:&str)->bool{
-        if name=="mana_lookup"{return self!=Self::Developer;}
-        self!=Self::Context && ["mana_run","mana_result_grep","mana_result_around","mana_state"].contains(&name)
+    fn allows(self, name: &str) -> bool {
+        if name == "mana_lookup" {
+            return self != Self::Developer;
+        }
+        self != Self::Context
+            && [
+                "mana_run",
+                "mana_result_grep",
+                "mana_result_around",
+                "mana_state",
+            ]
+            .contains(&name)
     }
 }
 
-fn selected_profile(root:&Path,home:&Path)->Option<Profile>{
-    match std::env::var("MANA_MCP_PROFILE").as_deref(){
-        Err(_)=>Some(Profile::Developer),
-        Ok("auto")=>match crate::stats::session_policy(root,home)?.get("profile"){
-            Some(JsValue::String(p))=>Profile::parse(p),_=>None,
+fn selected_profile(root: &Path, home: &Path) -> Option<Profile> {
+    match std::env::var("MANA_MCP_PROFILE").as_deref() {
+        Err(_) => Some(Profile::Developer),
+        Ok("auto") => match crate::stats::session_policy(root, home)?.get("profile") {
+            Some(JsValue::String(p)) => Profile::parse(p),
+            _ => None,
         },
-        Ok(p)=>Profile::parse(p),
+        Ok(p) => Profile::parse(p),
     }
 }
 
@@ -81,10 +102,16 @@ fn selected_profile(root:&Path,home:&Path)->Option<Profile>{
 pub fn native_profile() -> bool {
     let renderer = std::env::var("MANA_RENDERER").as_deref() == Ok("native")
         || std::env::var("MANA_MAVEN_RENDERER").as_deref() == Ok("native");
-    if renderer || std::env::var_os("MANA_PROFILE_FILE").is_some(){return false;}
-    let root=runtime::resolve(Path::new(&std::env::var("MANA_MCP_ROOT").unwrap_or_else(|_|".".into())));
-    let Some(home)=execute::mana_home() else{return false;};
-    selected_profile(&root,Path::new(&home)).is_some()
+    if renderer || std::env::var_os("MANA_PROFILE_FILE").is_some() {
+        return false;
+    }
+    let root = runtime::resolve(Path::new(
+        &std::env::var("MANA_MCP_ROOT").unwrap_or_else(|_| ".".into()),
+    ));
+    let Some(home) = execute::mana_home() else {
+        return false;
+    };
+    selected_profile(&root, Path::new(&home)).is_some()
 }
 
 struct Server {
@@ -174,20 +201,31 @@ fn validate(tool: &str, args: &JsValue) -> Result<(), String> {
             expect_string(get("cwd"), "cwd", false, &mut issues);
         }
         "mana_lookup" => {
-            match get("kind"){
-                None=>issues.push(("Required".into(),"kind".into())),
-                Some(JsValue::String(k)) if !["graph","skill","catalog","evidence"].contains(&k.as_str())=>{
+            match get("kind") {
+                None => issues.push(("Required".into(), "kind".into())),
+                Some(JsValue::String(k))
+                    if !["graph", "skill", "catalog", "evidence"].contains(&k.as_str()) =>
+                {
                     issues.push((format!("Invalid enum value. Expected 'graph' | 'skill' | 'catalog' | 'evidence', received '{}'",k),"kind".into()));
                 }
-                Some(JsValue::String(_))=>{},
-                Some(v)=>issues.push((format!("Expected 'graph' | 'skill' | 'catalog' | 'evidence', received {}",type_name(v)),"kind".into())),
+                Some(JsValue::String(_)) => {}
+                Some(v) => issues.push((
+                    format!(
+                        "Expected 'graph' | 'skill' | 'catalog' | 'evidence', received {}",
+                        type_name(v)
+                    ),
+                    "kind".into(),
+                )),
             }
-            expect_string(get("query"),"query",true,&mut issues);
-            min_one(get("query"),"query",&mut issues);
-            expect_string(get("resultId"),"resultId",false,&mut issues);
-            for (field,max) in [("query",256),("resultId",128)]{
-                if matches!(get(field),Some(JsValue::String(s)) if js_json::utf16_len(s)>max){
-                    issues.push((format!("String must contain at most {max} character(s)"),field.into()));
+            expect_string(get("query"), "query", true, &mut issues);
+            min_one(get("query"), "query", &mut issues);
+            expect_string(get("resultId"), "resultId", false, &mut issues);
+            for (field, max) in [("query", 256), ("resultId", 128)] {
+                if matches!(get(field),Some(JsValue::String(s)) if js_json::utf16_len(s)>max) {
+                    issues.push((
+                        format!("String must contain at most {max} character(s)"),
+                        field.into(),
+                    ));
                 }
             }
         }
@@ -337,28 +375,44 @@ impl Server {
         if !error {
             self.witness();
         }
-        if name=="mana_lookup"{
-            if let (Some(JsValue::String(kind)),Some(JsValue::String(query)))=(args.get("kind"),args.get("query")){
-                self.meter(Some((kind,query,!error)));
+        if name == "mana_lookup" {
+            if let (Some(JsValue::String(kind)), Some(JsValue::String(query))) =
+                (args.get("kind"), args.get("query"))
+            {
+                self.meter(Some((kind, query, !error)));
             }
         }
         text_result(&text, error)
     }
 
-    fn meter(&self,event:Option<(&str,&str,bool)>){
-        if self.profile!=Profile::Context||std::env::var("MANA_ADOPTION_RECEIPTS").as_deref()!=Ok("1"){return;}
-        let name=self.client.lock().ok().and_then(|v|v.clone());
-        if crate::integration::record_adoption(&self.home,&self.root,name.as_deref(),event).is_err(){
+    fn meter(&self, event: Option<(&str, &str, bool)>) {
+        if self.profile != Profile::Context
+            || std::env::var("MANA_ADOPTION_RECEIPTS").as_deref() != Ok("1")
+        {
+            return;
+        }
+        let name = self.client.lock().ok().and_then(|v| v.clone());
+        if crate::integration::record_adoption(&self.home, &self.root, name.as_deref(), event)
+            .is_err()
+        {
             eprintln!("Mana could not record adoption");
         }
     }
 
-    fn lookup(&self,args:&JsValue)->Result<(String,bool),String>{
-        let get=|k:&str|match args.get(k){Some(JsValue::String(s))=>Some(s.as_str()),_=>None};
-        let store=Store::new(&self.home,&self.session()?);
-        let text=crate::lookup::lookup(get("kind").ok_or("Missing lookup kind")?,
-            get("query").ok_or("Missing lookup query")?,&self.root,&store,get("resultId"))?;
-        Ok((text,false))
+    fn lookup(&self, args: &JsValue) -> Result<(String, bool), String> {
+        let get = |k: &str| match args.get(k) {
+            Some(JsValue::String(s)) => Some(s.as_str()),
+            _ => None,
+        };
+        let store = Store::new(&self.home, &self.session()?);
+        let text = crate::lookup::lookup(
+            get("kind").ok_or("Missing lookup kind")?,
+            get("query").ok_or("Missing lookup query")?,
+            &self.root,
+            &store,
+            get("resultId"),
+        )?;
+        Ok((text, false))
     }
 
     fn retrieve(&self, name: &str, args: &JsValue) -> Result<(String, bool), String> {
@@ -531,7 +585,7 @@ pub fn serve() -> Result<(), Box<dyn std::error::Error>> {
         &std::env::var("MANA_MCP_ROOT").unwrap_or_else(|_| ".".into()),
     ));
     let home = PathBuf::from(execute::mana_home().ok_or("Mana home unavailable")?);
-    let profile=selected_profile(&root,&home).ok_or("Unknown MANA_MCP_PROFILE")?;
+    let profile = selected_profile(&root, &home).ok_or("Unknown MANA_MCP_PROFILE")?;
     let server = Arc::new(Server {
         root,
         home,
@@ -602,13 +656,15 @@ pub fn serve() -> Result<(), Box<dyn std::error::Error>> {
             }
             "ping" => server.respond(&id, JsValue::Object(Vec::new())),
             "tools/list" => {
-                let tools=server.profile.schemas();
-                let serialized=js_json::stringify(&tools,"");
-                server.respond(&id,JsValue::Object(vec![("tools".into(),tools)]));
+                let tools = server.profile.schemas();
+                let serialized = js_json::stringify(&tools, "");
+                server.respond(&id, JsValue::Object(vec![("tools".into(), tools)]));
                 server.meter(None);
                 // Schema bytes and includesRun must describe the actually advertised profile.
-                let metered=server.session().and_then(|sid|Store::new(&server.home,&sid)
-                    .record_schema(&serialized,server.profile!=Profile::Context));
+                let metered = server.session().and_then(|sid| {
+                    Store::new(&server.home, &sid)
+                        .record_schema(&serialized, server.profile != Profile::Context)
+                });
                 if metered.is_err() {
                     eprintln!("Mana could not meter the tools/list response");
                 }
