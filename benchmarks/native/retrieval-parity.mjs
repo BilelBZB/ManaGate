@@ -81,6 +81,21 @@ const session=fs.readdirSync(sessionsDir).find(d=>fs.existsSync(path.join(sessio
 const ids=fs.readdirSync(path.join(sessionsDir,session,"results")).sort();
 assert.ok(ids.length>=10,"store has too few results");
 
+// Delta documents for `result restore`: exported by TypeScript from the base store, plus damaged
+// variants (wrong digest, extra member, version 3, oversized list).
+const patches=[];
+for(let i=0;i<4;i++){
+  const a=pick(ids),b=pick(ids);
+  const res=spawnSync(process.execPath,[cli,"result","delta",a,b],{cwd,env,windowsHide:true});
+  if(res.status!==0)continue;
+  const doc=JSON.parse(res.stdout.toString());
+  const write=(name,value)=>{const p=path.join(data,name);fs.writeFileSync(p,JSON.stringify(value));patches.push([a,p]);};
+  write("patch"+i+".json",doc);
+  write("patch"+i+"-digest.json",{...doc,base:"0".repeat(64)});
+  write("patch"+i+"-extra.json",{...doc,extra:1});
+  write("patch"+i+"-v3.json",{...doc,version:3});
+}
+patches.push([ids[0],path.join(data,"missing.json")]);
 // Commands --------------------------------------------------------------------------------------
 const reported=ids.filter(id=>fs.existsSync(path.join(sessionsDir,session,"results",id,"reports","index.json")));
 const ref=()=>{const id=pick(ids);const k=r();return k<0.6?id:k<0.7?id.slice(0,3).toLowerCase():k<0.8?"last":k<0.85?"ZZZZZZZZ":k<0.9?id.slice(0,1):id;};
@@ -88,7 +103,7 @@ const word=()=>pick(["error","same","é","Caused","€","x","TS2304","nothing-he
 const num=(...v)=>String(pick(v));
 const commands=[];
 for(let i=0;i<total;i++){
-  const k=Math.floor(r()*24);
+  const k=Math.floor(r()*28);
   const c=[
     ()=>["recall",ref()],
     ()=>["recall",ref(),pick(["stdout","stderr"]),num(0,1,2,3,100,8191,99999999,-1,"abc"),num(4,8192,100,3,65536,65537,7)],
@@ -114,6 +129,10 @@ for(let i=0;i<total;i++){
     ()=>["state"],
     ()=>["state","goal",...pick([["fix","the","build"],["--clear"],["  "],["token sk-abcdefghijklmnopqrstuvwxyz123456"],["fix the build"]])],
     ()=>["gain","--bogus"],
+    ()=>["result","delta",ref(),ref()],
+    ()=>{const [a,p]=pick(patches);return ["result","restore",r()<0.8?a:ref(),p];},
+    ()=>["context","pack",num(32,256,768,31,100000,"x"),...Array.from({length:1+Math.floor(r()*4)},ref)],
+    ()=>["context","pack",num(512)],
   ][k]();
   commands.push(c);
 }
@@ -132,7 +151,7 @@ for(const [i,c] of commands.entries()){
   const traced=b.stderr.toString().split("\n");
   const handled=traced.some(l=>/"path":"(?:retrieval|stats)-native"/.test(l));
   if(handled)native++;
-  const key=["stats","gain","session","state"].includes(c[0])?c.slice(0,2).join(" "):c[0]==="recall"?"recall "+(c[2]?.startsWith("--")?c[2]:c[2]?"page":"default"):c[0]+" "+c[1];
+  const key=["stats","gain","session","state","context"].includes(c[0])?c.slice(0,2).join(" "):c[0]==="recall"?"recall "+(c[2]?.startsWith("--")?c[2]:c[2]?"page":"default"):c[0]+" "+c[1];
   byCommand[key]=(byCommand[key]??0)+(handled?1:0);
   const bErr=traced.filter(l=>!l.startsWith('{"manaNativeTrace"')).join("\n");
   const want={status:a.status,stdout:a.stdout.toString(),stderr:a.stderr.toString().replace(/\n    at .*/g,"")};

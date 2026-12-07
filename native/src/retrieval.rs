@@ -1171,6 +1171,151 @@ impl Store {
     }
 }
 
+impl Store {
+    /// `streams(store, session, ref)` of `delta.ts`: both streams within the 2 MiB delta limit,
+    /// verified against the recorded RAW hash.
+    fn delta_streams(&self, reference: &str) -> Fallible<(String, crate::raw_delta::Streams)> {
+        let id = self.resolve(reference)?;
+        let paths = self.paths(&id);
+        let bytes =
+            crate::raw_delta::delta_input(Path::new(&paths.stdout), Path::new(&paths.stderr))
+                .map_err(err)?
+                .ok_or_else(|| {
+                    "Evidence exceeds the 2 MiB delta limit. Use result page.".to_owned()
+                })?;
+        if let Some(expected) = self.expected_raw(&id)? {
+            if crate::raw_delta::buffer_hash(&bytes) != expected {
+                return Err(format!("RAW integrity mismatch for {id}"));
+            }
+        }
+        Ok((id, bytes))
+    }
+
+    /// `exportDelta(store, session, base, target)`.
+    pub fn export_delta(&self, base: &str, target: &str) -> Fallible<String> {
+        let (_, a) = self.delta_streams(base)?;
+        let (b_id, b) = self.delta_streams(target)?;
+        let text = crate::raw_delta::make_raw_delta(&a, &b).to_json();
+        self.record(Some(&b_id), "delta", "cli", Some(&text), None)?;
+        Ok(text)
+    }
+
+    /// `restoreEvidence(store, session, base, document)`, after the zod schema of `delta.ts`.
+    pub fn restore(&self, base: &str, document: &JsValue) -> Fallible<String> {
+        if !valid_delta(document) {
+            return Err("Invalid delta document".into());
+        }
+        let (a_id, a) = self.delta_streams(base)?;
+        let restored = crate::raw_delta::restore_raw_delta(&a, document)?;
+        let text = js_json::stringify(
+            &JsValue::Object(vec![
+                (
+                    "stdout".into(),
+                    s(&String::from_utf8_lossy(&restored.stdout)),
+                ),
+                (
+                    "stderr".into(),
+                    s(&String::from_utf8_lossy(&restored.stderr)),
+                ),
+            ]),
+            "",
+        );
+        self.record(Some(&a_id), "restore", "cli", Some(&text), None)?;
+        Ok(text)
+    }
+
+    /// `mana context pack <budget> <refs…>`: `(text, metrics JSON)`.
+    pub fn pack(&self, budget: f64, refs: &[String]) -> Fallible<(String, String)> {
+        let mut results = Vec::new();
+        for reference in refs {
+            let id = self.resolve(reference)?;
+            let result = self
+                .read_reduced(&id)?
+                .filter(|r| get_str(r.get("resultId")) == Some(id.as_str()));
+            let Some(result) = result else {
+                return Err(format!("Reduced observation unavailable: {id}"));
+            };
+            results.push(result);
+        }
+        if results
+            .iter()
+            .any(|r| get_str(r.get("sessionId")) != Some(self.session.as_str()))
+        {
+            return Err("Observation belongs to another session".into());
+        }
+        let observations: Vec<crate::pack::Observation> = results
+            .iter()
+            .map(crate::pack::observation)
+            .collect::<Option<_>>()
+            .ok_or_else(|| "unsupported observation".to_owned())?;
+        let ledger = Ledger::new(&self.home, &self.session);
+        let packed = ledger
+            .locked(|l| {
+                let mut state = l.read()?;
+                let history =
+                    if get_str(state.get("presentationConsumer")) == Some(self.consumer.as_str()) {
+                        state
+                            .get("presentations")
+                            .cloned()
+                            .unwrap_or(JsValue::Object(Vec::new()))
+                    } else {
+                        JsValue::Object(Vec::new())
+                    };
+                let goal = get_str(state.get("goal")).unwrap_or("").to_owned();
+                let pack = crate::pack::pack_observations(&observations, budget, &history, &goal)
+                    .map_err(io::Error::other)?;
+                state.set("presentationConsumer", Some(s(&self.consumer)));
+                state.set("presentations", Some(pack.choices.clone()));
+                l.write(&state)?;
+                Ok(pack)
+            })
+            .map_err(err)?;
+        self.record(Some(""), "pack", "cli", Some(&packed.text), None)?;
+        Ok((packed.text, js_json::stringify(&packed.metrics, "")))
+    }
+}
+
+/// The zod schema of `delta.ts`: version 1 (one optional splice per stream) or 2 (up to 64), base
+/// and target SHA-256 in lower-case hex, no other member.
+fn valid_delta(d: &JsValue) -> bool {
+    let JsValue::Object(members) = d else {
+        return false;
+    };
+    let digest = |v: Option<&JsValue>| {
+        get_str(v).is_some_and(|h| {
+            h.len() == 64 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
+    };
+    let int = |v: Option<&JsValue>| matches!(v, Some(JsValue::Number(n)) if n.fract() == 0.0 && *n >= 0.0 && n.is_finite());
+    let splice = |v: &JsValue| match v {
+        JsValue::Object(m) => {
+            m.iter()
+                .all(|(k, _)| matches!(k.as_str(), "at" | "remove" | "insert"))
+                && int(v.get("at"))
+                && int(v.get("remove"))
+                && matches!(v.get("insert"), Some(JsValue::String(_)))
+        }
+        _ => false,
+    };
+    let version = match d.get("version") {
+        Some(JsValue::Number(n)) if *n == 1.0 || *n == 2.0 => *n,
+        _ => return false,
+    };
+    members.iter().all(|(k, v)| match k.as_str() {
+        "version" => true,
+        "base" | "target" => digest(Some(v)),
+        "stdout" | "stderr" => {
+            if version == 1.0 {
+                splice(v)
+            } else {
+                matches!(v, JsValue::Array(list) if list.len() <= 64 && list.iter().all(splice))
+            }
+        }
+        _ => false,
+    }) && digest(d.get("base"))
+        && digest(d.get("target"))
+}
+
 fn num(v: Option<&JsValue>) -> f64 {
     match v {
         Some(JsValue::Number(n)) => *n,
@@ -1289,6 +1434,27 @@ pub fn run_cli(args: &[String]) -> Outcome {
         Err(_) => return Outcome::Delegate,
     };
     let store = Store::new(Path::new(&home), &session);
+    if sub == "context" && rest.first().map(String::as_str) == Some("pack") {
+        let refs = &rest[rest.len().min(2)..];
+        if refs.is_empty() || refs.len() > 32 {
+            return Outcome::Delegate;
+        }
+        let budget = rest.get(1).map_or(f64::NAN, |b| delivery::js_number(b));
+        return match store.pack(budget, refs) {
+            Ok((text, metrics)) => {
+                use io::Write;
+                let ok = io::stdout()
+                    .write_all(text.as_bytes())
+                    .and_then(|()| io::stdout().flush())
+                    .is_ok()
+                    && io::stderr()
+                        .write_all(format!("{metrics}\n").as_bytes())
+                        .is_ok();
+                Outcome::Exit(if ok { 0 } else { 1 })
+            }
+            Err(_) => Outcome::Delegate,
+        };
+    }
     let result: Fallible<Option<String>> = match sub.as_str() {
         "recall" => recall(&store, rest),
         "result" => result_command(&store, rest),
@@ -1368,6 +1534,21 @@ fn result_command(store: &Store, rest: &[String]) -> Fallible<Option<String>> {
     };
     let pattern = rest.get(2);
     let lines_arg = rest.get(3);
+    if (operation == "delta" || operation == "restore") && pattern.is_some_and(|p| !p.is_empty()) {
+        let p = pattern.expect("checked");
+        let text = if operation == "delta" {
+            store.export_delta(requested, p)?
+        } else {
+            let meta = fs::metadata(p).map_err(err)?;
+            if !meta.is_file() || meta.len() > 16 * 1024 * 1024 {
+                return Err("Input must be a regular file within the size limit".into());
+            }
+            let document = js_json::parse(&String::from_utf8_lossy(&fs::read(p).map_err(err)?))
+                .map_err(|e| format!("{e:?}"))?;
+            store.restore(requested, &document)?
+        };
+        return Ok(Some(text));
+    }
     match operation.as_str() {
         "page" => {
             let Some(p) = pattern.filter(|p| *p == "stdout" || *p == "stderr") else {

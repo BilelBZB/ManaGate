@@ -188,7 +188,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // Evidence retrieval: `recall`, `result show|page|grep|around|report|diagnostics`, `debug raw`.
     if let Some([op, ..]) = text.as_deref() {
-        if matches!(op.as_str(), "recall" | "result" | "debug") {
+        let pack = op == "context"
+            && text.as_deref().and_then(|t| t.get(1)).map(String::as_str) == Some("pack");
+        if matches!(op.as_str(), "recall" | "result" | "debug") || pack {
             if let mana_core::retrieval::Outcome::Exit(code) =
                 mana_core::retrieval::run_cli(text.as_deref().unwrap_or(&[]))
             {

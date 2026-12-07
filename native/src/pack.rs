@@ -329,7 +329,7 @@ pub fn pack_observations(
     })
 }
 
-fn observation(v: &JsValue) -> Option<Observation> {
+pub(crate) fn observation(v: &JsValue) -> Option<Observation> {
     let s = |k| match v.get(k) {
         Some(JsValue::String(s)) => Some(s.clone()),
         _ => None,
