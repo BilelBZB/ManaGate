@@ -52,7 +52,7 @@ Statut de chaque module : « TS » (non porté), « en cours », « porté » (c
 | `src/core/execution` | 4 | 414 | zod | L2 | TS |
 | `src/core/process` | 3 | 310 | — | L2 | TS |
 | `src/reducers` | 10 | 1777 | — | L2 | TS |
-| `src/reducers/generic` | 1 | 95 | — | L2 | TS |
+| `src/reducers/generic` | 1 | 95 | — | L2 | porté (`generic.rs`, 629 cas, 0 écart) |
 | `src/reducers/liquibase` | 2 | 63 | — | L2 | TS |
 | `src/reducers/maven` | 4 | 293 | fast-xml-parser | L2 | TS |
 | `src/strategies` | 1 | 13 | — | L2 | TS |
