@@ -6,11 +6,10 @@ Dernière mise à jour : 7 décembre 2026, session 4 — branche active `claude/
 
 | Branche | Tête | Contenu | Qualification Windows |
 |---|---|---|---|
-| `main` | `65afe5e` | R6 ouvert, plus `ae18551` (span-dedup) et `9bcd6fe` (L1 + correctif du verrou, L2 générique, L3 signaux/codecs/deltas/nouveauté/coût/paquets) | **qualifié** (Codex, réserves dans son rapport) |
-| `claude/r6-l3-delivery` | `abb48e9` | L3 : `span_contract.rs`, `delivery.rs` (+ docs après `9bcd6fe`) | en attente |
+| `main` | `5d34160` | R6 ouvert, `ae18551` (span-dedup), `9bcd6fe` (L1 + correctif du verrou, L2 générique, L3 signaux/codecs/deltas/nouveauté/coût/paquets), `7feddd7` (L3 livraison : span-contract, delivery) | **qualifié** (Codex, réserves dans ses rapports) |
 | `claude/r6-l2-run` | voir `git log` | L2 raccordé : `exec_route.rs`, `session.rs`, `runtime.rs`, `execute.rs`, `mana run` natif dans `main.rs` — empilée sur `claude/r6-l3-delivery` | en attente |
 
-Fusion dans `main` après qualification Windows : `claude/r6-l3-delivery` puis `claude/r6-l2-run` (cette dernière contient la première). Les branches `claude/r2c-span-dedup`, `claude/r6-l1-socle` et `claude/r6-l2-execution` sont absorbées par `main` jusqu'aux SHA qualifiés ; les commits de documentation postérieurs arrivent avec les fusions suivantes.
+Fusion dans `main` après qualification Windows : `claude/r6-l2-run`. `claude/r6-l3-delivery` est absorbée jusqu'à `7feddd7` ; son dernier commit (`abb48e9`, documentation) arrive avec `claude/r6-l2-run`. Les branches `claude/r2c-span-dedup`, `claude/r6-l1-socle` et `claude/r6-l2-execution` sont absorbées par `main` jusqu'aux SHA qualifiés ; les commits de documentation postérieurs arrivent avec les fusions suivantes.
 
 ## Méthode (à garder)
 
