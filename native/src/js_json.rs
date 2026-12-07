@@ -57,6 +57,44 @@ impl JsValue {
     }
 }
 
+/// `Object.fromEntries`: a repeated key keeps its first position and its last value, and
+/// array-index keys move first in ascending order, exactly as JavaScript enumerates them.
+pub fn from_entries(entries: impl IntoIterator<Item = (String, JsValue)>) -> JsValue {
+    let mut members: Vec<(String, JsValue)> = Vec::new();
+    for (key, value) in entries {
+        if let Some(slot) = members.iter_mut().find(|(k, _)| *k == key) {
+            slot.1 = value;
+        } else {
+            members.push((key, value));
+        }
+    }
+    order_keys(&mut members);
+    JsValue::Object(members)
+}
+
+/// Length of a string in UTF-16 code units, which is what JavaScript's `length` counts.
+pub fn utf16_len(s: &str) -> usize {
+    s.chars().map(char::len_utf16).sum()
+}
+
+/// ECMAScript `\s` (WhiteSpace and LineTerminator), identical with or without the `u` flag.
+pub fn is_js_space(c: char) -> bool {
+    matches!(
+        c,
+        '\u{9}'..='\u{d}'
+            | ' '
+            | '\u{a0}'
+            | '\u{1680}'
+            | '\u{2000}'..='\u{200a}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{202f}'
+            | '\u{205f}'
+            | '\u{3000}'
+            | '\u{feff}'
+    )
+}
+
 /// Parse error. Callers treat any error as "leave this file to TypeScript".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError(pub String);
