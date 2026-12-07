@@ -123,10 +123,17 @@ const nativeLedger=path.join(homes.native,mainLedger);
 fs.writeFileSync(nativeLedger,fs.readFileSync(nativeLedger,"utf8").replace("{\n","{\n  \"unknown\": 1,\n"));
 delegated("non-canonical ledger",event());
 // Valid JSON that TypeScript respells (Windows probe found `"revision": 0.0` kept by Rust).
-for(const literal of ["0.0","1e2","-0","1.50","5E-1","0.0000001","1e21","9007199254740993"]){
+for(const literal of ["0.0","1e2","-0","1.50","5E-1","0.0000001","1e21","9007199254740993","1000000000000000.3","562949953421312.3"]){
   fs.writeFileSync(nativeLedger,fs.readFileSync(nativeLedger,"utf8").replace(/"revision": [^,\n]+/,`"revision": ${literal}`));
   delegated(`non-canonical number ${literal}`,event());
   assert.doesNotMatch(fs.readFileSync(nativeLedger,"utf8"),new RegExp(`"revision": ${literal.replace(/[.+]/g,"\\$&")},?\n`),"TypeScript respelled "+literal);
+}
+// Canonical decimals are valid for TypeScript too, but the native path only writes ledgers made of
+// safe integers: any decimal, top-level or nested, is delegated before anything is written.
+for(const [name,from,to] of [["top-level decimal 0.5",/"revision": [^,\n]+/,'"revision": 0.5'],
+  ["nested decimal",/"sinceFull": [^,\n]+/,'"sinceFull": 0.25']]){
+  fs.writeFileSync(nativeLedger,fs.readFileSync(nativeLedger,"utf8").replace(from,to));
+  delegated(name,event());
 }
 
 const median=xs=>{const s=[...xs].sort((a,b)=>a-b);return s[Math.floor(s.length/2)];};

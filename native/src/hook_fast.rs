@@ -433,12 +433,14 @@ fn increment(original: &str, session: &str, reason: &str) -> Option<String> {
     Some(render(&fields))
 }
 
-/// True when every number literal in `text` is spelled exactly as `JSON.stringify` would spell it.
+/// True when every number literal in `text` is a safe canonical integer.
 ///
-/// Raw member values are copied verbatim, so a valid but non-canonical literal (`0.0`, `1e2`,
-/// `-0`, `5E-1`) would survive here while TypeScript rewrites it (`0`, `100`, `0`, `0.5`). Only
-/// plain decimals in the range where JavaScript and Rust print numbers the same way are accepted;
-/// anything else is left to TypeScript.
+/// Raw member values are copied verbatim, so any literal TypeScript would respell (`0.0`, `1e2`,
+/// `-0`, or a decimal tie such as `1000000000000000.3`, written `…0.2` by JavaScript) must never
+/// reach the native write. Matching `Number.prototype.toString` for every decimal is not worth a
+/// JavaScript serializer in Rust for a session counter, so only integers whose spelling cannot
+/// change are accepted: optional `-`, no leading zero, magnitude at most 2^53 - 1, not `-0`.
+/// Everything else is left to TypeScript, before anything is written.
 fn numbers_are_js_canonical(text: &str) -> bool {
     let bytes = text.as_bytes();
     let mut i = 0;
@@ -458,7 +460,7 @@ fn numbers_are_js_canonical(text: &str) -> bool {
                 {
                     i += 1;
                 }
-                if !is_js_number_text(&text[start..i]) {
+                if !is_safe_integer_text(&text[start..i]) {
                     return false;
                 }
             }
@@ -468,20 +470,15 @@ fn numbers_are_js_canonical(text: &str) -> bool {
     true
 }
 
-/// `String(Number(token)) === token` for the forms accepted by [`numbers_are_js_canonical`].
-fn is_js_number_text(token: &str) -> bool {
-    if token.contains(['e', 'E', '+']) || token == "-0" {
-        return false;
-    }
-    let Ok(value) = token.parse::<f64>() else {
-        return false;
-    };
-    let magnitude = value.abs();
-    // Outside [1e-6, 1e21) JavaScript switches to exponent notation and Rust does not.
-    if !value.is_finite() || magnitude >= 1e21 || (magnitude != 0.0 && magnitude < 1e-6) {
-        return false;
-    }
-    format!("{value}") == token
+/// Canonical decimal spelling of an integer in `[-(2^53 - 1), 2^53 - 1]`, other than `-0`.
+fn is_safe_integer_text(token: &str) -> bool {
+    const MAX_SAFE: u64 = (1 << 53) - 1;
+    let digits = token.strip_prefix('-').unwrap_or(token);
+    !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && (digits == "0" || !digits.starts_with('0'))
+        && token != "-0"
+        && digits.parse::<u64>().is_ok_and(|n| n <= MAX_SAFE)
 }
 
 /// ECMAScript array index: canonical decimal below 2^32 - 1.
@@ -536,7 +533,7 @@ mod tests {
             let ledger = BASE.replace("\"revision\": 0", &format!("\"revision\": {bad}"));
             assert!(increment(&ledger, "HABC", "r").is_none(), "{bad}");
         }
-        for good in ["7", "-3", "0.5", "892.3", "123456789012"] {
+        for good in ["7", "-3", "0", "123456789012", "9007199254740991"] {
             let ledger = BASE.replace("\"revision\": 0", &format!("\"revision\": {good}"));
             assert!(increment(&ledger, "HABC", "r").is_some(), "{good}");
         }
