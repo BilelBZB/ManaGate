@@ -11,7 +11,8 @@
  * Local only: no network, no provider call. Requires `npm run build` (dist/) first.
  */
 import assert from "node:assert/strict";
-import {spawnSync} from "node:child_process";
+import {spawn,spawnSync} from "node:child_process";
+import {once} from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -123,8 +124,22 @@ const nativeLedger=path.join(homes.native,mainLedger);
 fs.writeFileSync(nativeLedger,fs.readFileSync(nativeLedger,"utf8").replace("{\n","{\n  \"unknown\": 1,\n"));
 delegated("non-canonical ledger",event());
 // Valid JSON that TypeScript respells (Windows probe found `"revision": 0.0` kept by Rust).
+// A refused ledger must be delegated before any mutation, the lock file included (Windows probe:
+// Rust created and removed `.state.lock` before delegating on `revision: 0.5`). Watch the session
+// directory while the launcher runs with no node available, then require that nothing changed.
+const touchedWithoutNode=async input=>{
+  const dir=path.dirname(nativeLedger),seen=new Set();
+  const watcher=fs.watch(dir,(_,name)=>{if(name)seen.add(String(name));});
+  const child=spawn(bin,["hook","claude"],{cwd:project,env:{...clean,MANA_HOME:homes.native,PATH:noNode,Path:noNode},windowsHide:true});
+  child.on("error",()=>{});child.stdin.end(input);
+  await once(child,"close");
+  await new Promise(r=>setTimeout(r,100));
+  watcher.close();
+  return [...seen];
+};
 for(const literal of ["0.0","1e2","-0","1.50","5E-1","0.0000001","1e21","9007199254740993","1000000000000000.3","562949953421312.3"]){
   fs.writeFileSync(nativeLedger,fs.readFileSync(nativeLedger,"utf8").replace(/"revision": [^,\n]+/,`"revision": ${literal}`));
+  assert.deepEqual(await touchedWithoutNode(event()),[],`non-canonical number ${literal}: session directory touched before delegation`);
   delegated(`non-canonical number ${literal}`,event());
   assert.doesNotMatch(fs.readFileSync(nativeLedger,"utf8"),new RegExp(`"revision": ${literal.replace(/[.+]/g,"\\$&")},?\n`),"TypeScript respelled "+literal);
 }
@@ -133,6 +148,7 @@ for(const literal of ["0.0","1e2","-0","1.50","5E-1","0.0000001","1e21","9007199
 for(const [name,from,to] of [["top-level decimal 0.5",/"revision": [^,\n]+/,'"revision": 0.5'],
   ["nested decimal",/"sinceFull": [^,\n]+/,'"sinceFull": 0.25']]){
   fs.writeFileSync(nativeLedger,fs.readFileSync(nativeLedger,"utf8").replace(from,to));
+  assert.deepEqual(await touchedWithoutNode(event()),[],name+": session directory touched before delegation");
   delegated(name,event());
 }
 

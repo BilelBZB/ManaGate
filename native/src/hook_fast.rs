@@ -268,6 +268,18 @@ fn count_hook(home: &Path, session: &str, reason: &str) -> io::Result<()> {
     if !file.is_file() {
         return Err(io::ErrorKind::NotFound.into());
     }
+    // Decide before any mutation, the lock file included: a ledger the native path would refuse
+    // (decimal, foreign member, non-canonical layout) is delegated without touching `.state.lock`.
+    // The ledger is read again under the lock; only a concurrent rewrite between both reads can
+    // still lead to lock, release, delegate, which is the same sequence TypeScript itself performs.
+    let before = fs::read_to_string(&file)?;
+    if increment(&before, session, reason).is_none() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "non-canonical ledger",
+        ));
+    }
+    crate::trace::mark("precheck");
     let lock_path = dir.join(".state.lock");
     let mut lock_file = OpenOptions::new()
         .write(true)
