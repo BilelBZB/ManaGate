@@ -170,6 +170,13 @@ mod tests {
     }
 }
 
+/// The per-process random UUID of `delivery.ts` (`consumerKey()` without a context ID): one value
+/// for the whole process, as a TypeScript module constant.
+pub fn process_uuid() -> &'static str {
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ID.get_or_init(uuid_v4)
+}
+
 /// `fs.readdir(dir, {withFileTypes: true})` order: libuv sorts the names byte-wise (`strcmp`) on
 /// Unix; on Windows it keeps the directory's own enumeration order, as `read_dir` does.
 pub fn node_readdir(dir: &Path) -> std::io::Result<Vec<std::fs::DirEntry>> {

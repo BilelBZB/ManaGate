@@ -14,6 +14,7 @@
 //! Contract: `benchmarks/native/security-parity.mjs`.
 
 use regex::Regex;
+use std::path::Path;
 use std::sync::LazyLock;
 
 /// `SecurityClass`.
@@ -272,6 +273,57 @@ pub fn allowed_via_mcp(executable: &str, args: &[String]) -> bool {
 }
 
 /// `redactCommandArgs`: shape-preserving argv redaction.
+/// `isPathWithinRoot(root, candidate)`: `path.relative` of the two resolved paths is empty or does
+/// not start with `..` (a first segment such as `..cache` counts as outside, as in TypeScript) and
+/// is not absolute (another drive on Windows).
+pub fn is_path_within_root(root: &Path, candidate: &Path) -> bool {
+    use std::path::Component;
+    let parts = |p: &Path| -> (String, Vec<String>) {
+        let resolved = crate::runtime::resolve(p);
+        let mut prefix = String::new();
+        let mut names = Vec::new();
+        for c in resolved.components() {
+            match c {
+                Component::Prefix(x) => prefix = x.as_os_str().to_string_lossy().to_lowercase(),
+                Component::Normal(n) => names.push(n.to_string_lossy().into_owned()),
+                _ => {}
+            }
+        }
+        (prefix, names)
+    };
+    let ((rp, rn), (cp, cn)) = (parts(root), parts(candidate));
+    if rp != cp {
+        return false;
+    }
+    let same = |a: &String, b: &String| {
+        if cfg!(windows) {
+            a.to_lowercase() == b.to_lowercase()
+        } else {
+            a == b
+        }
+    };
+    let common = rn.iter().zip(&cn).take_while(|(a, b)| same(a, b)).count();
+    if common < rn.len() {
+        return false;
+    }
+    cn.get(common).is_none_or(|first| !first.starts_with(".."))
+}
+
+/// `isSafeMcpExecutablePath(command, root)`: a bare allow-listed tool, or a Maven wrapper inside
+/// the root.
+pub fn is_safe_mcp_executable_path(executable: &str, cwd: &Path, root: &Path) -> bool {
+    let normalized = executable.replace('\\', "/");
+    let base = basename(executable).to_lowercase();
+    if !normalized.contains('/') {
+        return ["mvn", "mvnw", "mvnw.cmd", "git", "git.exe", "rg", "rg.exe"]
+            .contains(&base.as_str());
+    }
+    if !["mvnw", "mvnw.cmd"].contains(&base.as_str()) {
+        return false;
+    }
+    is_path_within_root(root, &cwd.join(executable))
+}
+
 pub fn redact_command_args(args: &[String]) -> Vec<String> {
     const FLAGS: [&str; 9] = [
         "--password",

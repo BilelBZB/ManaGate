@@ -93,7 +93,7 @@ impl Store {
     /// `MANA_CONTEXT_ID` names the conversation.
     pub fn new(home: &Path, session: &str) -> Self {
         let env = DeliveryEnv::from_process();
-        let consumer = delivery::consumer_key(None, &env, &crate::runtime::uuid_v4());
+        let consumer = delivery::consumer_key(None, &env, crate::runtime::process_uuid());
         Self {
             home: home.to_owned(),
             session: session.to_owned(),
@@ -482,6 +482,30 @@ impl Store {
         payload: Option<&str>,
         selection: Option<&Selection>,
     ) -> Fallible<()> {
+        self.record_with(result_id, operation, source, payload, None, selection)
+    }
+
+    /// `recordRetrieval(session, "", "schema", "mcp", tools, includesRun)` for `tools/list`.
+    pub fn record_schema(&self, tools: &str, includes_run: bool) -> Fallible<()> {
+        self.record_with(
+            Some(""),
+            "schema",
+            "mcp",
+            Some(tools),
+            Some(includes_run),
+            None,
+        )
+    }
+
+    fn record_with(
+        &self,
+        result_id: Option<&str>,
+        operation: &str,
+        source: &str,
+        payload: Option<&str>,
+        schema_includes_run: Option<bool>,
+        selection: Option<&Selection>,
+    ) -> Fallible<()> {
         let tokens = payload.map(|p| crate::tokens(p) as f64);
         let wants_feedback = source != "internal"
             && (result_id.is_some_and(|r| !r.is_empty()) || selection.is_some());
@@ -497,6 +521,9 @@ impl Store {
         line.push(("source".to_owned(), s(source)));
         if let Some(t) = tokens {
             line.push(("tokens".to_owned(), JsValue::Number(t)));
+        }
+        if let Some(b) = schema_includes_run {
+            line.push(("schemaIncludesRun".to_owned(), JsValue::Bool(b)));
         }
         if let Some((origin, candidates)) = &feedback {
             if let Some(c) = candidates {

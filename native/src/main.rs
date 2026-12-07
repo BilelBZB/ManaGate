@@ -178,6 +178,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
+    // `mana mcp` with the developer profile: the native stdio server.
+    if text.as_deref() == Some(&["mcp".to_owned()][..]) && mana_core::mcp::native_profile() {
+        trace::path("mcp-native");
+        trace::flush();
+        mana_core::mcp::serve()?;
+        return Ok(());
+    }
     // `mana observe <capture|->`: a client-reported observation.
     let mut replay: Option<Vec<u8>> = None;
     if let Some(args) = text.as_deref() {

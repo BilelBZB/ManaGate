@@ -502,9 +502,21 @@ pub(crate) fn create_private(path: &str, read: bool) -> io::Result<File> {
 /// `createShortId`). Ignored unless it is 8 characters of the ID alphabet; a collision still
 /// falls back to random identifiers, so it can never overwrite evidence.
 fn requested_id() -> Option<String> {
+    let valid = |v: &str| v.len() == 8 && v.bytes().all(|b| runtime::ID_ALPHABET.contains(&b));
+    // `MANA_TEST_RESULT_IDS=A,B,…`: one identifier per allocation of this process (long-lived
+    // servers in the differential contracts), then random identifiers.
+    if let Ok(list) = std::env::var("MANA_TEST_RESULT_IDS") {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let i = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        return list
+            .split(',')
+            .nth(i)
+            .filter(|v| valid(v))
+            .map(str::to_owned);
+    }
     std::env::var("MANA_TEST_RESULT_ID")
         .ok()
-        .filter(|v| v.len() == 8 && v.bytes().all(|b| runtime::ID_ALPHABET.contains(&b)))
+        .filter(|v| valid(v))
 }
 
 /// `store.create` with ten attempts on an ID collision.
@@ -575,13 +587,26 @@ pub fn run_command(
     home: &str,
     plan: Option<&win_shim::Plan>,
 ) -> Result<Execution, RunError> {
+    run_command_from(command, session, home, plan, "cli")
+}
+
+/// `runCommand` with an explicit `source` (`cli` or `mcp`). Only the CLI streams to the terminal
+/// in minimal mode.
+pub fn run_command_from(
+    command: &ParsedCommand,
+    session: &str,
+    home: &str,
+    plan: Option<&win_shim::Plan>,
+    source: &'static str,
+) -> Result<Execution, RunError> {
     let started_clock = Instant::now();
     let (id, paths) = allocate(home, session).map_err(RunError::BeforeSpawn)?;
     let security = security::classify(&command.executable, &command.args);
     let started_at = runtime::iso(runtime::now_ms());
     // `canStream`: CLI in minimal mode (`mana reduce`) opens the logs read-write ("wx+") so a
     // storage failure can fall back to the terminal.
-    let can_stream = std::env::var("MANA_CONTEXT_MODE").as_deref() == Ok("minimal");
+    let can_stream =
+        source == "cli" && std::env::var("MANA_CONTEXT_MODE").as_deref() == Ok("minimal");
     let out_file = create_private(&paths.stdout, can_stream).map_err(RunError::BeforeSpawn)?;
     let err_file = create_private(&paths.stderr, can_stream).map_err(RunError::BeforeSpawn)?;
     let streamed_out = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -689,7 +714,7 @@ pub fn run_command(
     let execution = Execution {
         id,
         session: session.to_owned(),
-        source: "cli",
+        source,
         executable: command.executable.clone(),
         args: security::redact_command_args(&command.args),
         cwd: command.cwd.clone(),
@@ -1120,7 +1145,7 @@ pub fn reduce_execution(
         ]);
     }
     let env = DeliveryEnv::from_process();
-    let consumer = runtime::uuid_v4();
+    let consumer = runtime::process_uuid().to_owned();
     if observe {
         return delivery::record_simulation(
             Path::new(home),

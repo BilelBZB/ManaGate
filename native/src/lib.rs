@@ -20,6 +20,7 @@ mod lifecycle;
 pub mod liquibase;
 pub mod maven;
 pub mod maven_run;
+pub mod mcp;
 pub mod novelty;
 pub mod observe_cli;
 mod octet;
