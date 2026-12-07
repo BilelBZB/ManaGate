@@ -875,6 +875,82 @@ fn other(e: String) -> std::io::Error {
 /// `SessionStateStore.deliver(result, execution, store)`: choose the delivery, then commit the
 /// canonical result, the observation and the Adaptive feedback under the session lock, before the
 /// handle is exposed to any concurrent command. Returns the delivered result.
+/// `recordSimulation(result, execution, store)` (`src/core/context/observation.ts`), for
+/// `mana run --observe`: one independent observation is simulated and stored in `reduced.json`;
+/// nothing is presented, leased as a span or learned as a delivery.
+pub fn record_simulation(
+    home: &Path,
+    result: &JsValue,
+    execution: &JsValue,
+    env: &DeliveryEnv,
+    process_consumer: &str,
+    now: &dyn Fn() -> f64,
+    reduced_path: &Path,
+) -> std::io::Result<JsValue> {
+    use sha2::{Digest, Sha256};
+    let anchor = make_anchor(result, execution, env, process_consumer, now())?;
+    let choice =
+        choose_delivery(result, execution, &anchor, &[], "", home, env, now).map_err(other)?;
+    let candidate_tokens = if truthy(choice.get("rawStreams")) {
+        choice.get("cost").cloned().unwrap_or(JsValue::Null)
+    } else {
+        let origin_client =
+            execution.get("captureOrigin") == Some(&JsValue::String("client".into()));
+        let text = format!(
+            "{}{}",
+            js_string(choice.get("text")),
+            if origin_client { "" } else { "\n" }
+        );
+        JsValue::Number(tokens(&text))
+    };
+    let raw = result
+        .get("rawTokenEstimate")
+        .cloned()
+        .unwrap_or(JsValue::Null);
+    let text = string(result.get("text")).unwrap_or("");
+    let mut recorded = result.clone();
+    recorded.set(
+        "simulation",
+        JsValue::Object(vec![
+            (
+                "mode".into(),
+                choice.get("mode").cloned().unwrap_or(JsValue::Null),
+            ),
+            ("candidateTokens".into(), candidate_tokens),
+            ("rawTokens".into(), raw.clone()),
+        ]),
+    );
+    recorded.set(
+        "delivery",
+        JsValue::Object(vec![
+            ("mode".into(), JsValue::String("raw".into())),
+            ("tokens".into(), raw),
+            ("headerTokens".into(), JsValue::Number(0.0)),
+            (
+                "fullTokens".into(),
+                result
+                    .get("returnedTokenEstimate")
+                    .cloned()
+                    .unwrap_or(JsValue::Null),
+            ),
+            (
+                "budget".into(),
+                choice.get("budget").cloned().unwrap_or(JsValue::Null),
+            ),
+            (
+                "rawSha256".into(),
+                anchor.get("raw").cloned().unwrap_or(JsValue::Null),
+            ),
+            (
+                "canonicalSha256".into(),
+                JsValue::String(format!("{:x}", Sha256::digest(text.as_bytes()))),
+            ),
+        ]),
+    );
+    crate::execute::write_json(&reduced_path.to_string_lossy(), &recorded)?;
+    Ok(recorded)
+}
+
 pub fn deliver(
     home: &Path,
     result: &JsValue,

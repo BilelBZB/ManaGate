@@ -120,10 +120,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // `mana run -- <command…>`: native when the route is ported, otherwise delegated before it runs.
     if let Some([op, rest @ ..]) = text.as_deref() {
         if op == "run" {
-            if let Some(command) = mana_core::execute::parse_run(rest) {
+            if let Some((command, flags)) = mana_core::execute::parse_run(rest) {
                 trace::path("run-native");
                 if let mana_core::execute::CliOutcome::Exit(code) =
-                    mana_core::execute::run_cli(command)
+                    mana_core::execute::run_cli(command, flags)
                 {
                     trace::mark("output");
                     trace::flush();

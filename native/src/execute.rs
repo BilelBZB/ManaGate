@@ -10,6 +10,8 @@
 //! `SessionStateStore.deliver` and the CLI rendering, and the developer-tool reducers (git, rg, ls,
 //! find, cat, tsc, ng, psql, npm, docker and the declarative profiles, `dev_tools.rs`).
 //!
+//! `--memory` (`runInMemory`) and `--observe` (`recordSimulation`) run natively as well.
+//!
 //! Maven runs natively too (`maven_run.rs`: batch mode, report inventory before the build, fresh
 //! report archive, TypeScript renderer).
 //!
@@ -20,7 +22,7 @@
 //! `MANA_RENDERER=native` renderers (npm/ng/tsc/psql, and Maven with `MANA_MAVEN_RENDERER`), a shim
 //! `cross-spawn` would not resolve, a shim script with a shebang, a line break in a shim argument, a declarative profile whose patterns do not
 //! compile natively,
-//! `--memory`, `--observe`, `MANA_STORAGE=memory`, `MANA_PROFILE_FILE`, and any failure before the
+//! `MANA_PROFILE_FILE`, and any failure before the
 //! child starts (the TypeScript launcher then reports it in its own words).
 //!
 //! Deliberate differences, all on paths TypeScript leaves unbounded or racy:
@@ -848,6 +850,7 @@ pub fn reduce_execution(
     home: &str,
     reducer: Reducer,
     maven_before: Option<&maven_run::Scan>,
+    observe: bool,
 ) -> io::Result<JsValue> {
     let reducer_started = Instant::now();
     let read = |p: &str| fs::read(p).map(|b| String::from_utf8_lossy(&b).into_owned());
@@ -975,6 +978,17 @@ pub fn reduce_execution(
     }
     let env = DeliveryEnv::from_process();
     let consumer = runtime::uuid_v4();
+    if observe {
+        return delivery::record_simulation(
+            Path::new(home),
+            &result,
+            &execution.to_js(),
+            &env,
+            &consumer,
+            &runtime::now_ms,
+            Path::new(&node_join(&execution.paths.directory, &["reduced.json"])),
+        );
+    }
     delivery::deliver(
         Path::new(home),
         &result,
@@ -1003,12 +1017,84 @@ fn exit_of(code: Option<i64>) -> i32 {
     code.and_then(|c| i32::try_from(c).ok()).unwrap_or(1)
 }
 
-/// `mana run -- <command…>` (`runCli(command, reduce=false, memory=false, observe=false)`).
-pub fn run_cli(command: ParsedCommand) -> CliOutcome {
-    if std::env::var_os("MANA_PROFILE_FILE").is_some()
-        || std::env::var("MANA_STORAGE").as_deref() == Ok("memory")
-    {
+/// Flags of `mana run` accepted natively.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RunFlags {
+    /// `--memory` or `MANA_STORAGE=memory`: stream redacted output, store nothing.
+    pub memory: bool,
+    /// `--observe`: run, simulate the delivery, print the raw streams.
+    pub observe: bool,
+}
+
+/// `runInMemory(command)`: redacted streams straight to the terminal, nothing stored, the
+/// 30-minute bound unless the command is interactive or streaming. `None` when the spawn fails
+/// (nothing ran: the TypeScript launcher reports it).
+pub fn run_memory(command: &ParsedCommand) -> Option<i32> {
+    let security = security::classify(&command.executable, &command.args);
+    let plan = shim_plan(command).ok()?;
+    let mut launch = launcher(command, plan.as_ref());
+    launch
+        .current_dir(&command.cwd)
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    // Same process group as Mana (as Node spawns it): an interactive child keeps the terminal.
+    let mut child = launch.spawn().ok()?;
+    if security == SecurityClass::Destructive {
+        eprintln!("[MANA WARNING] destructive command: CLI execution is explicit and remains the user's responsibility.");
+    }
+    let stdout = child.stdout.take().expect("piped stdout");
+    let stderr = child.stderr.take().expect("piped stderr");
+    let out = std::thread::spawn(move || stream::copy_text(stdout, io::stdout()));
+    let err = std::thread::spawn(move || stream::copy_text(stderr, io::stderr()));
+    let bounded = !matches!(
+        security,
+        SecurityClass::Interactive | SecurityClass::Streaming
+    );
+    let deadline = Instant::now() + Duration::from_millis(30 * 60 * 1000);
+    let mut escalate: Option<Instant> = None;
+    let status = loop {
+        if let Ok(Some(status)) = child.try_wait() {
+            break status;
+        }
+        let now = Instant::now();
+        if bounded && escalate.is_none() && now >= deadline {
+            // `processTimeout`: SIGTERM, then a forced kill 5 s later.
+            #[cfg(unix)]
+            {
+                use nix::sys::signal::{kill, Signal};
+                use nix::unistd::Pid;
+                if let Ok(pid) = i32::try_from(child.id()) {
+                    let _ = kill(Pid::from_raw(pid), Signal::SIGTERM);
+                }
+            }
+            #[cfg(not(unix))]
+            {
+                let _ = child.kill();
+            }
+            escalate = Some(now + Duration::from_millis(5_000));
+        }
+        if escalate.is_some_and(|at| now >= at) {
+            let _ = child.kill();
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let _ = out.join();
+    let _ = err.join();
+    let _ = io::stdout().flush();
+    Some(status.code().unwrap_or(1))
+}
+
+/// `mana run [--memory|--observe] -- <command…>` (`runCli(command, reduce=false, memory, observe)`).
+pub fn run_cli(command: ParsedCommand, flags: RunFlags) -> CliOutcome {
+    if std::env::var_os("MANA_PROFILE_FILE").is_some() {
         return CliOutcome::Delegate;
+    }
+    if flags.memory {
+        return match run_memory(&command) {
+            Some(code) => CliOutcome::Exit(code),
+            None => CliOutcome::Delegate,
+        };
     }
     let security = security::classify(&command.executable, &command.args);
     let passthrough = matches!(
@@ -1045,7 +1131,9 @@ pub fn run_cli(command: ParsedCommand) -> CliOutcome {
         };
         return match run_passthrough(&command, &session, &home, plan.as_ref()) {
             Ok(execution) => {
-                eprintln!("[MANA passthrough] interactive/streaming command was not reduced.");
+                if !flags.observe {
+                    eprintln!("[MANA passthrough] interactive/streaming command was not reduced.");
+                }
                 CliOutcome::Exit(exit_of(execution.exit_code))
             }
             Err(RunError::BeforeSpawn(_)) => CliOutcome::Delegate,
@@ -1084,12 +1172,28 @@ pub fn run_cli(command: ParsedCommand) -> CliOutcome {
             return CliOutcome::Exit(1);
         }
     };
-    match reduce_execution(
+    let reduced = reduce_execution(
         &execution,
         &home,
         kind.unwrap_or(Reducer::Generic),
         before.as_ref(),
-    ) {
+        flags.observe,
+    );
+    if flags.observe {
+        // `observedStreams`: the redacted logs, as captured; an observation that cannot be
+        // recorded is reported as unpublished (the streams are still printed).
+        return match reduced.and_then(|_| emit_streams(&execution)) {
+            Ok(()) => CliOutcome::Exit(exit_of(execution.exit_code)),
+            Err(_) => match emit_streams(&execution) {
+                Ok(()) => CliOutcome::Exit(exit_of(execution.exit_code)),
+                Err(e) => {
+                    eprintln!("{e}");
+                    CliOutcome::Exit(1)
+                }
+            },
+        };
+    }
+    match reduced {
         Ok(result) => {
             let printed = match result.get("rawStreams") {
                 Some(raw @ JsValue::Object(_)) => {
@@ -1129,16 +1233,20 @@ pub fn run_cli(command: ParsedCommand) -> CliOutcome {
     }
 }
 
-/// Parse `run [flags] -- <command…>` as `src/cli/index.ts` does. Only the flagless form is native:
-/// `--memory` and `--observe` return `None` (delegated); a malformed line is left to the
-/// TypeScript usage message.
-pub fn parse_run(rest: &[String]) -> Option<ParsedCommand> {
+/// Parse `run [flags] -- <command…>` as `src/cli/index.ts` does. `--memory` and `--observe` are
+/// accepted; `--observe` only alone and without `MANA_STORAGE=memory`. Anything else (unknown
+/// flag, missing command) is left to the TypeScript usage message.
+pub fn parse_run(rest: &[String]) -> Option<(ParsedCommand, RunFlags)> {
     let separator = rest.iter().position(|a| a == "--");
     let (flags, tail) = match separator {
         Some(i) => (&rest[..i], &rest[i + 1..]),
         None => (&rest[..0], rest),
     };
-    if !flags.is_empty() {
+    let storage_memory = std::env::var("MANA_STORAGE").as_deref() == Ok("memory");
+    let observe = flags.iter().any(|f| f == "--observe");
+    if flags.iter().any(|f| f != "--memory" && f != "--observe")
+        || (observe && (flags.len() != 1 || storage_memory))
+    {
         return None;
     }
     let (executable, args) = tail.split_first()?;
@@ -1146,11 +1254,17 @@ pub fn parse_run(rest: &[String]) -> Option<ParsedCommand> {
         return None;
     }
     let cwd = std::env::current_dir().ok()?.to_str()?.to_owned();
-    Some(ParsedCommand {
-        executable: executable.clone(),
-        args: args.to_vec(),
-        cwd,
-    })
+    Some((
+        ParsedCommand {
+            executable: executable.clone(),
+            args: args.to_vec(),
+            cwd,
+        },
+        RunFlags {
+            memory: flags.iter().any(|f| f == "--memory") || storage_memory,
+            observe,
+        },
+    ))
 }
 
 /// `mana internal liquibase-reduce`: one `{stdout, stderr, exitCode, timedOut, id}` per line.

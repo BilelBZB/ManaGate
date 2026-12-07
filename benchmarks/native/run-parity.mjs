@@ -14,6 +14,9 @@
  * Steps the native path owns run with `NODE_OPTIONS` pointing at a missing preload, so any hidden
  * delegation to Node fails the step.
  *
+ * About 8 % of the steps run with `--memory` (redacted streams, nothing stored) and 8 % with
+ * `--observe` (raw streams printed, `recordSimulation` stored).
+ *
  * Invalid UTF-8 (code page 850, Latin-1, truncated, overlong, surrogate and final incomplete
  * sequences) is written into a share of the generated files: the stored logs must hold U+FFFD.
  *
@@ -165,8 +168,9 @@ function runEngine(engine,home,cwd,steps,env,fixedIds){
     const guard=engine==="native"&&s.native?{NODE_OPTIONS:"--require="+path.join(work,"no-node-allowed.cjs")}:{};
     const e={...clean,...env,...(s.env??{}),MANA_HOME:home,MANA_TEST_RESULT_ID:fixedIds[i],...guard};
     const where=s.cwd??(s.maven?path.join(cwd,"m"):cwd);
-    const r=engine==="native"?spawnSync(bin,["run","--",...s.argv],{cwd:where,env:e,windowsHide:true,timeout:60000})
-      :spawnSync(process.execPath,["--import",pathToFileURL(preload).href,cli,"run","--",...s.argv],{cwd:where,env:e,windowsHide:true,timeout:60000});
+    const run=["run",...(s.flags??[]),"--",...s.argv];
+    const r=engine==="native"?spawnSync(bin,run,{cwd:where,env:e,windowsHide:true,timeout:60000})
+      :spawnSync(process.execPath,["--import",pathToFileURL(preload).href,cli,...run],{cwd:where,env:e,windowsHide:true,timeout:60000});
     if(r.error)throw r.error;
     const created=resultsOf(home).filter(id=>!before.has(id));
     ids.push(created[0]);
@@ -195,7 +199,7 @@ function snapshot(home,ids){
       text=JSON.stringify(normalizeJson(JSON.parse(relabel(text.split(home).join("<home>").split(JSON.stringify(home).slice(1,-1)).join("<home>"),ids))));
     }else text=relabel(text,ids);
     out[rel]=text;}};
-  walk(home);
+  if(fs.existsSync(home))walk(home); // a scenario of `--memory` steps stores nothing
   return {files:out,problems};
 }
 
@@ -204,7 +208,12 @@ for(let s=0;s<scenarios;s++){
   const r=rng(s+101);
   const cwd=path.join(work,"ws"+s);fs.mkdirSync(cwd);
   const list=[];const n=3+Math.floor(r()*6);
-  for(let i=0;i<n;i++)list.push(i>0&&r()<0.3?list[Math.floor(r()*i)]:step(r));
+  for(let i=0;i<n;i++){
+    const base=i>0&&r()<0.3?list[Math.floor(r()*i)]:step(r);
+    // `--memory` streams redacted output and stores nothing; `--observe` simulates the delivery.
+    // A missing executable under `--memory` fails at spawn: the native launcher delegates it.
+    const f=r();list.push(f<0.08?{...base,flags:["--memory"],native:base.native&&!base.argv[0].startsWith("mana-missing-tool")}:f<0.16?{...base,flags:["--observe"]}:base);
+  }
   const env={MANA_SESSION_ID:"parity"+s,MANA_CONTEXT_ID:"ctx"+(s%3),...(r()<0.3?{MANA_CONTEXT_BUDGET:String([64,256,2000][s%3])}:{})};
   const homes={ts:path.join(work,"home-ts-"+s),native:path.join(work,"home-native-"+s)};
   const fixedIds=list.map(nextId);
