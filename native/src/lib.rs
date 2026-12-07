@@ -2,6 +2,7 @@ pub mod capture;
 pub mod cascade;
 pub mod codec;
 mod developer;
+pub mod engine_cost;
 mod explore;
 pub mod file_lock;
 pub mod filters;

@@ -41,6 +41,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if internal == "internal" && op == "novelty" && rest.is_empty() {
             return mana_core::novelty::run_internal();
         }
+        if internal == "internal" && op == "engine-cost" && rest.is_empty() {
+            return mana_core::engine_cost::run_internal();
+        }
         if internal == "internal" && op == "generic" && rest.is_empty() {
             return mana_core::generic::run_internal();
         }
