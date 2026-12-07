@@ -76,7 +76,7 @@ Usage:
   mana state checkpoint [files...]
   mana state resume
   mana skills search <terms>
-  mana skills select <id> [--multi] <goal>
+  mana skills select <id> [--multi [--compact]] <goal>
   mana skills sections <id>
   mana skills show <id> [--section <line> <sha256>]
   mana skills discover <terms>
@@ -141,8 +141,17 @@ async function main(): Promise<void> {
     if(rest[0]==="select"&&rest[1]){
       const {selectSkillSection,selectSkillSections}=await import("../core/tools/skill-sections.js");
       const multi=rest[2]==="--multi";
-      const result=await (multi?selectSkillSections:selectSkillSection)(rest[1],await readSkill(rest[1]),rest.slice(multi?3:2).join(" "));
-      await emitContext(JSON.stringify(result)+"\n","skill",cwd);return;
+      const compact=multi && rest[3]==="--compact";
+      const goal=rest.slice(compact?4:multi?3:2).join(" ");
+      const body=await readSkill(rest[1]);
+      if(compact){
+        const {compactSkillSelection}=await import("../core/tools/skill-envelope.js");
+        await emitContext(compactSkillSelection(await selectSkillSections(rest[1],body,goal)),"skill",cwd);
+      }else{
+        const result=multi?await selectSkillSections(rest[1],body,goal):await selectSkillSection(rest[1],body,goal);
+        await emitContext(JSON.stringify(result)+"\n","skill",cwd);
+      }
+      return;
     }
     if (rest[0] === "search") await emitContext(JSON.stringify(findSkills(rest.slice(1).join(" ")))+"\n","skill",cwd);
     else if(rest[1] && (rest[0]==="sections"||rest[0]==="show"&&rest.length>2)){

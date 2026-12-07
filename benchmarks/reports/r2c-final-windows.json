@@ -1,0 +1,526 @@
+{
+  "platform": "windows-x64",
+  "build": "debug",
+  "upstream": "f3808a810e9cd90816b4a4f8ec4f11ee01ee50dd",
+  "diagnostic": "4aa24252aca97983fe0792626455510250ebdd20",
+  "promotion": false,
+  "profiles": {
+    "candidateTraced": {
+      "format": "mana.hot-path-profile.v1",
+      "platform": "win32",
+      "arch": "x64",
+      "node": "v22.21.1",
+      "cpus": 22,
+      "runs": 15,
+      "rows": {
+        "node: bare start": {
+          "p50": 204.5,
+          "min": 187.7,
+          "max": 260.4,
+          "status": 0
+        },
+        "node: Mana CLI load (--help)": {
+          "p50": 277.7,
+          "min": 250.8,
+          "max": 306.4,
+          "status": 2
+        },
+        "git status: raw": {
+          "p50": 269.6,
+          "min": 250.1,
+          "max": 286.8,
+          "status": 0
+        },
+        "git status: launcher, native route": {
+          "p50": 442.4,
+          "min": 422.2,
+          "max": 464.6,
+          "status": 0,
+          "trace": {
+            "path": "reduce-native",
+            "phasesUs": {
+              "scope": 1092,
+              "capture": 271136,
+              "output": 271168
+            },
+            "totalUs": 271182,
+            "outsideMs": 169.2
+          }
+        },
+        "git status: Node route": {
+          "p50": 647.1,
+          "min": 623.6,
+          "max": 696.8,
+          "status": 0
+        },
+        "git status -s: raw": {
+          "p50": 265.9,
+          "min": 248.9,
+          "max": 333.8,
+          "status": 0
+        },
+        "git status -s: launcher, native route": {
+          "p50": 441,
+          "min": 389.5,
+          "max": 502.7,
+          "status": 0,
+          "trace": {
+            "path": "reduce-native",
+            "phasesUs": {
+              "scope": 980,
+              "capture": 272322,
+              "output": 272358
+            },
+            "totalUs": 272375,
+            "outsideMs": 167.2
+          }
+        },
+        "git status -s: Node route": {
+          "p50": 441.2,
+          "min": 417.9,
+          "max": 471,
+          "status": 0
+        },
+        "git status -sb: launcher, delegated to Node": {
+          "p50": 552.7,
+          "min": 506.9,
+          "max": 634.4,
+          "status": 0,
+          "trace": {
+            "path": "node",
+            "phasesUs": {},
+            "totalUs": 345,
+            "outsideMs": 552.4
+          }
+        },
+        "launcher: process start only (hook, other workspace)": {
+          "p50": 166.1,
+          "min": 152.1,
+          "max": 184.5,
+          "status": 0,
+          "trace": {
+            "path": "hook-native",
+            "phasesUs": {
+              "stdin": 234,
+              "parse": 344,
+              "output": 720
+            },
+            "totalUs": 773,
+            "outsideMs": 165.3
+          }
+        },
+        "hook claude short output: launcher": {
+          "p50": 168.9,
+          "min": 157.5,
+          "max": 179.9,
+          "status": 0,
+          "trace": {
+            "path": "hook-native",
+            "phasesUs": {
+              "stdin": 252,
+              "parse": 360,
+              "workspace": 624,
+              "lock": 2104,
+              "write": 4912,
+              "unlock": 5257,
+              "output": 5296
+            },
+            "totalUs": 5307,
+            "outsideMs": 162.8
+          }
+        },
+        "hook claude short output: Node": {
+          "p50": 317.2,
+          "min": 294.3,
+          "max": 356.8,
+          "status": 0
+        }
+      }
+    },
+    "candidateUntraced": {
+      "format": "mana.hot-path-profile.v1",
+      "platform": "win32",
+      "arch": "x64",
+      "node": "v22.21.1",
+      "cpus": 22,
+      "runs": 15,
+      "rows": {
+        "node: bare start": {
+          "p50": 223.6,
+          "min": 206,
+          "max": 279.7,
+          "status": 0
+        },
+        "node: Mana CLI load (--help)": {
+          "p50": 282.2,
+          "min": 265.3,
+          "max": 296.6,
+          "status": 2
+        },
+        "git status: raw": {
+          "p50": 265.6,
+          "min": 244.6,
+          "max": 292.2,
+          "status": 0
+        },
+        "git status: launcher, native route": {
+          "p50": 447.8,
+          "min": 427.6,
+          "max": 482,
+          "status": 0
+        },
+        "git status: Node route": {
+          "p50": 647.7,
+          "min": 625.9,
+          "max": 731.8,
+          "status": 0
+        },
+        "git status -s: raw": {
+          "p50": 272.4,
+          "min": 248.5,
+          "max": 292.9,
+          "status": 0
+        },
+        "git status -s: launcher, native route": {
+          "p50": 436.9,
+          "min": 412.8,
+          "max": 469.9,
+          "status": 0
+        },
+        "git status -s: Node route": {
+          "p50": 479,
+          "min": 440.6,
+          "max": 526.6,
+          "status": 0
+        },
+        "git status -sb: launcher, delegated to Node": {
+          "p50": 570.3,
+          "min": 535.7,
+          "max": 602,
+          "status": 0
+        },
+        "launcher: process start only (hook, other workspace)": {
+          "p50": 164.3,
+          "min": 149.2,
+          "max": 205,
+          "status": 0
+        },
+        "hook claude short output: launcher": {
+          "p50": 160.4,
+          "min": 154.9,
+          "max": 183.3,
+          "status": 0
+        },
+        "hook claude short output: Node": {
+          "p50": 296.3,
+          "min": 282.4,
+          "max": 361.3,
+          "status": 0
+        }
+      }
+    },
+    "captureDetail": {
+      "format": "mana.hot-path-profile.v1",
+      "platform": "win32",
+      "arch": "x64",
+      "node": "v22.21.1",
+      "cpus": 22,
+      "runs": 15,
+      "rows": {
+        "node: bare start": {
+          "p50": 212.5,
+          "min": 199.6,
+          "max": 228.5,
+          "status": 0
+        },
+        "node: Mana CLI load (--help)": {
+          "p50": 273.9,
+          "min": 247.9,
+          "max": 334.3,
+          "status": 2
+        },
+        "git status: raw": {
+          "p50": 266.4,
+          "min": 238.5,
+          "max": 295.4,
+          "status": 0
+        },
+        "git status: launcher, native route": {
+          "p50": 443.5,
+          "min": 417.1,
+          "max": 489,
+          "status": 0,
+          "trace": {
+            "path": "reduce-native",
+            "phasesUs": {
+              "scope": 1020,
+              "spawn-start": 1307,
+              "spawn-end": 78519,
+              "wait-and-drain-end": 270229,
+              "reduce-start": 270234,
+              "reduce-end": 270256,
+              "capture": 272303,
+              "output": 272333
+            },
+            "totalUs": 272353,
+            "outsideMs": 169.6
+          }
+        },
+        "git status: Node route": {
+          "p50": 653.1,
+          "min": 595.5,
+          "max": 704.5,
+          "status": 0
+        },
+        "git status -s: raw": {
+          "p50": 283,
+          "min": 258.6,
+          "max": 308.1,
+          "status": 0
+        },
+        "git status -s: launcher, native route": {
+          "p50": 474.7,
+          "min": 410.4,
+          "max": 5061.7,
+          "status": 0,
+          "trace": {
+            "path": "reduce-native",
+            "phasesUs": {
+              "scope": 1182,
+              "spawn-start": 1594,
+              "spawn-end": 81169,
+              "wait-and-drain-end": 287676,
+              "reduce-start": 287683,
+              "reduce-end": 287708,
+              "capture": 289744,
+              "output": 289776
+            },
+            "totalUs": 289793,
+            "outsideMs": 183.2
+          }
+        },
+        "git status -s: Node route": {
+          "p50": 474.9,
+          "min": 437.9,
+          "max": 515.3,
+          "status": 0
+        },
+        "git status -sb: launcher, delegated to Node": {
+          "p50": 636.7,
+          "min": 582.1,
+          "max": 717.7,
+          "status": 0,
+          "trace": {
+            "path": "node",
+            "phasesUs": {},
+            "totalUs": 413,
+            "outsideMs": 636.3
+          }
+        },
+        "launcher: process start only (hook, other workspace)": {
+          "p50": 187.4,
+          "min": 170.3,
+          "max": 201.5,
+          "status": 0,
+          "trace": {
+            "path": "hook-native",
+            "phasesUs": {
+              "stdin": 262,
+              "parse": 385,
+              "output": 745
+            },
+            "totalUs": 834,
+            "outsideMs": 186.7
+          }
+        },
+        "hook claude short output: launcher": {
+          "p50": 193.6,
+          "min": 182.5,
+          "max": 213.8,
+          "status": 0,
+          "trace": {
+            "path": "hook-native",
+            "phasesUs": {
+              "stdin": 262,
+              "parse": 392,
+              "workspace": 697,
+              "lock": 2282,
+              "write": 6236,
+              "unlock": 6697,
+              "output": 6745
+            },
+            "totalUs": 6773,
+            "outsideMs": 187.4
+          }
+        },
+        "hook claude short output: Node": {
+          "p50": 359.9,
+          "min": 324.9,
+          "max": 386.8,
+          "status": 0
+        }
+      }
+    }
+  },
+  "contracts": {
+    "hook": {
+      "format": "mana.hook-parity.v1",
+      "platform": "win32",
+      "arch": "x64",
+      "node": "v22.21.1",
+      "cases": 31,
+      "native": 12,
+      "delegated": 19,
+      "shortOutputP50Ms": {
+        "native": 152.3,
+        "node": 280
+      }
+    },
+    "status": {
+      "format": "mana.status-short-parity.v1",
+      "platform": "win32",
+      "cases": 10,
+      "results": [
+        {
+          "state": "empty repository",
+          "flag": "-s",
+          "bytes": 0
+        },
+        {
+          "state": "empty repository",
+          "flag": "--short",
+          "bytes": 0
+        },
+        {
+          "state": "six untracked files",
+          "flag": "-s",
+          "bytes": 60
+        },
+        {
+          "state": "six untracked files",
+          "flag": "--short",
+          "bytes": 60
+        },
+        {
+          "state": "clean tree",
+          "flag": "-s",
+          "bytes": 0
+        },
+        {
+          "state": "clean tree",
+          "flag": "--short",
+          "bytes": 0
+        },
+        {
+          "state": "modified, renamed, deleted, critical-looking path",
+          "flag": "-s",
+          "bytes": 72
+        },
+        {
+          "state": "modified, renamed, deleted, critical-looking path",
+          "flag": "--short",
+          "bytes": 72
+        },
+        {
+          "state": "300 untracked files",
+          "flag": "-s",
+          "bytes": 4572
+        },
+        {
+          "state": "300 untracked files",
+          "flag": "--short",
+          "bytes": 4572
+        }
+      ]
+    },
+    "numeric": [
+      {
+        "literal": "0.0",
+        "js": "0",
+        "delegated": true,
+        "ok": true
+      },
+      {
+        "literal": "1.50",
+        "js": "1.5",
+        "delegated": true,
+        "ok": true
+      },
+      {
+        "literal": "5E-1",
+        "js": "0.5",
+        "delegated": true,
+        "ok": true
+      },
+      {
+        "literal": "0.0000001",
+        "js": "1e-7",
+        "delegated": true,
+        "ok": true
+      },
+      {
+        "literal": "1e21",
+        "js": "1e+21",
+        "delegated": true,
+        "ok": true
+      },
+      {
+        "literal": "9007199254740993",
+        "js": "9007199254740992",
+        "delegated": true,
+        "ok": true
+      },
+      {
+        "literal": "0.000001",
+        "js": "0.000001",
+        "delegated": false,
+        "ok": true
+      },
+      {
+        "literal": "1.0000000000000001",
+        "js": "1",
+        "delegated": true,
+        "ok": true
+      },
+      {
+        "literal": "-0.0",
+        "js": "0",
+        "delegated": true,
+        "ok": true
+      },
+      {
+        "literal": "1000000000000000.3",
+        "js": "1000000000000000.2",
+        "delegated": false,
+        "ok": false
+      },
+      {
+        "literal": "562949953421312.3",
+        "js": "562949953421312.2",
+        "delegated": false,
+        "ok": false
+      }
+    ],
+    "legacyWindows": {
+      "sessionIdMatched": true,
+      "renamed": true,
+      "renameRefusal": "EPERM",
+      "lockDidNotAdvance": true,
+      "samples": {},
+      "stdoutTokens": 1,
+      "foreignLedger": {
+        "delegated": true,
+        "byteParity": true
+      }
+    }
+  },
+  "ownerCounters": {
+    "homes": 1,
+    "sessions": 0,
+    "withCounts": 0,
+    "errors": 0,
+    "unclassified": 0,
+    "totals": {},
+    "sessionDirectories": 2
+  }
+}
