@@ -1,0 +1,240 @@
+{
+  "encoding": "o200k_base",
+  "kind": "format-regression",
+  "reports": [
+    {
+      "name": "oj4-section-control",
+      "sha256": "036f51d849ca46f6863c19cb085fc493304db6fc254c05a1be1ce28fe34264d3",
+      "rows": [
+        {
+          "id": 1,
+          "mode": "abstain",
+          "legacy": 86,
+          "compact": 95,
+          "full": 955,
+          "simulatedRecall": 955,
+          "annotatedCritical": null,
+          "visibleCritical": null
+        },
+        {
+          "id": 2,
+          "mode": "sections",
+          "legacy": 311,
+          "compact": 276,
+          "full": 955,
+          "simulatedRecall": 0,
+          "annotatedCritical": null,
+          "visibleCritical": null
+        },
+        {
+          "id": 3,
+          "mode": "sections",
+          "legacy": 204,
+          "compact": 196,
+          "full": 955,
+          "simulatedRecall": 0,
+          "annotatedCritical": null,
+          "visibleCritical": null
+        },
+        {
+          "id": 4,
+          "mode": "sections",
+          "legacy": 325,
+          "compact": 295,
+          "full": 955,
+          "simulatedRecall": 0,
+          "annotatedCritical": null,
+          "visibleCritical": null
+        },
+        {
+          "id": 5,
+          "mode": "sections",
+          "legacy": 309,
+          "compact": 291,
+          "full": 1046,
+          "simulatedRecall": 0,
+          "annotatedCritical": null,
+          "visibleCritical": null
+        },
+        {
+          "id": 6,
+          "mode": "sections",
+          "legacy": 341,
+          "compact": 319,
+          "full": 1046,
+          "simulatedRecall": 0,
+          "annotatedCritical": null,
+          "visibleCritical": null
+        },
+        {
+          "id": 7,
+          "mode": "sections",
+          "legacy": 254,
+          "compact": 228,
+          "full": 1046,
+          "simulatedRecall": 0,
+          "annotatedCritical": null,
+          "visibleCritical": null
+        },
+        {
+          "id": 8,
+          "mode": "sections",
+          "legacy": 247,
+          "compact": 229,
+          "full": 1046,
+          "simulatedRecall": 0,
+          "annotatedCritical": null,
+          "visibleCritical": null
+        },
+        {
+          "id": 9,
+          "mode": "abstain",
+          "legacy": 84,
+          "compact": 93,
+          "full": 955,
+          "simulatedRecall": 0,
+          "annotatedCritical": null,
+          "visibleCritical": null
+        },
+        {
+          "id": 10,
+          "mode": "abstain",
+          "legacy": 79,
+          "compact": 88,
+          "full": 1046,
+          "simulatedRecall": 0,
+          "annotatedCritical": null,
+          "visibleCritical": null
+        }
+      ],
+      "exactRoundTrips": 10,
+      "direct": {
+        "json": 2240,
+        "compact": 2110
+      },
+      "includingSimulatedRecalls": {
+        "json": 3195,
+        "compact": 3065
+      },
+      "allFull": 10005,
+      "abstentions": 3
+    },
+    {
+      "name": "oj4-multi-control",
+      "sha256": "398a85fef42b49314bf0f611aff28fa3f4fd980b4a4f93fe61d4d48d71b25246",
+      "rows": [
+        {
+          "id": "java-mock-data",
+          "mode": "sections",
+          "legacy": 551,
+          "compact": 469,
+          "full": 955,
+          "simulatedRecall": 955,
+          "annotatedCritical": 4,
+          "visibleCritical": 3
+        },
+        {
+          "id": "java-integration-assert",
+          "mode": "full",
+          "legacy": 1212,
+          "compact": 1053,
+          "full": 955,
+          "simulatedRecall": 0,
+          "annotatedCritical": 4,
+          "visibleCritical": 4
+        },
+        {
+          "id": "java-ci",
+          "mode": "sections",
+          "legacy": 384,
+          "compact": 333,
+          "full": 955,
+          "simulatedRecall": 0,
+          "annotatedCritical": 2,
+          "visibleCritical": 2
+        },
+        {
+          "id": "java-workflow-ci",
+          "mode": "sections",
+          "legacy": 279,
+          "compact": 254,
+          "full": 955,
+          "simulatedRecall": 0,
+          "annotatedCritical": 3,
+          "visibleCritical": 3
+        },
+        {
+          "id": "sql-queue-timeout",
+          "mode": "sections",
+          "legacy": 658,
+          "compact": 578,
+          "full": 1046,
+          "simulatedRecall": 0,
+          "annotatedCritical": 3,
+          "visibleCritical": 3
+        },
+        {
+          "id": "sql-money-index",
+          "mode": "full",
+          "legacy": 1245,
+          "compact": 1139,
+          "full": 1046,
+          "simulatedRecall": 0,
+          "annotatedCritical": 3,
+          "visibleCritical": 3
+        },
+        {
+          "id": "sql-policy-bloat",
+          "mode": "sections",
+          "legacy": 745,
+          "compact": 669,
+          "full": 1046,
+          "simulatedRecall": 0,
+          "annotatedCritical": 2,
+          "visibleCritical": 2
+        },
+        {
+          "id": "sql-configuration",
+          "mode": "sections",
+          "legacy": 252,
+          "compact": 226,
+          "full": 1046,
+          "simulatedRecall": 0,
+          "annotatedCritical": 2,
+          "visibleCritical": 2
+        },
+        {
+          "id": "java-no",
+          "mode": "abstain",
+          "legacy": 84,
+          "compact": 93,
+          "full": 955,
+          "simulatedRecall": 0,
+          "annotatedCritical": 0,
+          "visibleCritical": 0
+        },
+        {
+          "id": "sql-no",
+          "mode": "abstain",
+          "legacy": 80,
+          "compact": 89,
+          "full": 1046,
+          "simulatedRecall": 0,
+          "annotatedCritical": 0,
+          "visibleCritical": 0
+        }
+      ],
+      "exactRoundTrips": 10,
+      "direct": {
+        "json": 5490,
+        "compact": 4903
+      },
+      "includingSimulatedRecalls": {
+        "json": 6445,
+        "compact": 5858
+      },
+      "allFull": 10005,
+      "abstentions": 2
+    }
+  ]
+}
