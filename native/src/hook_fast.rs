@@ -10,7 +10,7 @@
 //! (`unregistered-command`, `no-token-benefit`, `simulated`, `replaced`: observation, reduction and
 //! delivery through `observe_cli::observe_capture`; contract `hook-replace-parity.mjs`). It
 //! answers `PreCompact` (checkpoint, `crate::checkpoint`), `SessionStart` (continuity pack) and
-//! an empty `UserPromptSubmit`; it delegates everything else (pipelines, prompt evidence, other
+//! an empty `UserPromptSubmit`; it counts pipelines (`crate::pipeline`) and delegates everything else (prompt evidence, other
 //! clients) to the TypeScript hook with the same stdin bytes.
 //! The rule is asymmetric on purpose: the native path acts only when it can prove the result is
 //! byte-for-byte what `src/core/context/native-hook.ts` would produce; any doubt means delegation,
@@ -172,8 +172,17 @@ fn decide(input: &[u8], observe: bool) -> Option<String> {
                     event, &root, &home, &session, session_id, stdout, command, observe,
                 );
             } else {
-                // Pipelines (`classifyPipeline`) stay on the TypeScript hook.
-                return None;
+                // `classifyPipeline`: no pipeline route is enabled, so the verdict is a counter.
+                let verdict =
+                    mana_core::pipeline::classify(command, mana_core::pipeline::Shell::Bash);
+                let reason = if verdict.candidate {
+                    "unqualified"
+                } else {
+                    verdict.reason
+                };
+                let reason = format!("claude.pipeline-{reason}");
+                count_hook(&home, &session, &reason).ok()?;
+                return Some("{}".to_owned());
             }
         }
     };

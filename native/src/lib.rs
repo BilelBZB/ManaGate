@@ -26,6 +26,7 @@ pub mod novelty;
 pub mod observe_cli;
 mod octet;
 pub mod pack;
+pub mod pipeline;
 mod postgres;
 pub mod proof;
 pub mod raw_delta;
