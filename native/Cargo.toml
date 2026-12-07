@@ -34,6 +34,8 @@ flate2 = { version = "=1.1.11" }
 # R6 L5 (authorised by Bilel, 2026-12-07): the evidence index Node builds with node:sqlite
 # (FTS5, bm25, snippet, fts5vocab), shared on disk with TypeScript during the migration.
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
+# R6 L5: WHATWG URL parsing for the API catalog (`new URL(...).href`).
+url = "=2.5.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 tiktoken-rs = { version = "=0.9.1", optional = true }

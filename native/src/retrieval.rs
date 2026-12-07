@@ -63,6 +63,25 @@ fn digest_file(path: &Path) -> io::Result<String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
+/// `emitContext(text, kind, cwd)` (`src/cli/index.ts`): resolve the session, charge `text` as a
+/// `kind` recall from the CLI, then print it as is. `None` delegates before any write.
+pub fn emit_context(text: &str, kind: &str) -> Option<i32> {
+    let home = crate::execute::mana_home()?;
+    let cwd = std::env::current_dir().ok()?;
+    let session = crate::session::resolve_session_id(
+        &cwd,
+        Path::new(&home),
+        crate::session::DEFAULT_IDLE_MS,
+        &crate::session::SessionEnv::from_process(),
+        &crate::runtime::now_ms,
+    )
+    .ok()?;
+    Store::new(Path::new(&home), &session)
+        .record(Some(""), kind, "cli", Some(text), None)
+        .ok()?;
+    Some(if print(text) { 0 } else { 1 })
+}
+
 /// A retrieval failure that TypeScript reports by throwing: the CLI delegates.
 pub type Fallible<T> = Result<T, String>;
 

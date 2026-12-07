@@ -1,5 +1,6 @@
 pub mod capture;
 pub mod cascade;
+pub mod catalog;
 pub mod checkpoint;
 pub mod codec;
 pub mod collate;
