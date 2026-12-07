@@ -28,6 +28,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )?);
     }
     let text: Option<Vec<String>> = args.iter().map(|s| s.to_str().map(str::to_owned)).collect();
+    if let Some([internal, op, rest @ ..]) = text.as_deref() {
+        if internal == "internal" && op == "signals" && rest.is_empty() {
+            return mana_core::signals::run_internal();
+        }
+        if internal == "internal" && op == "codec" && rest.is_empty() {
+            return mana_core::codec::run_internal();
+        }
+        if internal == "internal" && op == "raw-delta" && rest.is_empty() {
+            return mana_core::raw_delta::run_internal();
+        }
+        if internal == "internal" && op == "novelty" && rest.is_empty() {
+            return mana_core::novelty::run_internal();
+        }
+        if internal == "internal" && op == "engine-cost" && rest.is_empty() {
+            return mana_core::engine_cost::run_internal();
+        }
+        if internal == "internal" && op == "pack" && rest.is_empty() {
+            return mana_core::pack::run_internal();
+        }
+        if internal == "internal" && op == "generic" && rest.is_empty() {
+            return mana_core::generic::run_internal();
+        }
+        if internal == "internal" && op == "security" && rest.is_empty() {
+            return mana_core::security::run_internal();
+        }
+        if internal == "internal" && op == "js-json" && rest.is_empty() {
+            return mana_core::js_json::run_internal();
+        }
+        if internal == "internal" && op == "prune" {
+            return mana_core::retention::run_internal(rest);
+        }
+        if internal == "internal" && op == "state" {
+            return mana_core::session_state::run_internal(rest);
+        }
+        if internal == "internal" && op == "lock-increment" {
+            return mana_core::file_lock::run_increment(rest);
+        }
+    }
     if let Some([internal, op]) = text.as_deref() {
         if internal == "internal" && op == "span-dedup" {
             return mana_core::span_dedup::run_internal();

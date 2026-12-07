@@ -40,23 +40,23 @@ Statut de chaque module : « TS » (non porté), « en cours », « porté » (c
 | Module | Fichiers | Lignes TS | Dépendances npm à remplacer | Lot | Statut |
 |---|---:|---:|---|---|---|
 | `src/core/environment` | 1 | 26 | — | L1 | TS |
-| `src/core/locking` | 1 | 100 | — | L1 | TS |
+| `src/core/locking` | 1 | 100 | — | L1 | porté (`file_lock.rs`) |
 | `src/core/metrics` | 7 | 507 | gpt-tokenizer/encodingParams/constants, zod | L1 | TS |
-| `src/core/redaction` | 3 | 365 | — | L1 | TS |
+| `src/core/redaction` | 3 | 365 | — | L1 | porté (déjà natif ; redactCommandArgs ajouté ; traduction des classes `\s`, `\d`, `\w` corrigée) |
 | `src/core/result` | 1 | 27 | — | L1 | TS |
-| `src/core/security` | 1 | 115 | — | L1 | TS |
-| `src/core/state` | 6 | 590 | — | L1 | TS |
-| `src/core/storage` | 4 | 391 | — | L1 | TS |
+| `src/core/security` | 1 | 115 | — | L1 | en cours (`security.rs` : classifyCommand, isAllowedViaMcp ; reste isPathWithinRoot et isSafeMcpExecutablePath, avec L6) |
+| `src/core/state` | 6 | 590 | — | L1 | en cours (`session_state.rs` : lecture/écriture, countHook, setGoal, recordResult, forgetPresentations, markNotPresented, renderHeader) |
+| `src/core/storage` | 4 | 391 | — | L1 | en cours (preuves déjà natives dans `proof.rs` ; rétention portée, `retention.rs`) |
 | `src/domain` | 1 | 83 | — | L1 | TS |
-| `src/core/coverage` | 2 | 136 | — | L2 | TS |
+| `src/core/coverage` | 2 | 136 | — | L2 | en cours (`preservesIntegrity` porté dans `pack.rs` ; restent `inspectIntegrity` et `analyzer.ts`) |
 | `src/core/execution` | 4 | 414 | zod | L2 | TS |
 | `src/core/process` | 3 | 310 | — | L2 | TS |
 | `src/reducers` | 10 | 1777 | — | L2 | TS |
-| `src/reducers/generic` | 1 | 95 | — | L2 | TS |
+| `src/reducers/generic` | 1 | 95 | — | L2 | porté (`generic.rs`, 629 cas, 0 écart) |
 | `src/reducers/liquibase` | 2 | 63 | — | L2 | TS |
 | `src/reducers/maven` | 4 | 293 | fast-xml-parser | L2 | TS |
 | `src/strategies` | 1 | 13 | — | L2 | TS |
-| `src/core/context` | 21 | 1917 | zod | L3 | en cours |
+| `src/core/context` | 21 | 1917 | zod | L3 | en cours (portés : `signals.rs`, `codec.rs` (+ json-layout, nested-table), `raw_delta.rs` (+ line-anchors), `novelty.rs`, `engine_cost.rs`, `pack.rs` ; `span_dedup.rs` sur `claude/r2c-span-dedup` ; restent span-contract, delivery, recall-origin, resume-pack, native-hook, session-policy, observation) |
 | `src/cli` | 4 | 591 | — | L4 | TS |
 | `src/core/integration` | 5 | 563 | — | L4 | TS |
 | `src/core/bridge` | 3 | 360 | yaml, zod | L5 | TS |
@@ -75,4 +75,8 @@ A : outils natifs sans Mana Gate. B : Mana Gate hybride (`mana-hybrid-reference`
 
 ## Journal
 
+- 2026-12-07 (session 3) : L3 — feuilles de la livraison portées, chacune avec son contrat dans le profil `processes` : `codec.rs` (tables v1 à v4, 1 274 documents, 1 328 décodages dont 566 rejets, 0 écart), `raw_delta.rs` (402 paires, 222 deltas multi-épissures, 2 010 restaurations dont deltas corrompus, 0 écart), `novelty.rs` (6 632 ensembles de lignes, 0 écart de logique ; **divergence documentée** : le deflate niveau 1 de miniz_oxide diffère de la zlib de Node, 16 décisions sur 2 749 basculent le seuil 0,15, écart moyen de ratio 0,013, effet borné à k contre ⌊1,2k⌋ lignes d'un aperçu récupérable), `engine_cost.rs` (Adaptive : 20 000 collations `localeCompare` reproduites pour l'alphabet des clés, 1 260 événements, carnets identiques octet pour octet), `pack.rs` (`packObservations` et `preservesIntegrity`, 400 packs et 2 000 contrôles, 0 écart). Nouvelle dépendance directe `flate2 = "=1.1.11"` : déjà verrouillée et en cache (dépendance de build de `bpe-openai`), aucun téléchargement ; `Cargo.lock` gagne une ligne. **Anomalie corrigée** : `generic` n'était compilé qu'avec `prebuilt` alors que `main.rs` l'appelle toujours ; le profil `tiktoken` par défaut ne compilait plus. **Constat préexistant, non modifié** : un delta RAW dont la zone changée contient de l'UTF-8 invalide ne se restaure jamais (l'insertion est stockée décodée avec U+FFFD) ; TypeScript et Rust le rejettent pareillement par « target mismatch », la récupération retombe alors sur le RAW complet. `span-contract.ts` attend la fusion de `claude/r2c-span-dedup` (il appelle `dedupBlocks`).
+- 2026-12-07 : L2 — `generic.rs` (629 cas, 0 écart). L3 — `signals.rs` (829 cas, 32 223 lignes critiques, extraits, 0 écart).
+- 2026-12-07 : L1 — `retention.rs` (200 magasins synthétiques, 3 467 entrées supprimées, arbres identiques) ; `security.rs` (20 067 commandes, 0 écart). **Écart préexistant corrigé** : le masquage Rust traitait `U+FEFF` comme un caractère de secret (le `\s` de Rust diffère de celui de JavaScript) ; `policy-rules.mjs` traduit désormais `\s`, `\S`, `\d` et `\w` dans leur sens JavaScript. Défauts préexistants de la sandbox Linux, sans lien : test unitaire Maven `launches.txt`, cas `memory` du banc `parity`, contrat `child-lifecycle` intermittent.
+- 2026-12-07 : L1 — `file_lock.rs` (verrou interopérable, contrat mixte TS/Rust), `js_json.rs` (JSON fidèle à JavaScript : nombres, égalités décimales, ordre des clés ; 22 031 documents, 0 écart), `session_state.rs` (2 400 opérations comparées, 0 écart) ; le hook Claude passe par le registre générique : 27 cas natifs sur 36 au lieu de 12, plus de délégation pour les décimaux ni le premier événement d'une session. Branche `claude/r6-l1-socle`.
 - 2026-12-07 : L0 ouvert (tag, matrice). L3 commencé : `native/src/span_dedup.rs` et le contrat `span-dedup-parity` (2 005 cas, 0 écart sous Linux), branche `claude/r2c-span-dedup` en attente de qualification Windows.

@@ -509,6 +509,7 @@ dependencies = [
  "bpe-openai",
  "crossterm",
  "ctrlc",
+ "flate2",
  "nix 0.31.4",
  "process-wrap",
  "ratatui",
@@ -519,6 +520,7 @@ dependencies = [
  "sha2",
  "tiktoken-rs",
  "time",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

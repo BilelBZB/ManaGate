@@ -28,13 +28,19 @@ process-wrap = { version = "=10.0.1", default-features = false, features = ["std
 ctrlc = { version = "=3.5.1", features = ["termination"] }
 regex = "1"
 sha2 = "0.10"
+# Already locked and cached: build dependency of the vendored bpe-openai (prebuilt tokenizer).
+# Used for the deflate-ratio check of novelty.rs (zlib format, level 1).
+flate2 = { version = "=1.1.11" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 tiktoken-rs = { version = "=0.9.1", optional = true }
 bpe-openai = { version = "=0.3.0", optional = true }
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "=0.31.4", features = ["poll"] }
+nix = { version = "=0.31.4", features = ["poll", "signal"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.59.0", features = ["Win32_Foundation", "Win32_System_Threading"] }
 
 [profile.release]
 opt-level = 3

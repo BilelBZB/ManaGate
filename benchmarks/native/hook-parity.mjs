@@ -109,24 +109,26 @@ nativeCase("unsupported shape: missing tool_input",event({tool_input:undefined})
 nativeCase("unsupported shape: command over 4096",event({tool_input:{command:"x".repeat(4097)}}));
 nativeCase("long output, plain command, stderr",event({tool_input:{command:"mvn -q test"},tool_response:response({stdout:"line\n".repeat(2000),stderr:"warn\n"})}));
 
-if(windows)delegated("Unicode workspace delegates, matching bytes",event({cwd:unicodeProject}),{},unicodeProject);
-delegated("2048 UTF-16 units",event({tool_response:response({stdout:"😀".repeat(1024)})}));
-delegated("long output",event({tool_response:response({stdout:"line\n".repeat(2000)})}));
-delegated("long output, pipeline, stderr",event({tool_input:{command:"mvn test | tail"},tool_response:response({stdout:"line\n".repeat(2000),stderr:"warn\n"})}));
-delegated("non-Bash tool",event({tool_name:"Read"}));
-delegated("user prompt event",event({hook_event_name:"UserPromptSubmit",prompt:"hello"}));
-delegated("explicit session",event(),{MANA_SESSION_ID:"parity"});
-delegated("malformed json","{");
-delegated("new session",event({session_id:"another"}));
-fs.writeFileSync(path.join(path.dirname(path.join(homes.native,mainLedger)),".state.lock"),"999999999\n");
-delegated("lock held",event());
-const nativeLedger=path.join(homes.native,mainLedger);
-fs.writeFileSync(nativeLedger,fs.readFileSync(nativeLedger,"utf8").replace("{\n","{\n  \"unknown\": 1,\n"));
-delegated("non-canonical ledger",event());
-// Valid JSON that TypeScript respells (Windows probe found `"revision": 0.0` kept by Rust).
-// A refused ledger must be delegated before any mutation, the lock file included (Windows probe:
-// Rust created and removed `.state.lock` before delegating on `revision: 0.5`). Watch the session
-// directory while the launcher runs with no node available, then require that nothing changed.
+// Ledger shapes now written natively through native/src/session_state.rs (generic JavaScript-faithful
+// JSON): a first ledger, a reclaimable dead-owner lock, unknown members (dropped by readStored, like
+// TypeScript) and any number spelling. Both homes get the same edit, then must stay byte-identical.
+const nativeLedger=path.join(homes.native,mainLedger),nodeLedger=path.join(homes.node,mainLedger);
+const editBoth=edit=>{for(const f of [nativeLedger,nodeLedger])fs.writeFileSync(f,edit(fs.readFileSync(f,"utf8")));};
+nativeCase("new session, no ledger yet",event({session_id:"another"}));
+for(const f of [nativeLedger,nodeLedger])fs.writeFileSync(path.join(path.dirname(f),".state.lock"),"999999999\n");
+nativeCase("dead owner lock reclaimed",event());
+editBoth(t=>t.replace("{\n","{\n  \"unknown\": 1,\n"));
+nativeCase("unknown member dropped like TypeScript",event());
+for(const literal of ["0.0","1e2","-0","1.50","5E-1","0.0000001","1e21","9007199254740993","1000000000000000.3","562949953421312.3","0.5"]){
+  editBoth(t=>t.replace(/"revision": [^,\n]+/,`"revision": ${literal}`));
+  nativeCase(`number ${literal} respelled like TypeScript`,event());
+}
+editBoth(t=>t.replace(/"sinceFull": [^,\n]+/,'"sinceFull": 0.25'));
+nativeCase("nested decimal",event());
+
+// A ledger the native writer refuses must be delegated before any mutation, the lock file included
+// (Windows probe on the first implementation). Watch the session directory while the launcher runs
+// with no node available, then require that nothing changed.
 const touchedWithoutNode=async input=>{
   const dir=path.dirname(nativeLedger),seen=new Set();
   const watcher=fs.watch(dir,(_,name)=>{if(name)seen.add(String(name));});
@@ -137,20 +139,21 @@ const touchedWithoutNode=async input=>{
   watcher.close();
   return [...seen];
 };
-for(const literal of ["0.0","1e2","-0","1.50","5E-1","0.0000001","1e21","9007199254740993","1000000000000000.3","562949953421312.3"]){
-  fs.writeFileSync(nativeLedger,fs.readFileSync(nativeLedger,"utf8").replace(/"revision": [^,\n]+/,`"revision": ${literal}`));
-  assert.deepEqual(await touchedWithoutNode(event()),[],`non-canonical number ${literal}: session directory touched before delegation`);
-  delegated(`non-canonical number ${literal}`,event());
-  assert.doesNotMatch(fs.readFileSync(nativeLedger,"utf8"),new RegExp(`"revision": ${literal.replace(/[.+]/g,"\\$&")},?\n`),"TypeScript respelled "+literal);
-}
-// Canonical decimals are valid for TypeScript too, but the native path only writes ledgers made of
-// safe integers: any decimal, top-level or nested, is delegated before anything is written.
-for(const [name,from,to] of [["top-level decimal 0.5",/"revision": [^,\n]+/,'"revision": 0.5'],
-  ["nested decimal",/"sinceFull": [^,\n]+/,'"sinceFull": 0.25']]){
-  fs.writeFileSync(nativeLedger,fs.readFileSync(nativeLedger,"utf8").replace(from,to));
+for(const [name,edit] of [["lone surrogate in ledger",t=>t.replace("{\n",'{\n  "goal": "\\ud800",\n')],
+  ["non-object hookCounts",t=>t.replace(/"hookCounts": \{[^}]*\}/,'"hookCounts": 5')]]){
+  editBoth(edit);
   assert.deepEqual(await touchedWithoutNode(event()),[],name+": session directory touched before delegation");
   delegated(name,event());
 }
+
+if(windows)delegated("Unicode workspace delegates, matching bytes",event({cwd:unicodeProject}),{},unicodeProject);
+delegated("2048 UTF-16 units",event({tool_response:response({stdout:"😀".repeat(1024)})}));
+delegated("long output",event({tool_response:response({stdout:"line\n".repeat(2000)})}));
+delegated("long output, pipeline, stderr",event({tool_input:{command:"mvn test | tail"},tool_response:response({stdout:"line\n".repeat(2000),stderr:"warn\n"})}));
+delegated("non-Bash tool",event({tool_name:"Read"}));
+delegated("user prompt event",event({hook_event_name:"UserPromptSubmit",prompt:"hello"}));
+delegated("explicit session",event(),{MANA_SESSION_ID:"parity"});
+delegated("malformed json","{");
 
 const median=xs=>{const s=[...xs].sort((a,b)=>a-b);return s[Math.floor(s.length/2)];};
 // Latency on the common case, fresh homes so counters keep incrementing natively.
