@@ -16,6 +16,7 @@ pub mod filters;
 pub mod generic;
 mod git_diff;
 pub mod indexed;
+pub mod integration;
 pub mod js_json;
 pub mod js_regex;
 mod lifecycle;

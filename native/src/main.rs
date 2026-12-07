@@ -205,6 +205,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(code);
         }
     }
+    // `mana doctor --context`, `mana adoption report|label …`: no session resolved.
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::integration::run_cli(args) {
+            trace::path("integration-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
     // `mana benchmark [transcript] <file>`: offline measurements, no session resolved.
     if let Some(args) = text.as_deref() {
         if let Some(code) = mana_core::metrics_cli::run_cli(args) {
