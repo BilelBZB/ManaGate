@@ -29,6 +29,7 @@ pub mod js_regex;
 mod lifecycle;
 pub mod liquibase;
 pub mod local_skills;
+pub mod lookup;
 pub mod maven;
 pub mod maven_run;
 pub mod mcp;

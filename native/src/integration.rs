@@ -307,6 +307,52 @@ pub fn adoption_report(home: &Path, cwd: &Path) -> Result<JsValue, Delegate> {
     ]))
 }
 
+/// Record only tool kind, origin and counters. Queries themselves never enter the receipt.
+pub fn record_adoption(home:&Path,cwd:&Path,name:Option<&str>,event:Option<(&str,&str,bool)>)->Result<(),Delegate>{
+    let client=match name{
+        Some("codex-mcp-client")=>Client::Codex,
+        Some("claude-code"|"claude-ai")=>Client::Claude,
+        _=>return Ok(()),
+    };
+    let root=crate::runtime::realpath(cwd).map_err(delegate)?;
+    let Some(check)=adoption_check(home,&root,client)? else{return Ok(());};
+    if active_client(home,&root,client)?!="active"{return Ok(());}
+    let file=location(home,&root,client);
+    let lock=PathBuf::from(format!("{}.lock",file.display()));
+    with_file_lock(&lock,LockOptions::default(),||{
+        let mut doc=read_receipts(&file).map_err(|_|io::Error::other("receipt"))?;
+        let bump=|doc:&mut JsValue,key:&str|->io::Result<()>{
+            let next=counter(doc,key)+1.0;
+            if !next.is_finite()||next>9007199254740991.0{return Err(io::Error::other("Adoption counter overflow"));}
+            doc.set(key,JsValue::Number(next));Ok(())
+        };
+        match event{
+            None=>bump(&mut doc,"schemaLists")?,
+            Some((kind,query,success))=>{
+                if !["graph","skill","catalog","evidence"].contains(&kind){return Err(io::Error::other("Unknown lookup kind"));}
+                let requested=kind=="skill"&&query==format!("springboot-tdd {check}");
+                bump(&mut doc,"calls")?;
+                if success{bump(&mut doc,"successful")?;}
+                if requested{bump(&mut doc,"requested")?;if success{bump(&mut doc,"guideConfirmed")?;}}
+                let calls=counter(&doc,"calls");
+                let Some(JsValue::Array(mut recent))=doc.get("recent").cloned()else{return Err(io::Error::other("receipt"));};
+                recent.push(JsValue::Object(vec![
+                    ("id".into(),JsValue::Number(calls)),("kind".into(),JsValue::String(kind.into())),
+                    ("success".into(),JsValue::Bool(success)),("origin".into(),JsValue::String(if requested{"requested"}else{"unknown"}.into()))]));
+                if recent.len()>64{recent.remove(0);}
+                doc.set("recent",JsValue::Array(recent));
+            }
+        }
+        let tmp=PathBuf::from(format!("{}.{}.tmp",file.display(),crate::runtime::uuid_v4()));
+        let mut options=fs::OpenOptions::new();options.write(true).create_new(true);
+        #[cfg(unix)] { use std::os::unix::fs::OpenOptionsExt; options.mode(0o600); }
+        let mut handle=options.open(&tmp)?;
+        handle.write_all(js_json::stringify(&doc,"").as_bytes())?;
+        handle.sync_all()?;drop(handle);
+        fs::rename(&tmp,&file)
+    }).map_err(delegate)
+}
+
 /// `labelAdoption(cwd, client, id, origin)`.
 pub fn label_adoption(
     home: &Path,

@@ -61,5 +61,6 @@ for(const [i,t] of texts.entries()){
   compare(["bridge","diff",id,"1","2"]);
   compare(["bridge","export",id,"md","2"]);
   compare(["bridge","handoff",id,"transaction"]);
+  compare(["bridge","context",id,"transaction"]); // missing index is a structured result
 }
 console.log(JSON.stringify({format:"mana.bridge-parity.v1",platform:process.platform,cases,native,mismatches:0,work}));
