@@ -6,7 +6,7 @@
 //! Commands answered: `mana adoption report`, `mana adoption label <codex|claude> <id>
 //! <requested|spontaneous>` and `mana doctor --context`. Activation itself (`mana activate`) is not
 //! ported here: what it writes names the runtime that serves `mana mcp`, which the L8 switchover
-//! decides. `--verify` asks the installed clients and stays on TypeScript.
+//! decides. `--verify` asks only the local client configuration interfaces.
 //!
 //! Anything TypeScript would throw on (an invalid journal or receipt, a linked configuration, an
 //! unknown call) delegates before any write. Contract: `benchmarks/native/integration-parity.mjs`.
@@ -275,6 +275,10 @@ fn read_receipts(file: &Path) -> Result<JsValue, Delegate> {
 
 /// `adoptionReport(cwd, false)`.
 pub fn adoption_report(home: &Path, cwd: &Path) -> Result<JsValue, Delegate> {
+    adoption_report_inner(home, cwd, false)
+}
+
+fn adoption_report_inner(home: &Path, cwd: &Path, verify: bool) -> Result<JsValue, Delegate> {
     let root = crate::runtime::realpath(cwd).map_err(delegate)?;
     let mut clients = Vec::new();
     for client in [Client::Codex, Client::Claude] {
@@ -286,11 +290,19 @@ pub fn adoption_report(home: &Path, cwd: &Path) -> Result<JsValue, Delegate> {
             ("client".into(), JsValue::String(client.name().into())),
             ("installed".into(), JsValue::String(installed.into())),
             ("adoptionEnabled".into(), JsValue::Bool(enabled)),
-            (
-                "status".into(),
-                JsValue::String(if observed { "observed" } else { "no-data" }.into()),
-            ),
         ]);
+        if verify {
+            let binary = doctor::host_client(&root, client);
+            let (fields, _) =
+                doctor::client_status(home, &root, client, installed, binary.as_deref());
+            for (key, value) in fields {
+                entry.set(&key, value);
+            }
+        }
+        entry.set(
+            "status",
+            JsValue::String(if observed { "observed" } else { "no-data" }.into()),
+        );
         if let JsValue::Object(members) = &doc {
             for (k, v) in members {
                 entry.set(k, v.clone());
@@ -560,6 +572,15 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
             let home = PathBuf::from(crate::execute::mana_home()?);
             Some(print(&js_json::stringify(
                 &adoption_report(&home, &cwd).ok()?,
+                "",
+            )))
+        }
+        [adoption, report, verify]
+            if adoption == "adoption" && report == "report" && verify == "--verify" =>
+        {
+            let home = PathBuf::from(crate::execute::mana_home()?);
+            Some(print(&js_json::stringify(
+                &adoption_report_inner(&home, &cwd, true).ok()?,
                 "",
             )))
         }

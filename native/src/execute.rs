@@ -231,7 +231,7 @@ fn prune_if_due(home: &Path, interval_ms: f64) -> io::Result<()> {
 
 /// `launcher(command, "cli")` of `runner.ts`: the plain argv, or the `cross-spawn` plan computed
 /// by [`win_shim::parse`] for a Windows development shim (`cmd.exe` with verbatim arguments).
-fn launcher(command: &ParsedCommand, plan: Option<&win_shim::Plan>) -> Command {
+pub(crate) fn launcher(command: &ParsedCommand, plan: Option<&win_shim::Plan>) -> Command {
     match plan {
         Some(p) if p.verbatim => {
             let mut launch = Command::new(&p.command);
@@ -261,7 +261,7 @@ fn raw_args(launch: &mut Command, args: &[String]) {
 
 /// The `cross-spawn` plan for a Windows shim, `Err(())` when the native path must delegate,
 /// `Ok(None)` when no shim is involved (any platform other than Windows, or another executable).
-fn shim_plan(command: &ParsedCommand) -> Result<Option<win_shim::Plan>, ()> {
+pub(crate) fn shim_plan(command: &ParsedCommand) -> Result<Option<win_shim::Plan>, ()> {
     if !cfg!(windows) || !win_shim::is_shim(&command.executable) {
         return Ok(None);
     }
