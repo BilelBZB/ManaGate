@@ -16,7 +16,7 @@ fn dispatch(req:&Value)->Result<Value,String>{
         "parse"=>graph_core::parse_graph(arg("graph")),
         "sql"=>Ok(json!(graph_core::sql::sql_objects(string("text")))),
         "annotations"=>Ok(json!(graph_core::java::framework_annotations(&graph_core::str_array(req,"raw"),&graph_core::str_array(req,"imports")))),
-        "java"=>{let g=graph_core::resolve_java(arg("graph"));graph_core::parse_graph(&g)},
+        "java"=>{let g=graph_core::java::resolve_java(arg("graph"));graph_core::parse_graph(&g)},
         "query"=>{let g=graph_core::parse_graph(arg("graph"))?;graph_core::query_graph(&g,string("query"),limit())},
         "rank"=>{let g=graph_core::parse_graph(arg("graph"))?;Ok(json!(graph_core::ranking::ranked_files(&g,string("query"),limit() as usize)?))},
         "map"=>{let g=graph_core::parse_graph(arg("graph"))?;let budget=arg("budget").as_f64().unwrap_or(256.0);if !budget.is_finite()||budget.fract()!=0.0||!(1.0..=4096.0).contains(&budget){return Err("Map budget must be 1..4096 tokens".into());}Ok(json!(graph_core::ranking::repo_map(&g,string("query"),budget as usize,arg("javaRelations").as_bool().unwrap_or(false),mana_core::tokens)?))},
