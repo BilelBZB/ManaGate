@@ -2,10 +2,9 @@
 //! `inventory` (explicit roots, one directory level, bounded reads, YAML front matter only),
 //! `rankSkills` (ECC ranker, `crate::ranking`), `discoverSkills` and `openSkill`.
 //!
-//! The revision receipt hashes the front matter with `[ino, size, mtimeMs, ctimeMs]` as Node
-//! formats them; Windows inode numbers are not exposed by stable Rust, so discovery and opening
-//! delegate there. YAML is read with `yaml-rust2` (YAML 1.2 core schema); documents with aliases
-//! are refused like `maxAliasCount: 0`.
+//! The revision receipt hashes the front matter and handle-based file identity.
+//! Windows uses Win32 metadata rather than unstable Rust MetadataExt methods.
+//! YAML remains data and is never executed.
 
 use crate::js_json::{self, JsValue};
 use regex::Regex;
@@ -119,39 +118,23 @@ fn tags(v: Option<&Yaml>) -> Vec<String> {
         .collect()
 }
 
-#[cfg(unix)]
-fn stamp(meta: &std::fs::Metadata) -> String {
-    use std::os::unix::fs::MetadataExt;
-    let ms = |s: i64, ns: i64| s as f64 * 1e3 + ns as f64 / 1e6;
-    [
-        js_json::number_to_string(meta.ino() as f64),
-        js_json::number_to_string(meta.size() as f64),
-        js_json::number_to_string(ms(meta.mtime(), meta.mtime_nsec())),
-        js_json::number_to_string(ms(meta.ctime(), meta.ctime_nsec())),
-    ]
-    .join("/")
+fn revision(header: &str, meta: &crate::file_identity::FileIdentity) -> String {
+    let mut h = Sha256::new();
+    h.update(header.as_bytes());
+    h.update(meta.stamp().as_bytes());
+    format!("{:x}", h.finalize())
 }
 
-fn revision(header: &str, meta: &std::fs::Metadata) -> String {
-    #[cfg(unix)]
-    {
-        let mut h = Sha256::new();
-        h.update(header.as_bytes());
-        h.update(stamp(meta).as_bytes());
-        format!("{:x}", h.finalize())
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (header, meta);
-        String::new()
+fn same_path(a: &Path, b: &Path) -> bool {
+    if cfg!(windows) {
+        a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+    } else {
+        a == b
     }
 }
 
 /// `inventory(root)`: `(id, meta, file)` in discovery order; `None` when TypeScript throws.
 fn inventory(root: &Path) -> Option<Vec<(Meta, PathBuf)>> {
-    if !cfg!(unix) {
-        return None;
-    }
     let configured: Vec<String> =
         match js_json::parse(&std::env::var("MANA_SKILL_ROOTS").unwrap_or_else(|_| "[]".into()))
             .ok()?
@@ -185,12 +168,11 @@ fn inventory(root: &Path) -> Option<Vec<(Meta, PathBuf)>> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(_) => return None,
         };
-        if crate::runtime::resolve(dir) != real || visited.contains(&real) {
+        if !same_path(&crate::runtime::resolve(dir), &real) || visited.iter().any(|p| same_path(p, &real)) {
             continue;
         }
         visited.push(real.clone());
-        for d in std::fs::read_dir(&real).ok()? {
-            let d = d.ok()?;
+        for d in crate::runtime::node_readdir(&real).ok()? {
             count += 1;
             if count > 512 {
                 return None;
@@ -201,22 +183,26 @@ fn inventory(root: &Path) -> Option<Vec<(Meta, PathBuf)>> {
             }
             let file = real.join(&name).join("SKILL.md");
             match crate::runtime::realpath(&file) {
-                Ok(p) if p == file => {}
+                Ok(p) if same_path(&p, &file) => {}
                 Ok(_) => continue,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
                 Err(_) => return None,
             }
-            let meta = std::fs::metadata(&file).ok()?;
-            if !meta.is_file() || meta.len() > 131072 {
+            use std::io::Read;
+            let mut handle = std::fs::File::open(&file).ok()?;
+            if !handle.metadata().ok()?.is_file() {
                 continue;
             }
-            use std::io::Read;
+            let meta = crate::file_identity::identity(&handle).ok()?;
+            if meta.size > 131072 {
+                continue;
+            }
             let mut buffer = Vec::new();
-            std::fs::File::open(&file)
-                .ok()?
-                .take(meta.len().min(8192))
-                .read_to_end(&mut buffer)
-                .ok()?;
+            (&mut handle).take(meta.size.min(8192)).read_to_end(&mut buffer).ok()?;
+            if !crate::file_identity::unchanged(&handle, &file, &meta).ok()?
+                || !same_path(&crate::runtime::realpath(&file).ok()?, &file) {
+                continue;
+            }
             let head = String::from_utf8_lossy(&buffer).into_owned();
             let Some(h) = header_re().captures(&head) else {
                 continue;
@@ -260,7 +246,7 @@ fn inventory(root: &Path) -> Option<Vec<(Meta, PathBuf)>> {
                     format!("configured-{}", index - 1)
                 },
                 revision: revision(&h[0], &meta),
-                estimated_tokens: (meta.len() as f64 / 4.0).ceil(),
+                estimated_tokens: (meta.size as f64 / 4.0).ceil(),
             };
             if found.iter().any(|(f, _)| f.id == m.id) {
                 if !duplicates.contains(&m.id) {
@@ -324,15 +310,22 @@ pub fn open(root: &Path, id: &str, wanted: &str) -> Option<String> {
     if meta.revision != wanted {
         return None;
     }
-    let before = std::fs::metadata(&file).ok()?;
-    if !before.is_file() || before.len() > 131072 || crate::runtime::realpath(&file).ok()? != file {
+    use std::io::Read;
+    let mut handle = std::fs::File::open(&file).ok()?;
+    let before = crate::file_identity::identity(&handle).ok()?;
+    if before.size > 131072 || !same_path(&crate::runtime::realpath(&file).ok()?, &file) {
         return None;
     }
-    let bytes = std::fs::read(&file).ok()?;
+    let mut bytes = Vec::new();
+    (&mut handle).take(131073).read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 != before.size {
+        return None;
+    }
     let source = String::from_utf8_lossy(&bytes).into_owned();
     let header = header_re().find(&source)?.as_str().to_owned();
-    let after = std::fs::metadata(&file).ok()?;
-    if revision(&header, &after) != wanted {
+    if !crate::file_identity::unchanged(&handle, &file, &before).ok()?
+        || !same_path(&crate::runtime::realpath(&file).ok()?, &file)
+        || revision(&header, &before) != wanted {
         return None;
     }
     let body = crate::filters::redact(&source[header.len()..]);

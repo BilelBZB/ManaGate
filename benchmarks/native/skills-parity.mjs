@@ -31,10 +31,11 @@ const profiles=JSON.parse(fs.readFileSync(path.join(repo,"src","core","tools","s
 const homes={a:path.join(work,"ha"),b:path.join(work,"hb")};
 const mask=t=>t.replace(/"at":"[^"]+"/g,'"at":"<clock>"');
 let cases=0,native=0;
-const run=args=>{
+const run=(args,expectNative=false)=>{
   const a=spawnSync(bin,args,{cwd,env:{...clean,MANA_HOME:homes.a,MANA_NATIVE_TRACE:"1"},windowsHide:true});
   const b=spawnSync(process.execPath,[cli,...args],{cwd,env:{...clean,MANA_HOME:homes.b},windowsHide:true});
-  const traced=a.stderr.toString().split("\n");if(traced.some(l=>/"path":"skills-native"/.test(l)))native++;
+  const traced=a.stderr.toString().split("\n");const routed=traced.some(l=>/"path":"skills-native"/.test(l));if(routed)native++;
+  if(expectNative)assert.ok(routed,JSON.stringify(args)+": delegated unexpectedly");
   const errA=traced.filter(l=>!l.startsWith('{"manaNativeTrace"')).join("\n").replace(/\n    at .*/g,"");
   const label=JSON.stringify(args);
   assert.equal(a.status,b.status,label+": status "+errA);
@@ -54,6 +55,31 @@ for(const p of profiles){
   run(["skills","show",p.id,"--section",outline[1]?.split(" ")[0]??"1","0".repeat(64)]);
   run(["skills","sections",p.id,"extra"]);
 }
+// R6 L5: selected sections must be native, including compact and multi-section renderings.
+for (const p of profiles) for (const q of ["java spring test","SQL transaction rollback","security permissions","browser validation","unrelated synthetic requirement","test and error handling"]) {
+  run(["skills","select",p.id,q],true);
+  run(["skills","select",p.id,"--multi",q],true);
+  run(["skills","select",p.id,"--multi","--compact",q],true);
+}
+// Same physical fixtures for both engines so stat-derived revisions are comparable.
+const configured=path.join(work,"configured");
+const skill=(root,id,body)=>{const dir=path.join(root,id);fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,"SKILL.md"),body);};
+const fixture=(id,desc,body="Review the transaction before committing.")=>"---\nname: "+id+"\ndescription: "+desc+"\ndomain: database\ntechnologies: [java, sql]\nversion: 1.2\n---\n"+body+"\n";
+const local=path.join(cwd,".agents","skills");
+skill(local,"sql-safe",fixture("sql-safe","SQL transaction validation"));
+skill(local,"java-test",fixture("java-test","Java tests and transaction"));
+skill(local,"bad-yaml","---\nname: bad-yaml\ndescription: [invalid\n---\nignored");
+skill(configured,"dup",fixture("dup","SQL duplicate"));
+skill(local,"dup",fixture("dup","SQL duplicate"));
+skill(configured,"yaml-alias","---\nname: yaml-alias\ndescription: &d SQL\ntechnologies: [*d]\n---\nignored");
+clean.MANA_SKILL_ROOTS=JSON.stringify([configured]);
+const found=JSON.parse(run(["skills","discover","SQL transaction"],true));
+assert.ok(found.some(x=>x.id==="sql-safe"));
+assert.ok(!found.some(x=>x.id==="dup"||x.id==="bad-yaml"||x.id==="yaml-alias"));
+for(const x of found)run(["skills","open-local",x.id,x.revision],true);
+const chosen=found.find(x=>x.id==="sql-safe");
+fs.appendFileSync(path.join(local,chosen.id,"SKILL.md"),"\nChanged synthetic body.\n");
+run(["skills","open-local",chosen.id,chosen.revision]); // stale receipt: must reject
 run(["skills","show","nope"]);run(["skills","sections",""]);
 fs.rmSync(work,{recursive:true,force:true});
 const report={format:"mana.skills-parity.v1",platform:process.platform,skills:profiles.length,cases,native,mismatches:0};

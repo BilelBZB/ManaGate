@@ -1,4 +1,5 @@
 pub mod bridge;
+mod bridge_markdown;
 pub mod capture;
 pub mod cascade;
 pub mod catalog;
@@ -14,6 +15,7 @@ pub mod exec_route;
 pub mod execute;
 mod explore;
 pub mod file_lock;
+pub mod file_identity;
 pub mod filters;
 pub mod generic;
 mod git_diff;

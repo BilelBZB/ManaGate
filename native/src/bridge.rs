@@ -879,18 +879,19 @@ pub fn run_cli(args: &[String]) -> R<i32> {
             };
             Some(print(&format!("{}\n", js_json::stringify(&out, ""))))
         }
-        "export" if arg.map(String::as_str) == Some("json") => {
+        "export" if matches!(arg.map(String::as_str), Some("json" | "md")) => {
             let session = crate::session::mission_session(&cwd, id).ok()?;
             let v = match version {
                 Some(v) => Some(crate::delivery::js_number(v)),
                 None => None,
             };
             let doc = revision(&home, &session, v)?;
-            emit(
-                &home,
-                &session,
-                &format!("{}\n", js_json::stringify(&doc, "  ")),
-            )
+            let payload = if arg.map(String::as_str) == Some("md") {
+                crate::bridge_markdown::serialize(&doc)?
+            } else {
+                format!("{}\n", js_json::stringify(&doc, "  "))
+            };
+            emit(&home, &session, &payload)
         }
         "diff" if arg.is_some() => {
             let session = crate::session::mission_session(&cwd, id).ok()?;
