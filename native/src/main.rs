@@ -213,6 +213,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(code);
         }
     }
+    // `mana skills search|show|sections …`: the bundled reviewed skills.
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::skills::run_cli(args, package) {
+            trace::path("skills-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
     // `mana tools search <query> [catalog] [limit]`: the bundled API catalog.
     if let Some(args) = text.as_deref() {
         if let Some(code) = mana_core::catalog::tools_cli(args, package) {

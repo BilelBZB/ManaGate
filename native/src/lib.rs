@@ -45,6 +45,7 @@ pub mod security;
 pub mod session;
 pub mod session_state;
 pub mod signals;
+pub mod skills;
 pub mod span_contract;
 pub mod span_dedup;
 pub mod stats;
