@@ -31,22 +31,22 @@ const bin=path.join(pkg,path.basename(launcher));
 fs.copyFileSync(launcher,bin);
 fs.chmodSync(bin,0o755);
 fs.symlinkSync(path.join(repo,"dist"),path.join(pkg,"dist"),process.platform==="win32"?"junction":"dir");
-const project=fs.realpathSync(fs.mkdirSync(path.join(work,"project é"),{recursive:true})??path.join(work,"project é"));
-const elsewhere=fs.realpathSync(fs.mkdirSync(path.join(work,"other"),{recursive:true})??path.join(work,"other"));
+const project=windows?directory("Project ASCII"):unicodeProject;
+const elsewhere=fs.realpathSync.native(fs.mkdirSync(path.join(work,"other"),{recursive:true})??path.join(work,"other"));
 const noNode=fs.mkdirSync(path.join(work,"no-node"),{recursive:true})??path.join(work,"no-node");
 const homes={native:path.join(work,"home-native"),node:path.join(work,"home-node")};
 
 const clean={...process.env};
 for(const k of ["MANA_HOME","MANA_PROFILE_FILE","MANA_MISSION_ID","MANA_SESSION_ID","ECC_SESSION_ID","CLAUDE_SESSION_ID","MANA_STORAGE"])delete clean[k];
-const run=(exe,args,input,env)=>{
+const run=(exe,args,input,env,cwd=project)=>{
   const start=performance.now();
-  const r=spawnSync(exe,args,{cwd:project,input,env,windowsHide:true,timeout:30000});
+  const r=spawnSync(exe,args,{cwd,input,env,windowsHide:true,timeout:30000});
   if(r.error)throw r.error;
   return {status:r.status,stdout:r.stdout.toString(),stderr:r.stderr.toString(),ms:performance.now()-start};
 };
-const viaNative=(input,{extraEnv={},forbidNode})=>run(bin,["hook","claude",...(extraEnv.__observe?["--observe"]:[])],input,
-  {...clean,...extraEnv,MANA_HOME:homes.native,...(forbidNode?{PATH:noNode,Path:noNode}:{})});
-const viaNode=(input,{extraEnv={}})=>run(process.execPath,[cli,"hook","claude",...(extraEnv.__observe?["--observe"]:[])],input,{...clean,...extraEnv,MANA_HOME:homes.node});
+const viaNative=(input,{extraEnv={},forbidNode,cwd})=>run(bin,["hook","claude",...(extraEnv.__observe?["--observe"]:[])],input,
+  {...clean,...extraEnv,MANA_HOME:homes.native,...(forbidNode?{PATH:noNode,Path:noNode}:{})},cwd);
+const viaNode=(input,{extraEnv={},cwd})=>run(process.execPath,[cli,"hook","claude",...(extraEnv.__observe?["--observe"]:[])],input,{...clean,...extraEnv,MANA_HOME:homes.node},cwd);
 
 const tree=dir=>{
   const out={};
@@ -77,12 +77,18 @@ const nativeCase=(name,input,extraEnv={})=>{
   assert.deepEqual(tree(homes.native),tree(homes.node),name+": homes differ");
   results.push({name,mode:"native",nativeMs:a.ms,nodeMs:b.ms});
 };
-const delegated=(name,input,extraEnv={})=>{
-  const blocked=viaNative(input,{extraEnv,forbidNode:true});
+const delegated=(name,input,extraEnv={},cwd=project)=>{
+  const blocked=viaNative(input,{extraEnv,forbidNode:true,cwd});
   assert.notEqual(blocked.status,0,name+": expected delegation, native answered "+blocked.stdout);
-  const a=viaNative(input,{extraEnv}),b=viaNode(input,{extraEnv});
+  const a=viaNative(input,{extraEnv,cwd}),b=viaNode(input,{extraEnv,cwd});
   // Delegation hands over the same bytes, so it must end like TypeScript, errors included.
   assert.equal(a.status,b.status,name+": delegated status "+a.stderr);
+  if(name!=="long output")assert.equal(a.stdout,b.stdout,name+": delegated stdout");
+  else for(const [reply,home] of [[a,homes.native],[b,homes.node]]){
+    const text=JSON.parse(reply.stdout).hookSpecificOutput.updatedToolOutput.stdout;
+    const id=/result=([A-Z0-9]+)$/.exec(text)?.[1];assert.ok(id&&Object.keys(tree(home)).some(file=>file.split("/").includes(id)),name+": result must exist");
+    assert.equal(text.slice(0,-id.length),JSON.parse(b.stdout).hookSpecificOutput.updatedToolOutput.stdout.replace(/[A-Z0-9]+$/,""));
+  }
   results.push({name,mode:"delegated",nativeMs:a.ms});
 };
 
@@ -99,6 +105,7 @@ nativeCase("unsupported shape: missing tool_input",event({tool_input:undefined})
 nativeCase("unsupported shape: command over 4096",event({tool_input:{command:"x".repeat(4097)}}));
 nativeCase("long output, plain command, stderr",event({tool_input:{command:"mvn -q test"},tool_response:response({stdout:"line\n".repeat(2000),stderr:"warn\n"})}));
 
+if(windows)delegated("Unicode workspace delegates, matching bytes",event({cwd:unicodeProject}),{},unicodeProject);
 delegated("2048 UTF-16 units",event({tool_response:response({stdout:"😀".repeat(1024)})}));
 delegated("long output",event({tool_response:response({stdout:"line\n".repeat(2000)})}));
 delegated("long output, pipeline, stderr",event({tool_input:{command:"mvn test | tail"},tool_response:response({stdout:"line\n".repeat(2000),stderr:"warn\n"})}));
@@ -121,7 +128,7 @@ for(const literal of ["0.0","1e2","-0","1.50","5E-1","0.0000001","1e21","9007199
 
 const median=xs=>{const s=[...xs].sort((a,b)=>a-b);return s[Math.floor(s.length/2)];};
 // Latency on the common case, fresh homes so counters keep incrementing natively.
-fs.rmSync(homes.native,{recursive:true,force:true});fs.rmSync(homes.node,{recursive:true,force:true});
+homes.native=path.join(work,"timing-native");homes.node=path.join(work,"timing-node");
 for(let i=0;i<2;i++){viaNative(seed,{});viaNode(seed,{});}
 const timing={native:[],node:[]};
 for(let i=0;i<15;i++){timing.native.push(viaNative(seed,{forbidNode:true}).ms);timing.node.push(viaNode(seed,{}).ms);}
@@ -129,6 +136,6 @@ assert.deepEqual(tree(homes.native),tree(homes.node),"timing homes differ");
 const report={format:"mana.hook-parity.v1",platform:process.platform,arch:process.arch,node:process.version,
   cases:results.length,native:results.filter(r=>r.mode==="native").length,delegated:results.filter(r=>r.mode==="delegated").length,
   shortOutputP50Ms:{native:+median(timing.native).toFixed(1),node:+median(timing.node).toFixed(1)}};
-fs.rmSync(work,{recursive:true,force:true});
+if(!process.env.MANA_KEEP_BENCH_EVIDENCE)fs.rmSync(work,{recursive:true,force:true});
 if(process.argv.includes("--json"))process.stdout.write(JSON.stringify(report)+"\n");
 else console.log(report);

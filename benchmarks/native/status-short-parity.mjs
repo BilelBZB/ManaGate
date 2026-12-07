@@ -64,7 +64,7 @@ check("modified, renamed, deleted, critical-looking path");
 for(let i=0;i<300;i++)fs.writeFileSync(path.join(project,`bulk${String(i).padStart(3,"0")}.txt`),"x\n");
 check("300 untracked files");
 
-fs.rmSync(work,{recursive:true,force:true});
+if(!process.env.MANA_KEEP_BENCH_EVIDENCE)fs.rmSync(work,{recursive:true,force:true});
 const report={format:"mana.status-short-parity.v1",platform:process.platform,cases:results.length,results};
 if(process.argv.includes("--json"))process.stdout.write(JSON.stringify(report)+"\n");
 else console.log(`${report.cases} cases identical (native without node vs TypeScript)`);

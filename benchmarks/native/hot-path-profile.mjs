@@ -88,7 +88,7 @@ const rows={
 };
 const report={format:"mana.hot-path-profile.v1",platform:process.platform,arch:process.arch,node:process.version,
   cpus:os.cpus().length,runs,rows};
-fs.rmSync(work,{recursive:true,force:true});
+if(!process.env.MANA_KEEP_BENCH_EVIDENCE)fs.rmSync(work,{recursive:true,force:true});
 if(process.argv.includes("--json"))process.stdout.write(JSON.stringify(report)+"\n");
 else{console.log(`${report.platform} ${report.arch} node ${report.node}, ${runs} runs (p50 / min / max ms)`);
   for(const [k,v] of Object.entries(rows)){
