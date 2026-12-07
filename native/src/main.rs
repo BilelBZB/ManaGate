@@ -53,6 +53,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if internal == "internal" && op == "delivery" && rest.is_empty() {
             return mana_core::delivery::run_internal();
         }
+        if internal == "internal" && op == "session-resolve" && rest.is_empty() {
+            return mana_core::session::run_internal();
+        }
+        if internal == "internal" && op == "liquibase-reduce" && rest.is_empty() {
+            return mana_core::execute::run_internal_liquibase();
+        }
+        if internal == "internal" && op == "route" && rest.is_empty() {
+            return mana_core::exec_route::run_internal();
+        }
         if internal == "internal" && op == "generic" && rest.is_empty() {
             return mana_core::generic::run_internal();
         }
@@ -101,6 +110,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.is_empty() && io::stdin().is_terminal() && io::stdout().is_terminal() {
         dashboard::run(package)?;
         return Ok(());
+    }
+    // `mana run -- <command…>`: native when the route is ported, otherwise delegated before it runs.
+    if let Some([op, rest @ ..]) = text.as_deref() {
+        if op == "run" {
+            if let Some(command) = mana_core::execute::parse_run(rest) {
+                trace::path("run-native");
+                if let mana_core::execute::CliOutcome::Exit(code) =
+                    mana_core::execute::run_cli(command)
+                {
+                    trace::mark("output");
+                    trace::flush();
+                    std::process::exit(code);
+                }
+            }
+        }
     }
     if let Some(text) = text.as_deref() {
         let parsed = match text {

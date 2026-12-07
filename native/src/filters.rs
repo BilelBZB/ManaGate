@@ -34,6 +34,16 @@ pub struct Spec {
     width: usize,
     empty: String,
 }
+impl Spec {
+    /// Whether the profile's `command` pattern matches the rendered argv (`[cmd,...args].join(" ")`).
+    /// An invalid pattern never matches, as a profile that cannot compile cannot be selected.
+    pub fn matches_command(&self, rendered: &str) -> bool {
+        self.matcher
+            .get_or_init(|| Regex::new(&self.command))
+            .as_ref()
+            .is_ok_and(|r| r.is_match(rendered))
+    }
+}
 struct Stages {
     strip: Vec<Regex>,
     keep: Vec<Regex>,

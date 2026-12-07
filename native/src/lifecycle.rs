@@ -32,6 +32,11 @@ pub fn deadline() -> io::Result<Instant> {
     Ok(Instant::now() + Duration::from_millis(ms))
 }
 
+/// Whether Ctrl+C (or the platform termination signal) was received since [`deadline`] armed it.
+pub fn cancelled() -> bool {
+    CANCEL.load(Ordering::SeqCst)
+}
+
 pub fn spawn(command: Command) -> io::Result<Box<dyn ChildWrapper>> {
     let mut wrapped = CommandWrap::from(command);
     #[cfg(unix)]
