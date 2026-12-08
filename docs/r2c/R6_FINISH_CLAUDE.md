@@ -63,8 +63,8 @@ Windows : les contrats ont été exécutés sur Linux x64 (Node 22.23.5, Rust 1.
   de l'inventaire `maven-stream`. À comparer par Codex sur un vrai projet Maven (Surefire +
   Failsafe, mvnd, sortie quiet).
 - Hook : `MANA_MISSION_ID` puis `MANA_SESSION_ID` résolus nativement (précédence
-  `resolveSessionId`) ; `MANA_PROFILE_FILE` écrit des lignes `hook-native` ; ID invalide → délégué.
-  `hook-parity` : 47 cas, 41 natifs, 0 écart ; `session-hook-parity` : 120 natifs, 0 écart.
+  `resolveSessionId`) ; `MANA_PROFILE_FILE` écrit des lignes `hook-native`. (État à `b7ab0f8`,
+  remplacé : les ID invalides sont désormais rejetés nativement, voir « Chemins d'erreur natifs ».)
 
 ### Couverture de transcripts
 - `mana discover|session codex|claude <transcript>` : port complet d'`analyzeCoverage`
@@ -78,9 +78,9 @@ Windows : les contrats ont été exécutés sur Linux x64 (Node 22.23.5, Rust 1.
   licences), écrit `MANIFEST.json` (taille + SHA-256). Ne compile rien, n'écrase rien.
 - Sans `dist/cli/index.js` à côté du lanceur :
   - les événements de hook valides sont traités nativement (y compris `UserPromptSubmit` avec
-    contexte, premier événement d'une session, sessions explicites) ; ce qui reste délégué est ce
-    que TypeScript rejette (JSON invalide, `MANA_SESSION_ID`/`MANA_MISSION_ID` invalide, ledger
-    refusé) : stdout vide, une ligne `Error: …`, code 1, comme l'oracle ;
+    contexte, premier événement d'une session, sessions explicites) ; les entrées que TypeScript
+    rejette (JSON invalide, `MANA_SESSION_ID`/`MANA_MISSION_ID` invalide, ledger refusé) donnent
+    stdout vide, une ligne `Error: …`, code 1, comme l'oracle ;
   - une variante CLI non portée ou un chemin d'erreur non reproduit affiche
     `Error: not available in the native-only package: mana <sous-commande>` et sort en 1. Seuls des
     mots de commande connus sont repris, jamais une valeur d'argument (les arguments peuvent
@@ -141,10 +141,11 @@ nativement au lieu d'être délégués. Contrats Linux, 0 écart :
 Les messages d'erreur natifs passent par la rédaction : un secret passé en argument (ID, motif)
 n'est jamais réaffiché (contrat `native-only-refusal-contract`).
 
-Restent délégués (TypeScript présent) ou « not available » (paquet autonome, code 1) : les
-erreurs zod (`ZodError: [...]`, captures `observe`, documents `result restore`, essais de
-benchmark ; l'ID de mission invalide est natif), les erreurs système Node (`ENOENT: …, stat '<chemin>'`), les entrées
-non UTF-8 de `session hook`, et quelques gardes internes de ledger corrompu.
+Les erreurs zod (captures `observe`, documents `result restore`, essais de benchmark, ID de
+mission) sont désormais natives. Restent délégués (TypeScript présent) ou « not available »
+(paquet autonome, code 1) : les erreurs système Node (`ENOENT: …, stat '<chemin>'`), les entrées
+non UTF-8 de `session hook` et quelques gardes internes de ledger corrompu. Leur caractère
+bénin (entrées invalides uniquement) n'est pas démontré cas par cas : à classer depuis les reçus.
 
 `retrieval-parity` compare maintenant les `.sqlite` octet par octet et isole les octets 92..99
 de l'en-tête (version SQLite du dernier écrivain) : les 6 écarts Windows viennent très
@@ -155,26 +156,30 @@ Le contrat les rapporte dans `sqliteWriterStampsOracleNative` ; tout autre octet
 le refuse). Un raccourci `{ nom }` n'est plus refusé quand aucun site de propriété de ce nom
 n'existe ; `o["nom"]` est compté comme accès non résolu.
 
-## Ce qui délègue encore quand `dist/` est présent
+## Ce qui délègue encore quand `dist/` est présent (état `c0e884a`)
 
-Principalement des chemins d'erreur dont le message exact TypeScript n'est pas reproduit
-(JSON invalide, fichier absent, arguments invalides), `adoption label`, `result report` hors
-Maven, `observe` invalide, l'évidence de prompt `UserPromptSubmit` avec correspondances. Dans le
-paquet autonome ils sortent en erreur explicite (code 1), sans fonction perdue sur les entrées
-valides testées.
+Cas non natifs restants dans les contrats : retrieval 50/400, integration 2/282, skills 1/142,
+metrics 1/300, session hook 16/192 ; catalog et observe 0. Dans le paquet autonome ils sortent en
+erreur explicite (code 1). Graph impact natif : aucune réponse fausse, mais des refus (Windows :
+Angular 1/80, Mana Gate 10/131). R6 « sans perte fonctionnelle » n'est donc **pas** atteint pour
+le paquet autonome ; avec `dist/`, les défauts historiques restent en place.
 
 ## Réserves à qualifier (Codex, Windows)
 
-1. Build : Oxc 0.159 exige Rust 1.98 ; compilé ici en 1.97 avec `--ignore-rust-version`, ce qui
-   vaut diagnostic seulement. Le candidat final doit être construit avec une toolchain qui
-   satisfait le `rust-version` des crates verrouillées (ou des versions de dépendances
-   compatibles, requalifiées) ; jamais en modifiant leur `rust-version`.
+1. Build : levée. Candidat construit par Codex en Rust 1.100.1 sans `--ignore-rust-version`
+   (les builds locaux en 1.97 restent des diagnostics).
 2. Graph Java : l'écart de corpus Mana Gate vient d'un défaut de l'oracle Lezer (mot-clé
    contextuel `to`) ; le natif est plus juste. Décision propriétaire attendue pour en faire
    l'index par défaut hors paquet autonome.
 3. Maven natif : comparer `MANA_RENDERER=native` natif contre le worker TypeScript sur projet réel.
 4. Paquet autonome sur Windows : `mana.exe`, chemins `\\?\`, `cmd /d /c`, MCP Codex/Claude
    configurés via `mana activate` sur le chemin absolu du paquet.
-5. OwnerCell.ps1 (P3) bloqué par la politique d'exécution PowerShell : à traiter par le
-   propriétaire (`-ExecutionPolicy Bypass` par processus seulement s'il l'autorise).
-6. Stockage V2 : bascule du store réel de Bilel toujours en attente de son accord.
+5. OwnerCell.ps1 (P3) bloqué par la politique d'exécution PowerShell : exécution par le
+   propriétaire dans un cadre conforme à la politique effective (une politique administrée par
+   GPO ne se lève pas par simple accord). Bloquant pour la fusion. Succès = reçu P3 avec
+   assertions existantes réussies, SHA et environnement identifiés.
+6. Stockage V2 : V1 reste le défaut ; V2 en opt-in sur magasins isolés ; le store réel n'est
+   pas migré par la fusion.
+7. Graph avec `dist/` : défaut historique conservé (service de langage TypeScript pour l'impact,
+   Lezer pour l'index Java) ; tree-sitter et l'impact natif restent sélectionnables
+   (`MANA_EXPERIMENTAL_GRAPH_AST=1`, `MANA_EXPERIMENTAL_GRAPH_IMPACT=1`).
