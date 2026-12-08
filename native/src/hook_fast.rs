@@ -511,6 +511,27 @@ fn utf16_len(s: &str) -> usize {
 ///
 /// Delegates (`None`) whenever the JavaScript and Rust string handling could differ: control
 /// characters (JSON escaping), a byte-order mark (`trim`), or non-ASCII on Windows (`toLowerCase`).
+/// Why TypeScript rejects a hook input this module delegated, for the native-only package.
+///
+/// Only fixed texts: the input and environment values are never echoed. The explicit-session
+/// messages are the TypeScript ones.
+pub fn rejection(input: &[u8]) -> &'static str {
+    let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    if serde_json::from_slice::<Value>(input).is_err() {
+        return "Invalid hook input: not a JSON value";
+    }
+    if let Some(id) = var("MANA_MISSION_ID") {
+        if !mana_core::session::is_uuid(&id) {
+            return "Invalid MANA_MISSION_ID: expected a mission UUID";
+        }
+    } else if let Some(name) = var("MANA_SESSION_ID") {
+        if mana_core::session::validate_explicit(&name).is_err() {
+            return "Invalid MANA_SESSION_ID: use 1–128 safe characters, not a path or a reserved device name.";
+        }
+    }
+    "Hook event refused: the session ledger or workspace cannot be updated safely"
+}
+
 /// `resolveSessionId` precedence: `MANA_MISSION_ID`, then `MANA_SESSION_ID` (truthy values only).
 ///
 /// `Some(None)`: no override, use the hook ID. `None`: the override is invalid; the TypeScript

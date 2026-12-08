@@ -7,11 +7,12 @@
  * answer differently. Reported: same, bothRefused, nativeRefused (functional gap),
  * oracleRefused and different (both failures).
  *
- * Usage: node benchmarks/native/graph-impact-parity.mjs <mana-launcher> <git-corpus> [samples]
+ * Usage: node benchmarks/native/graph-impact-parity.mjs <mana-launcher> <git-corpus> [samples] [--accuracy-only]
  */
 import ts from "typescript";
 import fs from "node:fs";import os from "node:os";import path from "node:path";import {execFileSync,spawnSync} from "node:child_process";
-const [launcher,root,limit]=[path.resolve(process.argv[2]),process.argv[3],Number(process.argv[4]??150)];
+const positional=process.argv.slice(2).filter(a=>!a.startsWith("--"));
+const [launcher,root,limit]=[path.resolve(positional[0]),positional[1],Number(positional[2]??150)];
 const repo=path.resolve(path.dirname(new URL(import.meta.url).pathname),"..","..");
 const work=fs.mkdtempSync(path.join(process.env.MANA_VALIDATION_DIR??os.tmpdir(),"graph-impact-"));
 const files=execFileSync("git",["-C",root,"ls-files","*.ts"],{encoding:"utf8"}).split("\n").filter(f=>f&&!f.endsWith(".d.ts")&&!f.includes("fixtures"));
@@ -28,5 +29,19 @@ for(const [f,l,c,k] of sample){
  const x=a.status?"ERROR":strip(a.stdout.trim()),y=b.status?"ERROR":strip(b.stdout.trim());
  if(x===y)stats[a.status?"bothRefused":"same"]++;else if(a.status){stats.nativeRefused++;refusedList.push([f,l,c,k,a.stderr.trim()]);}else if(b.status){stats.oracleRefused++;refusedList.push(["ORACLE",f,l,c,k]);}else{stats.different++;diffs.push([f,l,c,k,x.slice(0,300),y.slice(0,300)]);}
 }
-console.log(JSON.stringify({format:"mana.graph-impact-parity.v1",platform:process.platform,root,samples:limit,...stats}));
-process.exitCode=Number(stats.different+stats.oracleRefused>0);for(const d of diffs.slice(0,6))console.log(JSON.stringify(d));if(process.env.REFUSED)for(const q of refusedList.slice(0,25))console.log(JSON.stringify(q));
+// Correctness and coverage are separate verdicts. A native refusal where the oracle answers is a
+// missing capability, never a pass: the contract fails on any divergence and on any such refusal.
+// `--accuracy-only` keeps only the correctness verdict, for diagnosis while gaps remain.
+const distinct=new Set(sample.map(([f,l,c])=>f+":"+l+":"+c)).size;
+const oracleAnswers=stats.same+stats.nativeRefused+stats.different;
+const report={format:"mana.graph-impact-parity.v2",platform:process.platform,root,samples:limit,distinctPositions:distinct,
+  identical:stats.same,bothRefused:stats.bothRefused,nativeRefusedOracleAnswered:stats.nativeRefused,
+  divergent:stats.different,nativeAnsweredOracleRefused:stats.oracleRefused,
+  coverageOfOracleAnswers:oracleAnswers?+(100*stats.same/oracleAnswers).toFixed(2):null,
+  accuracy:stats.different+stats.oracleRefused===0?"PASS":"FAIL",
+  coverage:stats.nativeRefused===0?"PASS":"GAP"};
+console.log(JSON.stringify(report));
+const accuracyOnly=process.argv.includes("--accuracy-only");
+process.exitCode=Number(report.accuracy==="FAIL"||(!accuracyOnly&&report.coverage!=="PASS"));
+for(const d of diffs.slice(0,6))console.log(JSON.stringify(d));
+if(process.env.REFUSED)for(const q of refusedList.slice(0,25))console.log(JSON.stringify(q));

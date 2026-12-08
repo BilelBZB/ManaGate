@@ -28,8 +28,12 @@ Windows : les contrats ont été exécutés sur Linux x64 (Node 22.23.5, Rust 1.
 - Refus conservateur au lieu d'une réponse partielle : membre dont un usage n'est pas typable,
   liaison également utilisée en propriété abrégée.
 - Contrat : `benchmarks/native/graph-impact-parity.mjs <mana> <git-corpus> [samples]`.
-  550 positions : 0 réponse fausse ; écart documenté : le natif refuse ~9–13 % des positions
-  auxquelles le language service répond.
+  550 positions : 0 réponse fausse, mais le natif refuse ~9–13 % des positions auxquelles le
+  language service répond. Ces refus sont une **lacune de couverture**, pas une réserve
+  acceptée : le contrat (format v2) rapporte séparément identiques, refus des deux moteurs, refus
+  natifs alors que l'oracle répond, divergences, réponses natives alors que l'oracle refuse,
+  positions distinctes et couverture ; il échoue sur toute divergence **et** sur tout refus natif
+  (`--accuracy-only` ne garde que l'exactitude, pour le diagnostic).
 
 ### Maven et hook (b7ab0f8)
 - `MANA_RENDERER` / `MANA_MAVEN_RENDERER=native` ne délègue plus : `reduce_execution` rend via
@@ -54,14 +58,22 @@ Windows : les contrats ont été exécutés sur Linux x64 (Node 22.23.5, Rust 1.
   lanceur et les assets lus à l'exécution (snapshots skills, catalogue public-apis, notices,
   licences), écrit `MANIFEST.json` (taille + SHA-256). Ne compile rien, n'écrase rien.
 - Sans `dist/cli/index.js` à côté du lanceur :
-  - un hook à déléguer répond `{}` (jamais bloquant) ;
-  - une variante non portée ou un chemin d'erreur non reproduit affiche
-    `Error: not available in the native-only package: mana …` et sort en 1 ;
+  - les événements de hook valides sont traités nativement (y compris `UserPromptSubmit` avec
+    contexte, premier événement d'une session, sessions explicites) ; ce qui reste délégué est ce
+    que TypeScript rejette (JSON invalide, `MANA_SESSION_ID`/`MANA_MISSION_ID` invalide, ledger
+    refusé) : stdout vide, une ligne `Error: …`, code 1, comme l'oracle ;
+  - une variante CLI non portée ou un chemin d'erreur non reproduit affiche
+    `Error: not available in the native-only package: mana <sous-commande>` et sort en 1. Seuls des
+    mots de commande connus sont repris, jamais une valeur d'argument (les arguments peuvent
+    contenir des secrets) ;
   - `graph index|map|impact` utilisent l'extracteur tree-sitter natif
     (`MANA_EXPERIMENTAL_GRAPH_AST=0` le refuse, `=1` le force partout). Avec l'oracle TypeScript
     présent, l'index reste celui de Lezer.
 - Smoke Linux (sans Node accessible) : doctor, run, result show, stats, skills, tools, hook,
-  MCP initialize + tools/list → 8/8.
+  MCP initialize + tools/list → 8/8. C'est un contrôle de démarrage, pas la recette fonctionnelle.
+- Contrat `benchmarks/native/native-only-refusal-contract.mjs` (profil processes) : refus CLI et
+  hook avec secrets synthétiques dans les arguments, l'environnement et l'entrée ; aucun secret
+  sur stdout, stderr, traces ou fichiers écrits ; événements valides toujours natifs (11 cas).
 
 ## Ce qui délègue encore quand `dist/` est présent
 
@@ -73,7 +85,10 @@ valides testées.
 
 ## Réserves à qualifier (Codex, Windows)
 
-1. Build : Oxc 0.159 exige Rust 1.98 ; compilé ici en 1.97 avec `--ignore-rust-version`.
+1. Build : Oxc 0.159 exige Rust 1.98 ; compilé ici en 1.97 avec `--ignore-rust-version`, ce qui
+   vaut diagnostic seulement. Le candidat final doit être construit avec une toolchain qui
+   satisfait le `rust-version` des crates verrouillées (ou des versions de dépendances
+   compatibles, requalifiées) ; jamais en modifiant leur `rust-version`.
 2. Graph Java : l'écart de corpus Mana Gate vient d'un défaut de l'oracle Lezer (mot-clé
    contextuel `to`) ; le natif est plus juste. Décision propriétaire attendue pour en faire
    l'index par défaut hors paquet autonome.

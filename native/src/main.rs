@@ -354,12 +354,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             hook_fast::Outcome::Delegate(input) => {
                 if !entry.is_file() {
-                    // Native-only package: a hook must never block the client. `{}` is the answer
-                    // TypeScript gives to every event it does not act on (no rewrite, no context).
-                    println!("{{}}");
-                    trace::path("hook-native-only");
+                    // Native-only package: every valid event is answered natively; what remains
+                    // here is what TypeScript rejects (malformed JSON, invalid explicit session,
+                    // a ledger it refuses). Same outcome: nothing on stdout, one `Error:` line,
+                    // exit 1 (non-blocking for Claude Code, which blocks only on exit 2). The
+                    // hook input is never echoed.
+                    eprintln!("Error: {}", hook_fast::rejection(&input));
+                    trace::path("hook-native-only-rejected");
                     trace::flush();
-                    return Ok(());
+                    std::process::exit(1);
                 }
                 let mut child = Command::new("node")
                     .arg(&entry)
@@ -389,13 +392,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if !entry.is_file() {
         // Native-only package: the native routes refused this call (unported variant or an error
         // path whose exact TypeScript message is not reproduced). Same shape as the CLI's
-        // top-level catch: one `Error: …` line on stderr, exit code 1.
+        // top-level catch: one `Error: …` line on stderr, exit code 1. Arguments may carry
+        // secrets, so only a known subcommand name is ever echoed, never an argument value.
         eprintln!(
-            "Error: not available in the native-only package: mana {}",
-            args.iter()
-                .map(|a| a.to_string_lossy())
-                .collect::<Vec<_>>()
-                .join(" ")
+            "Error: not available in the native-only package: {}",
+            native_only_label(&args)
         );
         trace::path("native-only-refused");
         trace::flush();
@@ -429,5 +430,82 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(not(unix))]
     {
         std::process::exit(node.status()?.code().unwrap_or(1));
+    }
+}
+
+/// The subcommand to name in a native-only refusal: only fixed command words, never a value.
+fn native_only_label(args: &[std::ffi::OsString]) -> String {
+    const WORDS: &[&str] = &[
+        "run",
+        "reduce",
+        "session",
+        "observe",
+        "context",
+        "result",
+        "debug",
+        "stats",
+        "gain",
+        "activate",
+        "deactivate",
+        "adoption",
+        "doctor",
+        "mcp",
+        "hook",
+        "codec",
+        "benchmark",
+        "discover",
+        "recall",
+        "coverage",
+        "state",
+        "skills",
+        "bridge",
+        "graph",
+        "tools",
+        "pack",
+        "show",
+        "page",
+        "grep",
+        "around",
+        "raw",
+        "label",
+        "report",
+        "search",
+        "find",
+        "decode",
+        "transcript",
+        "policy",
+        "goal",
+        "checkpoint",
+        "resume",
+        "sections",
+        "select",
+        "open-local",
+        "import",
+        "export",
+        "diff",
+        "record",
+        "handoff",
+        "verify",
+        "validate",
+        "index",
+        "map",
+        "query",
+        "impact",
+        "delta",
+        "restore",
+        "diagnostics",
+        "codex",
+        "claude",
+        "gemini",
+    ];
+    let words: Vec<&str> = args
+        .iter()
+        .take(2)
+        .map_while(|a| a.to_str().filter(|w| WORDS.contains(w)))
+        .collect();
+    if words.is_empty() {
+        "this command".to_owned()
+    } else {
+        format!("mana {}", words.join(" "))
     }
 }
