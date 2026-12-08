@@ -67,4 +67,37 @@ for(const [i,t] of texts.entries()){
   compare(["bridge","handoff",id,"transaction"]);
   compare(["bridge","context",id,"transaction"]); // missing index is a structured result
 }
+// Refusals: TypeScript's own errors (Error/SyntaxError lines, zod dumps, usage), natively.
+{
+  const id="00000000-0000-4000-8000-000000000001",unknown="00000000-0000-4000-8000-0000000000ff";
+  const latest=JSON.parse(compare(["bridge","export",id,"json"]));
+  const doc=(over)=>file("bad-"+Math.random().toString(36).slice(2)+".json",JSON.stringify({schema:"mana.mission.v1",spec:{title:"T",objective:"O",decisions:[],constraints:[],acceptance:["A"],instructions:[]},...over}));
+  const refusals=[
+    ["bridge"],["bridge","import"],
+    ["bridge","import",path.join(work,"missing.json")],["bridge","import",work],
+    ["bridge","import",file("broken.json","{\"schema\":")],["bridge","import",file("plain.txt","hello")],
+    ["bridge","import",file("heading.md","---\nversion: 1\n---\n# Mana Bridge\n## Unknown\n- x\n")],
+    ["bridge","import",file("noheading.md","---\nversion: 1\n---\n# Mana Bridge\n- x\n")],
+    ["bridge","import",doc({schema:"other",spec:{title:"  ",objective:"",decisions:[1],acceptance:[],extra:1},events:[{kind:"nope",text:""}],zz:1})],
+    ["bridge","import",doc({version:2})],
+    ["bridge","import",doc({id,version:1})],
+    ["bridge","import",doc({id:"not-a-uuid",version:1.5})],
+    ["bridge","import",file("delta-id.json",JSON.stringify({schema:"mana.mission.delta.v1",id:7}))],
+    ["bridge","import",file("delta-base.json",JSON.stringify({schema:"mana.mission.delta.v1",id,from:99}))],
+    ["bridge","import",file("delta-shape.json",JSON.stringify({schema:"mana.mission.delta.v1",id,from:latest.version,to:"x",changes:{title:""}}))],
+    ["bridge","export","not-a-uuid","json"],["bridge","export",unknown,"json"],["bridge","export",id,"md","99"],
+    ["bridge","context",id,"   "],["bridge","diff",id,"99"],["bridge","handoff",id,"x".repeat(300)],
+    ["bridge","report",id,...Array(13).fill("ZZZZZZZZ")],["bridge","report",id,"ZZZZZZZZ"],["bridge","report",unknown],
+    ["bridge","verify",id,file("null.json","null")],["bridge","verify",id,file("arr.json","[]")],
+    ["bridge","verify",id,file("wrong.json",JSON.stringify({id,version:latest.version,evidence:[]}))],
+    ["bridge","verify",id,file("refs.json",JSON.stringify({id,version:1.5,evidence:[]}))],
+    ["bridge","verify",id,path.join(work,"missing.json")],
+    ["bridge","record",id,"0".repeat(64),file("ev1.json",JSON.stringify({kind:"task",text:"x"}))],
+    ["bridge","record",id,JSON.parse(compare(["bridge","report",id])).specSha256,file("ev2.json",JSON.stringify({kind:"bad",text:" ",extra:1}))],
+    ["bridge","record",id,JSON.parse(compare(["bridge","report",id])).specSha256,file("ev3.json",JSON.stringify({kind:"task",text:"x",result:"ZZZZZZZZ"}))],
+    ["bridge","record",id,"0".repeat(64),file("ev4.json","{oops")],
+    ["bridge","nope",id],
+  ];
+  for(const args of refusals)compare(args);
+}
 console.log(JSON.stringify({format:"mana.bridge-parity.v1",platform:process.platform,cases,native,mismatches:0,work}));

@@ -12,6 +12,60 @@ use yaml_rust2::Yaml;
 
 type R<T> = Option<T>;
 
+thread_local! {
+    /// The first line(s) TypeScript prints when it throws where a native step returned `None`.
+    static THROWN: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// TypeScript throws `line` (its stack's first line, `Error: …`, `SyntaxError: …` or a zod
+/// dump): record it and stop with `None`.
+fn throw<T>(line: String) -> R<T> {
+    THROWN.with(|t| *t.borrow_mut() = Some(line));
+    None
+}
+
+/// `missionSession(cwd, id)`: `missionId.parse(id)` throws zod's dump for a non-UUID.
+fn session_for(cwd: &Path, id: &str) -> R<String> {
+    if !crate::session::is_uuid(id) {
+        return throw(crate::zod_uuid_text().to_owned());
+    }
+    crate::session::mission_session(cwd, id).ok()
+}
+
+/// `ManaBridge.revision(id, version)`.
+fn revision_of(home: &Path, cwd: &Path, id: &str, version: Option<f64>) -> R<JsValue> {
+    let session = session_for(cwd, id)?;
+    match revision(home, &session, version) {
+        Some(doc) => Some(doc),
+        // `history` itself unreadable: delegated; otherwise the version is missing.
+        None if history(home, &session).is_none() => None,
+        None => throw("Error: Mission or version unavailable in this project".into()),
+    }
+}
+
+/// `readLocalText(file, max)` then `JSON.parse`, with their exact errors.
+fn read_json(file: &str, max: u64) -> R<JsValue> {
+    let text = match crate::codec::read_local_checked(file, max) {
+        Ok(text) => text,
+        Err(Some(message)) => return throw(format!("Error: {message}")),
+        Err(None) => return None,
+    };
+    match js_json::parse(&text) {
+        Ok(v) => Some(v),
+        Err(_) => throw(format!(
+            "SyntaxError: {}",
+            crate::v8_json::printable_parse_error(&text)?
+        )),
+    }
+}
+
+fn zod_dump(issues: Vec<JsValue>) -> R<()> {
+    if issues.is_empty() {
+        return Some(());
+    }
+    throw(crate::zod::error_text(&issues))
+}
+
 const LIST_KEYS: [&str; 4] = ["decisions", "constraints", "acceptance", "instructions"];
 const KINDS: [&str; 11] = [
     "objective",
@@ -558,9 +612,13 @@ fn revision(home: &Path, session: &str, version: Option<f64>) -> R<JsValue> {
 
 fn put(home: &Path, session: &str, doc: JsValue, expected: Option<&str>) -> R<JsValue> {
     let id = doc.get("id")?.clone();
-    let (version, hash, created) = crate::session_state::Ledger::new(home, session)
+    let (version, hash, created) = match crate::session_state::Ledger::new(home, session)
         .put_mission(doc, expected, mission_hash)
-        .ok()??;
+        .ok()?
+    {
+        Ok(stored) => stored,
+        Err(message) => return throw(format!("Error: {message}")),
+    };
     Some(JsValue::Object(vec![
         ("id".into(), id),
         ("version".into(), JsValue::Number(version)),
@@ -582,14 +640,23 @@ fn report(
     version: Option<f64>,
 ) -> R<JsValue> {
     if requested.len() > 12 {
-        return None;
+        return throw("Error: Specify at most 12 result references".into());
     }
-    let session = crate::session::mission_session(cwd, id).ok()?;
-    let doc = revision(home, &session, version)?;
+    let doc = revision_of(home, cwd, id, version)?;
+    let session = session_for(cwd, id)?;
     let store = crate::retrieval::Store::new(home, &session);
     let mut evidence = Vec::new();
     for reference in requested {
-        let result = store.resolve(reference).ok()?;
+        let result = match store.resolve(reference) {
+            Ok(result) => result,
+            Err(e)
+                if e.starts_with("Unknown or expired result ID: ")
+                    || e.starts_with("Ambiguous result prefix: ") =>
+            {
+                return throw(format!("Error: {e}"))
+            }
+            Err(_) => return None,
+        };
         let paths = store.paths(&result);
         let raw = std::fs::read(&paths.metadata).ok()?;
         let meta = js_json::parse(&String::from_utf8_lossy(&raw)).ok()?;
@@ -602,7 +669,7 @@ fn report(
             || crate::runtime::realpath(Path::new(&meta_cwd)).ok()?
                 != crate::runtime::realpath(cwd).ok()?
         {
-            return None;
+            return throw("Error: Result evidence outside mission".into());
         }
         let origin = if meta.get("captureOrigin") == Some(&s("client")) {
             "client-reported"
@@ -723,7 +790,9 @@ fn word_set(text: &str) -> Vec<String> {
 fn handoff(home: &Path, cwd: &Path, doc: &JsValue, query: &str) -> R<String> {
     let budget = crate::checkpoint::RESUME_PACK_BUDGET;
     if units(query) > 256 || js_json::js_trim(query).is_empty() {
-        return None;
+        return throw(format!(
+            "Error: Supply a query and a 192..{budget} token budget"
+        ));
     }
     let wanted = word_set(query);
     let id = match doc.get("id") {
@@ -788,7 +857,9 @@ fn handoff(home: &Path, cwd: &Path, doc: &JsValue, query: &str) -> R<String> {
     }
     let mut packed = crate::checkpoint::within_budget(&mandatory, budget).ok()?;
     if packed.split('\n').count() != mandatory.len() + 3 {
-        return None;
+        return throw(format!(
+            "Error: Mission objective and constraints exceed the {budget}-token handoff budget; use mana bridge export {id} json"
+        ));
     }
     let mut lines = mandatory;
     let mut included = 0;
@@ -796,28 +867,32 @@ fn handoff(home: &Path, cwd: &Path, doc: &JsValue, query: &str) -> R<String> {
         if included >= 8 {
             break;
         }
-        let status =
-            match &e.2 {
-                None => "declared",
-                Some((result, sha)) => match report(home, cwd, &id, &[result.clone()], None)
-                    .and_then(|r| match r.get("evidence") {
-                        Some(JsValue::Array(list)) => list.first().cloned(),
-                        _ => None,
-                    }) {
-                    Some(first) => {
-                        if &format!(
-                            "{:x}",
-                            Sha256::digest(js_json::stringify(&first, "").as_bytes())
-                        ) == sha
-                        {
-                            "evidence unchanged"
-                        } else {
-                            "evidence changed"
-                        }
+        let status = match &e.2 {
+            None => "declared",
+            Some((result, sha)) => match {
+                // An unavailable proof is a status here, not a failure.
+                let r = report(home, cwd, &id, &[result.clone()], None);
+                THROWN.with(|t| t.borrow_mut().take());
+                r
+            }
+            .and_then(|r| match r.get("evidence") {
+                Some(JsValue::Array(list)) => list.first().cloned(),
+                _ => None,
+            }) {
+                Some(first) => {
+                    if &format!(
+                        "{:x}",
+                        Sha256::digest(js_json::stringify(&first, "").as_bytes())
+                    ) == sha
+                    {
+                        "evidence unchanged"
+                    } else {
+                        "evidence changed"
                     }
-                    None => "evidence unavailable",
-                },
-            };
+                }
+                None => "evidence unavailable",
+            },
+        };
         let proof =
             e.2.as_ref()
                 .map_or(String::new(), |(r, _)| format!("; {r}"));
@@ -834,12 +909,144 @@ fn handoff(home: &Path, cwd: &Path, doc: &JsValue, query: &str) -> R<String> {
     Some(packed)
 }
 
-/// `mana bridge import|export … json|diff|report|verify|record|handoff`.
+/// What `decodeTransfer(text)` throws when [`decode_transfer`] refused `text`.
+fn transfer_error(text: &str) -> R<String> {
+    if text.len() > 256 * 1024 {
+        return Some("Error: Mission transfer exceeds 256 KiB".into());
+    }
+    let normalized = text
+        .strip_prefix('\u{feff}')
+        .unwrap_or(text)
+        .replace("\r\n", "\n");
+    let source = js_json::js_trim(&normalized);
+    if source.starts_with('{') {
+        return crate::v8_json::printable_parse_error(source).map(|m| format!("SyntaxError: {m}"));
+    }
+    if let Some(rest) = source.strip_prefix("---\n") {
+        if let Some(end) = rest.find("\n---\n# Mana Bridge\n") {
+            // The YAML front matter is parsed first; its errors are not reproduced.
+            parse_yaml(&rest[..end])?;
+            let body = &rest[end + "\n---\n# Mana Bridge\n".len()..];
+            let mut seen: Vec<&str> = Vec::new();
+            let mut active: Option<&str> = None;
+            let mut items = 0usize;
+            for line in body.split('\n') {
+                if line.is_empty() {
+                    continue;
+                }
+                if let Some(title) = line.strip_prefix("## ") {
+                    match HEADINGS.iter().find(|(_, t)| *t == title).map(|(k, _)| *k) {
+                        Some(key) if !seen.contains(&key) => {
+                            seen.push(key);
+                            active = Some(key);
+                            items = 0;
+                            continue;
+                        }
+                        _ => return Some("Error: Unknown or duplicate mission heading".into()),
+                    }
+                }
+                let Some(key) = active else {
+                    return Some("Error: Expected a mission heading".into());
+                };
+                if key == "title" || key == "objective" {
+                    if !line.starts_with("> ") {
+                        return Some("Error: Expected a Markdown block quote".into());
+                    }
+                    items += 1;
+                } else if line.starts_with("- ") {
+                    items += 1;
+                } else if !(line.starts_with("  ") && items > 0) {
+                    return Some("Error: Expected a Markdown list item".into());
+                }
+            }
+            // A well-formed template that the native decoder still refused: not modelled.
+            return None;
+        }
+    }
+    if source.starts_with("# Mana Bridge") {
+        // The fenced YAML form: parse errors are not reproduced.
+        return None;
+    }
+    Some("Error: Expected a JSON mission or the structured Mana Bridge Markdown template".into())
+}
+
+/// What `applyDelta(base, input)` throws when [`apply_delta`] refused it.
+fn delta_error(base: &JsValue, d: &JsValue) -> R<String> {
+    let issues = crate::zod_schema::issues(&crate::zod_schema::mission_delta(), Some(d));
+    if !issues.is_empty() {
+        return Some(crate::zod::error_text(&issues));
+    }
+    let num = |v: Option<&JsValue>| match v {
+        Some(JsValue::Number(n)) => Some(*n),
+        _ => None,
+    };
+    let (from, to) = (num(d.get("from"))?, num(d.get("to"))?);
+    if base.get("id") != d.get("id")
+        || base.get("version") != Some(&JsValue::Number(from))
+        || to <= from
+        || d.get("base") != Some(&s(&mission_hash(base)))
+    {
+        return Some("Error: Mission base mismatch".into());
+    }
+    let changes = d.get("changes")?;
+    let mut lengths = Vec::new();
+    for k in LIST_KEYS {
+        let mut len = spec_list(base, k).len();
+        if let Some(op) = changes.get(k) {
+            let (at, remove) = (num(op.get("at"))?, num(op.get("remove"))?);
+            if at + remove > len as f64 {
+                return Some("Error: Invalid list edit".into());
+            }
+            let insert = match op.get("insert") {
+                Some(JsValue::Array(items)) => items.len(),
+                _ => return None,
+            };
+            len = len - remove as usize + insert;
+        }
+        lengths.push((k, len));
+    }
+    // `parseMission` of the rebuilt document: only list bounds can fail after the delta schema.
+    let mut list_issues = Vec::new();
+    for (k, len) in lengths {
+        if len > 128 {
+            let mut issue = crate::zod::size("too_big", 128.0, "array", &[]);
+            issue.set("path", JsValue::Array(vec![s("spec"), s(k)]));
+            list_issues.push(issue);
+        } else if k == "acceptance" && len < 1 {
+            let mut issue = crate::zod::size("too_small", 1.0, "array", &[]);
+            issue.set("path", JsValue::Array(vec![s("spec"), s(k)]));
+            list_issues.push(issue);
+        }
+    }
+    if !list_issues.is_empty() {
+        return Some(crate::zod::error_text(&list_issues));
+    }
+    Some("Error: Mission target hash mismatch".into())
+}
+
+/// `mana bridge import|export … json|diff|report|verify|record|handoff`: the exit code when
+/// answered natively, errors TypeScript throws included; `None` to delegate.
 pub fn run_cli(args: &[String]) -> R<i32> {
     let (sub, rest) = args.split_first()?;
     if sub != "bridge" {
         return None;
     }
+    // `if (!id) usage()`.
+    if rest.get(1).is_none_or(|id| id.is_empty()) {
+        return Some(crate::usage_exit());
+    }
+    THROWN.with(|t| t.borrow_mut().take());
+    match run_operation(rest) {
+        Some(code) => Some(code),
+        None => {
+            let line = THROWN.with(|t| t.borrow_mut().take())?;
+            eprintln!("{}", crate::filters::redact(&line));
+            Some(1)
+        }
+    }
+}
+
+fn run_operation(rest: &[String]) -> R<i32> {
     let operation = rest.first().map(String::as_str)?;
     let id = rest.get(1).filter(|i| !i.is_empty())?;
     let arg = rest.get(2).filter(|a| !a.is_empty());
@@ -848,24 +1055,60 @@ pub fn run_cli(args: &[String]) -> R<i32> {
     let cwd = std::env::current_dir().ok()?;
     match operation {
         "import" => {
-            let input = decode_transfer(&crate::codec::read_local_text(id, 256 * 1024)?)?;
-            let out = if input.get("schema") == Some(&s("mana.mission.delta.v1")) {
+            let text = match crate::codec::read_local_checked(id, 256 * 1024) {
+                Ok(text) => text,
+                Err(Some(message)) => return throw(format!("Error: {message}")),
+                Err(None) => return None,
+            };
+            let input = match decode_transfer(&text) {
+                Some(input) => input,
+                None => return throw(transfer_error(&text)?),
+            };
+            let out = if matches!(input, JsValue::Object(_))
+                && input.get("schema") == Some(&s("mana.mission.delta.v1"))
+            {
+                // `missionId.parse(transfer.id)`.
+                zod_dump(crate::zod_schema::issues(
+                    &crate::zod_schema::Schema::Str(vec![crate::zod_schema::Check::Uuid]),
+                    input.get("id"),
+                ))?;
                 let mission = match input.get("id") {
-                    Some(JsValue::String(m)) if crate::session::is_uuid(m) => m.clone(),
+                    Some(JsValue::String(m)) => m.clone(),
                     _ => return None,
                 };
                 let session = crate::session::mission_session(&cwd, &mission).ok()?;
                 let from = input.get("from").cloned();
-                let base = history(&home, &session)?
+                let Some(base) = history(&home, &session)?
                     .into_iter()
-                    .find(|d| d.get("version") == from.as_ref())?;
-                let doc = apply_delta(&base, &input)?;
+                    .find(|d| d.get("version") == from.as_ref())
+                else {
+                    return throw(
+                        "Error: Requested mission base is unavailable in this project".into(),
+                    );
+                };
+                let doc = match apply_delta(&base, &input) {
+                    Some(doc) => doc,
+                    None => return throw(delta_error(&base, &input)?),
+                };
                 let expected = match input.get("base") {
                     Some(JsValue::String(b)) => b.clone(),
                     _ => return None,
                 };
                 put(&home, &session, doc, Some(&expected))?
             } else {
+                zod_dump(crate::zod_schema::issues(
+                    &crate::zod_schema::mission_document(),
+                    Some(&input),
+                ))?;
+                let later = match input.get("version") {
+                    Some(JsValue::Number(v)) => *v > 1.0,
+                    _ => false,
+                };
+                if later && (input.get("id").is_none() || input.get("parent").is_none()) {
+                    return throw(
+                        "Error: A later revision requires its mission ID and parent hash".into(),
+                    );
+                }
                 let doc = parse_mission(&input)?;
                 let mission = match doc.get("id") {
                     Some(JsValue::String(m)) => m.clone(),
@@ -877,12 +1120,12 @@ pub fn run_cli(args: &[String]) -> R<i32> {
             Some(print(&format!("{}\n", js_json::stringify(&out, ""))))
         }
         "export" if matches!(arg.map(String::as_str), Some("json" | "md")) => {
-            let session = crate::session::mission_session(&cwd, id).ok()?;
             let v = match version {
                 Some(v) => Some(crate::delivery::js_number(v)),
                 None => None,
             };
-            let doc = revision(&home, &session, v)?;
+            let doc = revision_of(&home, &cwd, id, v)?;
+            let session = session_for(&cwd, id)?;
             let payload = if arg.map(String::as_str) == Some("md") {
                 crate::bridge_markdown::serialize(&doc)?
             } else {
@@ -891,11 +1134,11 @@ pub fn run_cli(args: &[String]) -> R<i32> {
             emit(&home, &session, &payload)
         }
         "context" if arg.is_some() => {
-            let session = crate::session::mission_session(&cwd, id).ok()?;
-            let doc = revision(&home, &session, None)?;
+            let doc = revision_of(&home, &cwd, id, None)?;
+            let session = session_for(&cwd, id)?;
             let query = rest[2..].join(" ");
             if crate::js_json::js_trim(&query).is_empty() || units(&query) > 256 {
-                return None;
+                return throw("Error: Supply 1..256 characters for context search".into());
             }
             let graph = match crate::graph_workspace::mission_query(&cwd, &home, &query, 6.0) {
                 Ok(g) => g,
@@ -963,13 +1206,14 @@ pub fn run_cli(args: &[String]) -> R<i32> {
             )
         }
         "diff" if arg.is_some() => {
-            let session = crate::session::mission_session(&cwd, id).ok()?;
-            let base = revision(&home, &session, Some(crate::delivery::js_number(arg?)))?;
-            let target = revision(
+            let base = revision_of(&home, &cwd, id, Some(crate::delivery::js_number(arg?)))?;
+            let target = revision_of(
                 &home,
-                &session,
+                &cwd,
+                id,
                 version.map(|v| crate::delivery::js_number(v)),
             )?;
+            let session = session_for(&cwd, id)?;
             let payload = format!(
                 "{}\n",
                 js_json::stringify(&mission_delta(&base, &target)?, "")
@@ -987,14 +1231,14 @@ pub fn run_cli(args: &[String]) -> R<i32> {
             Some(code)
         }
         "handoff" if arg.is_some() => {
-            let session = crate::session::mission_session(&cwd, id).ok()?;
-            let doc = revision(&home, &session, None)?;
+            let doc = revision_of(&home, &cwd, id, None)?;
+            let session = session_for(&cwd, id)?;
             let pack = handoff(&home, &cwd, &doc, &rest[2..].join(" "))?;
             emit(&home, &session, &format!("{pack}\n"))
         }
         "report" => {
-            let session = crate::session::mission_session(&cwd, id).ok()?;
             let r = report(&home, &cwd, id, &rest[2..], None)?;
+            let session = session_for(&cwd, id)?;
             emit(
                 &home,
                 &session,
@@ -1002,12 +1246,27 @@ pub fn run_cli(args: &[String]) -> R<i32> {
             )
         }
         "verify" if arg.is_some() => {
-            let input = js_json::parse(&crate::codec::read_local_text(arg?, 256 * 1024)?).ok()?;
-            if !matches!(input, JsValue::Object(_)) || input.get("id") != Some(&s(id)) {
+            let input = read_json(arg?, 256 * 1024)?;
+            let falsy = match &input {
+                JsValue::Null => true,
+                JsValue::Bool(b) => !b,
+                JsValue::Number(_) | JsValue::String(_) => true,
+                JsValue::Array(_) | JsValue::Object(_) => false,
+            };
+            if falsy {
+                return throw("Error: Invalid report".into());
+            }
+            let invalid_refs = || throw::<Vec<String>>("Error: Invalid report references".into());
+            if input.get("id") != Some(&s(id)) {
+                invalid_refs();
                 return None;
             }
-            let v = int(input.get("version"), f64::NEG_INFINITY)
-                .filter(|v| v.abs() <= 9007199254740991.0)?;
+            let Some(v) = int(input.get("version"), f64::NEG_INFINITY)
+                .filter(|v| v.abs() <= 9007199254740991.0)
+            else {
+                invalid_refs();
+                return None;
+            };
             let refs: Vec<String> = match input.get("evidence") {
                 Some(JsValue::Array(e)) if e.len() <= 12 => e
                     .iter()
@@ -1022,12 +1281,13 @@ pub fn run_cli(args: &[String]) -> R<i32> {
                         }
                         _ => None,
                     })
-                    .collect::<R<_>>()?,
-                _ => return None,
-            };
+                    .collect::<R<Vec<String>>>(),
+                _ => None,
+            }
+            .map_or_else(|| invalid_refs(), Some)?;
             let expected = report(&home, &cwd, id, &refs, Some(v))?;
             if !deep_equal(&expected, &input) {
-                return None;
+                return throw("Error: Report does not match local evidence".into());
             }
             let out = JsValue::Object(vec![
                 ("id".into(), s(id)),
@@ -1042,7 +1302,16 @@ pub fn run_cli(args: &[String]) -> R<i32> {
         }
         "record" if arg.is_some() && version.is_some() && rest.len() == 4 => {
             let base = arg?;
-            let request = js_json::parse(&crate::codec::read_local_text(version?, 8192)?).ok()?;
+            let request = read_json(version?, 8192)?;
+            // `bridge.record`: the latest revision and its hash, then `parseEventRequest`.
+            let doc = revision_of(&home, &cwd, id, None)?;
+            if &mission_hash(&doc) != base {
+                return throw("Error: Mission conflict: reload the latest revision".into());
+            }
+            zod_dump(crate::zod_schema::issues(
+                &crate::zod_schema::event_request(),
+                Some(&request),
+            ))?;
             if !object_keys_within(&request, &["kind", "text", "result"]) {
                 return None;
             }
@@ -1056,16 +1325,16 @@ pub fn run_cli(args: &[String]) -> R<i32> {
                 Some(JsValue::String(r)) if proof_id(r) => Some(r.clone()),
                 _ => return None,
             };
-            let session = crate::session::mission_session(&cwd, id).ok()?;
-            let doc = revision(&home, &session, None)?;
-            if &mission_hash(&doc) != base {
-                return None;
-            }
+            let session = session_for(&cwd, id)?;
             let mut event = vec![("kind".to_owned(), s(&kind)), ("text".to_owned(), s(&text))];
             if let Some(r) = result {
+                // `pinnedEvidence`: the report's errors, or no evidence at all.
                 let rep = report(&home, &cwd, id, &[r], None)?;
                 let first = match rep.get("evidence") {
-                    Some(JsValue::Array(e)) => e.first()?.clone(),
+                    Some(JsValue::Array(e)) => match e.first() {
+                        Some(first) => first.clone(),
+                        None => return throw("Error: Mission evidence unavailable".into()),
+                    },
                     _ => return None,
                 };
                 let sha = format!(
@@ -1093,10 +1362,15 @@ pub fn run_cli(args: &[String]) -> R<i32> {
             next.set("version", JsValue::Number(version + 1.0));
             next.set("parent", s(base));
             next.set("events", JsValue::Array(events));
+            zod_dump(crate::zod_schema::issues(
+                &crate::zod_schema::mission_document(),
+                Some(&next),
+            ))?;
             let updated = parse_mission(&next)?;
             let out = put(&home, &session, updated, Some(base))?;
             Some(print(&format!("{}\n", js_json::stringify(&out, ""))))
         }
-        _ => None,
+        // `else usage()`.
+        _ => Some(crate::usage_exit()),
     }
 }

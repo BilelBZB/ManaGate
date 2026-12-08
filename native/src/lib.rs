@@ -67,6 +67,7 @@ pub mod trace;
 pub mod v8_json;
 pub mod win_shim;
 pub mod zod;
+pub mod zod_schema;
 
 /// Exact ordinary-token count for the installed o200k_base policy.
 ///

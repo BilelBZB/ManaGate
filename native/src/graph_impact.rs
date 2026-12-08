@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_ast::AstKind;
@@ -143,6 +143,9 @@ struct Module {
     undefined_refs: Vec<Span>,
     /// Class declarations (usable as values).
     classes: std::collections::HashSet<SymbolId>,
+    /// Enums whose members are all literal-valued: the enum object is a declared type whose
+    /// members are primitives; as a type it is a union of literals (a primitive).
+    enums: std::collections::HashSet<SymbolId>,
     /// Where each unresolved name was recorded (diagnosis with `MANA_IMPACT_DEBUG`).
     unresolved_sites: Vec<(u32, u32)>,
 }
@@ -175,144 +178,34 @@ fn export_name(name: &ExportExportName<'_>) -> Option<String> {
     }
 }
 
-/// Which bare import specifiers TypeScript could resolve to an installed package.
+/// Which import specifiers the oracle leaves unresolved, hence typed `any`.
 ///
-/// Disabled (nothing is ever absent) when the workspace can map bare specifiers elsewhere in a
-/// way this check does not follow: `paths` in a root `tsconfig*.json`, an `extends` outside these
-/// root files, or an ambient
-/// `declare module` in a source. A `baseUrl` is followed: a specifier that names a source under it
-/// is not absent.
+/// `symbolImpact` builds its program from the indexed sources alone: fixed compiler options
+/// (`NodeNext`, `noLib`), no `tsconfig.json`, and a host whose `fileExists`/`readFile` see only
+/// those sources. A bare specifier (`rxjs`, `@angular/core`, `node:fs`, `#internal`) can therefore
+/// never reach `node_modules`, `@types` or a `paths`/`baseUrl` mapping: it is unresolved, whether
+/// or not the package is installed. The one exception is an ambient `declare module` in an
+/// indexed declaration file, which names modules without any lookup: then nothing is absent.
 struct Packages {
-    root: PathBuf,
     enabled: bool,
-    base_urls: Vec<PathBuf>,
 }
 
 impl Packages {
     fn new(root: &Path, sources: &[String]) -> Self {
-        let mut enabled = true;
-        let mut base_urls = Vec::new();
-        for entry in fs::read_dir(root).into_iter().flatten().flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if !(name.starts_with("tsconfig") && name.ends_with(".json")) {
-                continue;
-            }
-            let Ok(text) = fs::read_to_string(entry.path()) else {
-                enabled = false;
-                continue;
-            };
-            // `extends` is followed only to another root `tsconfig*.json`, which this loop reads.
-            let extends_elsewhere = text.split("\"extends\"").skip(1).any(|rest| {
-                rest.split('"').nth(1).is_none_or(|target| {
-                    let target = target.trim_start_matches("./");
-                    target.contains('/')
-                        || !(target.starts_with("tsconfig") && target.ends_with(".json"))
-                })
-            });
-            if text.contains("\"paths\"") || extends_elsewhere {
-                enabled = false;
-            }
-            if let Some(rest) = text.split("\"baseUrl\"").nth(1) {
-                match rest.split('"').nth(1) {
-                    Some(base) => base_urls.push(root.join(base)),
-                    None => enabled = false,
-                }
-            }
-        }
-        if sources.iter().any(|name| {
+        let ambient = sources.iter().any(|name| {
             name.ends_with(".d.ts")
                 && fs::read_to_string(root.join(name)).is_ok_and(|t| t.contains("declare module"))
-        }) {
-            enabled = false;
-        }
-        Packages {
-            root: root.to_owned(),
-            enabled,
-            base_urls,
-        }
+        });
+        Packages { enabled: !ambient }
     }
 
-    /// Whether `specifier`, imported by `file`, names a package installed nowhere above it.
-    fn absent(&self, file: &str, specifier: &str) -> bool {
-        if !self.enabled
-            || specifier.is_empty()
-            || specifier.starts_with('.')
-            || specifier.starts_with('/')
-        {
-            return false;
-        }
-        // Node built-ins are typed by `@types/node` only.
-        const BUILTINS: &[&str] = &[
-            "assert",
-            "buffer",
-            "child_process",
-            "crypto",
-            "events",
-            "fs",
-            "fs/promises",
-            "http",
-            "https",
-            "module",
-            "net",
-            "os",
-            "path",
-            "process",
-            "readline",
-            "stream",
-            "stream/promises",
-            "string_decoder",
-            "timers",
-            "url",
-            "util",
-            "worker_threads",
-            "zlib",
-        ];
-        if let Some(builtin) = specifier.strip_prefix("node:") {
-            return !builtin.is_empty() && self.missing(file, "@types/node", "@types/node");
-        }
-        if BUILTINS.contains(&specifier) {
-            return self.missing(file, "@types/node", "@types/node");
-        }
-        if specifier.contains(':') {
-            return false;
-        }
-        let mut parts = specifier.split('/');
-        let first = parts.next().unwrap_or("");
-        let package = if first.starts_with('@') {
-            match parts.next() {
-                Some(second) => format!("{first}/{second}"),
-                None => return false,
-            }
-        } else {
-            first.to_owned()
-        };
-        for base in &self.base_urls {
-            let target = base.join(specifier);
-            let mut candidates = vec![target.join("index.ts"), target.join("index.d.ts")];
-            for ext in ["ts", "tsx", "d.ts", "js"] {
-                candidates.push(PathBuf::from(format!("{}.{ext}", target.display())));
-            }
-            if target.exists() || candidates.iter().any(|c| c.exists()) {
-                return false;
-            }
-        }
-        let types = format!(
-            "@types/{}",
-            package.trim_start_matches('@').replace('/', "__")
-        );
-        self.missing(file, &package, &types)
-    }
-
-    /// Neither `node_modules/<package>` nor `node_modules/<types>` exists above `file`.
-    fn missing(&self, file: &str, package: &str, types: &str) -> bool {
-        let mut dir = self.root.join(file);
-        while dir.pop() {
-            let modules = dir.join("node_modules");
-            if modules.join(package).exists() || modules.join(types).exists() {
-                return false;
-            }
-        }
-        true
+    /// Whether `specifier` is a bare specifier the oracle cannot resolve. Relative and absolute
+    /// paths are resolved against the sources by the module links instead.
+    fn absent(&self, _file: &str, specifier: &str) -> bool {
+        self.enabled
+            && !specifier.is_empty()
+            && !specifier.starts_with('.')
+            && !specifier.starts_with('/')
     }
 }
 
@@ -355,6 +248,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         node_absent: false,
         undefined_refs: Vec::new(),
         classes: Default::default(),
+        enums: Default::default(),
         unresolved_sites: Vec::new(),
     };
     for node in semantic.nodes().iter() {
@@ -563,6 +457,8 @@ enum Ty {
     Awaited(Box<Ty>),
     /// An unresolved global name (`JSON`, `Object`, `process`…): the error type under `noLib`.
     Global,
+    /// A declared union `A | B | …` (null and undefined removed).
+    Union(Vec<Ty>),
     /// `new C(…)`: an instance of the class value `C` evaluates to.
     Instance(Box<Ty>),
     /// `a ? b : c`, `a ?? b`, `a || b`: the union of two types.
@@ -582,6 +478,8 @@ enum Value<'a> {
     Fn(&'a str, Vec<Ty>, Ty),
     /// A class used as a value (its constructor).
     Class(&'a str, SymbolId),
+    /// A union of declared types (primitives dropped): each constituent's own members.
+    Owners(Vec<(&'a str, SymbolId)>),
 }
 
 /// Where a member name is declared for a type, following `extends`.
@@ -648,7 +546,7 @@ fn annotation_ty(scope: &oxc_semantic::Scoping, ty: &oxc_ast::ast::TSType<'_>) -
                 {
                     Ty::Prim
                 }
-                _ => Ty::Unknown,
+                many => Ty::Union(many.iter().map(|t| annotation_ty(scope, t)).collect()),
             }
         }
         TSType::TSFunctionType(f) => Ty::Fn(
@@ -1333,6 +1231,49 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                     }
                 }
             }
+            AstKind::TSEnumDeclaration(declaration) => {
+                let Some(owner) = declaration.id.symbol_id.get() else {
+                    continue;
+                };
+                // Members computed from other members (`B = A + 1`) reference them by bare name,
+                // and merged declarations split one enum: neither is modelled.
+                let literal = |e: &Expression<'_>| match e {
+                    Expression::StringLiteral(_) | Expression::NumericLiteral(_) => true,
+                    Expression::UnaryExpression(u) => {
+                        matches!(u.argument, Expression::NumericLiteral(_))
+                    }
+                    _ => false,
+                };
+                if module.declared_types.contains(&owner)
+                    || !declaration
+                        .body
+                        .members
+                        .iter()
+                        .all(|m| m.initializer.as_ref().is_none_or(literal))
+                {
+                    module.enums.remove(&owner);
+                    module.opaque_bases.insert(owner);
+                    continue;
+                }
+                module.declared_types.insert(owner);
+                module.enums.insert(owner);
+                for member in &declaration.body.members {
+                    let (name, span) = match &member.id {
+                        oxc_ast::ast::TSEnumMemberName::Identifier(id) => {
+                            (id.name.to_string(), id.span)
+                        }
+                        oxc_ast::ast::TSEnumMemberName::String(lit) => match lit.value.as_str() {
+                            Some(v) => (v.to_owned(), lit.span),
+                            None => continue,
+                        },
+                        _ => {
+                            module.opaque_bases.insert(owner);
+                            continue;
+                        }
+                    };
+                    declare(module, owner, &name, span, true, Some(Ty::Prim));
+                }
+            }
             AstKind::TSInterfaceDeclaration(interface) => {
                 let Some(owner) = interface.id.symbol_id.get() else {
                     continue;
@@ -1640,6 +1581,8 @@ fn evaluate<'a>(
             }
             match modules[f].aliases.get(&s) {
                 Some(alias) => again(f, alias),
+                // As a type, an enum is the union of its literal members.
+                None if modules[f].enums.contains(&s) => Value::Prim,
                 None => Value::Owner(f, s),
             }
         }
@@ -1653,7 +1596,28 @@ fn evaluate<'a>(
             match modules[f].values.get(&s) {
                 Some(t) => again(f, t),
                 None if modules[f].classes.contains(&s) => Value::Class(f, s),
+                // The enum object: its members are the declared enum members.
+                None if modules[f].enums.contains(&s) => Value::Owner(f, s),
                 None => Value::Unknown,
+            }
+        }
+        Ty::Union(parts) => {
+            let mut owners: Vec<(&'a str, SymbolId)> = Vec::new();
+            for part in parts {
+                match again(file, part) {
+                    Value::Any => return Value::Any,
+                    Value::Prim => {}
+                    Value::Owner(f, s) => owners.push((f, s)),
+                    Value::Owners(more) => owners.extend(more),
+                    _ => return Value::Unknown,
+                }
+            }
+            owners.sort();
+            owners.dedup();
+            match owners.as_slice() {
+                [] => Value::Prim,
+                [(f, s)] => Value::Owner(f, *s),
+                _ => Value::Owners(owners),
             }
         }
         // A union reads members through every side: `any` absorbs it, `undefined`/primitives are
@@ -1686,8 +1650,8 @@ fn evaluate<'a>(
             // Members of primitives and functions need the absent global interfaces.
             Value::Prim | Value::Fn(..) => Value::Any,
             Value::Fresh => Value::Fresh,
-            // Static members are not followed.
-            Value::Class(..) => Value::Unknown,
+            // Static members are not followed; a union's member type is not combined.
+            Value::Class(..) | Value::Owners(_) => Value::Unknown,
             Value::Owner(f, s) => match declared(modules, f, s, name, 0) {
                 Declared::At(f, s) => match modules[f].fields.get(&(s, name.clone())) {
                     Some(t) => again(f, t),
@@ -1764,10 +1728,13 @@ fn declared<'a>(
 /// What a member entry denotes: the declaring type, `any`, a library member, or unknown.
 enum Use<'a> {
     Member(&'a str, SymbolId),
-    /// `any` (true) or a primitive (false): no workspace member (a skipped name).
-    Untyped(bool),
+    /// `any`, a primitive or a member its fully listed type lacks: no workspace member.
+    Untyped,
     /// A fresh literal property: no workspace member.
     Fresh,
+    /// A member of a union: one of these declarations (which ones depends on narrowing or
+    /// discrimination, not modelled), and none of any other type.
+    Among(Vec<(&'a str, SymbolId)>),
     /// A member of a package type (installed, not indexed): not a workspace member.
     Package,
     Unknown,
@@ -1776,15 +1743,35 @@ enum Use<'a> {
 fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &Entry) -> Use<'a> {
     let name = intern_name(entry.name);
     match evaluate(modules, file, &entry.object, 0) {
-        Value::Any => Use::Untyped(true),
-        Value::Prim | Value::Fn(..) => Use::Untyped(false),
+        Value::Any => Use::Untyped,
+        Value::Prim | Value::Fn(..) => Use::Untyped,
         Value::Class(..) => Use::Unknown,
         Value::Fresh => Use::Fresh,
         Value::Unknown => Use::Unknown,
+        Value::Owners(owners) => {
+            let all = owners.len();
+            let mut among = Vec::new();
+            for (f, s) in owners {
+                match declared(modules, f, s, &name, 0) {
+                    Declared::At(f, s) => among.push((f, s)),
+                    Declared::Absent => {}
+                    Declared::Any | Declared::Missing => return Use::Unknown,
+                }
+            }
+            among.sort();
+            among.dedup();
+            match among.as_slice() {
+                [] => Use::Untyped,
+                // A literal key takes the property of the constituent that has it; an access on
+                // a union whose other members lack it is an error unless narrowed (not modelled).
+                [(f, s)] if entry.key || all == 1 => Use::Member(f, *s),
+                _ => Use::Among(among),
+            }
+        }
         Value::Owner(f, s) => match declared(modules, f, s, &name, 0) {
             Declared::At(f, s) => Use::Member(f, s),
-            Declared::Any => Use::Untyped(true),
-            Declared::Absent => Use::Untyped(false),
+            Declared::Any => Use::Untyped,
+            Declared::Absent => Use::Untyped,
             Declared::Missing => {
                 let package = modules[f].links.iter().any(|l| {
                     l.binding == Binding::Local(s)
@@ -1844,9 +1831,9 @@ fn shorthand<'a>(
     }
     match module.entries.iter().find(|e| e.span.start == span.start) {
         Some(entry) => match entry_use(modules, file, entry) {
-            Use::Fresh | Use::Untyped(_) => Shorthand::Nothing,
+            Use::Fresh | Use::Untyped => Shorthand::Nothing,
             Use::Member(f, s) => Shorthand::Member((f, Binding::Local(s), entry.name)),
-            Use::Package | Use::Unknown => Shorthand::Refuse,
+            Use::Package | Use::Unknown | Use::Among(_) => Shorthand::Refuse,
         },
         None => Shorthand::Refuse,
     }
@@ -1888,12 +1875,31 @@ fn member_references<'a>(
     }
     let mut own_key = None;
     for entry in modules[file].entries.iter().filter(|e| inside(e.span)) {
+        if std::env::var_os("MANA_IMPACT_DEBUG").is_some() {
+            eprintln!(
+                "entry {} key={} object={:?} value={}",
+                intern_name(entry.name),
+                entry.key,
+                entry.object,
+                match evaluate(modules, file, &entry.object, 0) {
+                    Value::Any => "any",
+                    Value::Unknown => "unknown",
+                    Value::Owner(..) => "owner",
+                    Value::Prim => "prim",
+                    Value::Fresh => "fresh",
+                    Value::Fn(..) => "fn",
+                    Value::Class(..) => "class",
+                    Value::Owners(_) => "owners",
+                }
+            );
+        }
         match entry_use(modules, file, entry) {
             Use::Member(f, s) => {
                 selected.insert((f, Binding::Local(s), entry.name));
             }
-            // A key of a literal typed `any`: a fresh property only that key names.
-            Use::Untyped(true) if entry.key => own_key = Some(entry),
+            // A key of a literal typed `any`, or one its fully listed contextual type lacks
+            // (an excess property): a fresh property only that key names.
+            Use::Untyped if entry.key => own_key = Some(entry),
             _ => {}
         }
     }
@@ -1959,8 +1965,17 @@ fn member_refs<'a>(
                         .or_insert(entry.write);
                 }
                 Use::Member(..) | Use::Package | Use::Fresh => {}
+                Use::Among(among) => {
+                    hidden |= among.contains(&(
+                        wanted.0,
+                        match wanted.1 {
+                            Binding::Local(s) => s,
+                            _ => continue,
+                        },
+                    ))
+                }
                 // A use typed `any` only matters where narrowing could retype it.
-                Use::Untyped(_) => skipped |= narrows(name),
+                Use::Untyped => skipped |= narrows(name),
                 Use::Unknown => {
                     if debug {
                         let o = entry.span.start as usize;
@@ -2054,6 +2069,69 @@ fn relative_target<'a>(
         .filter_map(|path| modules.get_key_value(path).map(|(key, _)| key.as_str()));
     let first = matches.next()?;
     matches.next().is_none().then_some(first)
+}
+
+/// A relative import that names no source in the oracle's program is unresolved there, hence
+/// `any` (the oracle never reads a file that is not an indexed source). Only when no source can
+/// match any spelling TypeScript tries, declaration files included; an ambiguous or partly
+/// modelled resolution keeps its binding unknown.
+fn unresolved_relative_imports(modules: &mut BTreeMap<String, Module>) {
+    let mut absent = Vec::new();
+    for (file, module) in modules.iter() {
+        for link in &module.links {
+            let Binding::Local(symbol) = link.binding else {
+                continue;
+            };
+            let spec = link.source.as_str();
+            if !(spec.starts_with("./") || spec.starts_with("../")) {
+                continue;
+            }
+            let mut parts = file.split('/').collect::<Vec<_>>();
+            parts.pop();
+            let mut escaped = false;
+            for part in spec.split('/') {
+                match part {
+                    "." | "" => {}
+                    ".." => escaped |= parts.pop().is_none(),
+                    _ => parts.push(part),
+                }
+            }
+            if escaped {
+                continue;
+            }
+            let path = parts.join("/");
+            // Every spelling TypeScript tries for `path`, whatever its extension.
+            let stem = [".js", ".jsx", ".ts", ".tsx", ".mjs", ".mts", ".cjs", ".cts"]
+                .iter()
+                .find_map(|ext| path.strip_suffix(ext))
+                .unwrap_or(&path);
+            let base = |p: &str| {
+                [
+                    "", ".ts", ".tsx", ".d.ts", ".mts", ".cts", ".d.mts", ".d.cts",
+                ]
+                .iter()
+                .map(|ext| format!("{p}{ext}"))
+                .chain(
+                    ["index.ts", "index.tsx", "index.d.ts"]
+                        .iter()
+                        .map(|i| format!("{p}/{i}")),
+                )
+                .collect::<Vec<_>>()
+            };
+            let near = |candidate: &String| {
+                modules.contains_key(candidate)
+                    || modules.keys().any(|k| k.eq_ignore_ascii_case(candidate))
+            };
+            if !base(&path).iter().chain(base(stem).iter()).any(near) {
+                absent.push((file.clone(), symbol));
+            }
+        }
+    }
+    for (file, symbol) in absent {
+        if let Some(module) = modules.get_mut(&file) {
+            module.absent_imports.insert(symbol);
+        }
+    }
 }
 
 fn line_starts(source: &str) -> Vec<usize> {
@@ -2333,6 +2411,9 @@ pub fn symbol_impact(
             }
             modules.insert(name.clone(), parse(&name, source, &packages)?);
         }
+    }
+    if packages.enabled {
+        unresolved_relative_imports(&mut modules);
     }
     impact(&modules, &file, line, column)
 }

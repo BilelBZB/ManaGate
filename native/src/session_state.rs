@@ -291,13 +291,13 @@ impl Ledger {
     }
 
     /// `putMission(session, doc, expected)` with the hashes computed by the caller
-    /// (`crate::bridge::mission_hash`). `Ok(None)` is a conflict TypeScript reports by throwing.
+    /// (`crate::bridge::mission_hash`). `Ok(Err(message))`: the refusal TypeScript throws.
     pub fn put_mission(
         &self,
         doc: JsValue,
         expected: Option<&str>,
         hash_of: impl Fn(&JsValue) -> String,
-    ) -> io::Result<Option<(f64, String, bool)>> {
+    ) -> io::Result<Result<(f64, String, bool), &'static str>> {
         self.locked(|l| {
             let mut next = l.read()?;
             let history = match next.get("missions") {
@@ -321,7 +321,7 @@ impl Ledger {
                     _ => return Err(bad("version")),
                 };
                 if last_hash == hash {
-                    return Ok(Some((last_version, hash, false)));
+                    return Ok(Ok((last_version, hash, false)));
                 }
                 let wanted = expected.map(str::to_owned).or(parent.clone());
                 if last.get("id") != doc.get("id")
@@ -329,16 +329,16 @@ impl Ledger {
                     || version <= last_version
                     || (expected.is_none() && version != last_version + 1.0)
                 {
-                    return Ok(None);
+                    return Ok(Err("Mission conflict: reload the latest revision"));
                 }
             } else if expected.is_some()
                 || (version == 1.0 && parent.is_some())
                 || (version > 1.0 && parent.is_none())
             {
-                return Ok(None);
+                return Ok(Err("Import a complete mission snapshot first"));
             }
             if history.len() >= 256 {
-                return Ok(None);
+                return Ok(Err("Mission revision limit reached"));
             }
             let revision = next.revision();
             let mut missions = history;
@@ -346,7 +346,7 @@ impl Ledger {
             next.set("missions", Some(JsValue::Array(missions)));
             next.set("revision", Some(JsValue::Number(revision + 1.0)));
             l.write(&next)?;
-            Ok(Some((version, hash, true)))
+            Ok(Ok((version, hash, true)))
         })
     }
 
