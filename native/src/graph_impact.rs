@@ -119,6 +119,12 @@ struct Module {
     guards: std::collections::HashSet<String>,
     /// Names called here (identifiers and member names).
     callees: std::collections::HashSet<String>,
+    /// Variables narrowed by `x instanceof C` (`any` becomes `C`), by root identifier.
+    narrowed_roots: BTreeSet<SymbolId>,
+    /// Calls by callee name with the root variables of their arguments: a type guard narrows
+    /// its argument.
+    /// `None`: an argument rooted elsewhere (`this.x`), narrowed conservatively.
+    guard_calls: Vec<(String, Option<Vec<SymbolId>>)>,
     /// Every name read as a property (`a.name`, destructuring keys) or declared as a member or
     /// property signature (classes, interfaces, type literals), whatever its owner: a shorthand
     /// `{ name }` can only link a variable to other property sites through one of these.
@@ -239,6 +245,8 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         narrowing: false,
         guards: Default::default(),
         callees: Default::default(),
+        narrowed_roots: BTreeSet::new(),
+        guard_calls: Vec::new(),
         property_names: BTreeSet::new(),
         declared_members: Default::default(),
         fields: Default::default(),
@@ -1518,7 +1526,14 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             AstKind::BinaryExpression(binary)
                 if binary.operator == oxc_syntax::operator::BinaryOperator::Instanceof =>
             {
-                module.narrowing = true;
+                // Only a reference rooted at a variable is narrowed for later reads; `this.x`
+                // and other roots narrow conservatively everywhere in the module.
+                match expression_root(&binary.left, scope) {
+                    Some(root) => {
+                        module.narrowed_roots.insert(root);
+                    }
+                    None => module.narrowing = true,
+                }
             }
             // A type guard narrows where it is called: record its name, and every callee name.
             AstKind::TSTypePredicate(_) => {
@@ -1540,20 +1555,68 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                     None => module.narrowing = true,
                 }
             }
-            AstKind::CallExpression(call) => match &call.callee {
-                Expression::Identifier(id) => {
-                    module.callees.insert(id.name.to_string());
+            AstKind::CallExpression(call) => {
+                let callee = match &call.callee {
+                    Expression::Identifier(id) => Some(id.name.to_string()),
+                    Expression::StaticMemberExpression(m) => Some(m.property.name.to_string()),
+                    _ => None,
+                };
+                if let Some(callee) = callee {
+                    module.callees.insert(callee.clone());
+                    let mut roots = Vec::new();
+                    let mut rooted = true;
+                    for argument in &call.arguments {
+                        match argument
+                            .as_expression()
+                            .and_then(|e| expression_root(e, scope))
+                        {
+                            Some(root) => roots.push(root),
+                            // A literal or computed argument has nothing to narrow later.
+                            None => {
+                                rooted &= argument.as_expression().is_some_and(|e| {
+                                    !matches!(
+                                        e.without_parentheses(),
+                                        Expression::ThisExpression(_)
+                                            | Expression::StaticMemberExpression(_)
+                                            | Expression::ComputedMemberExpression(_)
+                                    )
+                                })
+                            }
+                        }
+                    }
+                    module.guard_calls.push((callee, rooted.then_some(roots)));
                 }
-                Expression::StaticMemberExpression(m) => {
-                    module.callees.insert(m.property.name.to_string());
-                }
-                _ => {}
-            },
+            }
             _ => {}
         }
     }
     for node in nodes.iter() {
         match node.kind() {
+            // `T["key"]` in a type names member `key` of `T` (TypeScript reports the literal,
+            // inside its quotes).
+            AstKind::TSIndexedAccessType(access) => {
+                use oxc_ast::ast::{TSLiteral, TSType};
+                if let TSType::TSLiteralType(literal) = &access.index_type {
+                    if let TSLiteral::StringLiteral(key) = &literal.literal {
+                        if let Some(name) = key.value.as_str() {
+                            module.property_names.insert(intern(name));
+                            module.entries.push(Entry {
+                                object: annotation_ty(scope, &access.object_type),
+                                name: intern(name),
+                                span: Span::new(key.span.start + 1, key.span.end.saturating_sub(1)),
+                                write: false,
+                                key: false,
+                            });
+                        }
+                    }
+                }
+            }
+            // `({ a, b: x } = value)`: each key reads a member of the value; a shorthand key
+            // also writes its variable (reported as a write, like a destructuring declaration).
+            AstKind::AssignmentExpression(assign) => {
+                let object = ty(&assign.right, node.id());
+                assign_target_entries(module, &assign.left, object);
+            }
             AstKind::StaticMemberExpression(access) => {
                 module.property_names.insert(intern(&access.property.name));
                 let write = match nodes.parent_kind(node.id()) {
@@ -1650,6 +1713,126 @@ fn follow<'a>(
     match canonical(modules, file, Binding::Local(symbol)) {
         (f, Binding::Local(s)) => Some((f, s)),
         _ => None,
+    }
+}
+
+/// Member entries of a destructuring assignment target read from a value of type `object`.
+fn assign_target_entries(
+    module: &mut Module,
+    target: &oxc_ast::ast::AssignmentTarget<'_>,
+    object: Ty,
+) {
+    use oxc_ast::ast::{
+        AssignmentTarget, AssignmentTargetMaybeDefault, AssignmentTargetProperty as P,
+    };
+    fn inner<'b, 'a>(m: &'b AssignmentTargetMaybeDefault<'a>) -> Option<&'b AssignmentTarget<'a>> {
+        match m {
+            AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(d) => Some(&d.binding),
+            other => other.as_assignment_target(),
+        }
+    }
+    match target {
+        AssignmentTarget::ObjectAssignmentTarget(pattern) => {
+            for property in &pattern.properties {
+                let (name, span, shorthand, nested) = match property {
+                    P::AssignmentTargetPropertyIdentifier(p) => {
+                        (p.binding.name.to_string(), p.binding.span, true, None)
+                    }
+                    P::AssignmentTargetPropertyProperty(p) => match &p.name {
+                        oxc_ast::ast::PropertyKey::StaticIdentifier(k) if !p.computed => {
+                            (k.name.to_string(), k.span, false, inner(&p.binding))
+                        }
+                        // A quoted or computed key: its member is not resolved, so every member
+                        // of that name is refused rather than missed.
+                        oxc_ast::ast::PropertyKey::StringLiteral(k) => {
+                            if let Some(v) = k.value.as_str() {
+                                module.unresolved_names.insert(intern(v));
+                            }
+                            continue;
+                        }
+                        _ => continue,
+                    },
+                };
+                if shorthand {
+                    module.shorthands.insert(span.start);
+                }
+                module.property_names.insert(intern(&name));
+                module.entries.push(Entry {
+                    object: object.clone(),
+                    name: intern(&name),
+                    span,
+                    write: shorthand,
+                    key: false,
+                });
+                if let Some(nested) = nested {
+                    assign_target_entries(
+                        module,
+                        nested,
+                        Ty::Prop(Box::new(object.clone()), name.clone()),
+                    );
+                }
+            }
+        }
+        AssignmentTarget::ArrayAssignmentTarget(pattern) => {
+            for element in pattern.elements.iter().flatten() {
+                if let Some(nested) = inner(element) {
+                    assign_target_entries(module, nested, Ty::Elem(Box::new(object.clone())));
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The variable a narrowable reference starts from (`x`, `x.a`, `x[i]`, `x!`, `(x)`).
+fn expression_root(
+    e: &oxc_ast::ast::Expression<'_>,
+    scope: &oxc_semantic::Scoping,
+) -> Option<SymbolId> {
+    use oxc_ast::ast::Expression;
+    match e.without_parentheses() {
+        Expression::Identifier(id) => id
+            .reference_id
+            .get()
+            .and_then(|r| scope.get_reference(r).symbol_id()),
+        Expression::StaticMemberExpression(m) => expression_root(&m.object, scope),
+        Expression::ComputedMemberExpression(m) => expression_root(&m.object, scope),
+        Expression::TSNonNullExpression(n) => expression_root(&n.expression, scope),
+        Expression::TSAsExpression(a) => expression_root(&a.expression, scope),
+        _ => None,
+    }
+}
+
+/// Every variable a deferred type is read through, following this module's own variables.
+fn ty_roots(module: &Module, t: &Ty, depth: usize, out: &mut Vec<SymbolId>) -> bool {
+    if depth > 16 {
+        return false;
+    }
+    match t {
+        Ty::Var(s) => {
+            out.push(*s);
+            match module.values.get(s) {
+                Some(v) => ty_roots(module, v, depth + 1, out),
+                None => true,
+            }
+        }
+        Ty::Prop(t, _)
+        | Ty::Elem(t)
+        | Ty::Apply(t)
+        | Ty::Awaited(t)
+        | Ty::Param(t, _)
+        | Ty::Callback(t, _, _)
+        | Ty::CallbackReturn(t, _)
+        | Ty::Instance(t)
+        | Ty::NsType(t, _) => ty_roots(module, t, depth + 1, out),
+        Ty::Either(a, b) => {
+            ty_roots(module, a, depth + 1, out) && ty_roots(module, b, depth + 1, out)
+        }
+        Ty::Union(parts) | Ty::Inter(parts) => {
+            parts.iter().all(|p| ty_roots(module, p, depth + 1, out))
+        }
+        // `this.x` (a class's own type) is narrowed only through the module-wide flag.
+        Ty::Sym(_) | Ty::Any | Ty::Global | Ty::Prim | Ty::Unknown | Ty::Fresh | Ty::Fn(..) => true,
     }
 }
 
@@ -2129,9 +2312,31 @@ fn member_refs<'a>(
     let mut skipped = false;
     let guards: std::collections::HashSet<&String> =
         modules.values().flat_map(|m| m.guards.iter()).collect();
-    let narrows = |file: &str| {
+    // `any` is narrowed only by `instanceof` and type guards. A use is affected when it reads
+    // through a variable narrowed in its module (or when the module narrows a `this.x`, or calls
+    // a guard on a non-variable argument).
+    let narrowed_in = |file: &str| -> (bool, BTreeSet<SymbolId>) {
         let m = &modules[file];
-        m.narrowing || m.callees.iter().any(|c| guards.contains(c))
+        let mut roots = m.narrowed_roots.clone();
+        let mut everywhere = m.narrowing;
+        for (callee, args) in &m.guard_calls {
+            if guards.contains(callee) {
+                match args {
+                    Some(args) => roots.extend(args.iter().copied()),
+                    None => everywhere = true,
+                }
+            }
+        }
+        (everywhere, roots)
+    };
+    let narrows = |file: &str, entry: &Entry| {
+        let (everywhere, roots) = narrowed_in(file);
+        if everywhere {
+            return true;
+        }
+        let mut seen = Vec::new();
+        let complete = ty_roots(&modules[file], &entry.object, 0, &mut seen);
+        !complete || seen.iter().any(|s| roots.contains(s))
     };
     let mut refs = BTreeMap::new();
     let debug = std::env::var_os("MANA_IMPACT_DEBUG").is_some();
@@ -2146,16 +2351,29 @@ fn member_refs<'a>(
                 }
                 Use::Member(..) | Use::Package | Use::Fresh => {}
                 Use::Among(among) => {
-                    hidden |= among.contains(&(
-                        wanted.0,
-                        match wanted.1 {
-                            Binding::Local(s) => s,
-                            _ => continue,
-                        },
-                    ))
+                    let Binding::Local(owner) = wanted.1 else {
+                        continue;
+                    };
+                    let hit = among.contains(&(wanted.0, owner));
+                    if hit && debug {
+                        let o = entry.span.start as usize;
+                        eprintln!(
+                            "among {name} key={}: {}",
+                            entry.key,
+                            module.source[o.saturating_sub(50)..(o + 20).min(module.source.len())]
+                                .replace('\n', " ")
+                        );
+                    }
+                    hidden |= hit;
                 }
                 // A use typed `any` only matters where narrowing could retype it.
-                Use::Untyped => skipped |= narrows(name),
+                Use::Untyped => {
+                    let narrowed = narrows(name, entry);
+                    if debug && narrowed {
+                        eprintln!("narrowed {name}");
+                    }
+                    skipped |= narrowed
+                }
                 Use::Unknown => {
                     if debug {
                         let o = entry.span.start as usize;
