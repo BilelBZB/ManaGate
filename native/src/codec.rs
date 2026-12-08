@@ -718,6 +718,8 @@ pub fn node_fs_error(error: &std::io::Error, syscall: &str, path: &str) -> Optio
     let (code, text) = match error.kind() {
         std::io::ErrorKind::NotFound => ("ENOENT", "no such file or directory"),
         std::io::ErrorKind::NotADirectory => ("ENOTDIR", "not a directory"),
+        std::io::ErrorKind::PermissionDenied if cfg!(unix) => ("EACCES", "permission denied"),
+        std::io::ErrorKind::InvalidFilename if cfg!(unix) => ("ENAMETOOLONG", "name too long"),
         _ => return None,
     };
     Some(format!("{code}: {text}, {syscall} '{path}'"))

@@ -149,6 +149,9 @@ struct Module {
     node_absent: bool,
     /// Unshadowed uses of `undefined`.
     undefined_refs: Vec<Span>,
+    /// Type references naming no declaration (`Partial<T>`, `Record<…>` under `noLib`): the
+    /// oracle groups them by name.
+    unresolved_types: Vec<(String, Span)>,
     /// Class declarations (usable as values).
     classes: std::collections::HashSet<SymbolId>,
     /// Enums whose members are all literal-valued: the enum object is a declared type whose
@@ -258,6 +261,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         fresh_keys: Default::default(),
         node_absent: false,
         undefined_refs: Vec::new(),
+        unresolved_types: Vec::new(),
         classes: Default::default(),
         enums: Default::default(),
         unresolved_sites: Vec::new(),
@@ -282,6 +286,16 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
                     let reference = scope.get_reference(id);
                     if reference.symbol_id().is_none() && identifier.name == "undefined" {
                         module.undefined_refs.push(identifier.span);
+                    }
+                    if reference.symbol_id().is_none()
+                        && matches!(
+                            semantic.nodes().parent_kind(node.id()),
+                            AstKind::TSTypeReference(r) if r.type_name.span() == identifier.span
+                        )
+                    {
+                        module
+                            .unresolved_types
+                            .push((identifier.name.to_string(), identifier.span));
                     }
                     if let Some(symbol) = reference.symbol_id() {
                         // `{ name }` is a ShorthandPropertyAssignment: a declaration TypeScript
@@ -1633,11 +1647,19 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                 });
             }
             AstKind::ComputedMemberExpression(access) => {
-                // `o["name"]` is a property reference TypeScript resolves through `o`'s type.
+                // `o["name"]` is a property reference TypeScript resolves through `o`'s type; it
+                // reports the literal inside its quotes, as a read even when assigned.
                 if let Expression::StringLiteral(key) = &access.expression {
-                    if let Some(key) = key.value.as_str() {
-                        module.property_names.insert(intern(key));
-                        module.unresolved_names.insert(intern(key));
+                    if let Some(name) = key.value.as_str() {
+                        module.property_names.insert(intern(name));
+                        // TypeScript never flags a string-literal access as a write.
+                        module.entries.push(Entry {
+                            object: ty(&access.object, node.id()),
+                            name: intern(name),
+                            span: Span::new(key.span.start + 1, key.span.end.saturating_sub(1)),
+                            write: false,
+                            key: false,
+                        });
                     }
                 }
             }
@@ -2306,7 +2328,11 @@ fn member_refs<'a>(
         };
     let mut hidden = modules.iter().any(|(name, m)| {
         m.occurrences.keys().any(|b| {
-            matches!(b, Binding::Member(owner, member) if *member == wanted.2 && opaque(name, *owner))
+            let hit = matches!(b, Binding::Member(owner, member) if *member == wanted.2 && opaque(name, *owner));
+            if hit && std::env::var_os("MANA_IMPACT_DEBUG").is_some() {
+                if let Binding::Member(owner, _) = b { eprintln!("opaque {name}: owner {owner:?}"); }
+            }
+            hit
         })
     });
     let mut skipped = false;
@@ -2659,7 +2685,25 @@ fn impact(
         .undefined_refs
         .iter()
         .any(|span| (span.start as usize..span.end as usize).contains(&offset));
-    let refs = if selected.is_empty() && on_undefined {
+    // An unresolved type name (a global under `noLib`): every unresolved type reference of
+    // that name, and nothing else (not values, `typeof`, nor heritage clauses).
+    let unresolved_type = modules[file]
+        .unresolved_types
+        .iter()
+        .find(|(_, span)| (span.start as usize..span.end as usize).contains(&offset))
+        .map(|(name, _)| name.clone());
+    let refs = if let Some(type_name) = unresolved_type.filter(|_| selected.is_empty()) {
+        let mut refs = BTreeMap::new();
+        for (name, module) in modules {
+            for (n, span) in &module.unresolved_types {
+                if *n == type_name {
+                    let (line, column) = position(&module.source, span.start as usize);
+                    refs.insert((name.as_str(), line, column), false);
+                }
+            }
+        }
+        refs
+    } else if selected.is_empty() && on_undefined {
         let mut refs = BTreeMap::new();
         for (name, module) in modules {
             for span in &module.undefined_refs {
