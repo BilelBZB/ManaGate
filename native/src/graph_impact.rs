@@ -111,8 +111,12 @@ struct Module {
     /// `node_modules/@types/<pkg>` above the file). TypeScript types them as the error type,
     /// which behaves like `any`: accesses through them are never references.
     absent_imports: BTreeSet<SymbolId>,
-    /// Whether this module narrows types (`instanceof`, `x is T`).
+    /// Whether this module narrows types (`instanceof`, an anonymous `x is T`).
     narrowing: bool,
+    /// Names of the type guards (`x is T`) declared here.
+    guards: std::collections::HashSet<String>,
+    /// Names called here (identifiers and member names).
+    callees: std::collections::HashSet<String>,
     /// Every name read as a property (`a.name`, destructuring keys) or declared as a member or
     /// property signature (classes, interfaces, type literals), whatever its owner: a shorthand
     /// `{ name }` can only link a variable to other property sites through one of these.
@@ -337,6 +341,8 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         links: Vec::new(),
         absent_imports: BTreeSet::new(),
         narrowing: false,
+        guards: Default::default(),
+        callees: Default::default(),
         property_names: BTreeSet::new(),
         declared_members: Default::default(),
         fields: Default::default(),
@@ -653,6 +659,18 @@ fn annotation_ty(scope: &oxc_semantic::Scoping, ty: &oxc_ast::ast::TSType<'_>) -
                 .collect(),
             Box::new(annotation_ty(scope, &f.return_type.type_annotation)),
         ),
+        // `typeof x`: the type of the value `x`.
+        TSType::TSTypeQuery(query) => match &query.expr_name {
+            oxc_ast::ast::TSTypeQueryExprName::IdentifierReference(name)
+                if query.type_arguments.is_none() =>
+            {
+                name.reference_id
+                    .get()
+                    .and_then(|r| scope.get_reference(r).symbol_id())
+                    .map_or(Ty::Any, Ty::Var)
+            }
+            _ => Ty::Unknown,
+        },
         // `unknown` has no members until narrowed (narrowing is guarded separately).
         TSType::TSAnyKeyword(_) | TSType::TSUnknownKeyword(_) => Ty::Any,
         TSType::TSStringKeyword(_)
@@ -1111,6 +1129,8 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                     break optional_annotation(scope, field.type_annotation.as_deref())
                         .unwrap_or(Ty::Unknown);
                 }
+                // `for (const x of [{…}])`: array literals iterated without contextual type.
+                AstKind::ForOfStatement(f) if f.right.span() == span => break Ty::Fresh,
                 AstKind::TSAsExpression(a) => break annotation_ty(scope, &a.type_annotation),
                 AstKind::TSSatisfiesExpression(a) => {
                     break annotation_ty(scope, &a.type_annotation)
@@ -1455,7 +1475,35 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             {
                 module.narrowing = true;
             }
-            AstKind::TSTypePredicate(_) => module.narrowing = true,
+            // A type guard narrows where it is called: record its name, and every callee name.
+            AstKind::TSTypePredicate(_) => {
+                let named = nodes.ancestors(node.id()).find_map(|n| match n.kind() {
+                    AstKind::Function(f) => Some(f.id.as_ref().map(|id| id.name.to_string())),
+                    AstKind::MethodDefinition(m) => Some(identifier_key(&m.key).map(|(k, _)| k)),
+                    AstKind::TSMethodSignature(m) => Some(identifier_key(&m.key).map(|(k, _)| k)),
+                    AstKind::VariableDeclarator(v) => Some(match &v.id {
+                        BindingPattern::BindingIdentifier(id) => Some(id.name.to_string()),
+                        _ => None,
+                    }),
+                    _ => None,
+                });
+                match named.flatten() {
+                    Some(name) => {
+                        module.guards.insert(name);
+                    }
+                    // An anonymous guard: narrowing anywhere in this module.
+                    None => module.narrowing = true,
+                }
+            }
+            AstKind::CallExpression(call) => match &call.callee {
+                Expression::Identifier(id) => {
+                    module.callees.insert(id.name.to_string());
+                }
+                Expression::StaticMemberExpression(m) => {
+                    module.callees.insert(m.property.name.to_string());
+                }
+                _ => {}
+            },
             _ => {}
         }
     }
@@ -1886,6 +1934,12 @@ fn member_refs<'a>(
         })
     });
     let mut skipped = false;
+    let guards: std::collections::HashSet<&String> =
+        modules.values().flat_map(|m| m.guards.iter()).collect();
+    let narrows = |file: &str| {
+        let m = &modules[file];
+        m.narrowing || m.callees.iter().any(|c| guards.contains(c))
+    };
     let mut refs = BTreeMap::new();
     let debug = std::env::var_os("MANA_IMPACT_DEBUG").is_some();
     for (name, module) in modules {
@@ -1898,7 +1952,8 @@ fn member_refs<'a>(
                         .or_insert(entry.write);
                 }
                 Use::Member(..) | Use::Package | Use::Fresh => {}
-                Use::Untyped(_) => skipped = true,
+                // A use typed `any` only matters where narrowing could retype it.
+                Use::Untyped(_) => skipped |= narrows(name),
                 Use::Unknown => {
                     if debug {
                         let o = entry.span.start as usize;
@@ -1929,7 +1984,7 @@ fn member_refs<'a>(
             }
         }
     }
-    let narrowed = skipped && modules.values().any(|m| m.narrowing);
+    let narrowed = skipped;
     if hidden
         || narrowed
         || modules
