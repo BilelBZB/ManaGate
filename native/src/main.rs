@@ -8,7 +8,26 @@ mod hook_fast;
 mod project;
 use mana_core::trace;
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// A delegated command whose TypeScript runtime cannot start: say so, not an OS debug dump.
+fn node_error(e: std::io::Error) -> Box<dyn std::error::Error> {
+    if e.kind() == std::io::ErrorKind::NotFound {
+        "Node.js was not found: this command is delegated to the TypeScript runtime (dist/) of \
+         this package; install Node.js 22 or later"
+            .into()
+    } else {
+        format!("Node.js could not be started for a delegated command: {e}").into()
+    }
+}
+
+fn main() {
+    if let Err(e) = run() {
+        // `Display`, not the `Debug` dump `main` would print for an error it returns.
+        eprintln!("Error: {}", mana_core::filters::redact(&e.to_string()));
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
     trace::start();
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     if args.first().is_some_and(|op| op == "reduce")
@@ -387,7 +406,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .arg(&entry)
                     .args(&args)
                     .stdin(std::process::Stdio::piped())
-                    .spawn()?;
+                    .spawn()
+                    .map_err(node_error)?;
                 // Write then close stdin so the TypeScript reader sees end of input.
                 let written = child
                     .stdin
@@ -427,7 +447,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .arg(&entry)
             .args(&args)
             .stdin(std::process::Stdio::piped())
-            .spawn()?;
+            .spawn()
+            .map_err(node_error)?;
         let _ = child
             .stdin
             .take()
@@ -444,11 +465,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        Err(node.exec().into())
+        Err(node_error(node.exec()))
     }
     #[cfg(not(unix))]
     {
-        std::process::exit(node.status()?.code().unwrap_or(1));
+        std::process::exit(node.status().map_err(node_error)?.code().unwrap_or(1));
     }
 }
 

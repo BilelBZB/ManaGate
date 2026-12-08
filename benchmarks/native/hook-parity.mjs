@@ -156,11 +156,27 @@ const touchedWithoutNode=async input=>{
   watcher.close();
   return [...seen];
 };
-for(const [name,edit] of [["lone surrogate in ledger",t=>t.replace("{\n",'{\n  "goal": "\\ud800",\n')],
-  ["non-object hookCounts",t=>t.replace(/"hookCounts": \{[^}]*\}/,'"hookCounts": 5')]]){
-  editBoth(edit);
+// Valid JSON the native reader cannot represent (a lone surrogate) stays with TypeScript.
+{
+  const name="lone surrogate in ledger";
+  editBoth(t=>t.replace("{\n",'{\n  "goal": "\\ud800",\n'));
   assert.deepEqual(await touchedWithoutNode(event()),[],name+": session directory touched before delegation");
   delegated(name,event());
+}
+// A structurally invalid ledger is refused natively, before any write and without repair.
+// Documented divergence: TypeScript silently replaces a non-object hookCounts.
+{
+  const name="non-object hookCounts";
+  // On its own: without the lone surrogate of the previous case.
+  editBoth(t=>t.replace('  "goal": "\\ud800",\n',"").replace(/"hookCounts": \{[^}]*\}/,'"hookCounts": 5'));
+  const before=tree(homes.native);
+  assert.deepEqual(await touchedWithoutNode(event()),[],name+": session directory touched before refusal");
+  const a=viaNative(event(),{forbidNode:true});
+  assert.equal(a.status,1,name+": status");
+  assert.equal(a.stdout,"",name+": stdout");
+  assert.match(a.stderr.trim(),/^Error: Hook event refused: the session ledger is invalid \(non-object hookCounts\)$/,name+": stderr");
+  assert.deepEqual(tree(homes.native),before,name+": native home changed");
+  results.push({name,mode:"native-refusal",nativeMs:a.ms});
 }
 
 if(windows)delegated("Unicode workspace delegates, matching bytes",event({cwd:unicodeProject}),{},unicodeProject);
@@ -180,7 +196,16 @@ nativeError("invalid mission session over a valid name",event(),{MANA_MISSION_ID
 nativeCase("user prompt, no evidence yet",event({session_id:"prompt-session",hook_event_name:"UserPromptSubmit",prompt:"hello"}));
 nativeCase("short output in the prompt session",event({session_id:"prompt-session"}));
 nativeCase("user prompt evidence (search, L5)",event({session_id:"prompt-session",hook_event_name:"UserPromptSubmit",prompt:"what is the branch status"}));
-delegated("user prompt on a refused ledger",event({hook_event_name:"UserPromptSubmit",prompt:"hello"}));
+// Every event on that structurally invalid ledger is refused natively, a prompt included.
+{
+  const name="user prompt on a refused ledger",before=tree(homes.native);
+  const a=viaNative(event({hook_event_name:"UserPromptSubmit",prompt:"hello"}),{forbidNode:true});
+  assert.equal(a.status,1,name+": status");
+  assert.equal(a.stdout,"",name+": stdout");
+  assert.match(a.stderr.trim(),/^Error: Hook event refused: the session ledger is invalid \(non-object hookCounts\)$/,name+": stderr");
+  assert.deepEqual(tree(homes.native),before,name+": native home changed");
+  results.push({name,mode:"native-refusal",nativeMs:a.ms});
+}
 nativeError("malformed json","{");
 nativeError("malformed json, long source",event().slice(0,-2)+",}");
 nativeError("empty input","");
@@ -193,7 +218,7 @@ const timing={native:[],node:[]};
 for(let i=0;i<15;i++){timing.native.push(viaNative(seed,{forbidNode:true}).ms);timing.node.push(viaNode(seed,{}).ms);}
 assert.deepEqual(tree(homes.native),tree(homes.node),"timing homes differ");
 const report={format:"mana.hook-parity.v1",platform:process.platform,arch:process.arch,node:process.version,
-  cases:results.length,native:results.filter(r=>r.mode==="native").length,delegated:results.filter(r=>r.mode==="delegated").length,
+  cases:results.length,native:results.filter(r=>r.mode==="native"||r.mode==="native-refusal").length,delegated:results.filter(r=>r.mode==="delegated").length,
   shortOutputP50Ms:{native:+median(timing.native).toFixed(1),node:+median(timing.node).toFixed(1)}};
 if(!process.env.MANA_KEEP_BENCH_EVIDENCE)fs.rmSync(work,{recursive:true,force:true});
 if(process.argv.includes("--json"))process.stdout.write(JSON.stringify(report)+"\n");

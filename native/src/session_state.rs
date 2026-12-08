@@ -58,6 +58,22 @@ const READ_ORDER: [&str; 16] = [
     "emission",
 ];
 
+/// Ledger errors that mean a field has the wrong kind (structural corruption), as opposed to
+/// JSON the native reader cannot represent.
+pub const STRUCTURAL: &[&str] = &[
+    "null ledger",
+    "non-array missions",
+    "non-array observations",
+    "non-object emission",
+    "non-numeric sinceFull",
+    "non-object hookCounts",
+    "non-numeric hook counter",
+    "non-numeric counter",
+    "object in header",
+    "non-numeric recall history",
+    "recall history without older",
+];
+
 fn bad(what: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, what.to_owned())
 }
@@ -228,6 +244,20 @@ impl Ledger {
     /// is read again under the lock; only a concurrent rewrite between both reads can still lead
     /// to lock, release, error, the same sequence TypeScript performs on a failed update.
     /// Whether `count_hook_checked(reason)` would accept this ledger now (no write).
+    /// The structural defect that makes this ledger invalid (a field of the wrong kind), if
+    /// any; `None` also when the ledger is fine or merely unreadable for another reason.
+    pub fn structural_defect(&self, reason: &str) -> Option<String> {
+        let defect = |e: io::Error| {
+            let what = e.to_string();
+            (e.kind() == io::ErrorKind::InvalidData && STRUCTURAL.contains(&what.as_str()))
+                .then_some(what)
+        };
+        match self.read() {
+            Err(e) => defect(e),
+            Ok(state) => counted(&state, reason).err().and_then(defect),
+        }
+    }
+
     pub fn can_count_hook(&self, reason: &str) -> bool {
         self.read().and_then(|s| counted(&s, reason)).is_ok()
     }
