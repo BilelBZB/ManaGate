@@ -273,6 +273,40 @@ fn read_receipts(file: &Path) -> Result<JsValue, Delegate> {
     Ok(doc)
 }
 
+/// The first line TypeScript prints when `read(file)` throws on these receipts (which
+/// [`read_receipts`] refused): `None` when it cannot be stated exactly.
+fn receipt_error(file: &Path) -> Option<String> {
+    let raw = read(file).ok()??;
+    let doc = match js_json::parse(&raw) {
+        Ok(doc) => doc,
+        Err(_) => {
+            return crate::v8_json::printable_parse_error(&raw).map(|m| format!("SyntaxError: {m}"))
+        }
+    };
+    Some(match doc {
+        JsValue::Null => "TypeError: Cannot read properties of null (reading 'schemaLists')".into(),
+        _ => "Error: Invalid adoption receipt".into(),
+    })
+}
+
+/// `adoption report`: both receipts are read concurrently (`Promise.all`), so a refusal is
+/// stated only when the two clients cannot disagree on which error surfaces first.
+fn report_error(home: &Path, cwd: &Path) -> Option<String> {
+    let root = crate::runtime::realpath(cwd).ok()?;
+    let mut errors = Vec::new();
+    for client in [Client::Codex, Client::Claude] {
+        let file = location(home, &root, client);
+        if read_receipts(&file).is_err() {
+            errors.push(receipt_error(&file)?);
+        }
+    }
+    match errors.as_slice() {
+        [one] => Some(one.clone()),
+        [a, b] if a == b => Some(a.clone()),
+        _ => None,
+    }
+}
+
 /// `adoptionReport(cwd, false)`.
 pub fn adoption_report(home: &Path, cwd: &Path) -> Result<JsValue, Delegate> {
     adoption_report_inner(home, cwd, false)
@@ -417,17 +451,17 @@ pub fn label_adoption(
     client: Client,
     id: f64,
     origin: &str,
-) -> Result<(), Result<&'static str, Delegate>> {
+) -> Result<(), Result<String, Delegate>> {
     let root = crate::runtime::realpath(cwd).map_err(|_| Err(Delegate))?;
     if adoption_check(home, &root, client).map_err(Err)?.is_none()
         || active_client(home, &root, client).map_err(Err)? != "active"
     {
-        return Err(Ok("Enable project adoption first"));
+        return Err(Ok("Error: Enable project adoption first".into()));
     }
     let file = location(home, &root, client);
     let lock = PathBuf::from(format!("{}.lock", file.display()));
     let outcome = with_file_lock(&lock, LockOptions::default(), || {
-        let mut doc = read_receipts(&file).map_err(|_| io::Error::other("receipt"))?;
+        let mut doc = read_receipts(&file).map_err(|_| io::Error::other("receipt refused"))?;
         let JsValue::Object(members) = &mut doc else {
             return Err(io::Error::other("receipt"));
         };
@@ -472,10 +506,11 @@ pub fn label_adoption(
             .write_all(js_json::stringify(&doc, "").as_bytes())?;
         fs::rename(&tmp, &file)
     });
-    // The two refusals TypeScript throws inside the lock; any other failure is delegated.
+    // What TypeScript throws inside the lock (released either way); anything else is delegated.
     outcome.map_err(|e| match e.to_string().as_str() {
-        "Unknown or expired call ID" => Ok("Unknown or expired call ID"),
-        "Call already attributed" => Ok("Call already attributed"),
+        "Unknown or expired call ID" => Ok("Error: Unknown or expired call ID".into()),
+        "Call already attributed" => Ok("Error: Call already attributed".into()),
+        "receipt refused" => receipt_error(&file).ok_or(Delegate),
         _ => Err(Delegate),
     })
 }
@@ -569,10 +604,14 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
         )),
         [adoption, report] if adoption == "adoption" && report == "report" => {
             let home = PathBuf::from(crate::execute::mana_home()?);
-            Some(print(&js_json::stringify(
-                &adoption_report(&home, &cwd).ok()?,
-                "",
-            )))
+            match adoption_report(&home, &cwd) {
+                Ok(value) => Some(print(&js_json::stringify(&value, ""))),
+                Err(Delegate) => {
+                    let line = report_error(&home, &cwd)?;
+                    eprintln!("{}", crate::filters::redact(&line));
+                    Some(1)
+                }
+            }
         }
         [adoption, report, verify]
             if adoption == "adoption" && report == "report" && verify == "--verify" =>
@@ -598,7 +637,10 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
             let home = PathBuf::from(crate::execute::mana_home()?);
             match label_adoption(&home, &cwd, client, crate::delivery::js_number(id), origin) {
                 Ok(()) => Some(0),
-                Err(Ok(message)) => Some(crate::error_exit(message)),
+                Err(Ok(line)) => {
+                    eprintln!("{}", crate::filters::redact(&line));
+                    Some(1)
+                }
                 Err(Err(Delegate)) => None,
             }
         }

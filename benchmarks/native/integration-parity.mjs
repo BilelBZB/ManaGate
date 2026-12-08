@@ -69,7 +69,10 @@ for(let s=0;s<SCENARIOS;s++){
     const doc={schemaLists:Math.floor(r()*5),calls,successful:recent.filter(x=>x.success).length,requested,spontaneous,guideConfirmed:0,recent,...(r()<0.2?{extra:1}:{})};
     if(r()<0.05)doc.calls=-1;
     ids[c]=recent.map(x=>String(x.id));
-    const file=path.join(seed,"workspaces",key(root),"adoption",c+".json");fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(doc));
+    const file=path.join(seed,"workspaces",key(root),"adoption",c+".json");fs.mkdirSync(path.dirname(file),{recursive:true});
+    // Damaged receipts: truncated JSON, `null`, other JSON types (each its own TypeScript error).
+    const k=r();
+    fs.writeFileSync(file,k<0.04?JSON.stringify(doc).slice(0,-3):k<0.06?"null":k<0.08?pick(["[]","7","\"x\"","true"]):JSON.stringify(doc));
   }
   const homes={native:path.join(base,"home-native"),node:path.join(base,"home-node")};
   for(const h of Object.values(homes))fs.cpSync(seed,h,{recursive:true});
@@ -90,6 +93,7 @@ for(let s=0;s<SCENARIOS;s++){
     const X=tree(homes.native),Y=tree(homes.node);
     for(const f of new Set([...Object.keys(X),...Object.keys(Y)]))assert.equal(X[f],Y[f],`${label}: ${f}`);
     steps++;if(handled)native++;
+    else if(process.env.MANA_LIST_DELEGATED)console.error(`DELEGATED ${args.join(" ")} :: status=${b.status} :: ${b.stderr.toString().split("\n")[0].slice(0,160)}`);
     const o=args.slice(0,2).join(" ")+":"+(b.status===0?"ok":"error")+(handled?":native":":delegated");outcomes[o]=(outcomes[o]??0)+1;
   }
 }
