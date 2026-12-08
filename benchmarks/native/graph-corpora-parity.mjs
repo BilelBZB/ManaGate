@@ -29,7 +29,7 @@ const clean={...process.env};
 for(const name of Object.keys(clean)) {
   if(name.toLowerCase()==="path"||["NODE_OPTIONS","MANA_NATIVE_TRACE","MANA_PROFILE_FILE"].includes(name)) delete clean[name];
 }
-const nativeEnv={...clean,PATH:path.dirname(git),MANA_EXPERIMENTAL_GRAPH_AST:"1",MANA_EXPERIMENTAL_GRAPH_JS:"0"};
+const nativeEnv={...clean,PATH:path.dirname(git),MANA_EXPERIMENTAL_GRAPH_AST:"1",MANA_EXPERIMENTAL_GRAPH_IMPACT:"1",MANA_EXPERIMENTAL_GRAPH_JS:"0"};
 const oracleEnv={...clean,PATH:process.env.PATH??process.env.Path};
 const artifacts=path.join(work,"native-bin");
 fs.mkdirSync(artifacts);

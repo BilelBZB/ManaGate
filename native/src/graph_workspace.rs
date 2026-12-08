@@ -720,7 +720,10 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
             };
             return Some(print(&(js_json::stringify(&result, "") + "\n")));
         }
-        "impact" if experimental_ast() && rest.len() == 3 => {
+        "impact"
+            if std::env::var("MANA_EXPERIMENTAL_GRAPH_IMPACT").as_deref() == Ok("1")
+                && rest.len() == 3 =>
+        {
             let result = (|| {
                 let line = checked(1, 1, u32::MAX as usize)
                     .ok_or_else(|| err("Use one-based line and column"))?;
