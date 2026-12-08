@@ -111,8 +111,11 @@ pub fn usage_exit() -> i32 {
 
 /// The TypeScript CLI's top-level catch for an `Error`: `Error: <message>` on stderr (the stack
 /// frames that follow it in Node are not reproduced), exit code 1.
+///
+/// The message may echo an argument (an ID, a pattern): it is redacted like every other output,
+/// so a secret passed by mistake is never printed back.
 pub fn error_exit(message: &str) -> i32 {
-    eprintln!("Error: {message}");
+    eprintln!("Error: {}", crate::filters::redact(message));
     1
 }
 

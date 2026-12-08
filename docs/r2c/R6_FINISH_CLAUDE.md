@@ -94,6 +94,26 @@ Windows : les contrats ont été exécutés sur Linux x64 (Node 22.23.5, Rust 1.
   hook avec secrets synthétiques dans les arguments, l'environnement et l'entrée ; aucun secret
   sur stdout, stderr, traces ou fichiers écrits ; événements valides toujours natifs (11 cas).
 
+## Graph impact : évaluateur de types inter-modules (après qualification Windows)
+
+`native/src/graph_impact.rs` enregistre pour chaque accès `o.nom`, clé de littéral objet et clé de
+destructuring un type différé (variable, paramètre, membre, appel, callback, élément, `await`,
+cast, import dynamique) évalué à la requête à travers les modules : types de membres déclarés,
+signatures de méthodes et de fonctions, retours inférés, alias, littéraux de type, littéraux
+objets sans type contextuel (types anonymes), `extends`.
+
+L'oracle TypeScript tourne avec `noLib` : sans bibliothèque standard, les globales, tableaux,
+fonctions `async`/générateurs et types globaux sont le type erreur (`any`). Le natif suit
+exactement cette règle (vérifié sur un corpus sonde). Paquets absents (`node_modules`/`@types`,
+y compris `@types/node` pour les built-ins) : `any`. Tout type non prouvé refuse la requête.
+
+| Corpus | Couverture | Divergences |
+|---|---:|---:|
+| Angular `a7a19c5`, graine 11 / 7 | 96,25 % / 93,75 % | 0 / 0 |
+| Mana Gate snapshot, graine 11 / 42 (300) | 81,68 % / 75,21 % | 0 / 0 |
+
+`graph-impact-parity.mjs` accepte `MANA_IMPACT_SEED` pour varier les positions.
+
 ## Chemins d'erreur natifs (après qualification Windows)
 
 Les messages que TypeScript lève (`Error: …`, code 1) et `usage()` (code 2) sont reproduits
@@ -106,11 +126,14 @@ nativement au lieu d'être délégués. Contrats Linux, 0 écart :
 | catalog-parity (99) | 50 | 99 |
 | skills-parity (142) | 127 | 141 |
 | metrics-parity (300) | ~247 | 277 |
-| session-hook-parity (192) | 120 | 156 |
+| session-hook-parity (192) | 120 | 176 |
+
+Les messages d'erreur natifs passent par la rédaction : un secret passé en argument (ID, motif)
+n'est jamais réaffiché (contrat `native-only-refusal-contract`).
 
 Restent délégués (TypeScript présent) ou « not available » (paquet autonome, code 1) : les
 erreurs zod (`ZodError: [...]`, captures `observe`, documents `result restore`, essais de
-benchmark, ID de mission), les erreurs système Node (`ENOENT: …, stat '<chemin>'`), les entrées
+benchmark ; l'ID de mission invalide est natif), les erreurs système Node (`ENOENT: …, stat '<chemin>'`), les entrées
 non UTF-8 de `session hook`, et quelques gardes internes de ledger corrompu.
 
 `retrieval-parity` compare maintenant les `.sqlite` octet par octet et isole les octets 92..99

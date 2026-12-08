@@ -42,10 +42,12 @@ const refused=(label,r)=>{
 };
 const cases=[];
 // CLI refusals: arguments carry the secrets.
-for(const args of [["graph","validate",secrets[0]],["observe",secrets[1]],["adoption","label","codex",secrets[2],"requested"],
+for(const args of [["graph","validate",secrets[0]],["observe",secrets[1]],
   ["result","report",secrets[3]],["no-such-command",secrets[0],secrets[1]],[secrets[2]]]){
   const r=run(args);refused("cli "+args[0],r);cases.push({case:"cli "+args[0],status:r.status});
 }
+// Answered natively now (usage, exit 2): still no secret anywhere.
+{const r=run(["adoption","label","codex",secrets[2],"requested"]);assert.equal(r.status,2,"adoption usage");assert.equal(r.stdout,"");noLeak("adoption usage",r);cases.push({case:"cli adoption usage",status:r.status});}
 // Hook rejections: input and environment carry the secrets.
 const event=(over={})=>JSON.stringify({cwd:project,session_id:"contract",hook_event_name:"PostToolUse",tool_name:"Bash",
   tool_input:{command:"git status"},tool_response:{stdout:"ok\n",stderr:"",interrupted:false},...over});
