@@ -94,6 +94,34 @@ Windows : les contrats ont été exécutés sur Linux x64 (Node 22.23.5, Rust 1.
   hook avec secrets synthétiques dans les arguments, l'environnement et l'entrée ; aucun secret
   sur stdout, stderr, traces ou fichiers écrits ; événements valides toujours natifs (11 cas).
 
+## Chemins d'erreur natifs (après qualification Windows)
+
+Les messages que TypeScript lève (`Error: …`, code 1) et `usage()` (code 2) sont reproduits
+nativement au lieu d'être délégués. Contrats Linux, 0 écart :
+
+| Contrat | Natifs avant | Natifs après |
+|---|---:|---:|
+| retrieval-parity (400) | 233 | 350 |
+| integration-parity (282 étapes) | 166 | 280 |
+| catalog-parity (99) | 50 | 99 |
+| skills-parity (142) | 127 | 141 |
+| metrics-parity (300) | ~247 | 277 |
+| session-hook-parity (192) | 120 | 156 |
+
+Restent délégués (TypeScript présent) ou « not available » (paquet autonome, code 1) : les
+erreurs zod (`ZodError: [...]`, captures `observe`, documents `result restore`, essais de
+benchmark, ID de mission), les erreurs système Node (`ENOENT: …, stat '<chemin>'`), les entrées
+non UTF-8 de `session hook`, et quelques gardes internes de ledger corrompu.
+
+`retrieval-parity` compare maintenant les `.sqlite` octet par octet et isole les octets 92..99
+de l'en-tête (version SQLite du dernier écrivain) : les 6 écarts Windows viennent très
+probablement de Node 22.21.1, qui embarque un SQLite plus ancien que le 3.54.1 de rusqlite.
+Le contrat les rapporte dans `sqliteWriterStampsOracleNative` ; tout autre octet reste un échec.
+
+`graph impact` est natif par défaut dans le paquet autonome (`MANA_EXPERIMENTAL_GRAPH_IMPACT=0`
+le refuse). Un raccourci `{ nom }` n'est plus refusé quand aucun site de propriété de ce nom
+n'existe ; `o["nom"]` est compté comme accès non résolu.
+
 ## Ce qui délègue encore quand `dist/` est présent
 
 Principalement des chemins d'erreur dont le message exact TypeScript n'est pas reproduit
