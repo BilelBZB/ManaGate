@@ -813,6 +813,102 @@ pub fn reduce_maven(input: &MavenInput, ev: &Evidence, count: impl Fn(&str) -> u
     ])
 }
 
+/// `reduceCapturedMaven` with `MANA_RENDERER=native`: the Rust lane renderer over the same frozen evidence.
+///
+/// Returns `None` when the renderer output is not a valid observation, so the caller keeps the
+/// TypeScript-equivalent rendering exactly as `renderNative(...).catch(() => null)` does.
+pub fn reduce_maven_native(
+    input: &MavenInput,
+    executable: &str,
+    args: &[String],
+    tree_kill_failed: bool,
+    ev: &Evidence,
+    count: impl Fn(&str) -> usize,
+) -> Option<JsValue> {
+    static DAEMON: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\bmvnd(?:\.cmd|\.exe)?$").unwrap());
+    let failed: Vec<Value> = ev
+        .failed
+        .iter()
+        .map(|c| serde_json::json!({"id":c.id,"type":c.kind,"message":c.message,"detail":c.detail}))
+        .collect();
+    let payload = serde_json::json!({
+        "id": input.id,
+        "args": args,
+        "daemon": DAEMON.is_match(executable),
+        "stdout": input.stdout,
+        "stderr": input.stderr,
+        "exitCode": input.exit_code,
+        "timedOut": input.timed_out,
+        "signal": input.signal,
+        "treeKillFailed": tree_kill_failed,
+        "evidence": {
+            "total": {"tests":ev.tests,"failures":ev.failures,"errors":ev.errors,"skipped":ev.skipped},
+            "failed": failed,
+            "stale": ev.stale,
+            "invalid": ev.invalid,
+            "valid": ev.valid,
+            "partial": ev.partial,
+            "unreadable": ev.unreadable,
+            "reports": ev.index.len(),
+        },
+    });
+    let out = crate::maven::from_bytes(payload.to_string().as_bytes()).ok()?;
+    let status = out.get("status")?.as_str()?;
+    let text = out.get("text")?.as_str()?;
+    let facts = out.get("facts")?.as_str()?;
+    let uncertain = out.get("uncertain")?.as_bool()?;
+    let raw_tokens = out.get("rawTokens")?.as_u64()?;
+    let sent_tokens = out.get("sentTokens")?.as_u64()?;
+    if !matches!(status, "PASS" | "FAIL" | "UNKNOWN")
+        || !text.ends_with(&format!("result={}", input.id))
+    {
+        return None;
+    }
+    let redacted = crate::filters::redact(text);
+    let returned = if redacted == text {
+        sent_tokens as f64
+    } else {
+        count(&redacted) as f64
+    };
+    let s = |v: &str| JsValue::String(v.to_owned());
+    let mut integrity = vec![
+        ("facts".to_owned(), s(facts)),
+        ("structured".to_owned(), JsValue::Bool(!ev.index.is_empty())),
+        ("uncertain".to_owned(), JsValue::Bool(uncertain)),
+    ];
+    if let Some(h) = &ev.index_hash {
+        integrity.push(("indexHash".to_owned(), s(h)));
+    }
+    integrity.push((
+        "reportHashes".to_owned(),
+        JsValue::Array(
+            ev.index
+                .iter()
+                .map(|r| s(r.sha256.as_deref().unwrap_or("")))
+                .collect(),
+        ),
+    ));
+    Some(JsValue::Object(vec![
+        ("resultId".to_owned(), s(input.id)),
+        ("sessionId".to_owned(), s(input.session)),
+        ("kind".to_owned(), s("MAVEN")),
+        ("status".to_owned(), s(status)),
+        ("text".to_owned(), s(&redacted)),
+        (
+            "rawTokenEstimate".to_owned(),
+            JsValue::Number(raw_tokens as f64),
+        ),
+        (
+            "returnedTokenEstimate".to_owned(),
+            JsValue::Number(returned),
+        ),
+        ("integrity".to_owned(), JsValue::Object(integrity)),
+        ("lossy".to_owned(), JsValue::Bool(true)),
+        ("retrievable".to_owned(), JsValue::Bool(true)),
+    ]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

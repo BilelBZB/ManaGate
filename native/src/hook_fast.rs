@@ -78,12 +78,8 @@ pub fn handle(args: &[String]) -> Option<Outcome> {
 
 /// Pure decision plus the single ledger write. `None` means "delegate".
 fn decide(input: &[u8], client: &'static str, observe: bool) -> Option<String> {
-    for key in ["MANA_PROFILE_FILE", "MANA_MISSION_ID", "MANA_SESSION_ID"] {
-        // The TypeScript side tests these for truthiness; any non-empty value changes its path.
-        if std::env::var_os(key).is_some_and(|v| !v.is_empty()) {
-            return None;
-        }
-    }
+    // `MANA_PROFILE_FILE` is honoured by `crate::trace` (`hook-native` rows). `MANA_MISSION_ID` and
+    // `MANA_SESSION_ID` select the session exactly as `resolveSessionId` does, see `hook_session`.
     let text = std::str::from_utf8(input).ok()?;
     let event: Value = serde_json::from_str(text).ok()?;
     crate::trace::mark("parse");
@@ -129,7 +125,7 @@ fn decide(input: &[u8], client: &'static str, observe: bool) -> Option<String> {
         _ => return Some("{}".to_owned()),
     }
     crate::trace::mark("workspace");
-    let session = hook_session(&root, session_id)?;
+    let session = explicit_session(&root)?.or_else(|| hook_session(&root, session_id))?;
     let home = crate::project::home()?;
     let compaction = if client == "gemini" {
         "PreCompress"
@@ -515,6 +511,26 @@ fn utf16_len(s: &str) -> usize {
 ///
 /// Delegates (`None`) whenever the JavaScript and Rust string handling could differ: control
 /// characters (JSON escaping), a byte-order mark (`trim`), or non-ASCII on Windows (`toLowerCase`).
+/// `resolveSessionId` precedence: `MANA_MISSION_ID`, then `MANA_SESSION_ID` (truthy values only).
+///
+/// `Some(None)`: no override, use the hook ID. `None`: the override is invalid; the TypeScript
+/// hook throws there, so the caller delegates and keeps that exact error path.
+fn explicit_session(root: &Path) -> Option<Option<String>> {
+    let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    if let Some(id) = var("MANA_MISSION_ID") {
+        return mana_core::session::mission_session(root, &id)
+            .ok()
+            .map(Some);
+    }
+    if let Some(name) = var("MANA_SESSION_ID") {
+        let home = crate::project::home()?;
+        return mana_core::session::named_session(root, Path::new(&home), &name)
+            .ok()
+            .map(Some);
+    }
+    Some(None)
+}
+
 fn hook_session(root: &Path, raw_id: &str) -> Option<String> {
     let workspace = root.to_str()?;
     for s in [workspace, raw_id] {

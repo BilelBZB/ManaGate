@@ -989,7 +989,7 @@ pub enum Reducer {
 pub fn native_reducer(command: &ParsedCommand) -> Option<Reducer> {
     let name = exec_route::executable_name(&command.executable);
     if maven_run::is_maven(&command.executable) {
-        return (!maven_run::native_renderer_requested()).then_some(Reducer::Maven);
+        return Some(Reducer::Maven);
     }
     // `isLiquibase`: last segment, lower case, exactly liquibase[.bat|.cmd|.exe].
     if name == "liquibase" {
@@ -1082,19 +1082,28 @@ pub fn reduce_execution(
                 maven_before.unwrap_or(&empty),
                 execution.client,
             )?;
-            maven_run::reduce_maven(
-                &maven_run::MavenInput {
-                    stdout: &stdout,
-                    stderr: &stderr,
-                    exit_code: execution.exit_code,
-                    timed_out: execution.timed_out,
-                    signal: execution.signal.as_deref(),
-                    id: &execution.id,
-                    session: &execution.session,
-                },
-                &evidence,
-                crate::tokens,
-            )
+            let input = maven_run::MavenInput {
+                stdout: &stdout,
+                stderr: &stderr,
+                exit_code: execution.exit_code,
+                timed_out: execution.timed_out,
+                signal: execution.signal.as_deref(),
+                id: &execution.id,
+                session: &execution.session,
+            };
+            maven_run::native_renderer_requested()
+                .then(|| {
+                    maven_run::reduce_maven_native(
+                        &input,
+                        &execution.executable,
+                        &execution.args,
+                        false,
+                        &evidence,
+                        crate::tokens,
+                    )
+                })
+                .flatten()
+                .unwrap_or_else(|| maven_run::reduce_maven(&input, &evidence, crate::tokens))
         }
         Reducer::Developer => {
             let filters = std::env::var("MANA_FILTERS").ok();

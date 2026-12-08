@@ -155,8 +155,15 @@ for(const [name,edit] of [["lone surrogate in ledger",t=>t.replace("{\n",'{\n  "
 if(windows)delegated("Unicode workspace delegates, matching bytes",event({cwd:unicodeProject}),{},unicodeProject);
 // Long clean outputs of plain commands are replaced natively since R6 L4: see
 // benchmarks/native/hook-replace-parity.mjs (fixed result IDs, clocks masked).
+// Explicit sessions resolve natively (`resolveSessionId` precedence), first and later events.
+// Invalid IDs delegate so the TypeScript error path stays the reference.
+for(const [label,extra] of [["named session",{MANA_SESSION_ID:"parity"}],["mission session",{MANA_MISSION_ID:"123e4567-e89b-12d3-a456-426614174000"}]]){
+  nativeCase(label+", first event",event(),extra);
+  nativeCase(label+", second event",event(),extra);
+}
+delegated("invalid named session",event(),{MANA_SESSION_ID:"../bad"});
+delegated("invalid mission session",event(),{MANA_MISSION_ID:"nope"});
 delegated("user prompt evidence (search, L5)",event({hook_event_name:"UserPromptSubmit",prompt:"hello"}));
-delegated("explicit session",event(),{MANA_SESSION_ID:"parity"});
 delegated("malformed json","{");
 
 const median=xs=>{const s=[...xs].sort((a,b)=>a-b);return s[Math.floor(s.length/2)];};
