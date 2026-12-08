@@ -416,10 +416,6 @@ impl ExecCoverage {
             self.repeats += 1.0;
         }
         if let Some(JsValue::String(output)) = item.get("aggregated_output") {
-            // gpt-tokenizer and the native o200k encoder count U+FEFF apart (documented L8 gap).
-            if output.contains('\u{feff}') {
-                return None;
-            }
             bump(
                 &mut self.output_tokens,
                 category,

@@ -50,8 +50,8 @@ fn piece_count(piece: &[u8], budget: &mut usize, ecmascript: bool) -> Option<usi
         return Some(1);
     }
     // Store ranks on neighboring spans. A merge invalidates only the two touching pairs.
-    let mut edges = [0usize; 129];
-    let mut ranks = [usize::MAX; 128];
+    let mut edges = vec![0usize; piece.len() + 1];
+    let mut ranks = vec![usize::MAX; piece.len()];
     let mut n = piece.len();
     for (i, edge) in edges[..=n].iter_mut().enumerate() {
         *edge = i;
@@ -141,7 +141,9 @@ pub(crate) fn needs_ecmascript_whitespace(text: &str) -> bool {
 
 /// Count the affected inputs with ECMAScript pre-tokenization and the same merge ranks.
 /// The indexed work budget still applies, so callers needing parity can defer an oversized piece.
-pub(crate) fn count_ecmascript_whitespace(text: &str) -> Option<usize> {
+/// Length of the next ECMAScript o200k pre-token of `tail` (gpt-tokenizer's pattern, whose
+/// `\s` includes U+FEFF and excludes U+0085).
+fn ecmascript_split(tail: &str) -> usize {
     use std::sync::LazyLock;
     static PREFIX: LazyLock<regex::Regex> = LazyLock::new(|| {
         let first = r"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+";
@@ -157,22 +159,63 @@ pub(crate) fn count_ecmascript_whitespace(text: &str) -> Option<usize> {
         let mut encoded = [0; 4];
         crate::js_json::js_trim(ch.encode_utf8(&mut encoded)).is_empty()
     };
-    count_split(text, true, |tail| {
-        let Some(piece) = PREFIX.find(tail) else {
-            return 0;
-        };
-        let raw = piece.as_str();
-        // These pieces matched the last alternative. For the (?!\S) branch in the
-        // JavaScript pattern, a following nonspace makes the last space join the next piece.
-        if piece.end() < tail.len() && !raw.ends_with(['\r', '\n']) && raw.chars().all(whitespace) {
-            if let Some((last, _)) = raw.char_indices().last() {
-                if last > 0 {
-                    return last;
-                }
+
+    let Some(piece) = PREFIX.find(tail) else {
+        return 0;
+    };
+    let raw = piece.as_str();
+    // These pieces matched the last alternative. For the (?!\S) branch in the
+    // JavaScript pattern, a following nonspace makes the last space join the next piece.
+    if piece.end() < tail.len() && !raw.ends_with(['\r', '\n']) && raw.chars().all(whitespace) {
+        if let Some((last, _)) = raw.char_indices().last() {
+            if last > 0 {
+                return last;
             }
         }
-        piece.end()
-    })
+    }
+    piece.end()
+}
+
+pub(crate) fn count_ecmascript_whitespace(text: &str) -> Option<usize> {
+    count_split(text, true, ecmascript_split)
+}
+
+/// Exact gpt-tokenizer count for any text that needs the ECMAScript whitespace rules, without
+/// the indexed size and work bounds: ECMAScript pre-tokenization, the BOM-aware merge rules for
+/// pieces that contain a BOM, plain o200k byte-pair merges otherwise.
+pub fn count_ecmascript(text: &str) -> usize {
+    let mut remaining = text;
+    let mut total = 0;
+    let mut cache: HashMap<&str, usize> = HashMap::new();
+    while !remaining.is_empty() {
+        let size = match ecmascript_split(remaining) {
+            0 => remaining
+                .chars()
+                .next()
+                .map_or(remaining.len(), char::len_utf8),
+            n => n,
+        };
+        let (piece, tail) = remaining.split_at(size);
+        let n = match cache.get(piece) {
+            Some(n) => *n,
+            None => {
+                let n = if piece.contains(['\u{feff}', '\u{85}']) {
+                    let mut budget = usize::MAX;
+                    piece_count(piece.as_bytes(), &mut budget, true).unwrap_or(0)
+                } else {
+                    // A piece without either character pre-tokenizes to itself in both patterns.
+                    crate::plain_tokens(piece)
+                };
+                if cache.len() < 4096 {
+                    cache.insert(piece, n);
+                }
+                n
+            }
+        };
+        total += n;
+        remaining = tail;
+    }
+    total
 }
 
 pub fn count(text: &str) -> Option<usize> {

@@ -512,10 +512,6 @@ pub fn within_budget(lines: &[String], budget: usize) -> Result<String, Native> 
         if text.len() <= budget {
             return Ok(text);
         }
-        // gpt-tokenizer and the native o200k encoder count U+FEFF apart (documented L8 gap).
-        if text.contains('\u{feff}') {
-            return Err(Native::Delegate);
-        }
         if crate::tokens(&text) <= budget {
             return Ok(text);
         }

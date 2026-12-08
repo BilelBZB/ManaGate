@@ -975,9 +975,6 @@ pub fn run_cli(args: &[String]) -> R<i32> {
                 js_json::stringify(&mission_delta(&base, &target)?, "")
             );
             let full = format!("{}\n", js_json::stringify(&target, "  "));
-            if full.contains('\u{feff}') || payload.contains('\u{feff}') {
-                return None;
-            }
             let (f, d) = (crate::tokens(&full) as f64, crate::tokens(&payload) as f64);
             let code = emit(&home, &session, &payload)?;
             let metrics = JsValue::Object(vec![

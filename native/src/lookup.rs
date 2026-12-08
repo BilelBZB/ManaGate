@@ -80,9 +80,6 @@ pub fn lookup(
         _ => return Err("Unknown lookup kind".into()),
     };
     let text = js_json::stringify(&payload, "");
-    if text.contains('\u{feff}') {
-        return Err("Tokenizer BOM parity pending".into());
-    }
     store.record(Some(""), kind, "mcp", Some(&text), None)?;
     Ok(text)
 }

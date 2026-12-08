@@ -67,7 +67,21 @@ pub mod trace;
 pub mod win_shim;
 
 /// Exact ordinary-token count for the installed o200k_base policy.
+///
+/// Mana's TypeScript runtime counts with gpt-tokenizer, whose pre-tokenizer follows ECMAScript
+/// `\s` (U+FEFF is whitespace, U+0085 is not) and whose merge table drops a leading BOM from
+/// merge keys. Text containing either character is counted with those rules
+/// ([`indexed::count_ecmascript`]); everything else with the plain encoder.
 pub fn tokens(text: &str) -> usize {
+    if indexed::needs_ecmascript_whitespace(text) {
+        return indexed::count_ecmascript_whitespace(text)
+            .unwrap_or_else(|| indexed::count_ecmascript(text));
+    }
+    plain_tokens(text)
+}
+
+/// The plain o200k encoder (Rust pre-tokenizer), exact for text without U+FEFF and U+0085.
+pub(crate) fn plain_tokens(text: &str) -> usize {
     #[cfg(feature = "prebuilt")]
     {
         indexed::count(text).unwrap_or_else(|| bpe_openai::o200k_base().count(text))

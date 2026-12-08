@@ -780,8 +780,5 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
         }
         _ => return None,
     };
-    if text.contains('\u{feff}') {
-        return None;
-    }
     crate::retrieval::emit_context(&text, "graph")
 }

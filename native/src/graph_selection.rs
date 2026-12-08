@@ -63,9 +63,6 @@ fn quote(s: &str) -> String {
     crate::js_json::stringify(&crate::js_json::JsValue::String(s.into()), "")
 }
 fn fits(s: &str, budget: usize) -> io::Result<bool> {
-    if s.contains('\u{feff}') {
-        return Err(ioerr("Tokenizer BOM parity pending"));
-    }
     Ok(crate::tokens(s) <= budget)
 }
 fn unique_push<T: PartialEq>(v: &mut Vec<T>, x: T) {

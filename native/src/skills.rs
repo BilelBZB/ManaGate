@@ -596,9 +596,6 @@ pub fn select_skill_sections(id: &str, body: &str, goal: &str) -> Option<JsValue
     m.push(("constraints".into(), JsValue::Array(constraints)));
     let answer = JsValue::Object(m);
     let json = js_json::stringify(&answer, "");
-    if json.contains('\u{feff}') || body.contains('\u{feff}') {
-        return None;
-    }
     Some(if crate::tokens(&json) >= crate::tokens(body) {
         full()
     } else {

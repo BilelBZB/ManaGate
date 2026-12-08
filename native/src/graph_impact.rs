@@ -426,15 +426,11 @@ mod tests {
             2
         );
         assert_eq!(exported["tests"], serde_json::json!(["usage.test.ts"]));
-        assert!(
-            exported["references"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|hit| hit["file"] == "usage.test.ts"
-                    && hit["line"] == 2
-                    && hit["column"] == 17)
-        );
+        assert!(exported["references"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|hit| hit["file"] == "usage.test.ts" && hit["line"] == 2 && hit["column"] == 17));
         assert_eq!(impact(&modules, "first.ts", 2, 16).unwrap()["total"], 2);
     }
 }
