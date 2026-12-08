@@ -569,6 +569,8 @@ enum Ty {
     Instance(Box<Ty>),
     /// `a ? b : c`, `a ?? b`, `a || b`: the union of two types.
     Either(Box<Ty>, Box<Ty>),
+    /// What a callback passed as argument `arg` to a function value must return.
+    CallbackReturn(Box<Ty>, usize),
 }
 
 /// A [`Ty`] evaluated across modules.
@@ -591,8 +593,10 @@ enum Declared<'a> {
     At(&'a str, SymbolId),
     /// Inherited from an absent package: `any`.
     Any,
-    /// Not declared on this type or its declared bases.
+    /// Not declared, and the type (or a base) cannot list all its members.
     Missing,
+    /// Not declared by a type whose members are all listed: no symbol (an error in TypeScript).
+    Absent,
 }
 
 /// A member read through a typed value (`o.name`) or a key of an object literal whose contextual
@@ -1017,7 +1021,13 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
         let parent = nodes.parent_id(function);
         let span = nodes.kind(function).span();
         match nodes.kind(parent) {
-            AstKind::CallExpression(_) | AstKind::NewExpression(_) => Ty::Unknown,
+            AstKind::CallExpression(call) => {
+                match call.arguments.iter().position(|a| a.span() == span) {
+                    Some(arg) => Ty::CallbackReturn(Box::new(ty(&call.callee, parent)), arg),
+                    None => Ty::Unknown,
+                }
+            }
+            AstKind::NewExpression(_) => Ty::Unknown,
             AstKind::VariableDeclarator(v) if v.type_annotation.is_some() => Ty::Unknown,
             AstKind::VariableDeclarator(_) | AstKind::MethodDefinition(_) | AstKind::Program(_) => {
                 Ty::Fresh
@@ -1661,6 +1671,15 @@ fn evaluate<'a>(
             (Value::Fresh, Value::Fresh) => Value::Fresh,
             _ => Value::Unknown,
         },
+        Ty::CallbackReturn(t, arg) => match again(file, t) {
+            Value::Any | Value::Prim => Value::Any,
+            Value::Fn(f, ps, _) => match ps.get(*arg).map(|p| again(f, p)) {
+                Some(Value::Fn(g, _, r)) => again(g, &r),
+                Some(Value::Any) => Value::Any,
+                _ => Value::Unknown,
+            },
+            _ => Value::Unknown,
+        },
         Ty::Instance(t) => match again(file, t) {
             Value::Class(f, s) => Value::Owner(f, s),
             Value::Any => Value::Any,
@@ -1685,6 +1704,7 @@ fn evaluate<'a>(
                 },
                 Declared::Any => Value::Any,
                 Declared::Missing => Value::Unknown,
+                Declared::Absent => Value::Any,
             },
         },
         Ty::Elem(t) => match again(file, t) {
@@ -1747,11 +1767,12 @@ fn declared<'a>(
             return Declared::Any;
         }
         match declared(modules, f, s, name, depth + 1) {
-            Declared::Missing => {}
+            Declared::Absent => {}
             found => return found,
         }
     }
-    Declared::Missing
+    // Every member of this hierarchy is listed: TypeScript resolves no symbol for the name.
+    Declared::Absent
 }
 
 /// What a member entry denotes: the declaring type, `any`, a library member, or unknown.
@@ -1778,6 +1799,7 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
         Value::Owner(f, s) => match declared(modules, f, s, &name, 0) {
             Declared::At(f, s) => Use::Member(f, s),
             Declared::Any => Use::Untyped(true),
+            Declared::Absent => Use::Untyped(false),
             Declared::Missing => {
                 let package = modules[f].links.iter().any(|l| {
                     l.binding == Binding::Local(s)
