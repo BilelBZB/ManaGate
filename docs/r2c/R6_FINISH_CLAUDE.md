@@ -98,7 +98,7 @@ Windows : les contrats ont été exécutés sur Linux x64 (Node 22.23.5, Rust 1.
 
 `native/src/graph_impact.rs` enregistre pour chaque accès `o.nom`, clé de littéral objet et clé de
 destructuring un type différé (variable, paramètre, membre, appel, callback, élément, `await`,
-cast, import dynamique) évalué à la requête à travers les modules : types de membres déclarés,
+cast) évalué à la requête à travers les modules : types de membres déclarés,
 signatures de méthodes et de fonctions, retours inférés, alias, littéraux de type, littéraux
 objets sans type contextuel (types anonymes), `extends`.
 
@@ -109,8 +109,12 @@ y compris `@types/node` pour les built-ins) : `any`. Tout type non prouvé refus
 
 | Corpus | Couverture | Divergences |
 |---|---:|---:|
-| Angular `a7a19c5`, graine 11 / 7 | 96,25 % / 93,75 % | 0 / 0 |
-| Mana Gate snapshot, graine 11 / 42 (300) | 81,68 % / 75,21 % | 0 / 0 |
+| Angular `a7a19c5`, graine 11 / 7 (200) | 98,75 % / 97,5 % | 0 / 0 |
+| Mana Gate snapshot, graine 11 / 42 (300) | 93,13 % / 83,76 % | 0 / 0 |
+
+Mesure finale Linux, binaire `0dfaf7f` stable pendant les quatre passes, `--accuracy-only` PASS.
+Règles vérifiées sur sonde : un raccourci `{ key }` ne joint le membre que si la requête vise le
+raccourci lui-même ; `import()` est `any` (pas de `Promise` sous `noLib`) ; `a && b` a le type de `b`.
 
 `graph-impact-parity.mjs` accepte `MANA_IMPACT_SEED` pour varier les positions.
 
