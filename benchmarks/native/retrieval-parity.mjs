@@ -174,6 +174,7 @@ for(const [i,c] of commands.entries()){
   if(handled)native++;
   const key=["stats","gain","session","state","context","coverage","codec"].includes(c[0])?c.slice(0,2).join(" "):c[0]==="recall"?"recall "+(c[2]?.startsWith("--")?c[2]:c[2]?"page":"default"):c[0]+" "+c[1];
   byCommand[key]=(byCommand[key]??0)+(handled?1:0);
+  if(!handled&&process.env.MANA_LIST_DELEGATED)console.error("DELEGATED "+key+" :: status="+a.status+" :: "+a.stderr.toString().split("\n").find(l=>l&&!l.startsWith("(node")&&!l.startsWith("(Use"))?.slice(0,140));
   const bErr=traced.filter(l=>!l.startsWith('{"manaNativeTrace"')).join("\n");
   // Node's own warning for node:sqlite is a property of the Node runtime, not of Mana.
   const nodeWarning=t=>t.replace(/\(node:\d+\) ExperimentalWarning: SQLite is an experimental feature[^\n]*\n\(Use `node --trace-warnings[^\n]*\n/g,"");
@@ -186,6 +187,7 @@ for(const [i,c] of commands.entries()){
 const CLOCKS=new Set(["at","lastUsedAt","updatedAt","startedAt","finishedAt","durationMs","reducerMs","expiresAt"]);
 const mask=v=>Array.isArray(v)?v.map(mask):v&&typeof v==="object"?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,CLOCKS.has(k)?"<clock>":mask(x)])):v;
 const norm=(rel,buf)=>{
+  if(rel.endsWith(".sqlite"))return buf;
   const t=buf.toString("utf8");
   if(rel.endsWith(".jsonl"))return t.split("\n").map(l=>l?JSON.stringify(mask(JSON.parse(l))):l).join("\n");
   if(rel.endsWith(".json")){try{return JSON.stringify(mask(JSON.parse(t)));}catch{return t;}}
@@ -194,10 +196,26 @@ const norm=(rel,buf)=>{
 function snapshot(h){const out={};const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);
   if(e.isDirectory())walk(p);else if(!e.name.endsWith(".lock")&&e.name!==".last-prune"){const rel=path.relative(h,p).split(path.sep).join("/");out[rel]=norm(rel,fs.readFileSync(p));}}};walk(h);return out;}
 const A=snapshot(homes.ts),B=snapshot(homes.native);
-for(const k of new Set([...Object.keys(A),...Object.keys(B)]))if(A[k]!==B[k])mismatches.push({file:k,want:A[k]?.slice(0,600),got:B[k]?.slice(0,600)});
+// SQLite files are compared byte for byte. Header bytes 92..99 hold the "version-valid-for"
+// counter and SQLITE_VERSION_NUMBER of the last writer: they differ only when the oracle's Node
+// bundles another SQLite release than the native engine. That stamp is reported, never hidden;
+// any other differing byte is a mismatch.
+const sqliteWriters=new Set();
+for(const k of new Set([...Object.keys(A),...Object.keys(B)])){
+  const a=A[k],b=B[k];
+  if(Buffer.isBuffer(a)&&Buffer.isBuffer(b)){
+    if(a.equals(b))continue;
+    const first=[...Array(Math.max(a.length,b.length)).keys()].find(i=>a[i]!==b[i]&&!(i>=92&&i<100));
+    if(a.length===b.length&&first===undefined&&a.length>=100){sqliteWriters.add(a.readUInt32BE(96)+"/"+b.readUInt32BE(96));continue;}
+    mismatches.push({file:k,firstDifferingByte:first,sizes:[a.length,b.length],writers:[a.length>=100?a.readUInt32BE(96):null,b.length>=100?b.readUInt32BE(96):null]});
+    continue;
+  }
+  if(a!==b)mismatches.push({file:k,want:a?.slice(0,600),got:b?.slice(0,600)});
+}
 
 fs.rmSync(work,{recursive:true,force:true});
-const report={format:"mana.retrieval-parity.v1",platform:process.platform,results:ids.length,reported:reported.length,commands:commands.length,native,byCommand,mismatches:mismatches.length};
+const report={format:"mana.retrieval-parity.v1",platform:process.platform,results:ids.length,reported:reported.length,commands:commands.length,native,byCommand,
+  sqliteWriterStampsOracleNative:[...sqliteWriters],mismatches:mismatches.length};
 if(process.argv.includes("--json"))process.stdout.write(JSON.stringify(report)+"\n");else console.log(report);
 for(const m of mismatches.slice(0,6))console.error(JSON.stringify(m));
 assert.equal(mismatches.length,0,"retrieval parity mismatches");

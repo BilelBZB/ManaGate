@@ -93,3 +93,25 @@ pub(crate) fn plain_tokens(text: &str) -> usize {
         ENCODER.encode_ordinary(text).len()
     }
 }
+
+/// The shared CLI usage text (`src/cli/usage.ts`), as the TypeScript CLI prints it.
+pub fn usage_text() -> String {
+    include_str!("../../src/cli/usage.ts")
+        .split_once('`')
+        .and_then(|(_, tail)| tail.rsplit_once('`').map(|(value, _)| value))
+        .unwrap_or("Mana Gate")
+        .replace("\r\n", "\n")
+}
+
+/// `usage()` in the TypeScript CLI: the usage text on stderr, exit code 2.
+pub fn usage_exit() -> i32 {
+    eprintln!("{}", usage_text());
+    2
+}
+
+/// The TypeScript CLI's top-level catch for an `Error`: `Error: <message>` on stderr (the stack
+/// frames that follow it in Node are not reproduced), exit code 1.
+pub fn error_exit(message: &str) -> i32 {
+    eprintln!("Error: {message}");
+    1
+}

@@ -1629,7 +1629,7 @@ pub fn run_cli(args: &[String]) -> Outcome {
             } else {
                 1
             }),
-            Err(_) => Outcome::Delegate,
+            Err(e) => thrown_search(e),
         };
     }
     if sub == "context" && rest.first().map(String::as_str) == Some("search") && rest.len() > 2 {
@@ -1646,13 +1646,13 @@ pub fn run_cli(args: &[String]) -> Outcome {
             } else {
                 1
             }),
-            Err(_) => Outcome::Delegate,
+            Err(e) => thrown_search(e),
         };
     }
     if sub == "context" && rest.first().map(String::as_str) == Some("pack") {
         let refs = &rest[rest.len().min(2)..];
         if refs.is_empty() || refs.len() > 32 {
-            return Outcome::Delegate;
+            return Outcome::Exit(crate::usage_exit());
         }
         let budget = rest.get(1).map_or(f64::NAN, |b| delivery::js_number(b));
         return match store.pack(budget, refs) {
@@ -1667,7 +1667,7 @@ pub fn run_cli(args: &[String]) -> Outcome {
                         .is_ok();
                 Outcome::Exit(if ok { 0 } else { 1 })
             }
-            Err(_) => Outcome::Delegate,
+            Err(e) => thrown(&e),
         };
     }
     let result: Fallible<Option<String>> = match sub.as_str() {
@@ -1689,7 +1689,32 @@ pub fn run_cli(args: &[String]) -> Outcome {
             }
             Outcome::Exit(0)
         }
-        _ => Outcome::Delegate,
+        // Unrecognised forms: TypeScript may still resolve the ID before its usage check.
+        Ok(None) => Outcome::Delegate,
+        Err(e) => thrown(&e),
+    }
+}
+
+/// A TypeScript `throw new Error(message)` reached on the same input. Messages whose exact Node
+/// form is not reproduced (system errors carry Node's own wording and paths, schema errors are
+/// zod dumps) stay delegated, so the TypeScript text remains the reference when it is present.
+fn thrown(message: &str) -> Outcome {
+    if message.starts_with("ENOENT")
+        || message.starts_with("EACCES")
+        || message.starts_with("EISDIR")
+        || message.contains("No such file")
+        || message.contains("os error")
+        || message.starts_with('[')
+        || message == "Invalid delta document"
+    {
+        return Outcome::Delegate;
+    }
+    Outcome::Exit(crate::error_exit(message))
+}
+
+fn thrown_search(e: crate::search::SearchError) -> Outcome {
+    match e {
+        crate::search::SearchError::Expired(m) | crate::search::SearchError::Fatal(m) => thrown(&m),
     }
 }
 
