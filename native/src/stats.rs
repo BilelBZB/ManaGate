@@ -644,7 +644,10 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
             Some("checkpoint" | "resume")
         )
     {
-        let text = crate::checkpoint::state_cli(home, &session, &cwd, rest)?;
+        let text = match crate::checkpoint::state_cli(home, &session, &cwd, rest)? {
+            Ok(text) => text,
+            Err(message) => return Some(crate::error_exit(message)),
+        };
         let mut out = io::stdout().lock();
         return Some(
             match out

@@ -417,12 +417,12 @@ pub fn label_adoption(
     client: Client,
     id: f64,
     origin: &str,
-) -> Result<(), Delegate> {
-    let root = crate::runtime::realpath(cwd).map_err(delegate)?;
-    if adoption_check(home, &root, client)?.is_none()
-        || active_client(home, &root, client)? != "active"
+) -> Result<(), Result<&'static str, Delegate>> {
+    let root = crate::runtime::realpath(cwd).map_err(|_| Err(Delegate))?;
+    if adoption_check(home, &root, client).map_err(Err)?.is_none()
+        || active_client(home, &root, client).map_err(Err)? != "active"
     {
-        return Err(Delegate);
+        return Err(Ok("Enable project adoption first"));
     }
     let file = location(home, &root, client);
     let lock = PathBuf::from(format!("{}.lock", file.display()));
@@ -472,7 +472,12 @@ pub fn label_adoption(
             .write_all(js_json::stringify(&doc, "").as_bytes())?;
         fs::rename(&tmp, &file)
     });
-    outcome.map_err(delegate)
+    // The two refusals TypeScript throws inside the lock; any other failure is delegated.
+    outcome.map_err(|e| match e.to_string().as_str() {
+        "Unknown or expired call ID" => Ok("Unknown or expired call ID"),
+        "Call already attributed" => Ok("Call already attributed"),
+        _ => Err(Delegate),
+    })
 }
 
 /// `instructionCost(cwd)`: root instruction files, their o200k cost and exact duplicates.
@@ -579,19 +584,23 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
             )))
         }
         [adoption, label, client, id, origin] if adoption == "adoption" && label == "label" => {
+            // `usage()` for any other client, ID or origin.
             let client = match client.as_str() {
                 "codex" => Client::Codex,
                 "claude" => Client::Claude,
-                _ => return None,
+                _ => return Some(crate::usage_exit()),
             };
             let valid_id =
                 !id.is_empty() && !id.starts_with('0') && id.bytes().all(|b| b.is_ascii_digit());
             if !valid_id || (origin != "requested" && origin != "spontaneous") {
-                return None;
+                return Some(crate::usage_exit());
             }
             let home = PathBuf::from(crate::execute::mana_home()?);
-            label_adoption(&home, &cwd, client, crate::delivery::js_number(id), origin).ok()?;
-            Some(0)
+            match label_adoption(&home, &cwd, client, crate::delivery::js_number(id), origin) {
+                Ok(()) => Some(0),
+                Err(Ok(message)) => Some(crate::error_exit(message)),
+                Err(Err(Delegate)) => None,
+            }
         }
         _ => None,
     }

@@ -145,6 +145,22 @@ fn outline(body: &str) -> (String, Vec<&str>, Vec<Section>) {
     (digest, lines, sections)
 }
 
+/// The message `skillExcerpt` throws when [`skill_excerpt`] returns `None`.
+fn excerpt_error(body: &str, operation: &str, args: &[String]) -> &'static str {
+    let (digest, _, _) = outline(body);
+    if operation != "show"
+        || args.len() != 3
+        || args[0] != "--section"
+        || args[2] != digest
+        || args[1].is_empty()
+        || !args[1].bytes().all(|b| b.is_ascii_digit())
+    {
+        "Use skills sections for current line numbers and revision"
+    } else {
+        "Unknown skill section"
+    }
+}
+
 /// `skillExcerpt(body, operation, args)`; `None` when TypeScript throws.
 pub fn skill_excerpt(body: &str, operation: &str, args: &[String]) -> Option<String> {
     let (digest, lines, sections) = outline(body);
@@ -177,10 +193,42 @@ pub fn run_cli(args: &[String], package: &Path) -> Option<i32> {
     if sub != "skills" {
         return None;
     }
-    let op = rest.first().map(String::as_str)?;
+    let Some(op) = rest.first().map(String::as_str) else {
+        return Some(crate::usage_exit());
+    };
     let id = rest.get(1).filter(|s| !s.is_empty());
+    // `readSkill` throws before anything else reads the profile.
+    let known = |id: &str| profiles().iter().any(|p| p.id == id);
+    let reads = match op {
+        "select" => id.is_some(),
+        "sections" => id.is_some(),
+        "show" => id.is_some(),
+        _ => false,
+    };
+    if reads && !known(id.expect("checked")) {
+        return Some(crate::error_exit("Unknown skill identifier"));
+    }
+    let excerpt = |id: &str| -> Result<String, Option<&'static str>> {
+        let body = read_skill(package, id).ok_or(None)?;
+        skill_excerpt(&body, op, &rest[2..])
+            .ok_or_else(|| Some(excerpt_error(&body, op, &rest[2..])))
+    };
     let text = match op {
-        "select" => select_cli(package, rest)?,
+        "select" if id.is_some() => {
+            let goal_start = match (
+                rest.get(2).map(String::as_str),
+                rest.get(3).map(String::as_str),
+            ) {
+                (Some("--multi"), Some("--compact")) => 4,
+                (Some("--multi"), _) => 3,
+                _ => 2,
+            };
+            let goal = rest[goal_start.min(rest.len())..].join(" ");
+            if js_json::js_trim(&goal).is_empty() || goal.encode_utf16().count() > 512 {
+                return Some(crate::error_exit("Supply a goal of 1..512 characters"));
+            }
+            select_cli(package, rest)?
+        }
         "discover" => format!(
             "{}\n",
             js_json::stringify(
@@ -203,12 +251,15 @@ pub fn run_cli(args: &[String], package: &Path) -> Option<i32> {
             "{}\n",
             js_json::stringify(&find_skills(&rest[1..].join(" ")), "")
         ),
-        "sections" if id.is_some() => skill_excerpt(&read_skill(package, id?)?, op, &rest[2..])?,
-        "show" if id.is_some() && rest.len() > 2 => {
-            skill_excerpt(&read_skill(package, id?)?, op, &rest[2..])?
+        "sections" | "show" if id.is_some() && (op == "sections" || rest.len() > 2) => {
+            match excerpt(id?) {
+                Ok(text) => text,
+                Err(Some(message)) => return Some(crate::error_exit(message)),
+                Err(None) => return None,
+            }
         }
         "show" if id.is_some() => read_skill(package, id?)?,
-        _ => return None,
+        _ => return Some(crate::usage_exit()),
     };
     crate::retrieval::emit_context(&text, "skill")
 }

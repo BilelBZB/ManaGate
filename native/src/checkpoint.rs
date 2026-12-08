@@ -37,6 +37,8 @@ pub enum Native {
     Git,
     /// Anything else: let TypeScript run (nothing was written).
     Delegate,
+    /// TypeScript throws `new Error(message)` on the same input (nothing was written).
+    Thrown(&'static str),
 }
 
 fn delegate<E>(_: E) -> Native {
@@ -89,19 +91,21 @@ pub fn revision_evidence(cwd: &Path, names: &[String]) -> Result<JsValue, Native
     let commit = git(&root, &["rev-parse", "--verify", "HEAD"])?;
     let branch = git(&root, &["rev-parse", "--abbrev-ref", "HEAD"])?;
     if names.len() > 64 {
-        return Err(Native::Delegate);
+        return Err(Native::Thrown("At most 64 checkpoint files"));
     }
     let mut files: Vec<(String, JsValue)> = Vec::new();
     for name in names {
         let full = crate::runtime::resolve(&root.join(name));
-        let relative = full.strip_prefix(&root).map_err(delegate)?;
+        let relative = full
+            .strip_prefix(&root)
+            .map_err(|_| Native::Thrown("Invalid checkpoint path"))?;
         let parts: Vec<String> = relative
             .components()
             .map(|c| c.as_os_str().to_str().map(str::to_owned))
             .collect::<Option<_>>()
             .ok_or(Native::Delegate)?;
         if parts.is_empty() || parts.iter().any(|p| p.starts_with('.')) {
-            return Err(Native::Delegate);
+            return Err(Native::Thrown("Invalid checkpoint path"));
         }
         let key = parts.join("/");
         let real = match crate::runtime::realpath(&full) {
@@ -113,11 +117,13 @@ pub fn revision_evidence(cwd: &Path, names: &[String]) -> Result<JsValue, Native
             None => "absent".to_owned(),
             Some(real) => {
                 if real != full {
-                    return Err(Native::Delegate);
+                    return Err(Native::Thrown("Checkpoint path follows a link"));
                 }
                 let meta = fs::symlink_metadata(&real).map_err(delegate)?;
                 if !meta.is_file() || meta.len() > 8 * 1024 * 1024 {
-                    return Err(Native::Delegate);
+                    return Err(Native::Thrown(
+                        "Checkpoint input must be a regular file under 8 MiB",
+                    ));
                 }
                 sha_hex(&fs::read(&real).map_err(delegate)?)
             }
@@ -313,6 +319,7 @@ pub fn resume(home: &Path, session: &str, cwd: &Path) -> Result<JsValue, Native>
     let state = Ledger::new(home, session).read().map_err(delegate)?;
     let checkpoint = match state.get("checkpoint") {
         Some(c @ JsValue::Object(_)) => c.clone(),
+        None | Some(JsValue::Null) => return Err(Native::Thrown("No checkpoint in this session")),
         _ => return Err(Native::Delegate),
     };
     let saved = match checkpoint.get("evidence") {
@@ -732,19 +739,30 @@ pub fn pre_compact(home: &Path, session: &str, root: &Path) -> Result<(), Native
         Err(Native::Git) => Ledger::new(home, session)
             .forget_presentations()
             .map_err(delegate),
-        Err(Native::Delegate) => Err(Native::Delegate),
+        Err(_) => Err(Native::Delegate),
     }
 }
 
 /// `mana state checkpoint [files…]` / `mana state resume`: the compact JSON line, or `None`
 /// to delegate.
-pub fn state_cli(home: &Path, session: &str, cwd: &PathBuf, rest: &[String]) -> Option<String> {
+///
+/// `Some(Err(message))`: TypeScript throws `new Error(message)` on this input.
+pub fn state_cli(
+    home: &Path,
+    session: &str,
+    cwd: &PathBuf,
+    rest: &[String],
+) -> Option<Result<String, &'static str>> {
     let value = match rest.first().map(String::as_str) {
         Some("checkpoint") => checkpoint(home, session, cwd, &rest[1..]),
         Some("resume") => resume(home, session, cwd),
         _ => return None,
     };
-    value.ok().map(|v| js_json::stringify(&v, ""))
+    match value {
+        Ok(v) => Some(Ok(js_json::stringify(&v, ""))),
+        Err(Native::Thrown(message)) => Some(Err(message)),
+        Err(_) => None,
+    }
 }
 
 #[cfg(test)]

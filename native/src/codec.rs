@@ -711,7 +711,18 @@ pub fn read_local_text(file: &str, max_bytes: u64) -> Option<String> {
 pub fn decode_cli(file: &str) -> Option<i32> {
     use std::io::Write;
     let text = read_local_text(file, 4 * 1024 * 1024)?;
-    let decoded = decode_table(&text).ok()?;
+    let decoded = match decode_table(&text) {
+        Ok(decoded) => decoded,
+        // The `throw Error(...)` texts of `decodeTable`; JSON syntax errors keep Node's wording.
+        Err(message)
+            if message.starts_with("Invalid ")
+                || message.ends_with("exceeds limit")
+                || message == "Invalid or oversized table layout" =>
+        {
+            return Some(crate::error_exit(&message));
+        }
+        Err(_) => return None,
+    };
     let mut out = std::io::stdout().lock();
     Some(
         match out.write_all(decoded.as_bytes()).and_then(|()| out.flush()) {

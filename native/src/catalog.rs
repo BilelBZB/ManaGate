@@ -204,7 +204,9 @@ pub fn tools_cli(args: &[String], package: &std::path::Path) -> Option<i32> {
     if tools != "tools" || search != "search" {
         return None;
     }
-    let query = rest.first().filter(|q| !q.is_empty())?;
+    let Some(query) = rest.first().filter(|q| !q.is_empty()) else {
+        return Some(crate::usage_exit());
+    };
     let file = match rest
         .get(1)
         .cloned()
@@ -218,13 +220,25 @@ pub fn tools_cli(args: &[String], package: &std::path::Path) -> Option<i32> {
         16 * 1024 * 1024,
     )?);
     if catalog.entries.is_empty() {
-        return None;
+        return Some(crate::error_exit(
+            "No API metadata parsed; check the catalog format and source",
+        ));
     }
     let limit = rest.get(2).map_or(10.0, |l| crate::delivery::js_number(l));
-    let text = format!(
-        "{}\n",
-        js_json::stringify(&search_catalog(&catalog, query, limit)?, "")
-    );
+    let Some(found) = search_catalog(&catalog, query, limit) else {
+        // `searchCatalog` checks the terms before the limit.
+        static SPACES: OnceLock<Regex> = OnceLock::new();
+        let lower = query.to_lowercase();
+        let empty = compile(&SPACES, r"\s+", false)
+            .split(js_json::js_trim(&lower))
+            .all(|t| t.is_empty());
+        return Some(crate::error_exit(if empty {
+            "Catalog query cannot be empty"
+        } else {
+            "Limit must be 1..50"
+        }));
+    };
+    let text = format!("{}\n", js_json::stringify(&found, ""));
     crate::retrieval::emit_context(&text, "catalog")
 }
 
