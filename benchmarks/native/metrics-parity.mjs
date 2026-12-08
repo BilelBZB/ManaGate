@@ -112,6 +112,7 @@ for(let c=0;c<cases;c++){
   const traced=a.stderr.toString().split("\n");
   const handled=traced.some(l=>/"path":"benchmark-native"/.test(l));
   if(handled)native++;
+  if(!handled&&process.env.MANA_LIST_DELEGATED)console.error("DELEGATED "+args[1]+" :: "+b.stderr.toString().split("\n")[0].slice(0,120));
   const stderrA=traced.filter(l=>!l.startsWith('{"manaNativeTrace"')).join("\n").replace(/\n    at .*/g,"");
   const label=`case ${c} ${args.slice(0,-1).join(" ")}`;
   assert.equal(a.status,b.status,`${label}: status ${stderrA}`);

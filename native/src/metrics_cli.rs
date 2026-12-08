@@ -202,16 +202,16 @@ fn per_success(runs: &[&Trial]) -> Option<f64> {
 }
 
 /// `summarizeTrials(input)`.
-pub fn summarize_trials(input: &[JsValue]) -> Option<JsValue> {
+fn summarize_trials(input: &[JsValue]) -> Result<JsValue, Fail> {
     let mut groups: Vec<(JsValue, Vec<(String, Trial)>)> = Vec::new();
     for item in input {
-        let r = parse_trial(item)?;
+        let r = parse_trial(item).ok_or(Fail::Delegate)?;
         let sub = |k: &str| match r.value.get(k) {
             Some(JsValue::Number(x)) => *x,
             _ => 0.0,
         };
         if sub("cached") > r.input || sub("reasoning") > r.output {
-            return None;
+            return Err(Fail::Thrown("Invalid provider token subsets".into()));
         }
         let key = JsValue::Array(vec![
             s(&r.task),
@@ -229,7 +229,7 @@ pub fn summarize_trials(input: &[JsValue]) -> Option<JsValue> {
             }
         };
         if rows.iter().any(|(k, _)| *k == id) {
-            return None;
+            return Err(Fail::Thrown(format!("Duplicate trial {id}")));
         }
         rows.push((id, r));
     }
@@ -310,7 +310,7 @@ pub fn summarize_trials(input: &[JsValue]) -> Option<JsValue> {
             obj(vec![("group", key.clone()), ("arms", JsValue::Array(arms))])
         })
         .collect();
-    Some(JsValue::Array(out))
+    Ok(JsValue::Array(out))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -494,7 +494,17 @@ struct Event {
 }
 
 /// `transcriptRows` lines: `readline` splits on `\r\n`, `\n` and a lone `\r`.
-fn rows(text: &str) -> Option<Vec<JsValue>> {
+/// Why a native metrics computation stopped.
+enum Fail {
+    /// TypeScript fails in a way not reproduced here (zod, `TypeError`, `Date.parse`): delegate.
+    Delegate,
+    /// TypeScript throws `Error(message)`.
+    Thrown(String),
+}
+
+/// The transcript rows in order; `None` marks a line `JSON.parse` rejects. TypeScript reads lines
+/// lazily, so a malformed line only throws once every row before it has been processed.
+fn rows(text: &str) -> Vec<Option<JsValue>> {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
     let mut out = Vec::new();
     for line in normalized.split('\n') {
@@ -502,13 +512,13 @@ fn rows(text: &str) -> Option<Vec<JsValue>> {
             continue;
         }
         let body = line.strip_prefix('\u{feff}').unwrap_or(line);
-        out.push(plain(Some(&js_json::parse(body).ok()?)));
+        out.push(js_json::parse(body).ok().map(|v| plain(Some(&v))));
     }
-    Some(out)
+    out
 }
 
 /// `usageFromRows(records)`; `None` when TypeScript would throw.
-fn usage_from_rows(records: &[JsValue]) -> Option<Vec<(String, JsValue)>> {
+fn usage_from_rows(records: &[Option<JsValue>]) -> Result<Vec<(String, JsValue)>, Fail> {
     let mut models: Vec<String> = Vec::new();
     let mut efforts: Vec<String> = Vec::new();
     let mut calls: Vec<String> = Vec::new();
@@ -528,26 +538,34 @@ fn usage_from_rows(records: &[JsValue]) -> Option<Vec<(String, JsValue)>> {
         }
     };
     for row in records {
+        let Some(row) = row else {
+            return Err(Fail::Thrown("Invalid transcript JSONL".into()));
+        };
         count += 1.0;
         let p = plain(row.get("payload"));
         if let Some(JsValue::String(t)) = row.get("timestamp") {
-            let stamp = timestamp(t)?;
+            let stamp = timestamp(t).ok_or(Fail::Delegate)?;
             first = Some(first.map_or(stamp, |f| f.min(stamp)));
             last = Some(last.map_or(stamp, |l| l.max(stamp)));
         }
         let kind = row.get("type");
         if is(kind, "item.completed") {
-            exec.observe(&plain(row.get("item")))?;
+            exec.observe(&plain(row.get("item")))
+                .ok_or(Fail::Delegate)?;
         }
         if is(kind, "turn.completed") {
             exec_turns += 1.0;
             let u = plain(row.get("usage"));
-            let n = integer(u.get("input_tokens"))?;
-            let o = integer(u.get("output_tokens"))?;
+            let (Some(n), Some(o)) = (
+                integer(u.get("input_tokens")),
+                integer(u.get("output_tokens")),
+            ) else {
+                return Err(Fail::Thrown("Invalid exec usage".into()));
+            };
             let c = integer(u.get("cached_input_tokens"));
             let r = integer(u.get("reasoning_output_tokens"));
             if c.unwrap_or(0.0) > n || r.unwrap_or(0.0) > o {
-                return None;
+                return Err(Fail::Thrown("Inconsistent provider token subsets".into()));
             }
             prior_input += n;
             prior_output += o;
@@ -586,7 +604,7 @@ fn usage_from_rows(records: &[JsValue]) -> Option<Vec<(String, JsValue)>> {
                     ["function_call", "custom_tool_call", "local_shell_call"].contains(&t.as_str())
                 }
                 // `String(p.type)` of an array could match.
-                Some(JsValue::Array(_)) => return None,
+                Some(JsValue::Array(_)) => return Err(Fail::Delegate),
                 _ => false,
             };
             if tool_call {
@@ -616,8 +634,13 @@ fn usage_from_rows(records: &[JsValue]) -> Option<Vec<(String, JsValue)>> {
         ) else {
             continue;
         };
-        if n + out < previous_total || n < prior_input || out < prior_output {
-            return None;
+        if n + out < previous_total {
+            return Err(Fail::Thrown(
+                "Cumulative provider counters reset. Use a single fresh rollout.".into(),
+            ));
+        }
+        if n < prior_input || out < prior_output {
+            return Err(Fail::Thrown("A cumulative counter decreased".into()));
         }
         let cache = integer(next.get("cached_input_tokens"));
         let reason = integer(next.get("reasoning_output_tokens"));
@@ -634,7 +657,9 @@ fn usage_from_rows(records: &[JsValue]) -> Option<Vec<(String, JsValue)>> {
                 _ => None,
             };
             if dc.is_some_and(|d| d < 0.0 || d > di) || dr.is_some_and(|d| d < 0.0 || d > d_out) {
-                return None;
+                return Err(Fail::Thrown(
+                    "Inconsistent provider request increments".into(),
+                ));
             }
             events.push(Event {
                 input: di,
@@ -655,13 +680,15 @@ fn usage_from_rows(records: &[JsValue]) -> Option<Vec<(String, JsValue)>> {
             peak = Some(peak.unwrap_or(0.0).max(used));
         }
     }
-    let total = total?;
+    let total = total.ok_or(Fail::Thrown(
+        "Transcript contains no cumulative Codex usage".into(),
+    ))?;
     let cached = integer(total.get("cached_input_tokens"));
-    let input = integer(total.get("input_tokens"))?;
-    let output = integer(total.get("output_tokens"))?;
+    let input = integer(total.get("input_tokens")).ok_or(Fail::Delegate)?;
+    let output = integer(total.get("output_tokens")).ok_or(Fail::Delegate)?;
     let reasoning = integer(total.get("reasoning_output_tokens"));
     if cached.unwrap_or(0.0) > input || reasoning.unwrap_or(0.0) > output {
-        return None;
+        return Err(Fail::Thrown("Inconsistent provider token subsets".into()));
     }
     let exec_mode = exec_turns != 0.0;
     let strings = |v: &[String]| JsValue::Array(v.iter().map(|x| s(x)).collect());
@@ -739,19 +766,19 @@ fn usage_from_rows(records: &[JsValue]) -> Option<Vec<(String, JsValue)>> {
             _ => JsValue::Null,
         },
     ));
-    Some(m)
+    Ok(m)
 }
 
 /// `transcriptMetrics(file)`.
-pub fn transcript_metrics(file: &str) -> Option<JsValue> {
-    let bytes = std::fs::read(file).ok()?;
-    let records = rows(&String::from_utf8_lossy(&bytes))?;
+fn transcript_metrics(file: &str) -> Result<JsValue, Fail> {
+    let bytes = std::fs::read(file).map_err(|_| Fail::Delegate)?;
+    let records = rows(&String::from_utf8_lossy(&bytes));
     let mut m = usage_from_rows(&records)?;
     m.push((
         "transcriptSha256".into(),
         s(&format!("{:x}", Sha256::digest(&bytes))),
     ));
-    Some(JsValue::Object(m))
+    Ok(JsValue::Object(m))
 }
 
 /// `mana benchmark transcript <file>` / `mana benchmark <trials>`: the pretty JSON, or `None`
@@ -762,16 +789,22 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
         return None;
     }
     let value = match rest {
-        [t, file, ..] if t == "transcript" && !file.is_empty() => transcript_metrics(file)?,
+        [t, file, ..] if t == "transcript" && !file.is_empty() => transcript_metrics(file),
         [file, ..] if !file.is_empty() => {
             let text = crate::codec::read_local_text(file, 8 * 1024 * 1024)?;
+            // `JSON.parse` of every line first: a syntax error keeps Node's wording (delegated).
             let lines: Option<Vec<JsValue>> = crate::js_regex::split_lines(js_json::js_trim(&text))
                 .into_iter()
                 .map(|l| js_json::parse(l).ok())
                 .collect();
-            summarize_trials(&lines?)?
+            summarize_trials(&lines?)
         }
         _ => return None,
+    };
+    let value = match value {
+        Ok(value) => value,
+        Err(Fail::Thrown(message)) => return Some(crate::error_exit(&message)),
+        Err(Fail::Delegate) => return None,
     };
     use std::io::Write;
     let text = js_json::stringify(&value, "  ");
