@@ -35,6 +35,7 @@ const run=(args,expectNative=false)=>{
   const a=spawnSync(bin,args,{cwd,env:{...clean,MANA_HOME:homes.a,MANA_NATIVE_TRACE:"1"},windowsHide:true});
   const b=spawnSync(process.execPath,[cli,...args],{cwd,env:{...clean,MANA_HOME:homes.b},windowsHide:true});
   const traced=a.stderr.toString().split("\n");const routed=traced.some(l=>/"path":"skills-native"/.test(l));if(routed)native++;
+  else if(process.env.MANA_LIST_DELEGATED)console.error("DELEGATED "+JSON.stringify(args).slice(0,200)+" :: "+b.status+" :: "+b.stderr.toString().split("\n")[0].slice(0,160));
   if(expectNative)assert.ok(routed,JSON.stringify(args)+": delegated unexpectedly");
   const errA=traced.filter(l=>!l.startsWith('{"manaNativeTrace"')).join("\n").replace(/\n    at .*/g,"");
   const label=JSON.stringify(args);
@@ -93,7 +94,10 @@ for(const x of found){
 }
 const chosen=found.find(x=>x.id==="sql-safe");
 fs.appendFileSync(path.join(local,chosen.id,"SKILL.md"),"\nChanged synthetic body.\n");
-run(["skills","open-local",chosen.id,chosen.revision]); // stale receipt: must reject
+run(["skills","open-local",chosen.id,chosen.revision],true); // stale receipt: must reject, natively
+run(["skills","open-local","no-such-skill","0".repeat(64)],true);
+run(["skills","open-local","dup",chosen.revision],true); // ambiguous id
+run(["skills","open-local"],true);
 run(["skills","show","nope"]);run(["skills","sections",""]);
 fs.rmSync(work,{recursive:true,force:true});
 const report={format:"mana.skills-parity.v1",platform:process.platform,skills:profiles.length,cases,native,mismatches:0};

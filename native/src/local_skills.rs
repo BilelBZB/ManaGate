@@ -288,34 +288,53 @@ pub fn discover(root: &Path, query: &str) -> Option<JsValue> {
 }
 
 /// `openSkill(root, id, revision)`: the redacted body framed within 8192 tokens.
-pub fn open(root: &Path, id: &str, wanted: &str) -> Option<String> {
-    let (meta, file) = inventory(root)?.into_iter().find(|(m, _)| m.id == id)?;
+///
+/// `Err(Some(message))`: TypeScript throws `new Error(message)`; `Err(None)`: delegate.
+pub fn open(root: &Path, id: &str, wanted: &str) -> Result<String, Option<&'static str>> {
+    const STALE: &str = "Skill missing, ambiguous or stale";
+    const CHANGED: &str = "Skill changed";
+    let Some((meta, file)) = inventory(root)
+        .ok_or(None)?
+        .into_iter()
+        .find(|(m, _)| m.id == id)
+    else {
+        return Err(Some(STALE));
+    };
     if meta.revision != wanted {
-        return None;
+        return Err(Some(STALE));
     }
     use std::io::Read;
-    let mut handle = std::fs::File::open(&file).ok()?;
-    let before = crate::file_identity::identity(&handle).ok()?;
-    if before.size > 131072 || !same_path(&crate::runtime::realpath(&file).ok()?, &file) {
-        return None;
+    // A vanished file is a Node `open` error: delegated.
+    let mut handle = std::fs::File::open(&file).map_err(|_| None)?;
+    let before = crate::file_identity::identity(&handle).map_err(|_| None)?;
+    let real = crate::runtime::realpath(&file).map_err(|_| None)?;
+    if before.size > 131072 || !same_path(&real, &file) {
+        return Err(Some(CHANGED));
     }
     let mut bytes = Vec::new();
-    (&mut handle).take(131073).read_to_end(&mut bytes).ok()?;
+    (&mut handle)
+        .take(131073)
+        .read_to_end(&mut bytes)
+        .map_err(|_| None)?;
+    // Shorter than its size: TypeScript's read loop ends early. Longer: the size check below.
     if bytes.len() as u64 != before.size {
-        return None;
+        return Err(Some(CHANGED));
     }
     let source = String::from_utf8_lossy(&bytes).into_owned();
-    let header = header_re().find(&source)?.as_str().to_owned();
-    if !crate::file_identity::unchanged(&handle, &file, &before).ok()?
-        || !same_path(&crate::runtime::realpath(&file).ok()?, &file)
-        || revision(&header, &before) != wanted
-    {
-        return None;
+    let header = header_re()
+        .find(&source)
+        .ok_or(Some(CHANGED))?
+        .as_str()
+        .to_owned();
+    let unchanged = crate::file_identity::unchanged(&handle, &file, &before).map_err(|_| None)?;
+    let real = crate::runtime::realpath(&file).map_err(|_| None)?;
+    if !unchanged || !same_path(&real, &file) || revision(&header, &before) != wanted {
+        return Err(Some(CHANGED));
     }
     let body = crate::filters::redact(&source[header.len()..]);
     let body = js_json::js_trim(&body).to_owned();
     if body.encode_utf16().count() > 16384 {
-        return None;
+        return Err(Some("Skill body exceeds the interactive read limit"));
     }
-    crate::checkpoint::within_budget(&[body], 8192).ok()
+    crate::checkpoint::within_budget(&[body], 8192).map_err(|_| None)
 }

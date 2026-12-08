@@ -239,14 +239,15 @@ pub fn run_cli(args: &[String], package: &Path) -> Option<i32> {
                 ""
             )
         ),
-        "open-local" => format!(
-            "{}\n",
-            crate::local_skills::open(
-                &std::env::current_dir().ok()?,
-                rest.get(1).map_or("", String::as_str),
-                rest.get(2).map_or("", String::as_str)
-            )?
-        ),
+        "open-local" => match crate::local_skills::open(
+            &std::env::current_dir().ok()?,
+            rest.get(1).map_or("", String::as_str),
+            rest.get(2).map_or("", String::as_str),
+        ) {
+            Ok(text) => format!("{text}\n"),
+            Err(Some(message)) => return Some(crate::error_exit(message)),
+            Err(None) => return None,
+        },
         "search" => format!(
             "{}\n",
             js_json::stringify(&find_skills(&rest[1..].join(" ")), "")
