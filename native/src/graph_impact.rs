@@ -635,6 +635,20 @@ fn annotation_ty(scope: &oxc_semantic::Scoping, ty: &oxc_ast::ast::TSType<'_>) -
         },
         // `unknown` has no members until narrowed (narrowing is guarded separately).
         TSType::TSAnyKeyword(_) | TSType::TSUnknownKeyword(_) => Ty::Any,
+        // `T["key"]`: the type of member `key` of `T`.
+        TSType::TSIndexedAccessType(access) => match &access.index_type {
+            TSType::TSLiteralType(literal) => match &literal.literal {
+                oxc_ast::ast::TSLiteral::StringLiteral(key) => match key.value.as_str() {
+                    Some(name) => Ty::Prop(
+                        Box::new(annotation_ty(scope, &access.object_type)),
+                        name.to_owned(),
+                    ),
+                    None => Ty::Unknown,
+                },
+                _ => Ty::Unknown,
+            },
+            _ => Ty::Unknown,
+        },
         TSType::TSIntersectionType(i) => {
             Ty::Inter(i.types.iter().map(|t| annotation_ty(scope, t)).collect())
         }
@@ -869,6 +883,15 @@ fn bind_pattern(
         BindingPattern::ArrayPattern(array) => {
             for element in array.elements.iter().flatten() {
                 bind_pattern(module, element, Ty::Elem(Box::new(t.clone())), keys);
+            }
+            // `[a, ...rest]`: an array (`any` without the standard library) when the source is;
+            // the rest of a tuple stays unknown.
+            if let Some(rest) = &array.rest {
+                if let BindingPattern::BindingIdentifier(id) = &rest.argument {
+                    if let Some(symbol) = id.symbol_id.get() {
+                        module.values.insert(symbol, Ty::Elem(Box::new(t.clone())));
+                    }
+                }
             }
         }
         BindingPattern::ObjectPattern(object) => {
@@ -1460,6 +1483,20 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                     );
                 }
             }
+            // A rest parameter annotated as an array: without the standard library, `any`
+            // (a tuple annotation stays unknown).
+            AstKind::FormalParameters(list) => {
+                if let Some(rest) = &list.rest {
+                    if let BindingPattern::BindingIdentifier(id) = &rest.rest.argument {
+                        if let (Some(symbol), Some(t)) = (
+                            id.symbol_id.get(),
+                            optional_annotation(scope, rest.type_annotation.as_deref()),
+                        ) {
+                            module.values.insert(symbol, t);
+                        }
+                    }
+                }
+            }
             AstKind::FormalParameter(param) => {
                 let declared = optional_annotation(scope, param.type_annotation.as_deref())
                     .or_else(|| param.initializer.as_ref().map(|init| ty(init, node.id())))
@@ -1519,6 +1556,37 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                             })
                             .unwrap_or(Ty::Unknown);
                         module.values.insert(symbol, t);
+                    }
+                    // `const [a, b] = [x, y]`: an array literal destructured in place is typed
+                    // as a tuple, element by element (no global `Array` needed).
+                    BindingPattern::ArrayPattern(array)
+                        if declared.is_none()
+                            && matches!(
+                                variable.init.as_ref().map(|i| i.without_parentheses()),
+                                Some(Expression::ArrayExpression(_))
+                            ) =>
+                    {
+                        let Some(Expression::ArrayExpression(literal)) =
+                            variable.init.as_ref().map(|i| i.without_parentheses())
+                        else {
+                            continue;
+                        };
+                        let spread = literal.elements.iter().any(|e| {
+                            matches!(e, oxc_ast::ast::ArrayExpressionElement::SpreadElement(_))
+                        });
+                        for (i, element) in array.elements.iter().enumerate() {
+                            let Some(element) = element else { continue };
+                            let t = match literal.elements.get(i) {
+                                _ if spread => Ty::Unknown,
+                                Some(e) => match e.as_expression() {
+                                    Some(e) => ty(e, node.id()),
+                                    None => Ty::Unknown,
+                                },
+                                // Past the end: `undefined`.
+                                None => Ty::Prim,
+                            };
+                            bind_pattern(module, element, t, &mut destructured);
+                        }
                     }
                     pattern => {
                         let t = declared
