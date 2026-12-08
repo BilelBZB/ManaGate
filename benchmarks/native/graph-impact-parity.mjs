@@ -23,7 +23,7 @@ while(sample.length<limit){const pool=r()<0.6?members:ids;sample.push(pool[Math.
 const strip=s=>s.replace(/"backend":"[^"]*","scope":"[^"]*"/,"").replace(/^Error: .*/,"ERROR");
 const stats={same:0,nativeRefused:0,oracleRefused:0,bothRefused:0,different:0};const diffs=[];const refusedList=[];
 for(const [f,l,c,k] of sample){
- const a=spawnSync(launcher,["graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_EXPERIMENTAL_GRAPH_IMPACT:"1",MANA_HOME:path.join(work,"native")}});
+ const a=spawnSync(launcher,["graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_EXPERIMENTAL_GRAPH_IMPACT:"1",MANA_EXPERIMENTAL_GRAPH_AST:"0",MANA_HOME:path.join(work,"native")}});
  const b=spawnSync("node",[path.join(repo,"dist","cli","index.js"),"graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_HOME:path.join(work,"oracle")}});
  const x=a.status?"ERROR":strip(a.stdout.trim()),y=b.status?"ERROR":strip(b.stdout.trim());
  if(x===y)stats[a.status?"bothRefused":"same"]++;else if(a.status){stats.nativeRefused++;refusedList.push([f,l,c,k,a.stderr.trim()]);}else if(b.status){stats.oracleRefused++;refusedList.push(["ORACLE",f,l,c,k]);}else{stats.different++;diffs.push([f,l,c,k,x.slice(0,300),y.slice(0,300)]);}

@@ -313,7 +313,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .as_deref()
                 .and_then(|t| t.get(2))
                 .is_some_and(|t| !t.is_empty());
-        if matches!(op.as_str(), "recall" | "result" | "debug") || pack || coverage {
+        let discover = matches!(op.as_str(), "discover" | "session")
+            && matches!(second, Some("codex" | "claude"))
+            && nonempty(2);
+        if matches!(op.as_str(), "recall" | "result" | "debug") || pack || coverage || discover {
             if let mana_core::retrieval::Outcome::Exit(code) =
                 mana_core::retrieval::run_cli(text.as_deref().unwrap_or(&[]))
             {
@@ -351,7 +354,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             hook_fast::Outcome::Delegate(input) => {
                 if !entry.is_file() {
-                    return Err("missing Mana TypeScript entry in the installed package".into());
+                    // Native-only package: a hook must never block the client. `{}` is the answer
+                    // TypeScript gives to every event it does not act on (no rewrite, no context).
+                    println!("{{}}");
+                    trace::path("hook-native-only");
+                    trace::flush();
+                    return Ok(());
                 }
                 let mut child = Command::new("node")
                     .arg(&entry)
@@ -379,7 +387,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     if !entry.is_file() {
-        return Err("missing Mana TypeScript entry in the installed package".into());
+        // Native-only package: the native routes refused this call (unported variant or an error
+        // path whose exact TypeScript message is not reproduced). Same shape as the CLI's
+        // top-level catch: one `Error: …` line on stderr, exit code 1.
+        eprintln!(
+            "Error: not available in the native-only package: mana {}",
+            args.iter()
+                .map(|a| a.to_string_lossy())
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        trace::path("native-only-refused");
+        trace::flush();
+        std::process::exit(1);
     }
     if let Some(input) = replay {
         // stdin was consumed by the native attempt: hand the same bytes to TypeScript.

@@ -3,9 +3,9 @@
 //! (`src/core/execution/registry.ts`) that reach the `mana coverage codex|claude <path>` report
 //! (R6 L4).
 //!
-//! The CLI prints six figures: provider, transcript files, Mana calls, direct shell calls, their
-//! total and the coverage percentage. Route breakdowns, missed opportunities and per-category output
-//! tokens are computed by TypeScript but never printed, so they are not reproduced here. Anything
+//! `mana coverage` prints six figures (provider, transcript files, Mana calls, direct shell calls,
+//! their total, the percentage); `mana discover|session <client> <transcript>` prints the whole
+//! analysis as JSON, route breakdown, missed opportunities and `ExecCoverage` included. Anything
 //! TypeScript would throw on (unreadable input, invalid JSON on a line or in string arguments, a
 //! non-string Codex command, a tool name that `String()` could coerce into a match) makes the
 //! native side delegate. Contract: `benchmarks/native/coverage-parity.mjs`.
@@ -70,15 +70,25 @@ fn executable_name(value: &str) -> String {
     last
 }
 
-/// `classifyWords(words)?.used`.
-fn words_used(words: &[String]) -> bool {
-    let Some(first) = words.first() else {
-        return false;
-    };
+/// `classifyInvocation(command)`: whether Mana runs it, whether it is a recall, and the route of
+/// the command Mana (or the shell) would run. `None` when TypeScript returns `undefined`.
+struct Classified {
+    used: bool,
+    recall: bool,
+    route: Option<crate::exec_route::Route>,
+}
+
+/// `classifyWords(words)`.
+fn classify_words(words: &[String]) -> Option<Classified> {
+    let first = words.first()?;
     let mana = executable_name(first) == "mana";
     let second = words.get(1).map(String::as_str);
     if mana && second == Some("recall") {
-        return false;
+        return Some(Classified {
+            used: false,
+            recall: true,
+            route: None,
+        });
     }
     let used = mana && matches!(second, Some("run" | "reduce"));
     let flags_end = if used && words.get(2).map(String::as_str) == Some("--memory") {
@@ -95,7 +105,19 @@ fn words_used(words: &[String]) -> bool {
     } else {
         0
     };
-    used && words.get(start).is_some_and(|w| !w.is_empty())
+    let executable = words.get(start).filter(|w| !w.is_empty())?;
+    let filters = std::env::var("MANA_FILTERS").ok();
+    let route = crate::exec_route::command_route(
+        executable,
+        &words[start + 1..],
+        cfg!(windows),
+        filters.as_deref(),
+    );
+    Some(Classified {
+        used,
+        recall: false,
+        route: Some(route),
+    })
 }
 
 fn wrapper() -> &'static Regex {
@@ -121,8 +143,8 @@ fn spaces_re() -> &'static Regex {
     CELL.get_or_init(|| crate::js_regex::compile(r"\s+", false).expect("static pattern"))
 }
 
-/// `classifyInvocation(command)?.used`.
-pub fn invocation_used(command: Option<&JsValue>) -> bool {
+/// `classifyInvocation(command)`.
+fn classify(command: Option<&JsValue>) -> Option<Classified> {
     match command {
         Some(JsValue::Array(items)) => {
             let words: Option<Vec<String>> = items
@@ -132,7 +154,7 @@ pub fn invocation_used(command: Option<&JsValue>) -> bool {
                     _ => None,
                 })
                 .collect();
-            words.is_some_and(|w| words_used(&w))
+            classify_words(&words?)
         }
         Some(JsValue::String(command)) => {
             let mut text = js_json::js_trim(command).to_owned();
@@ -143,12 +165,12 @@ pub fn invocation_used(command: Option<&JsValue>) -> bool {
                     .map_or(String::new(), |m| m.as_str().to_owned());
             }
             if text.is_empty() || text.chars().any(|c| ";&|<>$`\r\n()^%!*?{}[]#~".contains(c)) {
-                return false;
+                return None;
             }
             let tokens: Vec<&str> = tokens_re().find_iter(&text).map(|m| m.as_str()).collect();
             let collapsed = spaces_re().replace_all(&text, " ");
             if tokens.is_empty() || tokens.join(" ") != js_json::js_trim(&collapsed) {
-                return false;
+                return None;
             }
             let words: Vec<String> = tokens
                 .iter()
@@ -160,10 +182,15 @@ pub fn invocation_used(command: Option<&JsValue>) -> bool {
                     }
                 })
                 .collect();
-            words_used(&words)
+            classify_words(&words)
         }
-        _ => false,
+        _ => None,
     }
+}
+
+/// `classifyInvocation(command)?.used`.
+pub fn invocation_used(command: Option<&JsValue>) -> bool {
+    classify(command).is_some_and(|c| c.used)
 }
 
 /// `JSON.parse` of a whole value, `None` when it would throw.
@@ -203,21 +230,171 @@ fn call_params(args: Option<&JsValue>) -> Result<JsValue, ()> {
     })
 }
 
-/// Counters that reach the printed report.
+/// `ExecCoverage`: Codex `exec --json` items, by shell category.
 #[derive(Default)]
-struct Counts {
+struct Exec {
+    categories: Vec<(String, usize)>,
+    output_tokens: Vec<(String, usize)>,
+    seen: std::collections::HashSet<String>,
+    shell: usize,
+    mcp: usize,
+    failed_shell: usize,
+    failed_mcp: usize,
+    repeats: usize,
+    edits: usize,
+}
+
+fn bump(map: &mut Vec<(String, usize)>, key: &str, by: usize) {
+    match map.iter_mut().find(|(k, _)| k == key) {
+        Some(slot) => slot.1 += by,
+        None => map.push((key.to_owned(), by)),
+    }
+}
+
+fn counts_js(map: &[(String, usize)]) -> JsValue {
+    JsValue::Object(
+        map.iter()
+            .map(|(k, v)| (k.clone(), JsValue::Number(*v as f64)))
+            .collect(),
+    )
+}
+
+/// `shellCategory(command)`.
+fn shell_category(command: &str) -> &'static str {
+    static RE: OnceLock<[Regex; 6]> = OnceLock::new();
+    let [wrapper, compound, check, read, search, git] = RE.get_or_init(|| {
+        let c = |p: &str, i: bool| crate::js_regex::compile(p, i).expect("static pattern");
+        [
+            c(
+                r#"^.*?(?:powershell(?:\.exe)?|pwsh(?:\.exe)?)["']?\s+-Command\s+"#,
+                true,
+            ),
+            c(r"[;|&\r\n]", false),
+            c(r"\bnode\s+check\.mjs\s+(spring|sql|angular)\b", true),
+            c(r"\b(?:Get-Content|cat|type)\b", true),
+            c(r"\b(?:rg|Get-ChildItem)\b", true),
+            c(r"\bgit\b", true),
+        ]
+    });
+    let stripped = wrapper.replacen(command, 1, "");
+    let mut cmd: &str = &stripped;
+    if cmd.starts_with(['"', '\'']) {
+        cmd = &cmd[1..];
+    }
+    if cmd.ends_with(['"', '\'']) {
+        cmd = &cmd[..cmd.len() - 1];
+    }
+    let cmd = js_json::js_trim(cmd);
+    if compound.is_match(cmd) {
+        "compound"
+    } else if check.is_match(cmd) {
+        "benchmark-check"
+    } else if read.is_match(cmd) {
+        "read"
+    } else if search.is_match(cmd) {
+        "search"
+    } else if git.is_match(cmd) {
+        "git"
+    } else {
+        "other"
+    }
+}
+
+impl Exec {
+    /// `observe(item)`; `None` where TypeScript would throw (a non-string command).
+    fn observe(&mut self, item: &JsValue) -> Option<()> {
+        let kind = prop(item, "type");
+        if is_str(kind, "file_change") {
+            self.edits += 1;
+            return Some(());
+        }
+        if is_str(kind, "mcp_tool_call") {
+            self.mcp += 1;
+            if is_str(prop(item, "status"), "failed") {
+                self.failed_mcp += 1;
+            }
+            return Some(());
+        }
+        if !is_str(kind, "command_execution") {
+            return Some(());
+        }
+        self.shell += 1;
+        match prop(item, "exit_code") {
+            None | Some(JsValue::Null) => {}
+            Some(JsValue::Number(n)) if *n == 0.0 => {}
+            Some(_) => self.failed_shell += 1,
+        }
+        let command = match prop(item, "command") {
+            None | Some(JsValue::Null) => "",
+            Some(JsValue::String(s)) => s.as_str(),
+            Some(_) => return None,
+        };
+        let category = shell_category(command);
+        bump(&mut self.categories, category, 1);
+        if !self.seen.insert(command.to_owned()) {
+            self.repeats += 1;
+        }
+        if let Some(JsValue::String(output)) = prop(item, "aggregated_output") {
+            bump(&mut self.output_tokens, category, crate::tokens(output));
+        }
+        Some(())
+    }
+
+    fn summary(&self) -> JsValue {
+        let n = |v: usize| JsValue::Number(v as f64);
+        JsValue::Object(vec![
+            ("shell".into(), n(self.shell)),
+            ("mcp".into(), n(self.mcp)),
+            ("edits".into(), n(self.edits)),
+            ("failedShell".into(), n(self.failed_shell)),
+            ("failedMcp".into(), n(self.failed_mcp)),
+            ("repeatedCommandStrings".into(), n(self.repeats)),
+            ("shellCategories".into(), counts_js(&self.categories)),
+            ("localOutputTokens".into(), counts_js(&self.output_tokens)),
+        ])
+    }
+}
+
+/// Everything `analyzeCoverage` accumulates.
+#[derive(Default)]
+struct Scan {
+    exec: Exec,
+    routes: Vec<(String, usize)>,
+    missed: Vec<(String, usize)>,
+    other_shell: usize,
+    explicit_exec_mana: usize,
     files: usize,
     mana: usize,
     direct: usize,
-    exec_shell: usize,
-    explicit_exec_mana: usize,
 }
 
-/// `analyzeCoverage(provider, input)` reduced to the printed figures; the report text.
-pub fn analyze(provider: &str, input: &Path) -> Option<String> {
+impl Scan {
+    /// `record(command)`.
+    fn record(&mut self, command: Option<&JsValue>) {
+        let call = classify(command);
+        let key = match &call {
+            Some(c) if c.recall => "recall".to_owned(),
+            Some(Classified { route: Some(r), .. }) => format!("{}.{}", r.mode.as_str(), r.reason),
+            _ => "ambiguous".to_owned(),
+        };
+        bump(&mut self.routes, &key, 1);
+        if call.as_ref().is_some_and(|c| c.used || c.recall) {
+            return;
+        }
+        match call.and_then(|c| c.route) {
+            Some(r) if r.mode != crate::exec_route::Mode::Native => {
+                bump(&mut self.missed, &r.family, 1)
+            }
+            _ => self.other_shell += 1,
+        }
+    }
+}
+
+/// The scan of `analyzeCoverage(provider, input)`; `None` where TypeScript would throw.
+fn scan(provider: &str, input: &Path) -> Option<Scan> {
     let mut files = Vec::new();
     transcript_files(input, &mut files)?;
-    let mut c = Counts::default();
+    let mut c = Scan::default();
     for file in &files {
         c.files += 1;
         let bytes = fs::read(file).ok()?;
@@ -232,14 +409,10 @@ pub fn analyze(provider: &str, input: &Path) -> Option<String> {
             let row = object(Some(&parse(body)?));
             if provider == "codex" && is_str(prop(&row, "type"), "item.completed") {
                 let item = object(prop(&row, "item"));
+                c.exec.observe(&item)?;
                 let kind = prop(&item, "type");
                 if is_str(kind, "command_execution") {
-                    c.exec_shell += 1;
-                    // `shellCategory(item.command ?? "")` calls `.replace`: only strings survive.
-                    match prop(&item, "command") {
-                        None | Some(JsValue::Null) | Some(JsValue::String(_)) => {}
-                        Some(_) => return None,
-                    }
+                    c.record(prop(&item, "command"));
                     if invocation_used(prop(&item, "command")) {
                         c.explicit_exec_mana += 1;
                     }
@@ -278,25 +451,44 @@ pub fn analyze(provider: &str, input: &Path) -> Option<String> {
                 };
                 match call_kind(prop(call, "name"), args).ok()? {
                     Some("mana") => c.mana += 1,
-                    Some(_) => c.direct += 1,
+                    Some(_) => {
+                        c.direct += 1;
+                        let params = call_params(args).ok()?;
+                        let command = match prop(&params, "cmd") {
+                            None | Some(JsValue::Null) => prop(&params, "command"),
+                            v => v,
+                        };
+                        c.record(command);
+                    }
                     None => {}
                 }
             }
         }
     }
-    let direct = c.direct + c.exec_shell - c.explicit_exec_mana;
-    let mana = c.mana + c.explicit_exec_mana;
-    let total = mana + direct;
+    c.direct = c.direct + c.exec.shell - c.explicit_exec_mana;
+    c.mana += c.explicit_exec_mana;
+    Some(c)
+}
+
+fn percent(c: &Scan) -> (usize, f64) {
+    let total = c.mana + c.direct;
     let percent = if total == 0 {
         0.0
     } else {
-        crate::stats::js_round(1000.0 * mana as f64 / total as f64) / 10.0
+        crate::stats::js_round(1000.0 * c.mana as f64 / total as f64) / 10.0
     };
+    (total, percent)
+}
+
+/// `mana coverage codex|claude <path>`: the printed report.
+pub fn analyze(provider: &str, input: &Path) -> Option<String> {
+    let c = scan(provider, input)?;
+    let (total, percent) = percent(&c);
     Some(
         [
             format!("[MANA COVERAGE] provider={provider}"),
             format!("files={}", c.files),
-            format!("mana_calls={mana} direct_shell_calls={direct}"),
+            format!("mana_calls={} direct_shell_calls={}", c.mana, c.direct),
             format!("total_command_tool_calls={total}"),
             format!("coverage={}%", js_json::number_to_string(percent)),
             "note=coverage counts tool calls, not individual shell subcommands inside &&/pipes"
@@ -304,6 +496,33 @@ pub fn analyze(provider: &str, input: &Path) -> Option<String> {
         ]
         .join("\n"),
     )
+}
+
+/// `mana discover|session codex|claude <path>`: `JSON.stringify(analyzeCoverage(…), null, 2)`.
+pub fn analyze_json(provider: &str, input: &Path) -> Option<String> {
+    let c = scan(provider, input)?;
+    let (total, percent) = percent(&c);
+    let mut missed = c.missed.clone();
+    // `[...missed].sort((a, b) => b[1] - a[1])`: stable, by count descending.
+    missed.sort_by(|a, b| b.1.cmp(&a.1));
+    let n = |v: usize| JsValue::Number(v as f64);
+    let mut members = vec![
+        ("provider".to_owned(), JsValue::String(provider.to_owned())),
+        ("routes".to_owned(), counts_js(&c.routes)),
+    ];
+    if c.exec.shell > 0 || c.exec.mcp > 0 {
+        members.push(("execCoverage".to_owned(), c.exec.summary()));
+    }
+    members.extend([
+        ("opportunities".to_owned(), counts_js(&missed)),
+        ("otherShellCalls".to_owned(), n(c.other_shell)),
+        ("transcriptFiles".to_owned(), n(c.files)),
+        ("manaCalls".to_owned(), n(c.mana)),
+        ("directShellCalls".to_owned(), n(c.direct)),
+        ("totalCommandCalls".to_owned(), n(total)),
+        ("coveragePercent".to_owned(), JsValue::Number(percent)),
+    ]);
+    Some(js_json::stringify(&JsValue::Object(members), "  "))
 }
 
 #[cfg(test)]

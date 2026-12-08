@@ -1590,6 +1590,17 @@ pub fn run_cli(args: &[String]) -> Outcome {
         Err(_) => return Outcome::Delegate,
     };
     let store = Store::new(Path::new(&home), &session);
+    if sub == "discover" || sub == "session" {
+        // `mana discover|session codex|claude <transcript>`, after `resolveSessionId(cwd)`.
+        let provider = rest.first().map_or("", String::as_str);
+        return match crate::coverage::analyze_json(
+            provider,
+            Path::new(rest.get(1).map_or("", String::as_str)),
+        ) {
+            Some(text) => Outcome::Exit(if print(&format!("{text}\n")) { 0 } else { 1 }),
+            None => Outcome::Delegate,
+        };
+    }
     if sub == "coverage" && rest.first().map(String::as_str) != Some("result") {
         let provider = rest.first().map_or("", String::as_str);
         return match crate::coverage::analyze(

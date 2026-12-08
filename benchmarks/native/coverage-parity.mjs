@@ -1,5 +1,5 @@
 /**
- * Contract: `mana coverage codex|claude <path>` natively (native/src/coverage.rs) against
+ * Contract: `mana coverage|discover|session codex|claude <path>` natively (native/src/coverage.rs) against
  * `analyzeCoverage` (src/core/coverage/analyzer.ts) through the TypeScript CLI.
  *
  * Generated transcripts: Codex `item.completed` command executions (strings, PowerShell wrappers,
@@ -40,7 +40,8 @@ const r=rng(9090);
 const pick=a=>a[Math.floor(r()*a.length)];
 const commands=["mana run -- git status","mana run --memory -- mvn test","mana reduce -- rg -n TODO","MANA.EXE run git log","/usr/bin/mana.cmd reduce --","mana run --",
   "mana recall last","git status","mvn -q test","npm test | tail","rg -n x src","cat a.txt > b","echo $HOME","ls -la",'"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command "mana run -- git status"',
-  "powershell.exe -NoProfile -Command 'git diff'","pwsh -Command \"ls\"","  mana   run   --   git  status  ","mana run -- \"quoted arg\" 'x'","git commit -m \"a b\"","","   ","é😀 run","mana\trun\t--\tls"];
+  "powershell.exe -NoProfile -Command 'git diff'","pwsh -Command \"ls\"","  mana   run   --   git  status  ","mana run -- \"quoted arg\" 'x'","git commit -m \"a b\"","","   ","é😀 run","mana\trun\t--\tls",
+  "node check.mjs spring","Get-Content a.txt","type x","Get-ChildItem src","git diff HEAD","psql -c x","docker ps","tsc --noEmit","mvn package"];
 const commandValue=()=>{const k=r();return k<0.8?pick(commands):k<0.9?pick(commands).split(" ").filter(Boolean):k<0.95?null:undefined;};
 const row=provider=>{
   const k=r();
@@ -90,7 +91,8 @@ for(let c=0;c<cases;c++){
     if(r()<0.1){target=path.join(base,"empty");fs.mkdirSync(target);}
   }
   if(r()<0.03)target=path.join(base,"missing");
-  const args=["coverage",provider,target];
+  // Same scan, three printers: the coverage report, and the JSON analysis of `discover` / `session`.
+  const args=[["coverage","discover","session"][c%3],provider,target];
   const home=path.join(base,"home");
   const a=spawnSync(bin,args,{cwd,env:{...clean,MANA_HOME:home+"-native",MANA_NATIVE_TRACE:"1"},windowsHide:true});
   const b=spawnSync(process.execPath,[cli,...args],{cwd,env:{...clean,MANA_HOME:home+"-node"},windowsHide:true});

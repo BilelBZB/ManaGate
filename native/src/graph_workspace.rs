@@ -14,8 +14,29 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const EXTRACTOR: &str = "java-select-6";
+/// Whether the native tree-sitter extractor builds the index.
+///
+/// `MANA_EXPERIMENTAL_GRAPH_AST=1` forces it and `=0` refuses it. Otherwise it is used only by a
+/// native-only package (no `dist/cli/index.js` next to the launcher), where no Lezer extractor
+/// exists to delegate to; a package that still carries the TypeScript oracle keeps its index.
 fn experimental_ast() -> bool {
-    std::env::var("MANA_EXPERIMENTAL_GRAPH_AST").as_deref() == Ok("1")
+    match std::env::var("MANA_EXPERIMENTAL_GRAPH_AST").as_deref() {
+        Ok("1") => true,
+        Ok("0") => false,
+        _ => native_only(),
+    }
+}
+
+/// No TypeScript entry next to the launcher: nothing can be delegated.
+pub fn native_only() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.canonicalize().ok())
+        .and_then(|exe| {
+            exe.parent()
+                .map(|dir| !dir.join("dist/cli/index.js").is_file())
+        })
+        .unwrap_or(false)
 }
 
 const MAX_SOURCE: u64 = 2 * 1024 * 1024;

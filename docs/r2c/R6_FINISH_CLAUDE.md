@@ -1,0 +1,85 @@
+# R6 — reprise Claude sur `codex/r6-rust-only-final` (branche `claude/r6-finish`)
+
+Base : `584860e4` (retour Codex). Ce document liste ce qui a été corrigé ou porté, comment le
+vérifier, et les réserves qui restent à qualifier. Aucun chiffre ci-dessous ne vaut qualification
+Windows : les contrats ont été exécutés sur Linux x64 (Node 22.23.5, Rust 1.97 avec
+`--ignore-rust-version`).
+
+## Commits
+
+| Commit | Objet |
+|---|---|
+| `fb23247` | Tokeniseur : parité gpt-tokenizer pour U+FEFF et U+0085 dans tous les comptages natifs |
+| `10cf1db` | Graph impact : références de membres typées, sémantique d'écriture TypeScript |
+| `b7ab0f8` | Rendu Maven natif (`MANA_RENDERER=native`) dans le runtime et MCP ; hook : sessions explicites natives |
+| (suivant) | `discover`/`session <client> <transcript>` natifs ; paquet natif autonome ; extracteur Graph natif par défaut dans ce paquet |
+
+## Détail
+
+### Tokeniseur (fb23247)
+- Pré-découpage ECMAScript `\s` (U+FEFF est un blanc, U+0085 non) et clés de fusion sans BOM.
+- `crate::tokens` est l'unique point d'entrée ; les gardes BOM des modules (checkpoint, bridge,
+  metrics, skills, lookup, graph) sont supprimées.
+- Contrat : `benchmarks/native/bom-tokenizer-contract.mjs` ; fuzz local 0/300 écart.
+
+### Graph impact (10cf1db)
+- `graph impact` (opt-in `MANA_EXPERIMENTAL_GRAPH_IMPACT=1`) résout les membres via les types
+  déclarés (classes, interfaces, propriétés de paramètres, littéraux annotés).
+- Refus conservateur au lieu d'une réponse partielle : membre dont un usage n'est pas typable,
+  liaison également utilisée en propriété abrégée.
+- Contrat : `benchmarks/native/graph-impact-parity.mjs <mana> <git-corpus> [samples]`.
+  550 positions : 0 réponse fausse ; écart documenté : le natif refuse ~9–13 % des positions
+  auxquelles le language service répond.
+
+### Maven et hook (b7ab0f8)
+- `MANA_RENDERER` / `MANA_MAVEN_RENDERER=native` ne délègue plus : `reduce_execution` rend via
+  `crate::maven` sur l'évidence figée, applique la rédaction, recompte si la rédaction change le
+  texte et retombe sur le rendu équivalent TypeScript si l'observation est invalide (même règle que
+  `renderNative(...).catch(() => null)`). MCP n'exclut plus ce profil.
+- Réserve : l'évidence vient de `maven_run::collect_reports` (chemin TypeScript sans worker), pas
+  de l'inventaire `maven-stream`. À comparer par Codex sur un vrai projet Maven (Surefire +
+  Failsafe, mvnd, sortie quiet).
+- Hook : `MANA_MISSION_ID` puis `MANA_SESSION_ID` résolus nativement (précédence
+  `resolveSessionId`) ; `MANA_PROFILE_FILE` écrit des lignes `hook-native` ; ID invalide → délégué.
+  `hook-parity` : 47 cas, 41 natifs, 0 écart ; `session-hook-parity` : 120 natifs, 0 écart.
+
+### Couverture de transcripts
+- `mana discover|session codex|claude <transcript>` : port complet d'`analyzeCoverage`
+  (routes, opportunités triées, `execCoverage` avec catégories et jetons de sortie locaux).
+- `coverage-parity` étendu aux trois commandes : 400 cas, 262 natifs, 0 écart (les 138 autres
+  sont des chemins d'erreur délégués).
+
+### Paquet natif autonome
+- `npm run native:package -- <mana> [sortie] [--smoke]` (`scripts/package-native.mjs`) : copie le
+  lanceur et les assets lus à l'exécution (snapshots skills, catalogue public-apis, notices,
+  licences), écrit `MANIFEST.json` (taille + SHA-256). Ne compile rien, n'écrase rien.
+- Sans `dist/cli/index.js` à côté du lanceur :
+  - un hook à déléguer répond `{}` (jamais bloquant) ;
+  - une variante non portée ou un chemin d'erreur non reproduit affiche
+    `Error: not available in the native-only package: mana …` et sort en 1 ;
+  - `graph index|map|impact` utilisent l'extracteur tree-sitter natif
+    (`MANA_EXPERIMENTAL_GRAPH_AST=0` le refuse, `=1` le force partout). Avec l'oracle TypeScript
+    présent, l'index reste celui de Lezer.
+- Smoke Linux (sans Node accessible) : doctor, run, result show, stats, skills, tools, hook,
+  MCP initialize + tools/list → 8/8.
+
+## Ce qui délègue encore quand `dist/` est présent
+
+Principalement des chemins d'erreur dont le message exact TypeScript n'est pas reproduit
+(JSON invalide, fichier absent, arguments invalides), `adoption label`, `result report` hors
+Maven, `observe` invalide, l'évidence de prompt `UserPromptSubmit` avec correspondances. Dans le
+paquet autonome ils sortent en erreur explicite (code 1), sans fonction perdue sur les entrées
+valides testées.
+
+## Réserves à qualifier (Codex, Windows)
+
+1. Build : Oxc 0.159 exige Rust 1.98 ; compilé ici en 1.97 avec `--ignore-rust-version`.
+2. Graph Java : l'écart de corpus Mana Gate vient d'un défaut de l'oracle Lezer (mot-clé
+   contextuel `to`) ; le natif est plus juste. Décision propriétaire attendue pour en faire
+   l'index par défaut hors paquet autonome.
+3. Maven natif : comparer `MANA_RENDERER=native` natif contre le worker TypeScript sur projet réel.
+4. Paquet autonome sur Windows : `mana.exe`, chemins `\\?\`, `cmd /d /c`, MCP Codex/Claude
+   configurés via `mana activate` sur le chemin absolu du paquet.
+5. OwnerCell.ps1 (P3) bloqué par la politique d'exécution PowerShell : à traiter par le
+   propriétaire (`-ExecutionPolicy Bypass` par processus seulement s'il l'autorise).
+6. Stockage V2 : bascule du store réel de Bilel toujours en attente de son accord.
