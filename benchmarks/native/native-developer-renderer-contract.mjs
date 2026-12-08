@@ -40,6 +40,18 @@ for(const [tool,kind,args] of [
   const id=fs.readdirSync(results)[0];
   const resultDir=path.join(results,id);
   const stdoutPath=path.join(resultDir,"stdout.log"),stderrPath=path.join(resultDir,"stderr.log");
+  if(!fs.existsSync(path.join(resultDir,"reduced.json"))){
+    // Passthrough routes (machine formats such as `psql --csv`) store no reduction: the TypeScript
+    // CLI must agree, on the same command and environment.
+    const oracleHome=path.join(work,"store-ts");
+    const ts=spawnSync(process.execPath,[path.resolve(path.dirname(new URL(import.meta.url).pathname),"..","..","dist","cli","index.js"),"run","--",toolFile,...args],
+      {cwd:work,env:{...env,PATH:bin+path.delimiter+path.dirname(process.execPath),MANA_HOME:oracleHome},encoding:"utf8",timeout:20000,windowsHide:true});
+    assert.equal(ts.status,0,ts.stderr);
+    const tsSession=fs.readdirSync(path.join(oracleHome,"sessions"))[0];
+    const tsResults=path.join(oracleHome,"sessions",tsSession,"results");
+    assert.ok(!fs.existsSync(path.join(tsResults,fs.readdirSync(tsResults)[0],"reduced.json")),kind+": TypeScript stores a reduction");
+    ++checked;continue;
+  }
   const cli=JSON.parse(fs.readFileSync(path.join(resultDir,"reduced.json"),"utf8"));
   const oracle=await reduceDeveloperTool({id,sessionId,executable:toolFile,args,exitCode:0,timedOut:false,source:"cli",
     cwd:work,stdoutPath,stderrPath},kind,{args},launcher);

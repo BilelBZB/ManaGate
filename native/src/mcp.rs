@@ -98,7 +98,7 @@ fn selected_profile(root: &Path, home: &Path) -> Option<Profile> {
 }
 
 /// A connection owns a single native profile; tools cannot delegate individual requests to Node.
-/// The still-hybrid optional renderer retains its pre-connection fallback.
+/// Every profile, the optional native renderers included, is served natively.
 pub fn native_profile() -> bool {
     let root = runtime::resolve(Path::new(
         &std::env::var("MANA_MCP_ROOT").unwrap_or_else(|_| ".".into()),
