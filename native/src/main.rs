@@ -198,7 +198,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     // `mana mcp` with the developer profile: the native stdio server.
-    if text.as_deref() == Some(&["mcp".to_owned()][..]) && mana_core::mcp::native_profile() {
+    // `mana mcp …`: the TypeScript dispatcher starts the server whatever follows `mcp`.
+    if text
+        .as_deref()
+        .and_then(<[String]>::first)
+        .map(String::as_str)
+        == Some("mcp")
+        && mana_core::mcp::native_profile()
+    {
         trace::path("mcp-native");
         trace::mark("mcp.ready");
         trace::flush_trace();

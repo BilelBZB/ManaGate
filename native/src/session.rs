@@ -280,10 +280,11 @@ pub fn hook_cli(args: &[String], replay: &mut Option<Vec<u8>>) -> Option<i32> {
         .read_to_end(&mut input)
         .ok()?;
     *replay = Some(input.clone());
-    if input.len() > 64 * 1024 {
-        return None;
-    }
+    // Valid UTF-8 decodes to the same byte count TypeScript sums chunk by chunk.
     let text = std::str::from_utf8(&input).ok()?;
+    if input.len() > 64 * 1024 {
+        return Some(crate::error_exit("Hook input too large"));
+    }
     let stdin_id = match js_json::parse(text) {
         Ok(v @ JsValue::Object(_)) => match v.get("session_id") {
             Some(JsValue::String(id)) if !js_json::js_trim(id).is_empty() => Some(id.clone()),
@@ -297,7 +298,14 @@ pub fn hook_cli(args: &[String], replay: &mut Option<Vec<u8>>) -> Option<i32> {
     }
     let cwd = std::env::current_dir().ok()?;
     let home = std::path::PathBuf::from(crate::execute::mana_home()?);
-    let id = resolve_session_id(&cwd, &home, DEFAULT_IDLE_MS, &env, &runtime::now_ms).ok()?;
+    let id = match resolve_session_id(&cwd, &home, DEFAULT_IDLE_MS, &env, &runtime::now_ms) {
+        Ok(id) => id,
+        // `validateExplicitSessionId` throws a plain Error; a bad mission ID is a zod dump.
+        Err(e) if e.to_string().starts_with("Invalid MANA_SESSION_ID") => {
+            return Some(crate::error_exit(&e.to_string()));
+        }
+        Err(_) => return None,
+    };
     let mut out = std::io::stdout().lock();
     Some(
         match out
