@@ -294,6 +294,32 @@ pub fn copy(mut input: impl Read, target: impl Write) -> io::Result<()> {
         .map_err(|error| io::Error::new(error.kind(), "output redaction failed"))
 }
 
+/// Redact a stream decoded as text, as the TypeScript `StreamingRedactor` does for `mana run`
+/// evidence (`StringDecoder("utf8")`): invalid UTF-8 is written as U+FFFD, sequences split across
+/// reads are joined first. Unlike [`copy`], the original bytes of invalid sequences are not kept.
+pub fn copy_text(mut input: impl Read, mut target: impl Write) -> io::Result<()> {
+    let mut chunk = [0; 16384];
+    let mut fragment = Vec::with_capacity(chunk.len() + 4);
+    let mut pending = String::new();
+    let mut state = State::Text;
+    let result = (|| {
+        loop {
+            let n = input.read(&mut chunk)?;
+            if n == 0 {
+                break;
+            }
+            fragment.extend_from_slice(&chunk[..n]);
+            let good = crate::octet::append_lossy(&fragment, false, &mut pending);
+            fragment.drain(..good);
+            drain(&mut pending, &mut state, false, &mut target)?;
+        }
+        crate::octet::append_lossy(&fragment, true, &mut pending);
+        drain(&mut pending, &mut state, true, &mut target)?;
+        target.flush()
+    })();
+    result.map_err(|error| io::Error::new(error.kind(), "output redaction failed"))
+}
+
 fn copy_masked(mut input: impl Read, target: impl Write) -> io::Result<()> {
     let mut out = crate::octet::Decode::new(target);
     let mut chunk = [0; 16384];
@@ -519,5 +545,42 @@ mod pem_tests {
                 "{out}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod text_tests {
+    /// `mana run` evidence: invalid bytes become U+FFFD exactly as Node's `StringDecoder` writes
+    /// them, including sequences split across reads and an incomplete tail.
+    #[test]
+    fn invalid_utf8_like_string_decoder() {
+        struct Trickle<'a>(&'a [u8]);
+        impl std::io::Read for Trickle<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                let n = self.0.len().min(1).min(buf.len());
+                buf[..n].copy_from_slice(&self.0[..n]);
+                self.0 = &self.0[n..];
+                Ok(n)
+            }
+        }
+        for (input, want) in [
+            (&b"\x82\r\n"[..], "\u{FFFD}\r\n"),
+            (b"caf\xc3\xa9 \xe2\x82\xac\n", "caf\u{e9} \u{20ac}\n"),
+            (b"\xe2\x82A\xf0\x9f", "\u{FFFD}A\u{FFFD}"),
+            (
+                b"\xed\xa0\x80x\xc0\xff",
+                "\u{FFFD}\u{FFFD}\u{FFFD}x\u{FFFD}\u{FFFD}",
+            ),
+            (b"\xee\x80\x80", "\u{E000}"),
+        ] {
+            let mut out = Vec::new();
+            super::copy_text(Trickle(input), &mut out).unwrap();
+            assert_eq!(String::from_utf8(out).unwrap(), want, "{input:?}");
+            assert_eq!(String::from_utf8_lossy(input), want);
+        }
+        // Byte-preserving path, unchanged for the other Rust routes.
+        let mut kept = Vec::new();
+        super::copy(&b"\x82\r\n"[..], &mut kept).unwrap();
+        assert_eq!(kept, b"\x82\r\n");
     }
 }

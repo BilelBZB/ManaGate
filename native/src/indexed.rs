@@ -29,8 +29,24 @@ fn rank(key: &[u8]) -> usize {
     usize::MAX
 }
 
-fn piece_count(piece: &[u8], budget: &mut usize) -> Option<usize> {
-    if piece.len() == 1 || rank(piece) != usize::MAX {
+const BOM: &[u8] = &[0xef, 0xbb, 0xbf];
+
+fn piece_count(piece: &[u8], budget: &mut usize, ecmascript: bool) -> Option<usize> {
+    let pair_rank = |bytes: &[u8]| {
+        // gpt-tokenizer converts valid UTF-8 merge keys with TextDecoder. It drops a
+        // leading BOM before consulting its string ranks, even though its binary
+        // table contains the original BOM-prefixed entries.
+        if ecmascript && bytes.starts_with(BOM) && std::str::from_utf8(bytes).is_ok() {
+            let suffix = &bytes[BOM.len()..];
+            return if suffix.is_empty() || suffix.starts_with(BOM) {
+                usize::MAX
+            } else {
+                rank(suffix)
+            };
+        }
+        rank(bytes)
+    };
+    if piece.len() == 1 || !(ecmascript && piece.starts_with(BOM)) && rank(piece) != usize::MAX {
         return Some(1);
     }
     // Store ranks on neighboring spans. A merge invalidates only the two touching pairs.
@@ -41,7 +57,7 @@ fn piece_count(piece: &[u8], budget: &mut usize) -> Option<usize> {
         *edge = i;
     }
     for i in 0..n - 1 {
-        ranks[i] = rank(&piece[i..i + 2]);
+        ranks[i] = pair_rank(&piece[i..i + 2]);
     }
     while n > 1 {
         *budget = budget.checked_sub(n - 1)?;
@@ -53,10 +69,10 @@ fn piece_count(piece: &[u8], budget: &mut usize) -> Option<usize> {
         ranks.copy_within(i + 1..n - 1, i);
         n -= 1;
         if i > 0 {
-            ranks[i - 1] = rank(&piece[edges[i - 1]..edges[i + 1]]);
+            ranks[i - 1] = pair_rank(&piece[edges[i - 1]..edges[i + 1]]);
         }
         if i + 1 < n {
-            ranks[i] = rank(&piece[edges[i]..edges[i + 2]]);
+            ranks[i] = pair_rank(&piece[edges[i]..edges[i + 2]]);
         }
     }
     Some(n)
@@ -118,16 +134,67 @@ fn next_piece(s: &[u8]) -> usize {
     }
 }
 
+/// The JavaScript and native whitespace sets differ on BOM and NEXT LINE.
+pub(crate) fn needs_ecmascript_whitespace(text: &str) -> bool {
+    text.contains(['\u{feff}', '\u{85}'])
+}
+
+/// Count the affected inputs with ECMAScript pre-tokenization and the same merge ranks.
+/// The indexed work budget still applies, so callers needing parity can defer an oversized piece.
+pub(crate) fn count_ecmascript_whitespace(text: &str) -> Option<usize> {
+    use std::sync::LazyLock;
+    static PREFIX: LazyLock<regex::Regex> = LazyLock::new(|| {
+        let first = r"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+";
+        let second =
+            r"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*";
+        let suffix = r"(?:'(?:[sS]|[tT]|[rR][eE]|[vV][eE]|[mM]|[lL][lL]|[dD]))?";
+        let space = crate::js_regex::JS_SPACE;
+        regex::Regex::new(&format!(
+            r"\A(?:{first}{suffix}|{second}{suffix}|\p{{N}}{{1,3}}| ?[^{space}\p{{L}}\p{{N}}]+[\r\n/]*|[{space}]*[\r\n]+|[{space}]+)"
+        )).expect("ECMAScript o200k pre-token pattern")
+    });
+    let whitespace = |ch: char| {
+        let mut encoded = [0; 4];
+        crate::js_json::js_trim(ch.encode_utf8(&mut encoded)).is_empty()
+    };
+    count_split(text, true, |tail| {
+        let Some(piece) = PREFIX.find(tail) else {
+            return 0;
+        };
+        let raw = piece.as_str();
+        // These pieces matched the last alternative. For the (?!\S) branch in the
+        // JavaScript pattern, a following nonspace makes the last space join the next piece.
+        if piece.end() < tail.len() && !raw.ends_with(['\r', '\n']) && raw.chars().all(whitespace) {
+            if let Some((last, _)) = raw.char_indices().last() {
+                if last > 0 {
+                    return last;
+                }
+            }
+        }
+        piece.end()
+    })
+}
+
 pub fn count(text: &str) -> Option<usize> {
-    if text.len() > 131072 || !text.is_ascii() {
+    if !text.is_ascii() {
         return None;
     }
-    let mut remaining = text.as_bytes();
+    count_split(text, false, |tail| next_piece(tail.as_bytes()))
+}
+
+fn count_split(
+    mut remaining: &str,
+    ecmascript: bool,
+    split: impl Fn(&str) -> usize,
+) -> Option<usize> {
+    if remaining.len() > 131072 {
+        return None;
+    }
     let mut cache = HashMap::new();
     let mut budget = 65536usize;
     let mut total = 0;
     while !remaining.is_empty() {
-        let size = next_piece(remaining);
+        let size = split(remaining);
         if size == 0 || size > 128 {
             return None;
         }
@@ -135,7 +202,7 @@ pub fn count(text: &str) -> Option<usize> {
         let tokens = if let Some(n) = cache.get(piece) {
             *n
         } else {
-            let n = piece_count(piece, &mut budget)?;
+            let n = piece_count(piece.as_bytes(), &mut budget, ecmascript)?;
             if cache.len() < 4096 {
                 cache.insert(piece, n);
             }

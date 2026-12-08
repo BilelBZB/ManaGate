@@ -14,6 +14,8 @@ use std::time::Instant;
 struct State {
     start: Instant,
     path: &'static str,
+    trace: bool,
+    profile: Option<std::ffi::OsString>,
     phases: Vec<(&'static str, u128)>,
 }
 
@@ -23,21 +25,23 @@ fn state() -> Option<&'static Mutex<State>> {
     STATE.get().and_then(Option::as_ref)
 }
 
-/// Start the clock only for a traced launcher. Library-only workers keep tracing dormant.
+/// Start the clock only when trace or profile output was requested.
 pub fn start() {
     STATE.get_or_init(|| {
-        std::env::var_os("MANA_NATIVE_TRACE")
-            .filter(|v| !v.is_empty() && v != "0")
-            .map(|_| {
-                Mutex::new(State {
-                    start: Instant::now(),
-                    path: "other",
-                    phases: Vec::new(),
-                })
+        let trace =
+            std::env::var_os("MANA_NATIVE_TRACE").is_some_and(|v| !v.is_empty() && v != "0");
+        let profile = std::env::var_os("MANA_PROFILE_FILE").filter(|v| !v.is_empty());
+        (trace || profile.is_some()).then(|| {
+            Mutex::new(State {
+                start: Instant::now(),
+                path: "other",
+                trace,
+                profile,
+                phases: Vec::new(),
             })
+        })
     });
 }
-
 /// Name the dispatch path taken (`hook`, `reduce-native`, `delegate`…).
 pub fn path(name: &'static str) {
     if let Some(s) = state() {
@@ -58,9 +62,12 @@ pub fn mark(phase: &'static str) {
 }
 
 /// Print the trace line. Call right before any exit, `std::process::exit` skips destructors.
-pub fn flush() {
+pub fn flush_trace() {
     if let Some(s) = state() {
         if let Ok(s) = s.lock() {
+            if !s.trace {
+                return;
+            }
             let phases: Vec<String> = s
                 .phases
                 .iter()
@@ -74,4 +81,57 @@ pub fn flush() {
             );
         }
     }
+}
+
+// The JS profile schema supplies a Node-only bootstrap duration. Native rows leave
+// it unknown and use separate phase names so aggregate tools can keep the engines apart.
+pub fn flush_profile() {
+    let Some(state) = state() else { return };
+    let Ok(s) = &mut state.lock() else { return };
+    if !s.path.ends_with("-native") {
+        return;
+    }
+    let Some(file) = s.profile.take() else { return };
+    let duration = s.start.elapsed().as_secs_f64() * 1000.0;
+    let mut stages = serde_json::Map::new();
+    let mut previous = 0;
+    for (phase, at) in &s.phases {
+        let key = format!("native.{phase}");
+        let entry = stages
+            .entry(key)
+            .or_insert_with(|| serde_json::json!({"calls":0,"ms":0.0}));
+        let calls = entry["calls"].as_u64().unwrap_or(0) + 1;
+        let elapsed = at.saturating_sub(previous) as f64 / 1000.0;
+        let ms = entry["ms"].as_f64().unwrap_or(0.0) + elapsed;
+        *entry = serde_json::json!({"calls":calls,"ms":ms});
+        previous = *at;
+    }
+    let record = serde_json::json!({
+        "runtime":"rust","pid":std::process::id(),"bootstrapMs":null,"uptimeMs":duration,
+        "route":s.path,"stages":stages,
+    });
+    let row = format!("{record}\n");
+    if std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)
+        .and_then(|mut out| std::io::Write::write_all(&mut out, row.as_bytes()))
+        .is_err()
+    {
+        eprintln!("Mana profile unavailable");
+    }
+}
+
+/// Suppress inherited profiling on Run and Reduce routes that promise no storage.
+pub fn disable_profile_file() {
+    if let Some(state) = state() {
+        if let Ok(mut s) = state.lock() {
+            s.profile = None;
+        }
+    }
+}
+
+pub fn flush() {
+    flush_trace();
+    flush_profile();
 }

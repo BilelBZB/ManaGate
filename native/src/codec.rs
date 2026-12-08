@@ -686,6 +686,41 @@ pub fn run_internal() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// `readLocalText(file, maxBytes)` (`src/core/tools/read-local.ts`): a regular file within the
+/// limit, decoded as UTF-8 with replacement. `None` when TypeScript would throw.
+pub fn read_local_text(file: &str, max_bytes: u64) -> Option<String> {
+    use std::io::Read;
+    let info = std::fs::metadata(file).ok()?;
+    if !info.is_file() || info.len() > max_bytes {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(file)
+        .ok()?
+        .take(max_bytes + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > max_bytes {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// `mana codec decode <file>`: the original JSON text of a `mana.table.v1` encoding, written
+/// without a trailing newline. `None` delegates (unreadable file, invalid table).
+pub fn decode_cli(file: &str) -> Option<i32> {
+    use std::io::Write;
+    let text = read_local_text(file, 4 * 1024 * 1024)?;
+    let decoded = decode_table(&text).ok()?;
+    let mut out = std::io::stdout().lock();
+    Some(
+        match out.write_all(decoded.as_bytes()).and_then(|()| out.flush()) {
+            Ok(()) => 0,
+            Err(_) => 1,
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

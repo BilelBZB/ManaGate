@@ -53,6 +53,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if internal == "internal" && op == "delivery" && rest.is_empty() {
             return mana_core::delivery::run_internal();
         }
+        if internal == "internal" && op == "session-resolve" && rest.is_empty() {
+            return mana_core::session::run_internal();
+        }
+        if internal == "internal" && op == "liquibase-reduce" && rest.is_empty() {
+            return mana_core::execute::run_internal_liquibase();
+        }
+        if internal == "internal" && op == "route" && rest.is_empty() {
+            return mana_core::exec_route::run_internal();
+        }
+        if internal == "internal" && op == "win-shim" && rest.is_empty() {
+            return mana_core::win_shim::run_internal();
+        }
+        if internal == "internal" && op == "pipeline-classify" && rest.is_empty() {
+            return mana_core::pipeline::run_internal();
+        }
+        if internal == "internal" && op == "dev-reduce" && rest.is_empty() {
+            return mana_core::dev_tools::run_internal();
+        }
         if internal == "internal" && op == "generic" && rest.is_empty() {
             return mana_core::generic::run_internal();
         }
@@ -102,6 +120,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         dashboard::run(package)?;
         return Ok(());
     }
+    if args.is_empty() || args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+        // Match the CLI oracle's usage stream and exit code without starting a runtime.
+        let (_, usage, _) = include_str!("../../src/cli/usage.ts")
+            .split_once('`')
+            .and_then(|(prefix, tail)| {
+                tail.rsplit_once('`')
+                    .map(|(value, suffix)| (prefix, value, suffix))
+            })
+            .ok_or("missing shared CLI usage")?;
+        let usage = usage.replace("\r\n", "\n");
+        eprintln!("{usage}");
+        std::process::exit(2);
+    }
+    // `mana run -- <command…>`: native when the route is ported, otherwise delegated before it runs.
+    if let Some([op, rest @ ..]) = text.as_deref() {
+        if op == "run" {
+            if let Some((command, flags)) = mana_core::execute::parse_run(rest) {
+                trace::path("run-native");
+                if let mana_core::execute::CliOutcome::Exit(code) =
+                    mana_core::execute::run_cli(command, flags)
+                {
+                    trace::mark("output");
+                    trace::flush();
+                    std::process::exit(code);
+                }
+            }
+        }
+    }
     if let Some(text) = text.as_deref() {
         let parsed = match text {
             [op, dash, command, argv @ ..] if op == "reduce" && dash == "--" => Some((
@@ -126,6 +172,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         project::scope(package)?
                     };
                     trace::mark("scope");
+                    if scope.is_none() {
+                        trace::disable_profile_file();
+                    }
                     let mut request = vec![
                         if scope.is_some() { "auto" } else { "memory" }.to_owned(),
                         command.clone(),
@@ -144,6 +193,147 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     trace::mark("output");
                     trace::flush();
                     std::process::exit(result.exit);
+                }
+            }
+        }
+    }
+    // `mana mcp` with the developer profile: the native stdio server.
+    if text.as_deref() == Some(&["mcp".to_owned()][..]) && mana_core::mcp::native_profile() {
+        trace::path("mcp-native");
+        trace::mark("mcp.ready");
+        trace::flush_trace();
+        let result = mana_core::mcp::serve();
+        trace::mark("mcp.serve");
+        trace::flush_profile();
+        result?;
+        return Ok(());
+    }
+    // `mana observe <capture|->`: a client-reported observation.
+    let mut replay: Option<Vec<u8>> = None;
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::observe_cli::run_cli(args, &mut replay) {
+            trace::path("observe-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
+    // `mana session hook`: hook JSON on stdin, scoped session ID on stdout.
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::session::hook_cli(args, &mut replay) {
+            trace::path("session-hook-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
+    // Session metrics and state: `stats`, `gain`, `session`, `state`, `state goal`.
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::stats::run_cli(args) {
+            trace::path("stats-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
+    // Graph operations over validated source indexes, and SQL/cache-only indexing.
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::graph_workspace::run_cli(args) {
+            trace::path("graph-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
+    // `mana bridge import|export … json|diff|report|verify|record`: shared missions.
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::bridge::run_cli(args) {
+            trace::path("bridge-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
+    // `mana skills search|show|sections …`: the bundled reviewed skills.
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::skills::run_cli(args, package) {
+            trace::path("skills-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
+    // `mana tools search <query> [catalog] [limit]`: the bundled API catalog.
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::catalog::tools_cli(args, package) {
+            trace::path("catalog-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
+    // `mana doctor --context`, `mana adoption report|label …`: no session resolved.
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::integration::run_cli(args) {
+            trace::path("integration-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
+    // `mana benchmark [transcript] <file>`: offline measurements, no session resolved.
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::metrics_cli::run_cli(args) {
+            trace::path("benchmark-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
+    // `mana codec decode <file>`: no session is resolved for it.
+    if let Some([op, decode, file, ..]) = text.as_deref() {
+        if op == "codec" && decode == "decode" && !file.is_empty() {
+            if let Some(code) = mana_core::codec::decode_cli(file) {
+                trace::path("codec-native");
+                trace::flush();
+                std::process::exit(code);
+            }
+        }
+    }
+    // Evidence retrieval: `recall`, `result show|page|grep|around|report|diagnostics`, `debug raw`,
+    // `coverage result`.
+    if let Some([op, ..]) = text.as_deref() {
+        let second = text.as_deref().and_then(|t| t.get(1)).map(String::as_str);
+        let nonempty = |i: usize| {
+            text.as_deref()
+                .and_then(|t| t.get(i))
+                .is_some_and(|t| !t.is_empty())
+        };
+        let pack = op == "context"
+            && (second == Some("pack")
+                || (second == Some("find") && nonempty(2))
+                || (second == Some("search") && nonempty(2) && nonempty(3)));
+        let coverage = op == "coverage"
+            && matches!(
+                text.as_deref().and_then(|t| t.get(1)).map(String::as_str),
+                Some("result" | "codex" | "claude")
+            )
+            && text
+                .as_deref()
+                .and_then(|t| t.get(2))
+                .is_some_and(|t| !t.is_empty());
+        if matches!(op.as_str(), "recall" | "result" | "debug") || pack || coverage {
+            if let mana_core::retrieval::Outcome::Exit(code) =
+                mana_core::retrieval::run_cli(text.as_deref().unwrap_or(&[]))
+            {
+                trace::path("retrieval-native");
+                trace::flush();
+                std::process::exit(code);
+            }
+        }
+    }
+    // `mana reduce -- <command…>` outside the native fast routes: `runCli(reduce=true)`.
+    if let Some([op, rest @ ..]) = text.as_deref() {
+        if op == "reduce" && rest.first().map(String::as_str) != Some("--shell") {
+            if let Some((command, flags)) = mana_core::execute::parse_cli(rest, true) {
+                trace::path("reduce-run-native");
+                if let mana_core::execute::CliOutcome::Exit(code) =
+                    mana_core::execute::run_cli(command, flags)
+                {
+                    trace::mark("output");
+                    trace::flush();
+                    std::process::exit(code);
                 }
             }
         }
@@ -190,6 +380,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if !entry.is_file() {
         return Err("missing Mana TypeScript entry in the installed package".into());
+    }
+    if let Some(input) = replay {
+        // stdin was consumed by the native attempt: hand the same bytes to TypeScript.
+        let mut child = Command::new("node")
+            .arg(&entry)
+            .args(&args)
+            .stdin(std::process::Stdio::piped())
+            .spawn()?;
+        let _ = child
+            .stdin
+            .take()
+            .ok_or("stdin unavailable")?
+            .write_all(&input);
+        trace::path("node");
+        trace::flush();
+        std::process::exit(child.wait()?.code().unwrap_or(1));
     }
     let mut node = Command::new("node");
     node.arg(entry).args(args);

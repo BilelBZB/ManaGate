@@ -27,7 +27,9 @@ use crate::file_lock::{with_file_lock, LockOptions};
 use crate::js_json::{self, number_to_string, parse, stringify, utf16_len, JsValue};
 use sha2::{Digest, Sha256};
 use std::cmp::Ordering;
-use std::path::{Component, Path, PathBuf};
+#[cfg(not(windows))]
+use std::path::Component;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// Version tag of the feedback format; any other version starts cold.

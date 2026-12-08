@@ -31,16 +31,35 @@ sha2 = "0.10"
 # Already locked and cached: build dependency of the vendored bpe-openai (prebuilt tokenizer).
 # Used for the deflate-ratio check of novelty.rs (zlib format, level 1).
 flate2 = { version = "=1.1.11" }
+# R6 L5 (authorised by Bilel, 2026-12-07): the evidence index Node builds with node:sqlite
+# (FTS5, bm25, snippet, fts5vocab), shared on disk with TypeScript during the migration.
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
+# R6 L5: WHATWG URL parsing for the API catalog (`new URL(...).href`).
+url = "=2.5.9"
+# R6 L5: YAML front matter of local skills and Bridge missions (pure Rust, YAML 1.2).
+yaml-rust2 = "=0.13.2"
+# In-process syntax trees for the native graph extractor.
+tree-sitter = "=0.26.9"
+tree-sitter-typescript = "=0.23.2"
+tree-sitter-javascript = "=0.25.0"
+tree-sitter-java = "=0.23.5"
+# Strict TypeScript parser for grammar gaps in the experimental graph extractor.
+oxc_allocator = "=0.159.0"
+oxc_parser = { version = "=0.159.0", default-features = false }
+oxc_ast = { version = "=0.159.0", features = ["serialize"] }
+oxc_span = "=0.159.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 tiktoken-rs = { version = "=0.9.1", optional = true }
 bpe-openai = { version = "=0.3.0", optional = true }
+oxc_semantic = "=0.159.0"
+oxc_syntax = "=0.159.0"
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "=0.31.4", features = ["poll", "signal"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.59.0", features = ["Win32_Foundation", "Win32_System_Threading"] }
+windows-sys = { version = "=0.59.0", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_Storage_FileSystem"] }
 
 [profile.release]
 opt-level = 3

@@ -10,8 +10,8 @@
 //! - `{...state, key: value}` replaces a slot in place or appends it.
 //!
 //! Ported operations: `countHook`, `setGoal`, `recordResult` (Maven), `forgetPresentations`,
-//! `markNotPresented`, `renderHeader`. `deliver`, `pack`, `markRecalled`, `putMission`,
-//! `checkpoint` and `resume` depend on later lots (context, bridge, checkpoints).
+//! `markNotPresented`, `renderHeader`, `markRecalled`, `checkpoint` (evidence sampled by
+//! [`crate::checkpoint`]). `deliver`, `pack` and `putMission` depend on later lots.
 //!
 //! Anything outside the shapes TypeScript itself handles predictably (a `null` ledger, a
 //! non-numeric `generation`, a non-object `emission`…) is an error, so callers delegate.
@@ -227,6 +227,11 @@ impl Ledger {
     /// module would refuse anyway: a refusal never creates or removes `.state.lock`. The ledger
     /// is read again under the lock; only a concurrent rewrite between both reads can still lead
     /// to lock, release, error, the same sequence TypeScript performs on a failed update.
+    /// Whether `count_hook_checked(reason)` would accept this ledger now (no write).
+    pub fn can_count_hook(&self, reason: &str) -> bool {
+        self.read().and_then(|s| counted(&s, reason)).is_ok()
+    }
+
     pub fn count_hook_checked(&self, reason: &str) -> io::Result<()> {
         counted(&self.read()?, reason)?;
         self.count_hook(reason)
@@ -285,6 +290,66 @@ impl Ledger {
         })
     }
 
+    /// `putMission(session, doc, expected)` with the hashes computed by the caller
+    /// (`crate::bridge::mission_hash`). `Ok(None)` is a conflict TypeScript reports by throwing.
+    pub fn put_mission(
+        &self,
+        doc: JsValue,
+        expected: Option<&str>,
+        hash_of: impl Fn(&JsValue) -> String,
+    ) -> io::Result<Option<(f64, String, bool)>> {
+        self.locked(|l| {
+            let mut next = l.read()?;
+            let history = match next.get("missions") {
+                None | Some(JsValue::Null) => vec![],
+                Some(JsValue::Array(a)) => a.clone(),
+                Some(_) => return Err(bad("non-array missions")),
+            };
+            let hash = hash_of(&doc);
+            let version = match doc.get("version") {
+                Some(JsValue::Number(v)) => *v,
+                _ => return Err(bad("version")),
+            };
+            let parent = match doc.get("parent") {
+                Some(JsValue::String(p)) => Some(p.clone()),
+                _ => None,
+            };
+            if let Some(last) = history.last() {
+                let last_hash = hash_of(last);
+                let last_version = match last.get("version") {
+                    Some(JsValue::Number(v)) => *v,
+                    _ => return Err(bad("version")),
+                };
+                if last_hash == hash {
+                    return Ok(Some((last_version, hash, false)));
+                }
+                let wanted = expected.map(str::to_owned).or(parent.clone());
+                if last.get("id") != doc.get("id")
+                    || Some(last_hash) != wanted
+                    || version <= last_version
+                    || (expected.is_none() && version != last_version + 1.0)
+                {
+                    return Ok(None);
+                }
+            } else if expected.is_some()
+                || (version == 1.0 && parent.is_some())
+                || (version > 1.0 && parent.is_none())
+            {
+                return Ok(None);
+            }
+            if history.len() >= 256 {
+                return Ok(None);
+            }
+            let revision = next.revision();
+            let mut missions = history;
+            missions.push(doc);
+            next.set("missions", Some(JsValue::Array(missions)));
+            next.set("revision", Some(JsValue::Number(revision + 1.0)));
+            l.write(&next)?;
+            Ok(Some((version, hash, true)))
+        })
+    }
+
     /// `forgetPresentations`.
     pub fn forget_presentations(&self) -> io::Result<()> {
         self.locked(|l| {
@@ -294,6 +359,73 @@ impl Ledger {
             next.set("presentations", Some(JsValue::Object(vec![])));
             next.set("deliveredState", None);
             l.write(&next)
+        })
+    }
+
+    /// `checkpoint(sessionId, cwd, files)` once the evidence is sampled: under the ledger lock,
+    /// `{createdAt, goal, lastBuild, native, evidence}` is stored with `revision + 1`,
+    /// `generation + 1`, no presentations and no delivered state. Returns the checkpoint.
+    pub fn checkpoint(
+        &self,
+        native: JsValue,
+        evidence: JsValue,
+        now_ms: impl FnOnce() -> f64,
+    ) -> io::Result<JsValue> {
+        self.locked(|l| {
+            let mut next = l.read()?;
+            let generation = next.number("generation", 0.0)?;
+            let revision = next.revision();
+            let mut members = vec![(
+                "createdAt".to_owned(),
+                JsValue::String(crate::runtime::iso(now_ms())),
+            )];
+            for key in ["goal", "lastBuild"] {
+                if let Some(v) = next.get(key) {
+                    members.push((key.to_owned(), v.clone()));
+                }
+            }
+            members.push(("native".to_owned(), native));
+            members.push(("evidence".to_owned(), evidence));
+            let checkpoint = JsValue::Object(members);
+            next.set("revision", Some(JsValue::Number(revision + 1.0)));
+            next.set("generation", Some(JsValue::Number(generation + 1.0)));
+            next.set("presentations", Some(JsValue::Object(vec![])));
+            next.set("deliveredState", None);
+            next.set("checkpoint", Some(checkpoint.clone()));
+            l.write(&next)?;
+            Ok(checkpoint)
+        })
+    }
+
+    /// `markRecalled(sessionId, id, sha, consumer)`: the first live full presentation of `id` to
+    /// `consumer` in the current generation, whose text hash is `sha`, records that it was recalled.
+    pub fn mark_recalled(&self, id: &str, sha: &str, consumer: &str, now: f64) -> io::Result<()> {
+        self.locked(|l| {
+            let mut state = l.read()?;
+            let generation = state.number("generation", 0.0)?;
+            let Some(JsValue::Array(items)) = state.get("observations").cloned() else {
+                return Ok(());
+            };
+            let s = |v: &str| Some(JsValue::String(v.into()));
+            let index = items.iter().position(|a| {
+                a.get("id").cloned() == s(id)
+                    && a.get("mode").cloned() == s("full")
+                    && a.get("presented") != Some(&JsValue::Bool(false))
+                    && a.get("consumer").cloned() == s(consumer)
+                    && a.get("generation") == Some(&JsValue::Number(generation))
+                    && a.get("textSha").cloned() == s(sha)
+                    && matches!(a.get("at"), Some(JsValue::Number(at)) if at + SPAN_REFERENCE_TTL_MS > now)
+            });
+            let Some(index) = index else { return Ok(()) };
+            if items[index].get("recalledSha").cloned() == s(sha) {
+                return Ok(());
+            }
+            let revision = state.number("recallRevision", 0.0)?;
+            state.set("recallRevision", Some(JsValue::Number(revision + 1.0)));
+            let mut items = items;
+            items[index].set("recalledSha", JsValue::String(sha.into()));
+            state.set("observations", Some(JsValue::Array(items)));
+            l.write(&state)
         })
     }
 
