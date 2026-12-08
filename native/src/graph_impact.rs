@@ -30,16 +30,13 @@ enum Binding {
     /// A class member: the module-local symbol naming the class (its declaration or an import
     /// binding) and the interned member name.
     Member(SymbolId, u32),
-    /// A property of an object literal whose contextual type is `any` (an argument of a call on
-    /// an `any` value): a fresh symbol only its own key refers to. Keyed by the key's start.
-    Literal(u32),
 }
 
 /// Member names shared by every module of one analysis.
+static NAME_TABLE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
 fn intern(name: &str) -> u32 {
-    use std::sync::Mutex;
-    static NAMES: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    let mut names = NAMES.lock().unwrap_or_else(|e| e.into_inner());
+    let mut names = NAME_TABLE.lock().unwrap_or_else(|e| e.into_inner());
     match names.iter().position(|n| n == name) {
         Some(i) => i as u32,
         None => {
@@ -49,19 +46,16 @@ fn intern(name: &str) -> u32 {
     }
 }
 
-/// The symbol a `: T` annotation names, when `T` is a plain identifier reference.
-fn annotated(
-    scope: &oxc_semantic::Scoping,
-    annotation: Option<&oxc_ast::ast::TSTypeAnnotation<'_>>,
-) -> Option<SymbolId> {
-    use oxc_ast::ast::{TSType, TSTypeName};
-    let TSType::TSTypeReference(reference) = &annotation?.type_annotation else {
-        return None;
-    };
-    let TSTypeName::IdentifierReference(name) = &reference.type_name else {
-        return None;
-    };
-    scope.get_reference(name.reference_id.get()?).symbol_id()
+/// The name interned as `id`.
+fn intern_name(id: u32) -> String {
+    let names = NAME_TABLE.lock().unwrap_or_else(|e| e.into_inner());
+    names.get(id as usize).cloned().unwrap_or_default()
+}
+
+thread_local! {
+    /// Synthetic owners of the type literals of the module being analysed, by span start.
+    static TYPE_LITERALS: std::cell::RefCell<std::collections::HashMap<u32, SymbolId>> =
+        Default::default();
 }
 
 /// Angular dependency-injection entry points imported in a module: `inject` from
@@ -71,50 +65,6 @@ fn annotated(
 struct Injectors {
     inject: Option<SymbolId>,
     test_bed: Option<SymbolId>,
-}
-
-/// The class symbol of `new C(...)`, `inject(C)` or `TestBed.inject(C)`.
-///
-/// For the injection forms the token must be a plain identifier; whether it names a class (and
-/// not an `InjectionToken` constant) is checked at query time, see [`member_references`].
-fn constructed(
-    scope: &oxc_semantic::Scoping,
-    value: Option<&oxc_ast::ast::Expression<'_>>,
-    injectors: Injectors,
-) -> Option<SymbolId> {
-    use oxc_ast::ast::{Argument, Expression};
-    let symbol = |id: &oxc_ast::ast::IdentifierReference<'_>| {
-        scope.get_reference(id.reference_id.get()?).symbol_id()
-    };
-    match value? {
-        Expression::NewExpression(new) => match &new.callee {
-            Expression::Identifier(callee) => symbol(callee),
-            _ => None,
-        },
-        Expression::CallExpression(call)
-            if call.arguments.len() == 1 && call.type_arguments.is_none() =>
-        {
-            let injector = match &call.callee {
-                Expression::Identifier(callee) => {
-                    injectors.inject.is_some() && symbol(callee) == injectors.inject
-                }
-                Expression::StaticMemberExpression(member) => {
-                    member.property.name == "inject"
-                        && matches!(&member.object, Expression::Identifier(object)
-                            if injectors.test_bed.is_some() && symbol(object) == injectors.test_bed)
-                }
-                _ => false,
-            };
-            match (&call.arguments[0], injector) {
-                (Argument::Identifier(token), true) => symbol(token),
-                _ => None,
-            }
-        }
-        Expression::ParenthesizedExpression(p) => {
-            constructed(scope, Some(&p.expression), injectors)
-        }
-        _ => None,
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -151,15 +101,28 @@ struct Module {
     /// `node_modules/@types/<pkg>` above the file). TypeScript types them as the error type,
     /// which behaves like `any`: accesses through them are never references.
     absent_imports: BTreeSet<SymbolId>,
-    /// Member names accessed on values typed `any` or by an anonymous structural type: no
-    /// reference to a class member unless narrowing (`instanceof`, a type predicate) retypes them.
-    skipped_names: BTreeSet<u32>,
     /// Whether this module narrows types (`instanceof`, `x is T`).
     narrowing: bool,
     /// Every name read as a property (`a.name`, destructuring keys) or declared as a member or
     /// property signature (classes, interfaces, type literals), whatever its owner: a shorthand
     /// `{ name }` can only link a variable to other property sites through one of these.
     property_names: BTreeSet<u32>,
+    /// Members declared by each type: `(owner, name)`.
+    declared_members: std::collections::HashSet<(SymbolId, u32)>,
+    /// Declared types of members, methods as function types: `(owner, name) -> type`.
+    fields: std::collections::HashMap<(SymbolId, String), Ty>,
+    /// `extends` of classes and interfaces (module-local symbols).
+    extends: std::collections::HashMap<SymbolId, Vec<SymbolId>>,
+    /// Types whose members cannot all be listed (global base, index signature, accessors).
+    opaque_bases: std::collections::HashSet<SymbolId>,
+    /// `type X = …`.
+    aliases: std::collections::HashMap<SymbolId, Ty>,
+    /// Types of the values bound in this module (variables, parameters, functions).
+    values: std::collections::HashMap<SymbolId, Ty>,
+    /// Member uses resolved at query time.
+    entries: Vec<Entry>,
+    /// Where each unresolved name was recorded (diagnosis with `MANA_IMPACT_DEBUG`).
+    unresolved_sites: Vec<(u32, u32)>,
 }
 
 impl Module {
@@ -316,9 +279,16 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         exports: BTreeMap::new(),
         links: Vec::new(),
         absent_imports: BTreeSet::new(),
-        skipped_names: BTreeSet::new(),
         narrowing: false,
         property_names: BTreeSet::new(),
+        declared_members: Default::default(),
+        fields: Default::default(),
+        extends: Default::default(),
+        opaque_bases: Default::default(),
+        aliases: Default::default(),
+        values: Default::default(),
+        entries: Vec::new(),
+        unresolved_sites: Vec::new(),
     };
     for node in semantic.nodes().iter() {
         match node.kind() {
@@ -456,292 +426,314 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
 /// a parameter or variable annotated with (or initialised by `new`) a class or interface, or a
 /// chain of such members. Inheritance, inference and contextual typing are not modelled; a
 /// position with no resolved member is refused rather than guessed.
-/// An annotation that types a value without any class or interface: a type literal, an array,
-/// a tuple, a literal, a function type, `any` or a primitive keyword. Members read through it are
-/// never members of a declared class or interface.
-fn structural(annotation: Option<&oxc_ast::ast::TSTypeAnnotation<'_>>) -> bool {
-    use oxc_ast::ast::TSType;
-    matches!(
-        annotation.map(|a| &a.type_annotation),
-        Some(
-            TSType::TSTypeLiteral(_)
-                | TSType::TSArrayType(_)
-                | TSType::TSTupleType(_)
-                | TSType::TSLiteralType(_)
-                | TSType::TSFunctionType(_)
-                | TSType::TSAnyKeyword(_)
-                | TSType::TSStringKeyword(_)
-                | TSType::TSNumberKeyword(_)
-                | TSType::TSBooleanKeyword(_)
-                | TSType::TSBigIntKeyword(_)
-                | TSType::TSSymbolKeyword(_)
-        )
-    )
+/// A type, relative to the module that recorded it, evaluated across modules at query time.
+///
+/// Only what decides whether a member access names a declared class, interface or type-literal
+/// member is modelled. Anything else is `Unknown`, and an `Unknown` use of the queried member's
+/// name makes the query refuse instead of guessing.
+#[derive(Clone, Debug)]
+enum Ty {
+    /// A type symbol of this module: class, interface, type literal, alias or import binding.
+    Sym(SymbolId),
+    /// `any`, or TypeScript's error type for an import of an absent package.
+    Any,
+    /// A primitive, literal, function value or global non-generic type: its members are never
+    /// workspace members.
+    Prim,
+    /// Nothing the analysis can prove.
+    Unknown,
+    /// `T[]`, `readonly T[]`, `Array<T>`.
+    Array(Box<Ty>),
+    /// A function type: parameter types and return type.
+    Fn(Vec<Ty>, Box<Ty>),
+    /// The value bound to a symbol of this module (variable, parameter, function, import).
+    Var(SymbolId),
+    /// Member `name` of a value of the inner type.
+    Prop(Box<Ty>, String),
+    /// Element of an array (or `any`) value.
+    Elem(Box<Ty>),
+    /// Result of calling a value of the inner (function) type.
+    Apply(Box<Ty>),
+    /// Declared type of parameter `index` of a function value.
+    Param(Box<Ty>, usize),
+    /// Parameter `param` of a callback passed as argument `arg` to a function value.
+    Callback(Box<Ty>, usize, usize),
+    /// `await` of a value.
+    Awaited(Box<Ty>),
 }
 
-/// Whether TypeScript gives `expression` the error type because it is built from an import of an
-/// absent package: the import itself, a call or `new` on it, a member of it, or a variable or
-/// field initialised from one without an annotation.
-#[allow(clippy::too_many_arguments)]
-fn untyped(
-    expression: &oxc_ast::ast::Expression<'_>,
-    this: Option<SymbolId>,
-    scope: &oxc_semantic::Scoping,
-    absent: &BTreeSet<SymbolId>,
-    any_variables: &std::collections::HashSet<SymbolId>,
-    any_fields: &std::collections::HashSet<(SymbolId, String)>,
-    variables: &std::collections::HashMap<SymbolId, SymbolId>,
-    fields: &std::collections::HashMap<(SymbolId, String), SymbolId>,
-) -> bool {
-    use oxc_ast::ast::Expression;
-    let again = |e: &Expression<'_>| {
-        untyped(
-            e,
-            this,
-            scope,
-            absent,
-            any_variables,
-            any_fields,
-            variables,
-            fields,
-        )
-    };
-    match expression {
-        Expression::Identifier(id) => id
-            .reference_id
-            .get()
-            .and_then(|r| scope.get_reference(r).symbol_id())
-            .is_some_and(|s| {
-                absent.contains(&s)
-                    || any_variables.contains(&s)
-                    || variables.get(&s).is_some_and(|t| absent.contains(t))
-            }),
-        Expression::StaticMemberExpression(member) => {
-            let name = member.property.name.to_string();
-            again(&member.object)
-                || matches!(&member.object, Expression::ThisExpression(_)
-                    if this.is_some_and(|c| any_fields.contains(&(c, name.clone()))
-                        || fields.get(&(c, name.clone())).is_some_and(|t| absent.contains(t))))
+/// A [`Ty`] evaluated across modules.
+enum Value<'a> {
+    /// A declared or imported type, after following imports: `(module, symbol)`.
+    Owner(&'a str, SymbolId),
+    Any,
+    Prim,
+    Unknown,
+    Array(&'a str, Ty),
+    Fn(&'a str, Vec<Ty>, Ty),
+    /// A method of an array whose elements have the given type.
+    ArrayMethod(&'a str, Ty, String),
+}
+
+/// Where a member name is declared for a type, following `extends`.
+enum Declared<'a> {
+    At(&'a str, SymbolId),
+    /// Inherited from an absent package: `any`.
+    Any,
+    /// Not declared on this type or its declared bases.
+    Missing,
+}
+
+/// A member read through a typed value (`o.name`) or a key of an object literal whose contextual
+/// type is known (`{ name: … }`), resolved at query time.
+struct Entry {
+    /// The type of `o`, or the contextual type of the literal.
+    object: Ty,
+    name: u32,
+    span: Span,
+    write: bool,
+    /// An object-literal key (answers itself when its contextual type is `any`).
+    key: bool,
+}
+
+/// The type an annotation denotes.
+fn annotation_ty(scope: &oxc_semantic::Scoping, ty: &oxc_ast::ast::TSType<'_>) -> Ty {
+    use oxc_ast::ast::{TSType, TSTypeName};
+    match ty {
+        TSType::TSTypeReference(reference) => {
+            let TSTypeName::IdentifierReference(name) = &reference.type_name else {
+                return Ty::Unknown;
+            };
+            let arguments = reference.type_arguments.as_ref().map(|a| &a.params);
+            let symbol = name
+                .reference_id
+                .get()
+                .and_then(|r| scope.get_reference(r).symbol_id());
+            match symbol {
+                Some(symbol) => Ty::Sym(symbol),
+                // Globals: arrays are followed; other generics (Partial<T>, Promise<T>…) may carry
+                // workspace members; plain built-in types do not.
+                None => match (name.name.as_str(), arguments) {
+                    ("Array" | "ReadonlyArray", Some(a)) if a.len() == 1 => {
+                        Ty::Array(Box::new(annotation_ty(scope, &a[0])))
+                    }
+                    (_, Some(_)) => Ty::Unknown,
+                    (
+                        "Date" | "RegExp" | "Error" | "String" | "Number" | "Boolean" | "Function"
+                        | "Object" | "URL" | "Blob" | "File" | "Buffer",
+                        None,
+                    ) => Ty::Prim,
+                    _ => Ty::Unknown,
+                },
+            }
         }
-        Expression::CallExpression(call) => again(&call.callee),
-        Expression::NewExpression(new) => again(&new.callee),
-        Expression::ParenthesizedExpression(p) => again(&p.expression),
-        Expression::TSNonNullExpression(e) => again(&e.expression),
-        Expression::AwaitExpression(e) => again(&e.argument),
-        _ => false,
+        TSType::TSTypeLiteral(literal) => TYPE_LITERALS
+            .with(|t| t.borrow().get(&literal.span.start).copied())
+            .map_or(Ty::Unknown, Ty::Sym),
+        TSType::TSArrayType(array) => {
+            Ty::Array(Box::new(annotation_ty(scope, &array.element_type)))
+        }
+        TSType::TSTypeOperatorType(op) => annotation_ty(scope, &op.type_annotation),
+        TSType::TSParenthesizedType(p) => annotation_ty(scope, &p.type_annotation),
+        TSType::TSUnionType(union) => {
+            // `T | null | undefined` is `T` once narrowed, which is how members are read.
+            let kept: Vec<_> = union
+                .types
+                .iter()
+                .filter(|t| !matches!(t, TSType::TSNullKeyword(_) | TSType::TSUndefinedKeyword(_)))
+                .collect();
+            match kept.as_slice() {
+                [one] => annotation_ty(scope, one),
+                many if many
+                    .iter()
+                    .all(|t| matches!(annotation_ty(scope, t), Ty::Prim)) =>
+                {
+                    Ty::Prim
+                }
+                _ => Ty::Unknown,
+            }
+        }
+        TSType::TSFunctionType(f) => Ty::Fn(
+            f.params
+                .items
+                .iter()
+                .map(|p| param_annotation(scope, p))
+                .collect(),
+            Box::new(annotation_ty(scope, &f.return_type.type_annotation)),
+        ),
+        TSType::TSAnyKeyword(_) => Ty::Any,
+        TSType::TSStringKeyword(_)
+        | TSType::TSNumberKeyword(_)
+        | TSType::TSBooleanKeyword(_)
+        | TSType::TSBigIntKeyword(_)
+        | TSType::TSSymbolKeyword(_)
+        | TSType::TSVoidKeyword(_)
+        | TSType::TSNeverKeyword(_)
+        | TSType::TSNullKeyword(_)
+        | TSType::TSUndefinedKeyword(_)
+        | TSType::TSObjectKeyword(_)
+        | TSType::TSLiteralType(_)
+        | TSType::TSTemplateLiteralType(_) => Ty::Prim,
+        _ => Ty::Unknown,
     }
 }
 
+fn optional_annotation(
+    scope: &oxc_semantic::Scoping,
+    annotation: Option<&oxc_ast::ast::TSTypeAnnotation<'_>>,
+) -> Option<Ty> {
+    annotation.map(|a| annotation_ty(scope, &a.type_annotation))
+}
+
+fn param_annotation(scope: &oxc_semantic::Scoping, p: &oxc_ast::ast::FormalParameter<'_>) -> Ty {
+    optional_annotation(scope, p.type_annotation.as_deref()).unwrap_or(Ty::Unknown)
+}
+
+/// `(params) => return`, from a function's own annotations.
+fn function_ty(
+    scope: &oxc_semantic::Scoping,
+    params: &oxc_ast::ast::FormalParameters<'_>,
+    returns: Option<&oxc_ast::ast::TSTypeAnnotation<'_>>,
+) -> Ty {
+    Ty::Fn(
+        params
+            .items
+            .iter()
+            .map(|p| param_annotation(scope, p))
+            .collect(),
+        Box::new(optional_annotation(scope, returns).unwrap_or(Ty::Unknown)),
+    )
+}
+
+/// The type of an expression, deferred to query time where it crosses modules.
+fn expression_ty(
+    e: &oxc_ast::ast::Expression<'_>,
+    this: Option<SymbolId>,
+    scope: &oxc_semantic::Scoping,
+    injectors: Injectors,
+) -> Ty {
+    use oxc_ast::ast::{Argument, ChainElement, Expression};
+    let again = |e: &Expression<'_>| expression_ty(e, this, scope, injectors);
+    let symbol = |id: &oxc_ast::ast::IdentifierReference<'_>| {
+        id.reference_id
+            .get()
+            .and_then(|r| scope.get_reference(r).symbol_id())
+    };
+    let call = |call: &oxc_ast::ast::CallExpression<'_>| -> Ty {
+        // `inject(C)` / `TestBed.inject(C)`: the instance type of the token (checked at query time).
+        if call.arguments.len() == 1 && call.type_arguments.is_none() {
+            let injector = match &call.callee {
+                Expression::Identifier(callee) => {
+                    injectors.inject.is_some() && symbol(callee) == injectors.inject
+                }
+                Expression::StaticMemberExpression(member) => {
+                    member.property.name == "inject"
+                        && matches!(&member.object, Expression::Identifier(object)
+                            if injectors.test_bed.is_some() && symbol(object) == injectors.test_bed)
+                }
+                _ => false,
+            };
+            if injector {
+                if let Argument::Identifier(token) = &call.arguments[0] {
+                    return symbol(token).map_or(Ty::Unknown, Ty::Sym);
+                }
+            }
+        }
+        Ty::Apply(Box::new(again(&call.callee)))
+    };
+    match e {
+        Expression::ThisExpression(_) => this.map_or(Ty::Unknown, Ty::Sym),
+        Expression::Identifier(id) => match symbol(id) {
+            Some(s) => Ty::Var(s),
+            // Unresolved globals (`console`, `window`, `JSON`…) are library objects.
+            None if id.name == "undefined" => Ty::Prim,
+            None => Ty::Unknown,
+        },
+        Expression::StaticMemberExpression(m) => {
+            Ty::Prop(Box::new(again(&m.object)), m.property.name.to_string())
+        }
+        Expression::ComputedMemberExpression(m) => match &m.expression {
+            Expression::StringLiteral(key) => match key.value.as_str() {
+                Some(k) => Ty::Prop(Box::new(again(&m.object)), k.to_owned()),
+                None => Ty::Unknown,
+            },
+            _ => Ty::Elem(Box::new(again(&m.object))),
+        },
+        Expression::CallExpression(c) => call(c),
+        Expression::ChainExpression(chain) => match &chain.expression {
+            ChainElement::CallExpression(c) => call(c),
+            ChainElement::StaticMemberExpression(m) => {
+                Ty::Prop(Box::new(again(&m.object)), m.property.name.to_string())
+            }
+            ChainElement::ComputedMemberExpression(m) => Ty::Elem(Box::new(again(&m.object))),
+            ChainElement::TSNonNullExpression(n) => again(&n.expression),
+            _ => Ty::Unknown,
+        },
+        Expression::NewExpression(n) => match &n.callee {
+            Expression::Identifier(callee) => symbol(callee).map_or(Ty::Unknown, Ty::Sym),
+            _ => Ty::Unknown,
+        },
+        Expression::ParenthesizedExpression(p) => again(&p.expression),
+        Expression::TSNonNullExpression(n) => again(&n.expression),
+        Expression::TSSatisfiesExpression(s) => again(&s.expression),
+        Expression::TSAsExpression(a) => match &a.type_annotation {
+            oxc_ast::ast::TSType::TSTypeReference(r) if matches!(&r.type_name, oxc_ast::ast::TSTypeName::IdentifierReference(n) if n.name == "const") => {
+                again(&a.expression)
+            }
+            t => annotation_ty(scope, t),
+        },
+        Expression::TSTypeAssertion(a) => annotation_ty(scope, &a.type_annotation),
+        Expression::AwaitExpression(a) => Ty::Awaited(Box::new(again(&a.argument))),
+        Expression::StringLiteral(_)
+        | Expression::NumericLiteral(_)
+        | Expression::BooleanLiteral(_)
+        | Expression::NullLiteral(_)
+        | Expression::BigIntLiteral(_)
+        | Expression::RegExpLiteral(_)
+        | Expression::TemplateLiteral(_)
+        | Expression::ArrowFunctionExpression(_)
+        | Expression::FunctionExpression(_)
+        | Expression::UnaryExpression(_)
+        | Expression::BinaryExpression(_)
+        | Expression::UpdateExpression(_) => Ty::Prim,
+        Expression::ArrayExpression(_) => Ty::Array(Box::new(Ty::Unknown)),
+        _ => Ty::Unknown,
+    }
+}
+
+/// Collect declarations, member types, value types and typed member uses of one module.
 fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors: Injectors) {
     use oxc_ast::ast::{
         BindingPattern, ClassElement, Expression, MethodDefinitionKind, ObjectPropertyKind,
         PropertyKey, TSSignature,
     };
-    use std::collections::HashMap;
     let scope = semantic.scoping();
     let nodes = semantic.nodes();
-    let mut variables: HashMap<SymbolId, SymbolId> = HashMap::new();
-    let mut fields: HashMap<(SymbolId, String), SymbolId> = HashMap::new();
-    // Values TypeScript types as the error type (`any`): built from an absent package.
-    let mut any_variables: std::collections::HashSet<SymbolId> = Default::default();
-    let mut any_fields: std::collections::HashSet<(SymbolId, String)> = Default::default();
-    let absent = module.absent_imports.clone();
-    let binding_symbol = |pattern: &BindingPattern<'_>| match pattern {
-        BindingPattern::BindingIdentifier(id) => id
-            .symbol_id
-            .get()
-            .map(|s| (s, id.name.to_string(), id.span)),
+    // Each type literal is an anonymous declared type: a synthetic owner past the module's
+    // symbols, so its property signatures have references like interface members.
+    TYPE_LITERALS.with(|t| {
+        let mut t = t.borrow_mut();
+        t.clear();
+        for node in nodes.iter() {
+            if let AstKind::TSTypeLiteral(literal) = node.kind() {
+                let id = SymbolId::from_usize(scope.symbols_len() + t.len());
+                t.insert(literal.span.start, id);
+            }
+        }
+    });
+    let static_key = |key: &PropertyKey<'_>| match key {
+        PropertyKey::StaticIdentifier(k) => Some((k.name.to_string(), k.span)),
+        PropertyKey::StringLiteral(k) => k.value.as_str().map(|v| (v.to_owned(), k.span)),
         _ => None,
     };
-    let static_key = |key: &PropertyKey<'_>| match key {
+    let identifier_key = |key: &PropertyKey<'_>| match key {
         PropertyKey::StaticIdentifier(k) => Some((k.name.to_string(), k.span)),
         _ => None,
     };
-    let mut literals: Vec<(SymbolId, &oxc_ast::ast::ObjectExpression<'_>)> = Vec::new();
-    for node in nodes.iter() {
-        match node.kind() {
-            AstKind::Class(class) => {
-                let Some(owner) = class.id.as_ref().and_then(|id| id.symbol_id.get()) else {
-                    continue;
-                };
-                module.declared_types.insert(owner);
-                for element in &class.body.body {
-                    match element {
-                        ClassElement::MethodDefinition(method) => {
-                            if method.kind == MethodDefinitionKind::Constructor {
-                                for param in &method.value.params.items {
-                                    if param.accessibility.is_none() && !param.readonly {
-                                        continue;
-                                    }
-                                    let Some((symbol, name, _)) = binding_symbol(&param.pattern)
-                                    else {
-                                        continue;
-                                    };
-                                    // A parameter property is one symbol: the parameter and
-                                    // `this.name` are the same member.
-                                    module
-                                        .parameter_properties
-                                        .insert(symbol, (owner, intern(&name)));
-                                    if let Some(t) =
-                                        annotated(scope, param.type_annotation.as_deref())
-                                    {
-                                        fields.insert((owner, name), t);
-                                    }
-                                }
-                                continue;
-                            }
-                            if let (false, Some((name, span))) =
-                                (method.computed, static_key(&method.key))
-                            {
-                                module.hit(
-                                    Binding::Member(owner, intern(&name)),
-                                    span,
-                                    method.value.body.is_some(),
-                                );
-                            }
-                        }
-                        ClassElement::PropertyDefinition(field) => {
-                            if let (false, Some((name, span))) =
-                                (field.computed, static_key(&field.key))
-                            {
-                                module.hit(
-                                    Binding::Member(owner, intern(&name)),
-                                    span,
-                                    field.value.is_some(),
-                                );
-                                if let Some(t) = annotated(scope, field.type_annotation.as_deref())
-                                    .or_else(|| constructed(scope, field.value.as_ref(), injectors))
-                                {
-                                    fields.insert((owner, name), t);
-                                } else if structural(field.type_annotation.as_deref()) {
-                                    any_fields.insert((owner, name));
-                                } else if field.type_annotation.is_none()
-                                    && field.value.as_ref().is_some_and(|v| {
-                                        untyped(
-                                            v,
-                                            Some(owner),
-                                            scope,
-                                            &absent,
-                                            &any_variables,
-                                            &any_fields,
-                                            &variables,
-                                            &fields,
-                                        )
-                                    })
-                                {
-                                    any_fields.insert((owner, name));
-                                }
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            AstKind::TSInterfaceDeclaration(interface) => {
-                let Some(owner) = interface.id.symbol_id.get() else {
-                    continue;
-                };
-                module.declared_types.insert(owner);
-                for signature in &interface.body.body {
-                    let (computed, key, annotation) = match signature {
-                        TSSignature::TSPropertySignature(p) => {
-                            (p.computed, &p.key, p.type_annotation.as_deref())
-                        }
-                        TSSignature::TSMethodSignature(m) => (m.computed, &m.key, None),
-                        _ => continue,
-                    };
-                    if let (false, Some((name, span))) = (computed, static_key(key)) {
-                        module.hit(Binding::Member(owner, intern(&name)), span, false);
-                        if let Some(t) = annotated(scope, annotation) {
-                            fields.insert((owner, name), t);
-                        }
-                    }
-                }
-            }
-            AstKind::FormalParameter(param) => {
-                let Some((symbol, _, _)) = binding_symbol(&param.pattern) else {
-                    continue;
-                };
-                if let Some(t) = annotated(scope, param.type_annotation.as_deref()) {
-                    variables.insert(symbol, t);
-                } else if structural(param.type_annotation.as_deref()) {
-                    any_variables.insert(symbol);
-                } else if param.type_annotation.is_none() {
-                    // A callback passed to an `any` callee is contextually typed `any`.
-                    let function = nodes.ancestors(node.id()).find(|n| {
-                        matches!(
-                            n.kind(),
-                            AstKind::ArrowFunctionExpression(_) | AstKind::Function(_)
-                        )
-                    });
-                    let callee_untyped =
-                        function.is_some_and(|f| match nodes.parent_kind(f.id()) {
-                            AstKind::CallExpression(call) => {
-                                call.arguments.iter().any(|a| a.span() == f.kind().span())
-                                    && untyped(
-                                        &call.callee,
-                                        None,
-                                        scope,
-                                        &absent,
-                                        &any_variables,
-                                        &any_fields,
-                                        &variables,
-                                        &fields,
-                                    )
-                            }
-                            _ => false,
-                        });
-                    if callee_untyped {
-                        any_variables.insert(symbol);
-                    }
-                }
-            }
-            AstKind::VariableDeclarator(variable)
-                if structural(variable.type_annotation.as_deref()) =>
-            {
-                if let Some((symbol, _, _)) = binding_symbol(&variable.id) {
-                    any_variables.insert(symbol);
-                }
-            }
-            AstKind::BinaryExpression(binary)
-                if binary.operator == oxc_syntax::operator::BinaryOperator::Instanceof =>
-            {
-                module.narrowing = true;
-            }
-            AstKind::TSTypePredicate(_) => module.narrowing = true,
-            AstKind::VariableDeclarator(variable) => {
-                if let Some((symbol, _, _)) = binding_symbol(&variable.id) {
-                    let declared = annotated(scope, variable.type_annotation.as_deref());
-                    if let (Some(t), Some(Expression::ObjectExpression(object))) =
-                        (declared, variable.init.as_ref())
-                    {
-                        literals.push((t, object));
-                    }
-                    if let Some(t) =
-                        declared.or_else(|| constructed(scope, variable.init.as_ref(), injectors))
-                    {
-                        variables.insert(symbol, t);
-                    } else if variable.type_annotation.is_none()
-                        && variable.init.as_ref().is_some_and(|v| {
-                            untyped(
-                                v,
-                                None,
-                                scope,
-                                &absent,
-                                &any_variables,
-                                &any_fields,
-                                &variables,
-                                &fields,
-                            )
-                        })
-                    {
-                        any_variables.insert(symbol);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
+    let binding_symbol = |pattern: &BindingPattern<'_>| match pattern {
+        BindingPattern::BindingIdentifier(id) => id.symbol_id.get(),
+        _ => None,
+    };
     // `this` inside a class body, through arrow functions but not through other functions.
     let enclosing_class = |id: oxc_semantic::NodeId| -> Option<SymbolId> {
         for (ancestor, node) in nodes.ancestors_enumerated(id) {
@@ -759,112 +751,458 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
         }
         None
     };
-    let attributed: BTreeSet<_> = literals.iter().map(|(_, o)| o.span).collect();
-    let mut any_literals: BTreeSet<Span> = BTreeSet::new();
+    let ty = |e: &Expression<'_>, at: oxc_semantic::NodeId| {
+        expression_ty(e, enclosing_class(at), scope, injectors)
+    };
+    let mut declare = |module: &mut Module,
+                       owner: SymbolId,
+                       name: &str,
+                       span: Span,
+                       write: bool,
+                       t: Option<Ty>| {
+        module.hit(Binding::Member(owner, intern(name)), span, write);
+        module.declared_members.insert((owner, intern(name)));
+        module.property_names.insert(intern(name));
+        if let Some(t) = t {
+            module.fields.insert((owner, name.to_owned()), t);
+        }
+    };
+    let signatures =
+        |module: &mut Module,
+         owner: SymbolId,
+         members: &oxc_allocator::Vec<'_, TSSignature<'_>>,
+         declare: &mut dyn FnMut(&mut Module, SymbolId, &str, Span, bool, Option<Ty>)| {
+            module.declared_types.insert(owner);
+            for signature in members {
+                match signature {
+                    TSSignature::TSPropertySignature(p) if !p.computed => {
+                        if let Some((name, span)) = static_key(&p.key) {
+                            let t = optional_annotation(scope, p.type_annotation.as_deref())
+                                .unwrap_or(Ty::Unknown);
+                            declare(module, owner, &name, span, false, Some(t));
+                        }
+                    }
+                    TSSignature::TSMethodSignature(m) if !m.computed => {
+                        if let Some((name, span)) = static_key(&m.key) {
+                            let t = function_ty(scope, &m.params, m.return_type.as_deref());
+                            declare(module, owner, &name, span, false, Some(t));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        };
+    let heritage = |module: &mut Module, owner: SymbolId, base: Option<SymbolId>| {
+        if let Some(base) = base {
+            module.extends.entry(owner).or_default().push(base);
+        }
+    };
     for node in nodes.iter() {
         match node.kind() {
-            AstKind::ObjectExpression(object) if !attributed.contains(&object.span) => {
-                let contextual_any = match nodes.parent_kind(node.id()) {
-                    AstKind::CallExpression(call) => {
-                        call.arguments.iter().any(|a| a.span() == object.span)
-                            && untyped(
-                                &call.callee,
-                                enclosing_class(node.id()),
-                                scope,
-                                &absent,
-                                &any_variables,
-                                &any_fields,
-                                &variables,
-                                &fields,
-                            )
-                    }
-                    AstKind::ObjectProperty(p) if p.value.span() == object.span => {
-                        let grand = nodes.parent_id(nodes.parent_id(node.id()));
-                        matches!(nodes.kind(grand), AstKind::ObjectExpression(outer)
-                            if any_literals.contains(&outer.span))
-                    }
-                    _ => false,
+            AstKind::Class(class) => {
+                let Some(owner) = class.id.as_ref().and_then(|id| id.symbol_id.get()) else {
+                    continue;
                 };
-                if contextual_any {
-                    any_literals.insert(object.span);
-                    for property in &object.properties {
-                        if let ObjectPropertyKind::ObjectProperty(p) = property {
-                            if let (false, false, Some((_, span))) =
-                                (p.computed, p.shorthand, static_key(&p.key))
-                            {
-                                module.hit(Binding::Literal(span.start), span, true);
+                module.declared_types.insert(owner);
+                if let Some(Expression::Identifier(base)) =
+                    class.heritage.as_ref().map(|h| &h.expression)
+                {
+                    let base = base
+                        .reference_id
+                        .get()
+                        .and_then(|r| scope.get_reference(r).symbol_id());
+                    // An unresolved base (a global class) may declare any member.
+                    if base.is_none() {
+                        module.opaque_bases.insert(owner);
+                    }
+                    heritage(module, owner, base);
+                } else if class.heritage.is_some() {
+                    module.opaque_bases.insert(owner);
+                }
+                for element in &class.body.body {
+                    match element {
+                        ClassElement::MethodDefinition(method) if !method.computed => {
+                            let f = &method.value;
+                            if method.kind == MethodDefinitionKind::Constructor {
+                                module.fields.insert(
+                                    (owner, "constructor".into()),
+                                    Ty::Fn(
+                                        f.params
+                                            .items
+                                            .iter()
+                                            .map(|p| param_annotation(scope, p))
+                                            .collect(),
+                                        Box::new(Ty::Sym(owner)),
+                                    ),
+                                );
+                                for param in &f.params.items {
+                                    if param.accessibility.is_none() && !param.readonly {
+                                        continue;
+                                    }
+                                    let BindingPattern::BindingIdentifier(id) = &param.pattern
+                                    else {
+                                        continue;
+                                    };
+                                    let Some(symbol) = id.symbol_id.get() else {
+                                        continue;
+                                    };
+                                    // A parameter property is one symbol: the parameter and
+                                    // `this.name` are the same member.
+                                    module
+                                        .parameter_properties
+                                        .insert(symbol, (owner, intern(&id.name)));
+                                    module.declared_members.insert((owner, intern(&id.name)));
+                                    module.property_names.insert(intern(&id.name));
+                                    module.fields.insert(
+                                        (owner, id.name.to_string()),
+                                        param_annotation(scope, param),
+                                    );
+                                }
+                                continue;
+                            }
+                            let Some((name, span)) = identifier_key(&method.key) else {
+                                continue;
+                            };
+                            let t = match method.kind {
+                                MethodDefinitionKind::Get => {
+                                    optional_annotation(scope, f.return_type.as_deref())
+                                        .unwrap_or(Ty::Unknown)
+                                }
+                                _ => function_ty(scope, &f.params, f.return_type.as_deref()),
+                            };
+                            declare(module, owner, &name, span, f.body.is_some(), Some(t));
+                        }
+                        ClassElement::PropertyDefinition(field) if !field.computed => {
+                            if let Some((name, span)) = identifier_key(&field.key) {
+                                let t =
+                                    optional_annotation(scope, field.type_annotation.as_deref())
+                                        .or_else(|| {
+                                            field.value.as_ref().map(|v| {
+                                                expression_ty(v, Some(owner), scope, injectors)
+                                            })
+                                        })
+                                        .unwrap_or(Ty::Unknown);
+                                declare(module, owner, &name, span, field.value.is_some(), Some(t));
                             }
                         }
-                    }
-                    continue;
-                }
-                for property in &object.properties {
-                    if let ObjectPropertyKind::ObjectProperty(p) = property {
-                        if let Some((name, _)) = static_key(&p.key) {
-                            module.unresolved_names.insert(intern(&name));
+                        ClassElement::AccessorProperty(_) | ClassElement::TSIndexSignature(_) => {
+                            module.opaque_bases.insert(owner);
                         }
+                        _ => {}
                     }
                 }
             }
+            AstKind::TSInterfaceDeclaration(interface) => {
+                let Some(owner) = interface.id.symbol_id.get() else {
+                    continue;
+                };
+                for base in &interface.extends {
+                    match &base.type_name {
+                        oxc_ast::ast::TSTypeName::IdentifierReference(name) => {
+                            let s = name
+                                .reference_id
+                                .get()
+                                .and_then(|r| scope.get_reference(r).symbol_id());
+                            if s.is_none() {
+                                module.opaque_bases.insert(owner);
+                            }
+                            heritage(module, owner, s);
+                        }
+                        _ => {
+                            module.opaque_bases.insert(owner);
+                        }
+                    }
+                }
+                if interface
+                    .body
+                    .body
+                    .iter()
+                    .any(|s| matches!(s, TSSignature::TSIndexSignature(_)))
+                {
+                    module.opaque_bases.insert(owner);
+                }
+                signatures(module, owner, &interface.body.body, &mut declare);
+            }
+            AstKind::TSTypeLiteral(literal) => {
+                let Some(owner) =
+                    TYPE_LITERALS.with(|t| t.borrow().get(&literal.span.start).copied())
+                else {
+                    continue;
+                };
+                if literal
+                    .members
+                    .iter()
+                    .any(|s| matches!(s, TSSignature::TSIndexSignature(_)))
+                {
+                    module.opaque_bases.insert(owner);
+                }
+                signatures(module, owner, &literal.members, &mut declare);
+            }
+            AstKind::TSTypeAliasDeclaration(alias) => {
+                if let Some(s) = alias.id.symbol_id.get() {
+                    module
+                        .aliases
+                        .insert(s, annotation_ty(scope, &alias.type_annotation));
+                }
+            }
+            AstKind::Function(f) => {
+                if let Some(s) = f.id.as_ref().and_then(|id| id.symbol_id.get()) {
+                    module
+                        .values
+                        .insert(s, function_ty(scope, &f.params, f.return_type.as_deref()));
+                }
+            }
+            AstKind::FormalParameter(param) => {
+                let Some(symbol) = binding_symbol(&param.pattern) else {
+                    continue;
+                };
+                if let Some(t) = optional_annotation(scope, param.type_annotation.as_deref()) {
+                    module.values.insert(symbol, t);
+                    continue;
+                }
+                // A callback's parameter takes its type from the function it is passed to.
+                let function = nodes.ancestors(node.id()).find(|n| {
+                    matches!(
+                        n.kind(),
+                        AstKind::ArrowFunctionExpression(_) | AstKind::Function(_)
+                    )
+                });
+                let (Some(function), Some(index)) = (
+                    function,
+                    match nodes.parent_kind(node.id()) {
+                        AstKind::FormalParameters(list) => {
+                            list.items.iter().position(|p| p.span == param.span)
+                        }
+                        _ => None,
+                    },
+                ) else {
+                    continue;
+                };
+                if let AstKind::CallExpression(call) = nodes.parent_kind(function.id()) {
+                    if let Some(arg) = call
+                        .arguments
+                        .iter()
+                        .position(|a| a.span() == function.kind().span())
+                    {
+                        let callee = ty(&call.callee, function.id());
+                        module
+                            .values
+                            .insert(symbol, Ty::Callback(Box::new(callee), arg, index));
+                    }
+                }
+            }
+            AstKind::VariableDeclarator(variable) => {
+                let declared = optional_annotation(scope, variable.type_annotation.as_deref());
+                match &variable.id {
+                    BindingPattern::BindingIdentifier(id) => {
+                        let Some(symbol) = id.symbol_id.get() else {
+                            continue;
+                        };
+                        let t = declared
+                            .or_else(|| variable.init.as_ref().map(|v| ty(v, node.id())))
+                            .or_else(|| {
+                                // `for (const x of xs)`
+                                let mut ancestors = nodes.ancestors(node.id()).skip(1);
+                                match ancestors.next().map(|n| n.kind()) {
+                                    Some(AstKind::ForOfStatement(f)) => {
+                                        Some(Ty::Elem(Box::new(ty(&f.right, node.id()))))
+                                    }
+                                    _ => None,
+                                }
+                            })
+                            .unwrap_or(Ty::Unknown);
+                        module.values.insert(symbol, t);
+                    }
+                    _ => {}
+                }
+            }
+            AstKind::BinaryExpression(binary)
+                if binary.operator == oxc_syntax::operator::BinaryOperator::Instanceof =>
+            {
+                module.narrowing = true;
+            }
+            AstKind::TSTypePredicate(_) => module.narrowing = true,
+            _ => {}
+        }
+    }
+    // The contextual type of an expression position, for object-literal keys.
+    let contextual = |start: oxc_semantic::NodeId| -> Ty {
+        let mut id = start;
+        let mut path: Vec<Result<String, ()>> = Vec::new();
+        let mut steps = 0;
+        let base = loop {
+            steps += 1;
+            if steps > 16 {
+                break Ty::Unknown;
+            }
+            let parent = nodes.parent_id(id);
+            let span = nodes.kind(id).span();
+            match nodes.kind(parent) {
+                AstKind::ParenthesizedExpression(_)
+                | AstKind::ConditionalExpression(_)
+                | AstKind::LogicalExpression(_) => {}
+                AstKind::VariableDeclarator(v)
+                    if v.init.as_ref().is_some_and(|i| i.span() == span) =>
+                {
+                    break match optional_annotation(scope, v.type_annotation.as_deref()) {
+                        Some(t) => t,
+                        None => Ty::Unknown,
+                    };
+                }
+                AstKind::CallExpression(call) => {
+                    break match call.arguments.iter().position(|a| a.span() == span) {
+                        Some(i) => Ty::Param(Box::new(ty(&call.callee, parent)), i),
+                        None => Ty::Unknown,
+                    };
+                }
+                AstKind::NewExpression(new) => {
+                    break match (
+                        new.arguments.iter().position(|a| a.span() == span),
+                        &new.callee,
+                    ) {
+                        (Some(i), Expression::Identifier(c)) => match c
+                            .reference_id
+                            .get()
+                            .and_then(|r| scope.get_reference(r).symbol_id())
+                        {
+                            Some(s) => Ty::Param(
+                                Box::new(Ty::Prop(Box::new(Ty::Sym(s)), "constructor".into())),
+                                i,
+                            ),
+                            None => Ty::Unknown,
+                        },
+                        _ => Ty::Unknown,
+                    };
+                }
+                AstKind::ObjectProperty(p) if p.value.span() == span => {
+                    path.push(static_key(&p.key).map(|(k, _)| k).ok_or(()));
+                    // ObjectProperty -> ObjectExpression
+                    id = nodes.parent_id(parent);
+                    continue;
+                }
+                AstKind::ArrayExpression(_) => {
+                    path.push(Err(()));
+                    id = parent;
+                    continue;
+                }
+                AstKind::ReturnStatement(_) => {
+                    let function = nodes.ancestors(parent).find(|n| {
+                        matches!(
+                            n.kind(),
+                            AstKind::ArrowFunctionExpression(_) | AstKind::Function(_)
+                        )
+                    });
+                    break match function.map(|f| f.kind()) {
+                        Some(AstKind::Function(f)) => {
+                            optional_annotation(scope, f.return_type.as_deref())
+                                .unwrap_or(Ty::Unknown)
+                        }
+                        Some(AstKind::ArrowFunctionExpression(f)) => {
+                            optional_annotation(scope, f.return_type.as_deref())
+                                .unwrap_or(Ty::Unknown)
+                        }
+                        _ => Ty::Unknown,
+                    };
+                }
+                AstKind::ArrowFunctionExpression(f)
+                    if !matches!(f.body, oxc_ast::ast::ArrowFunctionBody::FunctionBody(_)) =>
+                {
+                    break optional_annotation(scope, f.return_type.as_deref())
+                        .unwrap_or(Ty::Unknown);
+                }
+                AstKind::AssignmentExpression(assign) if assign.right.span() == span => {
+                    break match &assign.left {
+                        oxc_ast::ast::AssignmentTarget::StaticMemberExpression(m) => {
+                            Ty::Prop(Box::new(ty(&m.object, parent)), m.property.name.to_string())
+                        }
+                        oxc_ast::ast::AssignmentTarget::AssignmentTargetIdentifier(i) => i
+                            .reference_id
+                            .get()
+                            .and_then(|r| scope.get_reference(r).symbol_id())
+                            .map_or(Ty::Unknown, Ty::Var),
+                        _ => Ty::Unknown,
+                    };
+                }
+                AstKind::PropertyDefinition(field)
+                    if field.value.as_ref().is_some_and(|v| v.span() == span) =>
+                {
+                    break optional_annotation(scope, field.type_annotation.as_deref())
+                        .unwrap_or(Ty::Unknown);
+                }
+                AstKind::TSAsExpression(a) => break annotation_ty(scope, &a.type_annotation),
+                AstKind::TSSatisfiesExpression(a) => {
+                    break annotation_ty(scope, &a.type_annotation)
+                }
+                _ => break Ty::Unknown,
+            }
+            id = parent;
+        };
+        path.into_iter().rev().fold(base, |t, step| match step {
+            Ok(key) => Ty::Prop(Box::new(t), key),
+            Err(()) => Ty::Elem(Box::new(t)),
+        })
+    };
+    for node in nodes.iter() {
+        match node.kind() {
             AstKind::StaticMemberExpression(access) => {
                 module.property_names.insert(intern(&access.property.name));
+                let write = match nodes.parent_kind(node.id()) {
+                    AstKind::AssignmentExpression(assign) => assign.left.span() == access.span,
+                    AstKind::UpdateExpression(update) => update.argument.span() == access.span,
+                    _ => false,
+                };
+                module.entries.push(Entry {
+                    object: ty(&access.object, node.id()),
+                    name: intern(&access.property.name),
+                    span: access.property.span,
+                    write,
+                    key: false,
+                });
             }
             AstKind::ComputedMemberExpression(access) => {
                 // `o["name"]` is a property reference TypeScript resolves through `o`'s type.
-                if let oxc_ast::ast::Expression::StringLiteral(key) = &access.expression {
+                if let Expression::StringLiteral(key) = &access.expression {
                     if let Some(key) = key.value.as_str() {
                         module.property_names.insert(intern(key));
                         module.unresolved_names.insert(intern(key));
                     }
                 }
             }
-            AstKind::TSPropertySignature(p) => {
-                if let Some((name, _)) = static_key(&p.key) {
+            AstKind::ObjectExpression(object) => {
+                let context = contextual(node.id());
+                for property in &object.properties {
+                    let ObjectPropertyKind::ObjectProperty(p) = property else {
+                        continue;
+                    };
+                    let Some((name, span)) = identifier_key(&p.key).filter(|_| !p.computed) else {
+                        continue;
+                    };
                     module.property_names.insert(intern(&name));
-                }
-            }
-            AstKind::TSMethodSignature(m) => {
-                if let Some((name, _)) = static_key(&m.key) {
-                    module.property_names.insert(intern(&name));
-                }
-            }
-            AstKind::PropertyDefinition(f) => {
-                if let Some((name, _)) = static_key(&f.key) {
-                    module.property_names.insert(intern(&name));
-                }
-            }
-            AstKind::MethodDefinition(m) => {
-                if let Some((name, _)) = static_key(&m.key) {
-                    module.property_names.insert(intern(&name));
+                    if p.shorthand {
+                        module.shorthands.insert(p.key.span().start);
+                    }
+                    module.entries.push(Entry {
+                        object: context.clone(),
+                        name: intern(&name),
+                        span,
+                        write: true,
+                        key: true,
+                    });
                 }
             }
             AstKind::BindingProperty(p) => {
                 if let Some((name, _)) = static_key(&p.key) {
                     module.property_names.insert(intern(&name));
-                }
-                if let Some((name, _)) = static_key(&p.key) {
                     module.unresolved_names.insert(intern(&name));
+                    module
+                        .unresolved_sites
+                        .push((intern(&name), p.key.span().start));
                 }
                 if p.shorthand {
                     module.shorthands.insert(p.key.span().start);
                 }
             }
-            AstKind::ObjectProperty(p) if p.shorthand => {
-                module.shorthands.insert(p.key.span().start);
-            }
-            AstKind::TSIndexSignature(_) => {
-                // `x[key]` and index signatures can reach any member name.
-            }
             _ => {}
-        }
-    }
-    for (owner, object) in literals {
-        for property in &object.properties {
-            if let ObjectPropertyKind::ObjectProperty(p) = property {
-                if let (false, Some((name, span))) = (p.computed, static_key(&p.key)) {
-                    module.hit(Binding::Member(owner, intern(&name)), span, true);
-                }
-            }
         }
     }
     // Every use of a parameter property's parameter is a use of the member.
@@ -883,100 +1221,201 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             module.hit(Binding::Member(owner, name), hit.span, hit.write);
         }
     }
-    fn owner_of(
-        expression: &Expression<'_>,
-        this: Option<SymbolId>,
-        scope: &oxc_semantic::Scoping,
-        variables: &std::collections::HashMap<SymbolId, SymbolId>,
-        fields: &std::collections::HashMap<(SymbolId, String), SymbolId>,
-        injectors: Injectors,
-        depth: usize,
-    ) -> Option<SymbolId> {
-        if depth > 8 {
-            return None;
+}
+
+/// Follow imports from a module-local symbol: `(module, symbol)`.
+fn follow<'a>(
+    modules: &'a BTreeMap<String, Module>,
+    file: &'a str,
+    symbol: SymbolId,
+) -> Option<(&'a str, SymbolId)> {
+    match canonical(modules, file, Binding::Local(symbol)) {
+        (f, Binding::Local(s)) => Some((f, s)),
+        _ => None,
+    }
+}
+
+/// Evaluate `ty`, recorded in `file`, across modules.
+fn evaluate<'a>(
+    modules: &'a BTreeMap<String, Module>,
+    file: &'a str,
+    ty: &Ty,
+    depth: usize,
+) -> Value<'a> {
+    if depth > 24 {
+        return Value::Unknown;
+    }
+    let again = |f: &'a str, t: &Ty| evaluate(modules, f, t, depth + 1);
+    match ty {
+        Ty::Any => Value::Any,
+        Ty::Prim => Value::Prim,
+        Ty::Unknown => Value::Unknown,
+        Ty::Array(e) => Value::Array(file, (**e).clone()),
+        Ty::Fn(ps, r) => Value::Fn(file, ps.clone(), (**r).clone()),
+        Ty::Sym(s) => {
+            let Some((f, s)) = follow(modules, file, *s) else {
+                return Value::Unknown;
+            };
+            if modules[f].absent_imports.contains(&s) {
+                return Value::Any;
+            }
+            match modules[f].aliases.get(&s) {
+                Some(alias) => again(f, alias),
+                None => Value::Owner(f, s),
+            }
         }
-        match expression {
-            Expression::ThisExpression(_) => this,
-            Expression::Identifier(id) => id
-                .reference_id
-                .get()
-                .and_then(|r| scope.get_reference(r).symbol_id())
-                .and_then(|s| variables.get(&s).copied()),
-            Expression::StaticMemberExpression(inner) => {
-                let parent = owner_of(
-                    &inner.object,
-                    this,
-                    scope,
-                    variables,
-                    fields,
-                    injectors,
-                    depth + 1,
-                )?;
-                fields
-                    .get(&(parent, inner.property.name.to_string()))
-                    .copied()
+        Ty::Var(s) => {
+            let Some((f, s)) = follow(modules, file, *s) else {
+                return Value::Unknown;
+            };
+            if modules[f].absent_imports.contains(&s) {
+                return Value::Any;
             }
-            Expression::ParenthesizedExpression(p) => owner_of(
-                &p.expression,
-                this,
-                scope,
-                variables,
-                fields,
-                injectors,
-                depth + 1,
-            ),
-            Expression::NewExpression(_) | Expression::CallExpression(_) => {
-                constructed(scope, Some(expression), injectors)
+            match modules[f].values.get(&s) {
+                Some(t) => again(f, t),
+                None => Value::Unknown,
             }
-            _ => None,
+        }
+        Ty::Prop(t, name) => match again(file, t) {
+            Value::Any => Value::Any,
+            Value::Unknown => Value::Unknown,
+            Value::Prim | Value::Fn(..) | Value::ArrayMethod(..) => Value::Prim,
+            Value::Array(f, e) => Value::ArrayMethod(f, e, name.clone()),
+            Value::Owner(f, s) => match declared(modules, f, s, name, 0) {
+                Declared::At(f, s) => match modules[f].fields.get(&(s, name.clone())) {
+                    Some(t) => again(f, t),
+                    None => Value::Unknown,
+                },
+                Declared::Any => Value::Any,
+                Declared::Missing => Value::Unknown,
+            },
+        },
+        Ty::Elem(t) => match again(file, t) {
+            Value::Array(f, e) => again(f, &e),
+            Value::Any => Value::Any,
+            Value::Prim => Value::Prim,
+            _ => Value::Unknown,
+        },
+        Ty::Apply(t) => match again(file, t) {
+            Value::Fn(f, _, r) => again(f, &r),
+            Value::Any => Value::Any,
+            Value::Prim => Value::Prim,
+            Value::ArrayMethod(f, e, m) => match m.as_str() {
+                "find" | "findLast" | "at" | "pop" | "shift" => again(f, &e),
+                "filter" | "slice" | "concat" | "reverse" | "sort" | "splice" | "toSorted"
+                | "toReversed" => Value::Array(f, e),
+                "join" | "indexOf" | "lastIndexOf" | "includes" | "some" | "every"
+                | "findIndex" | "findLastIndex" | "push" | "unshift" | "forEach" | "toString" => {
+                    Value::Prim
+                }
+                _ => Value::Unknown,
+            },
+            _ => Value::Unknown,
+        },
+        Ty::Param(t, i) => match again(file, t) {
+            Value::Fn(f, ps, _) => ps.get(*i).map_or(Value::Unknown, |p| again(f, p)),
+            Value::Any => Value::Any,
+            _ => Value::Unknown,
+        },
+        Ty::Callback(t, arg, param) => match again(file, t) {
+            Value::Any => Value::Any,
+            Value::Fn(f, ps, _) => match ps.get(*arg).map(|p| again(f, p)) {
+                Some(Value::Fn(g, qs, _)) => qs.get(*param).map_or(Value::Unknown, |q| again(g, q)),
+                Some(Value::Any) => Value::Any,
+                _ => Value::Unknown,
+            },
+            Value::ArrayMethod(f, e, m) => {
+                let element = match (m.as_str(), *arg, *param) {
+                    (
+                        "forEach" | "map" | "filter" | "find" | "findIndex" | "findLast"
+                        | "findLastIndex" | "some" | "every" | "flatMap",
+                        0,
+                        0,
+                    ) => true,
+                    ("reduce" | "reduceRight", 0, 1) => true,
+                    ("sort" | "toSorted", 0, 0 | 1) => true,
+                    _ => false,
+                };
+                if element {
+                    again(f, &e)
+                } else {
+                    Value::Unknown
+                }
+            }
+            _ => Value::Unknown,
+        },
+        Ty::Awaited(t) => match again(file, t) {
+            Value::Any => Value::Any,
+            Value::Prim => Value::Prim,
+            Value::Owner(f, s) if modules[f].declared_types.contains(&s) => Value::Owner(f, s),
+            _ => Value::Unknown,
+        },
+    }
+}
+
+/// The type declaring member `name` for `(file, owner)`, following `extends`.
+fn declared<'a>(
+    modules: &'a BTreeMap<String, Module>,
+    file: &'a str,
+    owner: SymbolId,
+    name: &str,
+    depth: usize,
+) -> Declared<'a> {
+    let module = &modules[file];
+    if module.declared_members.contains(&(owner, intern(name))) {
+        return Declared::At(file, owner);
+    }
+    if depth > 16 || !module.declared_types.contains(&owner) || module.opaque_bases.contains(&owner)
+    {
+        return Declared::Missing;
+    }
+    for base in module.extends.get(&owner).into_iter().flatten() {
+        let Some((f, s)) = follow(modules, file, *base) else {
+            return Declared::Missing;
+        };
+        if modules[f].absent_imports.contains(&s) {
+            return Declared::Any;
+        }
+        match declared(modules, f, s, name, depth + 1) {
+            Declared::Missing => {}
+            found => return found,
         }
     }
-    for node in nodes.iter() {
-        let AstKind::StaticMemberExpression(access) = node.kind() else {
-            continue;
-        };
-        let this = enclosing_class(node.id());
-        let resolved = owner_of(
-            &access.object,
-            this,
-            scope,
-            &variables,
-            &fields,
-            injectors,
-            0,
-        );
-        // An access on an `any` value is no reference in TypeScript: neither counted nor unknown.
-        let untyped_object = resolved.is_some_and(|owner| absent.contains(&owner))
-            || untyped(
-                &access.object,
-                this,
-                scope,
-                &absent,
-                &any_variables,
-                &any_fields,
-                &variables,
-                &fields,
-            );
-        if resolved.is_none() && untyped_object {
-            module.skipped_names.insert(intern(&access.property.name));
+    Declared::Missing
+}
+
+/// What a member entry denotes: the declaring type, `any`, a library member, or unknown.
+enum Use<'a> {
+    Member(&'a str, SymbolId),
+    /// `any` or a primitive: no workspace member (a skipped name).
+    Untyped,
+    /// A member of a package type (installed, not indexed): not a workspace member.
+    Package,
+    Unknown,
+}
+
+fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &Entry) -> Use<'a> {
+    let name = intern_name(entry.name);
+    match evaluate(modules, file, &entry.object, 0) {
+        Value::Any | Value::Prim | Value::Fn(..) | Value::Array(..) | Value::ArrayMethod(..) => {
+            Use::Untyped
         }
-        if resolved.is_none() && !untyped_object {
-            module
-                .unresolved_names
-                .insert(intern(&access.property.name));
-        }
-        if let Some(owner) = resolved {
-            let write = match nodes.parent_kind(node.id()) {
-                AstKind::AssignmentExpression(assign) => assign.left.span() == access.span,
-                AstKind::UpdateExpression(update) => update.argument.span() == access.span,
-                _ => false,
-            };
-            module.hit(
-                Binding::Member(owner, intern(&access.property.name)),
-                access.property.span,
-                write,
-            );
-        }
+        Value::Unknown => Use::Unknown,
+        Value::Owner(f, s) => match declared(modules, f, s, &name, 0) {
+            Declared::At(f, s) => Use::Member(f, s),
+            Declared::Any => Use::Untyped,
+            Declared::Missing => {
+                let package = modules[f].links.iter().any(|l| {
+                    l.binding == Binding::Local(s)
+                        && relative_target(modules, f, &l.source).is_none()
+                });
+                if package {
+                    Use::Package
+                } else {
+                    Use::Unknown
+                }
+            }
+        },
     }
 }
 
@@ -1002,14 +1441,22 @@ fn canonical<'a>(
     (file, binding)
 }
 
-/// References of the class member at `offset` in `file`, when exactly one member is there.
+/// Line and UTF-16 column of `offset` in `source`.
+fn position(source: &str, offset: usize) -> (usize, usize) {
+    let starts = line_starts(source);
+    let line = starts.partition_point(|start| *start <= offset);
+    let column = source[starts[line - 1]..offset].encode_utf16().count() + 1;
+    (line, column)
+}
+
+/// References of the member at `offset` in `file`, when exactly one member is there.
 fn member_references<'a>(
     modules: &'a BTreeMap<String, Module>,
     file: &'a str,
     offset: usize,
 ) -> io::Result<BTreeMap<(&'a str, usize, usize), bool>> {
-    // Only members of a class or interface declared in an indexed source: a type from an
-    // unresolved package has no declaration to anchor references to.
+    // Only members of a class, interface or type literal declared in an indexed source: a type
+    // from an unresolved package has no declaration to anchor references to.
     let key = |file: &'a str, binding: Binding| match binding {
         Binding::Member(owner, name) => match canonical(modules, file, Binding::Local(owner)) {
             (f, Binding::Local(s)) if modules[f].declared_types.contains(&s) => {
@@ -1019,15 +1466,30 @@ fn member_references<'a>(
         },
         _ => None,
     };
+    let inside = |span: Span| (span.start as usize..span.end as usize).contains(&offset);
     let mut selected = BTreeSet::new();
     for (binding, hits) in &modules[file].occurrences {
-        if hits
-            .iter()
-            .any(|h| (h.span.start as usize..h.span.end as usize).contains(&offset))
-        {
+        if hits.iter().any(|h| inside(h.span)) {
             if let Some(k) = key(file, *binding) {
                 selected.insert(k);
             }
+        }
+    }
+    let mut own_key = None;
+    for entry in modules[file].entries.iter().filter(|e| inside(e.span)) {
+        match entry_use(modules, file, entry) {
+            Use::Member(f, s) => {
+                selected.insert((f, Binding::Local(s), entry.name));
+            }
+            // A key of a literal typed `any`: a fresh property only that key names.
+            Use::Untyped if entry.key => own_key = Some(entry),
+            _ => {}
+        }
+    }
+    if selected.is_empty() {
+        if let Some(entry) = own_key {
+            let (line, column) = position(&modules[file].source, entry.span.start as usize);
+            return Ok(BTreeMap::from([((file, line, column), true)]));
         }
     }
     let mut selected = selected.into_iter();
@@ -1035,9 +1497,8 @@ fn member_references<'a>(
         .next()
         .filter(|_| selected.next().is_none())
         .ok_or_else(|| invalid("No unambiguous lexical TypeScript binding at this position"))?;
-    // A use typed by an owner that is neither a declared class/interface nor a package import
-    // (a local `InjectionToken` constant, a type alias…) may denote the wanted member: the
-    // declared-type analysis cannot prove it does not, so refuse rather than miss it.
+    // Declarations whose owner is neither a declared type nor a package import (a local
+    // `InjectionToken` constant, a type parameter…) may denote the wanted member.
     let opaque =
         |file: &'a str, owner: SymbolId| match canonical(modules, file, Binding::Local(owner)) {
             (f, Binding::Local(s)) if modules[f].declared_types.contains(&s) => false,
@@ -1046,15 +1507,55 @@ fn member_references<'a>(
                 .iter()
                 .any(|l| l.binding == binding && relative_target(modules, f, &l.source).is_none()),
         };
-    let hidden = modules.iter().any(|(name, m)| {
+    let mut hidden = modules.iter().any(|(name, m)| {
         m.occurrences.keys().any(|b| {
             matches!(b, Binding::Member(owner, member) if *member == wanted.2 && opaque(name, *owner))
         })
     });
-    let narrowed = modules.values().any(|m| m.narrowing)
-        && modules
-            .values()
-            .any(|m| m.skipped_names.contains(&wanted.2));
+    let mut skipped = false;
+    let mut refs = BTreeMap::new();
+    let debug = std::env::var_os("MANA_IMPACT_DEBUG").is_some();
+    for (name, module) in modules {
+        for entry in module.entries.iter().filter(|e| e.name == wanted.2) {
+            match entry_use(modules, name, entry) {
+                Use::Member(f, s) if (f, Binding::Local(s)) == (wanted.0, wanted.1) => {
+                    let (line, column) = position(&module.source, entry.span.start as usize);
+                    refs.entry((name.as_str(), line, column))
+                        .and_modify(|w| *w |= entry.write)
+                        .or_insert(entry.write);
+                }
+                Use::Member(..) | Use::Package => {}
+                Use::Untyped => skipped = true,
+                Use::Unknown => {
+                    if debug {
+                        let o = entry.span.start as usize;
+                        eprintln!(
+                            "unknown {name}: {}",
+                            module.source[o.saturating_sub(50)..(o + 20).min(module.source.len())]
+                                .replace('\n', " ")
+                        );
+                    }
+                    hidden = true;
+                }
+            }
+        }
+        if debug {
+            for (n, o) in module
+                .unresolved_sites
+                .iter()
+                .filter(|(n, _)| *n == wanted.2)
+            {
+                let o = *o as usize;
+                let _ = n;
+                eprintln!(
+                    "unresolved {name}: {}",
+                    module.source[o.saturating_sub(50)..(o + 20).min(module.source.len())]
+                        .replace('\n', " ")
+                );
+            }
+        }
+    }
+    let narrowed = skipped && modules.values().any(|m| m.narrowing);
     if hidden
         || narrowed
         || modules
@@ -1065,20 +1566,13 @@ fn member_references<'a>(
             "Member has uses whose type the native analysis cannot resolve",
         ));
     }
-    let mut refs = BTreeMap::new();
     for (name, module) in modules {
         for (binding, hits) in &module.occurrences {
             if key(name, *binding) != Some(wanted) {
                 continue;
             }
-            let starts = line_starts(&module.source);
             for hit in hits {
-                let offset = hit.span.start as usize;
-                let line = starts.partition_point(|start| *start <= offset);
-                let column = module.source[starts[line - 1]..offset]
-                    .encode_utf16()
-                    .count()
-                    + 1;
+                let (line, column) = position(&module.source, hit.span.start as usize);
                 refs.entry((name.as_str(), line, column))
                     .and_modify(|w| *w |= hit.write)
                     .or_insert(hit.write);
