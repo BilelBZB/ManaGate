@@ -116,6 +116,12 @@ Mesure finale Linux, binaire `0dfaf7f` stable pendant les quatre passes, `--accu
 Règles vérifiées sur sonde : un raccourci `{ key }` ne joint le membre que si la requête vise le
 raccourci lui-même ; `import()` est `any` (pas de `Promise` sous `noLib`) ; `a && b` a le type de `b`.
 
+Qualification Windows (Codex, `03f1630`, binaire release de `cb89dfc`, Rust 1.100.1) : Angular
+graine 11 98,75 % (79 identiques, 1 refus natif), Mana Gate graine 11 92,37 % (121 identiques,
+10 refus natifs), 0 divergence ; `observe-error-parity` (200) et `native-developer-renderer-contract`
+PASS. L'échec précédent venait des contrats (`URL.pathname` donnait `C:\C:\…`), corrigé par
+`fileURLToPath`. Recette PowerShell P3 toujours non exécutée (blocage de politique, décision owner).
+
 `graph-impact-parity.mjs` accepte `MANA_IMPACT_SEED` pour varier les positions.
 
 ## Chemins d'erreur natifs (après qualification Windows)
