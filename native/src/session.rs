@@ -304,6 +304,7 @@ pub fn hook_cli(args: &[String], replay: &mut Option<Vec<u8>>) -> Option<i32> {
         Err(e) if e.to_string().starts_with("Invalid MANA_SESSION_ID") => {
             return Some(crate::error_exit(&e.to_string()));
         }
+        Err(e) if e.to_string() == "Invalid mission id" => return Some(crate::zod_uuid_exit()),
         Err(_) => return None,
     };
     let mut out = std::io::stdout().lock();

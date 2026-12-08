@@ -115,3 +115,12 @@ pub fn error_exit(message: &str) -> i32 {
     eprintln!("Error: {message}");
     1
 }
+
+/// The `ZodError` zod v3 throws for a string that is not a UUID (`z.string().uuid()`), as the
+/// CLI's top-level catch prints it (stack frames aside), exit code 1.
+pub fn zod_uuid_exit() -> i32 {
+    eprintln!(
+        "ZodError: [\n  {{\n    \"validation\": \"uuid\",\n    \"code\": \"invalid_string\",\n    \"message\": \"Invalid uuid\",\n    \"path\": []\n  }}\n]"
+    );
+    1
+}
