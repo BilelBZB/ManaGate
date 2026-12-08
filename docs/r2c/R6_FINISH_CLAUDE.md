@@ -35,6 +35,25 @@ Windows : les contrats ont été exécutés sur Linux x64 (Node 22.23.5, Rust 1.
   positions distinctes et couverture ; il échoue sur toute divergence **et** sur tout refus natif
   (`--accuracy-only` ne garde que l'exactitude, pour le diagnostic).
 
+### Graph impact — couverture (après qualification Windows partielle)
+- Typage repris de la sémantique TypeScript sans `node_modules` : un import d'un paquet absent
+  (aucun `node_modules/<pkg>` ni `@types` au-dessus, `baseUrl` et `extends` locaux suivis,
+  `paths`/ambient `declare module` → règle désactivée) est le type erreur, donc `any` ; les accès
+  à travers lui, ses appels, `new`, `await`, variables et champs initialisés depuis lui, et les
+  paramètres des callbacks passés à un appel `any`, ne sont ni références ni inconnus.
+- Annotations structurelles (littéral de type, tableau, tuple, littéral, fonction, primitives,
+  `any`) : accès hors membres de classe. Garde : si un module contient `instanceof` ou un prédicat
+  de type et que le nom a été ignoré quelque part, refus.
+- Injection Angular (`inject(C)`, `TestBed.inject(C)`) typée seulement si `@angular/core` est
+  installé ; propriétaires opaques (constante `InjectionToken` locale, alias) → refus.
+- Propriétés d'un littéral objet passé à un appel `any` : symbole propre, référence = la clé.
+- Angular (200 tirages, 195 positions) : 73 identiques, 120 refus communs, 7 refus natifs,
+  0 divergence, couverture 91,25 % (avant : 62/79, 78,48 %). Mana Gate `544005b` (300) :
+  92 identiques, 169 refus communs, 39 refus natifs, 0 divergence, couverture 70,23 %.
+- Restent refusés : propriétés de littéraux de type (`filters: { offset?… }`), clés typées
+  contextuellement par un type local (`subscribe({ next })`), champs inférés d'un autre module,
+  liaisons aussi utilisées en propriété abrégée.
+
 ### Maven et hook (b7ab0f8)
 - `MANA_RENDERER` / `MANA_MAVEN_RENDERER=native` ne délègue plus : `reduce_execution` rend via
   `crate::maven` sur l'évidence figée, applique la rédaction, recompte si la rédaction change le
