@@ -480,6 +480,16 @@ fn posix_join(file: &str, import: &str) -> String {
 pub fn workspace_graph(workspace: &Path, home: &Path) -> io::Result<Value> {
     let (_, path) = storage(workspace, home)?;
     let index = load_index(&path)?;
+    // The native-only package answers from its own extractor only: an index another engine
+    // built (the Lezer index of a package that carried TypeScript) is never read as its own.
+    if native_only()
+        && index.get("extractor") != Some(&JsValue::String(crate::graph_ast::VERSION.into()))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "Graph index was built by another extractor; run mana graph index",
+        ));
+    }
     let mut nodes = Vec::new();
     let mut edges = Vec::new();
     let names: HashSet<&str> = entries(&index).iter().map(|(f, _)| f.as_str()).collect();
@@ -801,12 +811,26 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
             js_json::stringify(&query_value(&result).ok()?, "") + "\n"
         }
         "search" => {
-            let g = workspace_graph(&cwd, &home).ok()?;
+            let g = match workspace_graph(&cwd, &home) {
+                Ok(g) => g,
+                Err(e) if native_only() => {
+                    eprintln!("Error: {}", crate::filters::redact(&e.to_string()));
+                    return Some(1);
+                }
+                Err(_) => return None,
+            };
             let result = graph_core::query_graph(&g, rest.first()?, number(1, 20.0)).ok()?;
             js_json::stringify(&query_value(&result).ok()?, "") + "\n"
         }
         "map" => graph_core::ranking::repo_map(
-            &workspace_graph(&cwd, &home).ok()?,
+            &match workspace_graph(&cwd, &home) {
+                Ok(g) => g,
+                Err(e) if native_only() => {
+                    eprintln!("Error: {}", crate::filters::redact(&e.to_string()));
+                    return Some(1);
+                }
+                Err(_) => return None,
+            },
             rest.first()?,
             checked(1, 256, 4096)?,
             false,
@@ -814,9 +838,20 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
         )
         .ok()?,
         "select" => {
-            crate::graph_selection::select_code(&cwd, &home, rest.first()?, checked(1, 1500, 8192)?)
-                .ok()?
-                .text
+            match crate::graph_selection::select_code(
+                &cwd,
+                &home,
+                rest.first()?,
+                checked(1, 1500, 8192)?,
+            ) {
+                Ok(selection) => selection.text,
+                // Without TypeScript to delegate to, the error itself is the answer.
+                Err(e) if native_only() => {
+                    eprintln!("Error: {}", crate::filters::redact(&e.to_string()));
+                    return Some(1);
+                }
+                Err(_) => return None,
+            }
         }
         _ => return None,
     };
