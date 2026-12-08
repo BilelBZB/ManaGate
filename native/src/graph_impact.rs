@@ -135,6 +135,8 @@ struct Module {
     fresh_keys: std::collections::HashMap<u32, SymbolId>,
     /// Whether `@types/node` is absent for this module (Node globals are then `any`).
     node_absent: bool,
+    /// Unshadowed uses of `undefined`.
+    undefined_refs: Vec<Span>,
     /// Where each unresolved name was recorded (diagnosis with `MANA_IMPACT_DEBUG`).
     unresolved_sites: Vec<(u32, u32)>,
 }
@@ -343,6 +345,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         entries: Vec::new(),
         fresh_keys: Default::default(),
         node_absent: false,
+        undefined_refs: Vec::new(),
         unresolved_sites: Vec::new(),
     };
     for node in semantic.nodes().iter() {
@@ -363,6 +366,9 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
             AstKind::IdentifierReference(identifier) => {
                 if let Some(id) = identifier.reference_id.get() {
                     let reference = scope.get_reference(id);
+                    if reference.symbol_id().is_none() && identifier.name == "undefined" {
+                        module.undefined_refs.push(identifier.span);
+                    }
                     if let Some(symbol) = reference.symbol_id() {
                         // `{ name }` is a ShorthandPropertyAssignment: a declaration TypeScript
                         // reports as a write.
@@ -2044,7 +2050,21 @@ fn impact(
         .all(|(_, b)| matches!(b, Binding::Member(..)));
     selected.retain(|(_, b)| !matches!(b, Binding::Member(..)));
     let _ = members_only;
-    let refs = if selected.is_empty() {
+    // `undefined` is a built-in symbol: every unshadowed use of the name refers to it.
+    let on_undefined = modules[file]
+        .undefined_refs
+        .iter()
+        .any(|span| (span.start as usize..span.end as usize).contains(&offset));
+    let refs = if selected.is_empty() && on_undefined {
+        let mut refs = BTreeMap::new();
+        for (name, module) in modules {
+            for span in &module.undefined_refs {
+                let (line, column) = position(&module.source, span.start as usize);
+                refs.insert((name.as_str(), line, column), false);
+            }
+        }
+        refs
+    } else if selected.is_empty() {
         member_references(modules, file, offset)?
     } else {
         lexical_references(modules, &adjacent, &import_sites, selected)?
