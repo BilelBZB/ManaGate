@@ -563,8 +563,6 @@ enum Ty {
     Awaited(Box<Ty>),
     /// An unresolved global name (`JSON`, `Object`, `process`…): the error type under `noLib`.
     Global,
-    /// `import("specifier")`: the namespace of a module.
-    Namespace(String),
     /// `new C(…)`: an instance of the class value `C` evaluates to.
     Instance(Box<Ty>),
     /// `a ? b : c`, `a ?? b`, `a || b`: the union of two types.
@@ -582,8 +580,6 @@ enum Value<'a> {
     Unknown,
     Fresh,
     Fn(&'a str, Vec<Ty>, Ty),
-    /// The namespace of an indexed module.
-    Namespace(&'a str),
     /// A class used as a value (its constructor).
     Class(&'a str, SymbolId),
 }
@@ -802,15 +798,10 @@ fn expression_ty(
                 Some(s) => Ty::Instance(Box::new(Ty::Var(s))),
                 None => Ty::Any,
             },
-            _ => Ty::Unknown,
+            callee => Ty::Instance(Box::new(again(callee))),
         },
-        Expression::ImportExpression(i) => match &i.source {
-            Expression::StringLiteral(spec) => match spec.value.as_str() {
-                Some(spec) => Ty::Namespace(spec.to_owned()),
-                None => Ty::Unknown,
-            },
-            _ => Ty::Unknown,
-        },
+        // `import()` is a `Promise`; without lib declarations the oracle types it as `any`.
+        Expression::ImportExpression(_) => Ty::Any,
         Expression::ParenthesizedExpression(p) => again(&p.expression),
         Expression::TSNonNullExpression(n) => again(&n.expression),
         Expression::TSSatisfiesExpression(s) => again(&s.expression),
@@ -826,6 +817,10 @@ fn expression_ty(
             Box::new(again(&c.consequent)),
             Box::new(again(&c.alternate)),
         ),
+        // `a && b` keeps only the falsy part of `a` (never `any`), so members resolve on `b`.
+        Expression::LogicalExpression(l) if l.operator == oxc_ast::ast::LogicalOperator::And => {
+            again(&l.right)
+        }
         Expression::LogicalExpression(l) => {
             Ty::Either(Box::new(again(&l.left)), Box::new(again(&l.right)))
         }
@@ -1693,10 +1688,6 @@ fn evaluate<'a>(
             Value::Fresh => Value::Fresh,
             // Static members are not followed.
             Value::Class(..) => Value::Unknown,
-            Value::Namespace(n) => match modules[n].exports.get(name) {
-                Some(Some(Binding::Local(s))) => again(n, &Ty::Var(*s)),
-                _ => Value::Unknown,
-            },
             Value::Owner(f, s) => match declared(modules, f, s, name, 0) {
                 Declared::At(f, s) => match modules[f].fields.get(&(s, name.clone())) {
                     Some(t) => again(f, t),
@@ -1730,13 +1721,8 @@ fn evaluate<'a>(
             },
             _ => Value::Unknown,
         },
-        Ty::Namespace(spec) => match relative_target(modules, file, spec) {
-            Some(target) => Value::Namespace(target),
-            None => Value::Unknown,
-        },
         Ty::Awaited(t) => match again(file, t) {
             Value::Any | Value::Prim => Value::Any,
-            Value::Namespace(n) => Value::Namespace(n),
             Value::Owner(f, s) if modules[f].declared_types.contains(&s) => Value::Owner(f, s),
             _ => Value::Unknown,
         },
@@ -1792,7 +1778,6 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
     match evaluate(modules, file, &entry.object, 0) {
         Value::Any => Use::Untyped(true),
         Value::Prim | Value::Fn(..) => Use::Untyped(false),
-        Value::Namespace(_) => Use::Untyped(false),
         Value::Class(..) => Use::Unknown,
         Value::Fresh => Use::Fresh,
         Value::Unknown => Use::Unknown,
@@ -2182,7 +2167,7 @@ fn impact(
     } else if selected.is_empty() {
         member_references(modules, file, offset)?
     } else {
-        lexical_references(modules, &adjacent, &import_sites, selected)?
+        lexical_references(modules, &adjacent, &import_sites, selected, (file, offset))?
     };
     format(refs)
 }
@@ -2193,6 +2178,7 @@ fn lexical_references<'a>(
     adjacent: &BTreeMap<(&'a str, Binding), Vec<(&'a str, Binding)>>,
     import_sites: &BTreeMap<(&'a str, Binding), Vec<(&'a str, Hit)>>,
     selected: BTreeSet<(&'a str, Binding)>,
+    origin: (&str, usize),
 ) -> io::Result<BTreeMap<(&'a str, usize, usize), bool>> {
     let mut selected = selected.into_iter();
     let binding = selected
@@ -2221,7 +2207,11 @@ fn lexical_references<'a>(
             .into_iter()
             .flatten()
         {
-            if !modules[file].shorthands.contains(&hit.span.start) {
+            // TypeScript joins the property only when the request names the shorthand itself;
+            // from any other use of the binding, only the binding's own references are returned.
+            let at_origin = file == origin.0
+                && (hit.span.start as usize..hit.span.end as usize).contains(&origin.1);
+            if !at_origin || !modules[file].shorthands.contains(&hit.span.start) {
                 continue;
             }
             match shorthand(modules, file, hit.span) {
