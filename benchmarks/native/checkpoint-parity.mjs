@@ -134,13 +134,18 @@ for(let s=0;s<SCENARIOS;s++){
     }
     // A resume is native once a checkpoint exists in a Git workspace; the harness cannot know it
     // statically, so it first tries without node and falls back only when the step may delegate.
-    let a=spawnSync(bin,args,{cwd:project,input,env:{...clean,...env,MANA_HOME:homes.native,PATH:noNode,Path:noNode},windowsHide:true});
+    // A native answer, errors included, carries its trace line; only an untraced failure retries with Node.
+    let a=spawnSync(bin,args,{cwd:project,input,env:{...clean,...env,MANA_HOME:homes.native,PATH:noNode,Path:noNode,MANA_NATIVE_TRACE:"1"},windowsHide:true});
+    const traced=r=>r.stderr.toString().split("\n").some(l=>l.startsWith('{"manaNativeTrace"'));
     let delegated=false;
-    if(a.status!==0&&mayDelegate){delegated=true;a=spawnSync(bin,args,{cwd:project,input,env:{...clean,...env,MANA_HOME:homes.native},windowsHide:true});}
+    if(a.status!==0&&mayDelegate&&!traced(a)){delegated=true;a=spawnSync(bin,args,{cwd:project,input,env:{...clean,...env,MANA_HOME:homes.native,MANA_NATIVE_TRACE:"1"},windowsHide:true});}
     const b=spawnSync(process.execPath,[cli,...args],{cwd:project,input,env:{...clean,...env,MANA_HOME:homes.node},windowsHide:true});
     const label=`scenario ${s} step ${steps} ${args.join(" ")} ${input??""}`;
     assert.equal(a.status,b.status,`${label}: status native=${a.status} ${a.stderr} node=${b.status} ${b.stderr}`);
     assert.equal(maskText(a.stdout.toString()),maskText(b.stdout.toString()),`${label}: stdout`);
+    // Node's own runtime warnings (SQLite experimental) are not part of Mana's output.
+    const errText=t=>t.toString().split("\n").filter(l=>!l.startsWith('{"manaNativeTrace"')&&!/^\(node:\d+\) \w*Warning: /.test(l)&&!l.startsWith("(Use `node --trace-warnings")).join("\n").replace(/\n    at .*/g,"");
+    assert.equal(errText(a.stderr),errText(b.stderr),`${label}: stderr`);
     const X=tree(homes.native),Y=tree(homes.node);
     for(const k of new Set([...Object.keys(X),...Object.keys(Y)]))assert.equal(X[k],Y[k],`${label}: ${k}`);
     steps++;if(!delegated)nativeSteps++;if(a.stdout.includes("additionalContext"))packs++;if(a.stdout.includes("UserPromptSubmit"))promptPacks++;

@@ -33,8 +33,9 @@ pub const EVIDENCE_FRAME_NOTE: &str =
 /// Why the native path stopped.
 #[derive(Debug)]
 pub enum Native {
-    /// `git rev-parse` failed: TypeScript throws an error whose message names it.
-    Git,
+    /// `git rev-parse` failed: TypeScript throws `execFile`'s error, whose message is
+    /// `Command failed: git <args>` and git's stderr on the next lines (kept here).
+    Git(String),
     /// Anything else: let TypeScript run (nothing was written).
     Delegate,
     /// TypeScript throws `new Error(message)` on the same input (nothing was written).
@@ -80,7 +81,11 @@ fn git(root: &Path, args: &[&str]) -> Result<String, Native> {
         // `spawn git ENOENT` does not name `git rev-parse`.
         .map_err(delegate)?;
     if !out.status.success() {
-        return Err(Native::Git);
+        return Err(Native::Git(format!(
+            "Command failed: git {}\n{}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr)
+        )));
     }
     Ok(js_json::js_trim(&String::from_utf8_lossy(&out.stdout)).to_owned())
 }
@@ -736,7 +741,7 @@ pub fn prompt_pack(
 pub fn pre_compact(home: &Path, session: &str, root: &Path) -> Result<(), Native> {
     match checkpoint(home, session, root, &[]) {
         Ok(_) => Ok(()),
-        Err(Native::Git) => Ledger::new(home, session)
+        Err(Native::Git(_)) => Ledger::new(home, session)
             .forget_presentations()
             .map_err(delegate),
         Err(_) => Err(Native::Delegate),
@@ -752,7 +757,7 @@ pub fn state_cli(
     session: &str,
     cwd: &PathBuf,
     rest: &[String],
-) -> Option<Result<String, &'static str>> {
+) -> Option<Result<String, String>> {
     let value = match rest.first().map(String::as_str) {
         Some("checkpoint") => checkpoint(home, session, cwd, &rest[1..]),
         Some("resume") => resume(home, session, cwd),
@@ -760,7 +765,8 @@ pub fn state_cli(
     };
     match value {
         Ok(v) => Some(Ok(js_json::stringify(&v, ""))),
-        Err(Native::Thrown(message)) => Some(Err(message)),
+        Err(Native::Thrown(message)) => Some(Err(message.to_owned())),
+        Err(Native::Git(message)) => Some(Err(message)),
         Err(_) => None,
     }
 }
