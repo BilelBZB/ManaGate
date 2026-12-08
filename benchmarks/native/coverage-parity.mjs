@@ -99,6 +99,7 @@ for(let c=0;c<cases;c++){
   const traced=a.stderr.toString().split("\n");
   const handled=traced.some(l=>/"path":"retrieval-native"/.test(l));
   if(handled)native++;
+  else if(process.env.MANA_LIST_DELEGATED)console.error(`DELEGATED ${args[0]} ${bad??"valid"} :: status=${b.status} :: ${b.stderr.toString().split("\n")[0].slice(0,140)}`);
   const stderrA=traced.filter(l=>!l.startsWith('{"manaNativeTrace"')).join("\n").replace(/\n    at .*/g,"");
   const label=`case ${c} ${provider} ${bad??"valid"}`;
   assert.equal(a.status,b.status,`${label}: status ${stderrA}`);

@@ -18,22 +18,51 @@ use std::sync::OnceLock;
 
 /// Transcript files under `input`: the file itself, or `.jsonl` files found recursively
 /// (`readdir` order; links are neither followed nor counted).
-fn transcript_files(input: &Path, out: &mut Vec<PathBuf>) -> Option<()> {
-    let meta = fs::symlink_metadata(input).ok()?;
+/// Why `analyzeCoverage` throws, when the native scan can say it exactly.
+#[derive(Debug)]
+pub enum Fail {
+    /// Not reproduced: TypeScript answers.
+    Delegate,
+    /// An `Error` whose message is printed as `Error: <message>`.
+    Error(String),
+    /// Another built-in error, printed as `<Name>: <message>`.
+    Raw(String),
+}
+
+/// `transcriptFiles(input)`: files with the path string TypeScript yields (`input` itself, or
+/// `path.join(dir, name)` below it), `None` when that string is not valid Unicode.
+fn transcript_files(
+    input: &Path,
+    shown: Option<String>,
+    out: &mut Vec<(PathBuf, Option<String>)>,
+) -> Result<(), Fail> {
+    let meta = fs::symlink_metadata(input).map_err(|e| {
+        match (
+            shown.as_deref(),
+            crate::codec::node_fs_error(&e, "lstat", &shown.clone().unwrap_or_default()),
+        ) {
+            (Some(_), Some(message)) => Fail::Error(message),
+            _ => Fail::Delegate,
+        }
+    })?;
     if meta.is_file() {
-        out.push(input.to_owned());
+        out.push((input.to_owned(), shown));
     } else if meta.is_dir() {
-        for entry in crate::runtime::node_readdir(input).ok()? {
-            let kind = entry.file_type().ok()?;
+        for entry in crate::runtime::node_readdir(input).map_err(|_| Fail::Delegate)? {
+            let kind = entry.file_type().map_err(|_| Fail::Delegate)?;
             let child = input.join(entry.file_name());
+            let child_shown = match (&shown, entry.file_name().to_str()) {
+                (Some(dir), Some(name)) => Some(crate::execute::node_join(dir, &[name])),
+                _ => None,
+            };
             if kind.is_dir() {
-                transcript_files(&child, out)?;
+                transcript_files(&child, child_shown, out)?;
             } else if kind.is_file() && entry.file_name().to_string_lossy().ends_with(".jsonl") {
-                out.push(child);
+                out.push((child, child_shown));
             }
         }
     }
-    Some(())
+    Ok(())
 }
 
 /// `object(value)`: a truthy object (arrays included) or `{}`.
@@ -391,25 +420,34 @@ impl Scan {
 }
 
 /// The scan of `analyzeCoverage(provider, input)`; `None` where TypeScript would throw.
-fn scan(provider: &str, input: &Path) -> Option<Scan> {
+fn scan(provider: &str, input: &Path) -> Result<Scan, Fail> {
     let mut files = Vec::new();
-    transcript_files(input, &mut files)?;
+    transcript_files(input, input.to_str().map(str::to_owned), &mut files)?;
     let mut c = Scan::default();
-    for file in &files {
+    for (file, shown) in &files {
         c.files += 1;
-        let bytes = fs::read(file).ok()?;
+        let bytes = fs::read(file).map_err(|_| Fail::Delegate)?;
         let text = String::from_utf8_lossy(&bytes);
         // `readline`: lines end at `\r\n`, `\n` or a lone `\r`.
         let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
-        for line in normalized.split('\n') {
+        // A `SyntaxError` from any `JSON.parse` of the line becomes this message.
+        let invalid = |number: usize| match shown {
+            Some(f) => Fail::Error(format!("Invalid transcript JSON in {f} at line {number}")),
+            None => Fail::Delegate,
+        };
+        for (index, line) in normalized.split('\n').enumerate() {
+            let number = index + 1;
             if js_json::js_trim(line).is_empty() {
                 continue;
             }
             let body = line.strip_prefix('\u{feff}').unwrap_or(line);
-            let row = object(Some(&parse(body)?));
+            let row = object(Some(&parse(body).ok_or_else(|| invalid(number))?));
             if provider == "codex" && is_str(prop(&row, "type"), "item.completed") {
                 let item = object(prop(&row, "item"));
-                c.exec.observe(&item)?;
+                // `shellCategory(command)` on a non-string command.
+                c.exec.observe(&item).ok_or_else(|| {
+                    Fail::Raw("TypeError: command.replace is not a function".into())
+                })?;
                 let kind = prop(&item, "type");
                 if is_str(kind, "command_execution") {
                     c.record(prop(&item, "command"));
@@ -449,11 +487,19 @@ fn scan(provider: &str, input: &Path) -> Option<Scan> {
                     None | Some(JsValue::Null) => prop(call, "arguments"),
                     v => v,
                 };
-                match call_kind(prop(call, "name"), args).ok()? {
+                let kind = match call_kind(prop(call, "name"), args) {
+                    Ok(kind) => kind,
+                    // An array name is coerced by `String(name)`: not modelled.
+                    Err(()) if matches!(prop(call, "name"), Some(JsValue::Array(_))) => {
+                        return Err(Fail::Delegate)
+                    }
+                    Err(()) => return Err(invalid(number)),
+                };
+                match kind {
                     Some("mana") => c.mana += 1,
                     Some(_) => {
                         c.direct += 1;
-                        let params = call_params(args).ok()?;
+                        let params = call_params(args).map_err(|()| invalid(number))?;
                         let command = match prop(&params, "cmd") {
                             None | Some(JsValue::Null) => prop(&params, "command"),
                             v => v,
@@ -467,7 +513,7 @@ fn scan(provider: &str, input: &Path) -> Option<Scan> {
     }
     c.direct = c.direct + c.exec.shell - c.explicit_exec_mana;
     c.mana += c.explicit_exec_mana;
-    Some(c)
+    Ok(c)
 }
 
 fn percent(c: &Scan) -> (usize, f64) {
@@ -481,25 +527,23 @@ fn percent(c: &Scan) -> (usize, f64) {
 }
 
 /// `mana coverage codex|claude <path>`: the printed report.
-pub fn analyze(provider: &str, input: &Path) -> Option<String> {
+pub fn analyze(provider: &str, input: &Path) -> Result<String, Fail> {
     let c = scan(provider, input)?;
     let (total, percent) = percent(&c);
-    Some(
-        [
-            format!("[MANA COVERAGE] provider={provider}"),
-            format!("files={}", c.files),
-            format!("mana_calls={} direct_shell_calls={}", c.mana, c.direct),
-            format!("total_command_tool_calls={total}"),
-            format!("coverage={}%", js_json::number_to_string(percent)),
-            "note=coverage counts tool calls, not individual shell subcommands inside &&/pipes"
-                .to_owned(),
-        ]
-        .join("\n"),
-    )
+    Ok([
+        format!("[MANA COVERAGE] provider={provider}"),
+        format!("files={}", c.files),
+        format!("mana_calls={} direct_shell_calls={}", c.mana, c.direct),
+        format!("total_command_tool_calls={total}"),
+        format!("coverage={}%", js_json::number_to_string(percent)),
+        "note=coverage counts tool calls, not individual shell subcommands inside &&/pipes"
+            .to_owned(),
+    ]
+    .join("\n"))
 }
 
 /// `mana discover|session codex|claude <path>`: `JSON.stringify(analyzeCoverage(…), null, 2)`.
-pub fn analyze_json(provider: &str, input: &Path) -> Option<String> {
+pub fn analyze_json(provider: &str, input: &Path) -> Result<String, Fail> {
     let c = scan(provider, input)?;
     let (total, percent) = percent(&c);
     let mut missed = c.missed.clone();
@@ -522,7 +566,7 @@ pub fn analyze_json(provider: &str, input: &Path) -> Option<String> {
         ("totalCommandCalls".to_owned(), n(total)),
         ("coveragePercent".to_owned(), JsValue::Number(percent)),
     ]);
-    Some(js_json::stringify(&JsValue::Object(members), "  "))
+    Ok(js_json::stringify(&JsValue::Object(members), "  "))
 }
 
 #[cfg(test)]

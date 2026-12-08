@@ -1705,23 +1705,17 @@ pub fn run_cli(args: &[String]) -> Outcome {
     if sub == "discover" || sub == "session" {
         // `mana discover|session codex|claude <transcript>`, after `resolveSessionId(cwd)`.
         let provider = rest.first().map_or("", String::as_str);
-        return match crate::coverage::analyze_json(
+        return coverage_outcome(crate::coverage::analyze_json(
             provider,
             Path::new(rest.get(1).map_or("", String::as_str)),
-        ) {
-            Some(text) => Outcome::Exit(if print(&format!("{text}\n")) { 0 } else { 1 }),
-            None => Outcome::Delegate,
-        };
+        ));
     }
     if sub == "coverage" && rest.first().map(String::as_str) != Some("result") {
         let provider = rest.first().map_or("", String::as_str);
-        return match crate::coverage::analyze(
+        return coverage_outcome(crate::coverage::analyze(
             provider,
             Path::new(rest.get(1).map_or("", String::as_str)),
-        ) {
-            Some(text) => Outcome::Exit(if print(&format!("{text}\n")) { 0 } else { 1 }),
-            None => Outcome::Delegate,
-        };
+        ));
     }
     if sub == "coverage" {
         if rest.get(1).is_none_or(|t| t.is_empty()) {
@@ -1843,6 +1837,19 @@ fn thrown(message: &str) -> Outcome {
         return Outcome::Delegate;
     }
     Outcome::Exit(crate::error_exit(message))
+}
+
+fn coverage_outcome(result: Result<String, crate::coverage::Fail>) -> Outcome {
+    use crate::coverage::Fail;
+    match result {
+        Ok(text) => Outcome::Exit(if print(&format!("{text}\n")) { 0 } else { 1 }),
+        Err(Fail::Delegate) => Outcome::Delegate,
+        Err(Fail::Error(message)) => Outcome::Exit(crate::error_exit(&message)),
+        Err(Fail::Raw(line)) => {
+            eprintln!("{}", crate::filters::redact(&line));
+            Outcome::Exit(1)
+        }
+    }
 }
 
 fn thrown_search(e: crate::search::SearchError) -> Outcome {

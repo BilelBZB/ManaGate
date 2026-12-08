@@ -31,7 +31,10 @@ const mask=t=>t.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g,"<clock>").replace(/"(lastUs
 const tree=d=>{const o={};const w=x=>{for(const e of fs.readdirSync(x,{withFileTypes:true})){const p=path.join(x,e.name);if(e.isDirectory())w(p);else if(!e.name.endsWith(".lock"))o[path.relative(d,p)]=mask(fs.readFileSync(p,"utf8"));}};if(fs.existsSync(d))w(d);return o;};
 const inputs=[JSON.stringify({session_id:"abc"}),JSON.stringify({session_id:"  "}),JSON.stringify({session_id:7}),JSON.stringify({other:1}),JSON.stringify(["x"]),
   "{bad","",JSON.stringify({session_id:"é😀\u0001"}),JSON.stringify({session_id:"x".repeat(70000)}),Buffer.from([0x7b,0xff,0x7d]),"﻿"+JSON.stringify({session_id:"bom"}),
-  JSON.stringify({session_id:"dup",session_id2:"y"})];
+  JSON.stringify({session_id:"dup",session_id2:"y"}),
+  // Invalid UTF-8 inside the ID: surrogate, overlong and truncated sequences (U+FFFD each).
+  Buffer.concat([Buffer.from('{"session_id":"a'),Buffer.from([0xed,0xa0,0x80,0xc0,0xaf,0xe2,0x82]),Buffer.from('b"}')]),
+  Buffer.concat([Buffer.from('{"session_id":"t'),Buffer.from([0xf0,0x9f,0x98])])];
 const envs=[{},{ECC_SESSION_ID:"ecc"},{CLAUDE_SESSION_ID:"cl"},{ECC_SESSION_ID:"  ",CLAUDE_SESSION_ID:"cl2"},{MANA_SESSION_ID:"named-1"},{MANA_SESSION_ID:"../bad"},
   {MANA_MISSION_ID:"123e4567-e89b-12d3-a456-426614174000"},{MANA_MISSION_ID:"nope"}];
 let cases=0,native=0;
@@ -44,6 +47,7 @@ for(const [i,input] of inputs.entries())for(const [j,extra] of envs.entries()){
     const b=spawnSync(process.execPath,[cli,"session","hook"],{cwd,input,env:{...clean,...extra,MANA_HOME:homes.b},windowsHide:true});
     const traced=a.stderr.toString().split("\n");
     if(traced.some(l=>/"path":"session-hook-native"/.test(l)))native++;
+    else if(process.env.MANA_LIST_DELEGATED)console.error(`DELEGATED input ${i} env ${j} round ${round} :: status=${b.status} :: ${b.stderr.toString().split("\n")[0].slice(0,160)}`);
     const errA=traced.filter(l=>!l.startsWith('{"manaNativeTrace"')).join("\n").replace(/\n    at .*/g,"");
     const label=`input ${i} env ${j} round ${round}`;
     assert.equal(a.status,b.status,label+": status "+errA);

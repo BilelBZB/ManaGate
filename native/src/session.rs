@@ -280,12 +280,14 @@ pub fn hook_cli(args: &[String], replay: &mut Option<Vec<u8>>) -> Option<i32> {
         .read_to_end(&mut input)
         .ok()?;
     *replay = Some(input.clone());
-    // Valid UTF-8 decodes to the same byte count TypeScript sums chunk by chunk.
-    let text = std::str::from_utf8(&input).ok()?;
-    if input.len() > 64 * 1024 {
+    // Node's streaming UTF-8 decoder replaces each maximal invalid subpart with U+FFFD, as
+    // `from_utf8_lossy` does; TypeScript sums the decoded byte lengths. A replacement is never
+    // shorter than what it replaces, so input cut past the limit is still over it once decoded.
+    let text = String::from_utf8_lossy(&input);
+    if text.len() > 64 * 1024 {
         return Some(crate::error_exit("Hook input too large"));
     }
-    let stdin_id = match js_json::parse(text) {
+    let stdin_id = match js_json::parse(&text) {
         Ok(v @ JsValue::Object(_)) => match v.get("session_id") {
             Some(JsValue::String(id)) if !js_json::js_trim(id).is_empty() => Some(id.clone()),
             _ => None,
