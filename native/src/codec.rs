@@ -689,28 +689,49 @@ pub fn run_internal() -> Result<(), Box<dyn std::error::Error>> {
 /// `readLocalText(file, maxBytes)` (`src/core/tools/read-local.ts`): a regular file within the
 /// limit, decoded as UTF-8 with replacement. `None` when TypeScript would throw.
 pub fn read_local_text(file: &str, max_bytes: u64) -> Option<String> {
+    read_local_checked(file, max_bytes).ok()
+}
+
+/// [`read_local_text`] with the message TypeScript throws when it is known: `Err(Some(message))`
+/// is reproducible natively, `Err(None)` must be delegated.
+pub fn read_local_checked(file: &str, max_bytes: u64) -> Result<String, Option<String>> {
     use std::io::Read;
-    let info = std::fs::metadata(file).ok()?;
+    let info = std::fs::metadata(file).map_err(|e| node_fs_error(&e, "stat", file))?;
     if !info.is_file() || info.len() > max_bytes {
-        return None;
+        return Err(Some(
+            "Input must be a regular file within the size limit".to_owned(),
+        ));
     }
     let mut bytes = Vec::new();
     std::fs::File::open(file)
-        .ok()?
-        .take(max_bytes + 1)
-        .read_to_end(&mut bytes)
-        .ok()?;
+        .and_then(|f| f.take(max_bytes + 1).read_to_end(&mut bytes))
+        .map_err(|_| None)?;
     if bytes.len() as u64 > max_bytes {
-        return None;
+        return Err(Some("Input exceeds the size limit".to_owned()));
     }
-    Some(String::from_utf8_lossy(&bytes).into_owned())
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Node's message for a failed `fs.<syscall>(path)` when its errno has a fixed wording
+/// (`ENOENT: no such file or directory, stat '<path>'`); `None` for anything else.
+pub fn node_fs_error(error: &std::io::Error, syscall: &str, path: &str) -> Option<String> {
+    let (code, text) = match error.kind() {
+        std::io::ErrorKind::NotFound => ("ENOENT", "no such file or directory"),
+        std::io::ErrorKind::NotADirectory => ("ENOTDIR", "not a directory"),
+        _ => return None,
+    };
+    Some(format!("{code}: {text}, {syscall} '{path}'"))
 }
 
 /// `mana codec decode <file>`: the original JSON text of a `mana.table.v1` encoding, written
 /// without a trailing newline. `None` delegates (unreadable file, invalid table).
 pub fn decode_cli(file: &str) -> Option<i32> {
     use std::io::Write;
-    let text = read_local_text(file, 4 * 1024 * 1024)?;
+    let text = match read_local_checked(file, 4 * 1024 * 1024) {
+        Ok(text) => text,
+        Err(Some(message)) => return Some(crate::error_exit(&message)),
+        Err(None) => return None,
+    };
     let decoded = match decode_table(&text) {
         Ok(decoded) => decoded,
         // The `throw Error(...)` texts of `decodeTable`; JSON syntax errors keep Node's wording.

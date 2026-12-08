@@ -594,13 +594,16 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
     let (sub, rest) = args.split_first()?;
     let handled = match sub.as_str() {
         "stats" | "state" => true,
-        "gain" => rest.iter().all(|a| a == "--history"),
+        "gain" => true,
         "session" => rest.is_empty() || (rest.len() == 1 && rest[0] == "policy"),
         _ => false,
     };
     if !handled {
         return None;
     }
+    // TypeScript resolves the session before its `usage()` checks, so the usage exit follows
+    // the same session resolution (which may start or touch the session).
+    let mut usage = sub == "gain" && rest.iter().any(|a| a != "--history");
     if sub == "state" {
         match rest.first().map(String::as_str) {
             None => {}
@@ -608,10 +611,10 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
             Some("goal") => {
                 let clear = rest.get(1).map(String::as_str) == Some("--clear");
                 if !clear && js_json::js_trim(&rest[1..].join(" ")).is_empty() {
-                    return None;
+                    usage = true;
                 }
             }
-            _ => return None,
+            _ => usage = true,
         }
     }
     let home = crate::execute::mana_home()?;
@@ -624,6 +627,9 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
         &crate::runtime::now_ms,
     )
     .ok()?;
+    if usage {
+        return Some(crate::usage_exit());
+    }
     let home = Path::new(&home);
     if sub == "session" && !rest.is_empty() {
         let text = js_json::stringify(&session_policy(&cwd, home)?, "");

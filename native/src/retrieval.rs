@@ -1439,6 +1439,15 @@ impl Store {
 /// and target SHA-256 in lower-case hex, no other member.
 /// Marks an error whose text is a complete `ZodError` dump, printed as is.
 const ZOD_MARKER: &str = "\u{0}zod\u{0}";
+/// TypeScript's `usage()`: the usage text on stderr, exit code 2.
+const USAGE_MARKER: &str = "\u{0}usage\u{0}";
+
+/// A message already in TypeScript's exact wording (Node `fs` errors included).
+const NODE_MARKER: &str = "\u{0}node\u{0}";
+
+fn usage<T>() -> Fallible<T> {
+    Err(USAGE_MARKER.into())
+}
 
 /// zod's issues for the delta schema of `src/core/retrieval/delta.ts`.
 fn delta_issues(d: &JsValue) -> Vec<JsValue> {
@@ -1715,12 +1724,23 @@ pub fn run_cli(args: &[String]) -> Outcome {
         };
     }
     if sub == "coverage" {
-        return match store.inspect_integrity(rest.get(1).map_or("", String::as_str)) {
+        if rest.get(1).is_none_or(|t| t.is_empty()) {
+            return Outcome::Exit(crate::usage_exit());
+        }
+        return match store.inspect_integrity(&rest[1]) {
             Ok(report) => {
                 let damaged = report.get("damaged") == Some(&JsValue::Bool(true));
                 let text = js_json::stringify(&report, "");
                 let ok = print(&format!("{text}\n"));
                 Outcome::Exit(if !ok || damaged { 1 } else { 0 })
+            }
+            // Only the messages `inspectIntegrity` and `resolveResultId` throw verbatim.
+            Err(e)
+                if e.starts_with("Unknown or expired result ID: ")
+                    || e.starts_with("Ambiguous result prefix: ")
+                    || e == "No reduced result available" =>
+            {
+                thrown(&e)
             }
             Err(_) => Outcome::Delegate,
         };
@@ -1802,9 +1822,15 @@ pub fn run_cli(args: &[String]) -> Outcome {
 /// form is not reproduced (system errors carry Node's own wording and paths, schema errors are
 /// zod dumps) stay delegated, so the TypeScript text remains the reference when it is present.
 fn thrown(message: &str) -> Outcome {
+    if message == USAGE_MARKER {
+        return Outcome::Exit(crate::usage_exit());
+    }
     if let Some(dump) = message.strip_prefix(ZOD_MARKER) {
         eprintln!("{}", crate::filters::redact(dump));
         return Outcome::Exit(1);
+    }
+    if let Some(exact) = message.strip_prefix(NODE_MARKER) {
+        return Outcome::Exit(crate::error_exit(exact));
     }
     if message.starts_with("ENOENT")
         || message.starts_with("EACCES")
@@ -1830,8 +1856,8 @@ fn line(text: String) -> Option<String> {
 }
 
 fn recall(store: &Store, rest: &[String]) -> Fallible<Option<String>> {
-    let Some(id) = rest.first() else {
-        return Ok(None);
+    let Some(id) = rest.first().filter(|id| !id.is_empty()) else {
+        return usage();
     };
     let stream = rest.get(1).map_or("stdout", String::as_str);
     let offset = rest.get(2).map_or("0", String::as_str);
@@ -1872,12 +1898,15 @@ fn recall(store: &Store, rest: &[String]) -> Fallible<Option<String>> {
             "",
         )));
     }
-    Ok(None)
+    usage()
 }
 
 fn result_command(store: &Store, rest: &[String]) -> Fallible<Option<String>> {
-    let (Some(operation), Some(requested)) = (rest.first(), rest.get(1)) else {
-        return Ok(None);
+    let (Some(operation), Some(requested)) = (
+        rest.first().filter(|o| !o.is_empty()),
+        rest.get(1).filter(|r| !r.is_empty()),
+    ) else {
+        return usage();
     };
     let pattern = rest.get(2);
     let lines_arg = rest.get(3);
@@ -1886,12 +1915,13 @@ fn result_command(store: &Store, rest: &[String]) -> Fallible<Option<String>> {
         let text = if operation == "delta" {
             store.export_delta(requested, p)?
         } else {
-            let meta = fs::metadata(p).map_err(err)?;
-            if !meta.is_file() || meta.len() > 16 * 1024 * 1024 {
-                return Err("Input must be a regular file within the size limit".into());
-            }
-            let document = js_json::parse(&String::from_utf8_lossy(&fs::read(p).map_err(err)?))
-                .map_err(|e| format!("{e:?}"))?;
+            let text =
+                crate::codec::read_local_checked(p, 16 * 1024 * 1024).map_err(|e| match e {
+                    // Node's own wording, checked for its errno: printed natively.
+                    Some(message) => format!("{NODE_MARKER}{message}"),
+                    None => "os error: delegated".to_owned(),
+                })?;
+            let document = js_json::parse(&text).map_err(|e| format!("{e:?}"))?;
             store.restore(requested, &document)?
         };
         return Ok(Some(text));
@@ -1899,7 +1929,7 @@ fn result_command(store: &Store, rest: &[String]) -> Fallible<Option<String>> {
     match operation.as_str() {
         "page" => {
             let Some(p) = pattern.filter(|p| *p == "stdout" || *p == "stderr") else {
-                return Ok(None);
+                return usage();
             };
             Ok(line(js_json::stringify(
                 &store.page(
@@ -1922,7 +1952,7 @@ fn result_command(store: &Store, rest: &[String]) -> Fallible<Option<String>> {
             let id = store.resolve(requested)?;
             let offset = js_num(pattern, 0.0);
             if !is_safe_integer(offset) || offset < 0.0 {
-                return Ok(None);
+                return usage();
             }
             store.verify(&id)?;
             let paths = store.paths(&id);
@@ -1957,10 +1987,10 @@ fn result_command(store: &Store, rest: &[String]) -> Fallible<Option<String>> {
             Ok(line(text))
         }
         "show" => {
-            if rest.len() > 3 {
-                return Ok(None);
-            }
             let id = store.resolve(requested)?;
+            if rest.len() > 3 {
+                return usage();
+            }
             match store.show_reduced(&id, pattern.map(String::as_str))? {
                 Some(text) => Ok(line(text)),
                 None if pattern.is_some() => Err("No canonical range for this result".into()),
@@ -1968,17 +1998,17 @@ fn result_command(store: &Store, rest: &[String]) -> Fallible<Option<String>> {
             }
         }
         "grep" => {
-            let Some(p) = pattern.filter(|p| !p.is_empty()) else {
-                return Ok(None);
-            };
             let id = store.resolve(requested)?;
+            let Some(p) = pattern.filter(|p| !p.is_empty()) else {
+                return usage();
+            };
             Ok(line(store.grep(&id, p, 200, "cli")?))
         }
         "around" => {
-            let Some(p) = pattern.filter(|p| !p.is_empty()) else {
-                return Ok(None);
-            };
             let id = store.resolve(requested)?;
+            let Some(p) = pattern.filter(|p| !p.is_empty()) else {
+                return usage();
+            };
             // `Math.min(Math.max(Number(x), 1), 100)`: NaN and fractional radii stay with
             // TypeScript (their ranges are recorded as fractions).
             let requested_radius = js_num(lines_arg, 20.0);
@@ -1988,16 +2018,19 @@ fn result_command(store: &Store, rest: &[String]) -> Fallible<Option<String>> {
             let radius = requested_radius.clamp(1.0, 100.0);
             Ok(line(store.around(&id, p, radius, "cli")?))
         }
-        _ => Ok(None),
+        _ => {
+            store.resolve(requested)?;
+            usage()
+        }
     }
 }
 
 fn debug(store: &Store, rest: &[String]) -> Fallible<Option<String>> {
-    let (Some(op), Some(requested)) = (rest.first(), rest.get(1)) else {
-        return Ok(None);
+    let (Some(op), Some(requested)) = (rest.first(), rest.get(1).filter(|r| !r.is_empty())) else {
+        return usage();
     };
     if op != "raw" {
-        return Ok(None);
+        return usage();
     }
     let id = store.resolve(requested)?;
     let raw = store.combined(&id)?;
