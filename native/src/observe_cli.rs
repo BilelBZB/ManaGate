@@ -272,6 +272,200 @@ fn read_input(source: &str) -> Option<String> {
     Some(String::from_utf8_lossy(&fs::read(source).ok()?).into_owned())
 }
 
+/// zod v3's issues for the `capture` schema of `src/core/execution/observe.ts`, in its order.
+fn capture_issues(v: &JsValue) -> Vec<JsValue> {
+    use std::sync::LazyLock;
+    // `z.string().datetime({ offset: true })`, zod 3.25.
+    static DATETIME: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(concat!(
+            r"^((\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|",
+            r"\d{4}-((0[13578]|1[02])-(0[1-9]|[12]\d|3[01])|(0[469]|11)-(0[1-9]|[12]\d|30)|(02)-(0[1-9]|1\d|2[0-8])))",
+            r"T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|([+-]\d{2}:?\d{2}))$"
+        ).replace(r"\d", "[0-9]").as_str())
+        .expect("static pattern")
+    });
+    let s = |v: &str| JsValue::String(v.into());
+    let n = |v: f64| JsValue::Number(v);
+    let path = |p: &[JsValue]| JsValue::Array(p.to_vec());
+    let received = |v: Option<&JsValue>| match v {
+        None => "undefined",
+        Some(JsValue::Null) => "null",
+        Some(JsValue::Bool(_)) => "boolean",
+        Some(JsValue::Number(_)) => "number",
+        Some(JsValue::String(_)) => "string",
+        Some(JsValue::Array(_)) => "array",
+        Some(JsValue::Object(_)) => "object",
+    };
+    let invalid_type = |expected: &str, got: Option<&JsValue>, at: &[JsValue]| {
+        let got = received(got);
+        let message = if got == "undefined" {
+            "Required".to_owned()
+        } else {
+            format!("Expected {expected}, received {got}")
+        };
+        JsValue::Object(vec![
+            ("code".into(), s("invalid_type")),
+            ("expected".into(), s(expected)),
+            ("received".into(), s(got)),
+            ("path".into(), path(at)),
+            ("message".into(), s(&message)),
+        ])
+    };
+    let size = |code: &str, bound: f64, kind: &str, at: &[JsValue]| {
+        let (key, verb, unit) = match (code, kind) {
+            ("too_small", "string") => ("minimum", "at least", "character(s)"),
+            ("too_big", "string") => ("maximum", "at most", "character(s)"),
+            (_, _) => ("maximum", "at most", "element(s)"),
+        };
+        let noun = if kind == "string" { "String" } else { "Array" };
+        JsValue::Object(vec![
+            ("code".into(), s(code)),
+            (key.into(), n(bound)),
+            ("type".into(), s(kind)),
+            ("inclusive".into(), JsValue::Bool(true)),
+            ("exact".into(), JsValue::Bool(false)),
+            (
+                "message".into(),
+                s(&format!(
+                    "{noun} must contain {verb} {} {unit}",
+                    js_json::number_to_string(bound)
+                )),
+            ),
+            ("path".into(), path(at)),
+        ])
+    };
+    let JsValue::Object(members) = v else {
+        return vec![invalid_type("object", Some(v), &[])];
+    };
+    let mut issues = Vec::new();
+    let key = |k: &str| JsValue::String(k.into());
+    let string = |issues: &mut Vec<JsValue>, k: &str, bounds: Option<(f64, f64)>| match v.get(k) {
+        Some(JsValue::String(text)) => {
+            let units = js_json::utf16_len(text) as f64;
+            if let Some((min, max)) = bounds {
+                if units < min {
+                    issues.push(size("too_small", min, "string", &[key(k)]));
+                } else if units > max {
+                    issues.push(size("too_big", max, "string", &[key(k)]));
+                }
+            }
+            true
+        }
+        other => {
+            issues.push(invalid_type("string", other, &[key(k)]));
+            false
+        }
+    };
+    string(&mut issues, "executable", Some((1.0, 1024.0)));
+    match v.get("args") {
+        Some(JsValue::Array(items)) => {
+            if items.len() > 256 {
+                issues.push(size("too_big", 256.0, "array", &[key("args")]));
+            }
+            for (i, item) in items.iter().enumerate() {
+                let at = [key("args"), n(i as f64)];
+                match item {
+                    JsValue::String(text) if js_json::utf16_len(text) > 4096 => {
+                        issues.push(size("too_big", 4096.0, "string", &at));
+                    }
+                    JsValue::String(_) => {}
+                    other => issues.push(invalid_type("string", Some(other), &at)),
+                }
+            }
+        }
+        other => issues.push(invalid_type("array", other, &[key("args")])),
+    }
+    string(&mut issues, "stdout", None);
+    string(&mut issues, "stderr", None);
+    match v.get("exitCode") {
+        Some(JsValue::Null) => {}
+        Some(JsValue::Number(x)) if x.fract() == 0.0 => {}
+        Some(JsValue::Number(_)) => issues.push(JsValue::Object(vec![
+            ("code".into(), s("invalid_type")),
+            ("expected".into(), s("integer")),
+            ("received".into(), s("float")),
+            ("message".into(), s("Expected integer, received float")),
+            ("path".into(), path(&[key("exitCode")])),
+        ])),
+        other => issues.push(invalid_type("number", other, &[key("exitCode")])),
+    }
+    match v.get("timedOut") {
+        Some(JsValue::Bool(_)) => {}
+        other => issues.push(invalid_type("boolean", other, &[key("timedOut")])),
+    }
+    match v.get("signal") {
+        None | Some(JsValue::Null) | Some(JsValue::String(_)) => {}
+        other => issues.push(invalid_type("string", other, &[key("signal")])),
+    }
+    for k in ["startedAt", "finishedAt"] {
+        if let Some(JsValue::String(text)) = v.get(k) {
+            if !DATETIME.is_match(text) {
+                issues.push(JsValue::Object(vec![
+                    ("code".into(), s("invalid_string")),
+                    ("validation".into(), s("datetime")),
+                    ("message".into(), s("Invalid datetime")),
+                    ("path".into(), path(&[key(k)])),
+                ]));
+            }
+        } else {
+            string(&mut issues, k, None);
+        }
+    }
+    const KEYS: [&str; 9] = [
+        "executable",
+        "args",
+        "stdout",
+        "stderr",
+        "exitCode",
+        "timedOut",
+        "signal",
+        "startedAt",
+        "finishedAt",
+    ];
+    let extra: Vec<&String> = members
+        .iter()
+        .map(|(k, _)| k)
+        .filter(|k| !KEYS.contains(&k.as_str()))
+        .collect();
+    if !extra.is_empty() {
+        let listed = extra
+            .iter()
+            .map(|k| format!("'{k}'"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        issues.push(JsValue::Object(vec![
+            ("code".into(), s("unrecognized_keys")),
+            (
+                "keys".into(),
+                JsValue::Array(extra.iter().map(|k| s(k)).collect()),
+            ),
+            ("path".into(), path(&[])),
+            (
+                "message".into(),
+                s(&format!("Unrecognized key(s) in object: {listed}")),
+            ),
+        ]));
+    }
+    issues
+}
+
+/// `durationMs < 0` or a signal that is unknown or comes with an exit code, on a capture zod
+/// accepts; `None` when the timestamps cannot be read natively.
+fn invalid_process_state(v: &JsValue) -> Option<bool> {
+    let time = |k: &str| match v.get(k) {
+        Some(JsValue::String(t)) => parse_datetime(t),
+        _ => None,
+    };
+    let duration = time("finishedAt")? - time("startedAt")?;
+    let signal_bad = match v.get("signal") {
+        Some(JsValue::String(name)) => {
+            !SIGNALS.contains(&name.as_str()) || !matches!(v.get("exitCode"), Some(JsValue::Null))
+        }
+        _ => false,
+    };
+    Some(duration < 0.0 || signal_bad)
+}
+
 /// `mana observe <capture>`: `Some(exit)` when answered natively, `None` to delegate.
 ///
 /// Reading `-` consumes stdin, so a delegated stdin request is replayed to TypeScript through
@@ -285,10 +479,34 @@ pub fn run_cli(args: &[String], replay: &mut Option<Vec<u8>>) -> Option<i32> {
     if source == "-" {
         *replay = raw.as_ref().map(|r| r.as_bytes().to_vec());
     }
-    let capture = validate(&js_json::parse(&raw?).ok()?)?;
+    let value = js_json::parse(&raw?).ok()?;
     let home = execute::mana_home()?;
     let cwd_path = std::env::current_dir().ok()?;
     let cwd = cwd_path.to_str()?.to_owned();
+    let Some(capture) = validate(&value) else {
+        // `observe` runs after `resolveSessionId(cwd)`: resolve it for the same side effects,
+        // then reproduce zod's issues or the process-state error.
+        let issues = capture_issues(&value);
+        if issues.is_empty() && !invalid_process_state(&value)? {
+            return None;
+        }
+        crate::session::resolve_session_id(
+            &cwd_path,
+            Path::new(&home),
+            crate::session::DEFAULT_IDLE_MS,
+            &crate::session::SessionEnv::from_process(),
+            &runtime::now_ms,
+        )
+        .ok()?;
+        if issues.is_empty() {
+            return Some(crate::error_exit("Invalid client process state"));
+        }
+        eprintln!(
+            "ZodError: {}",
+            js_json::stringify(&JsValue::Array(issues), "  ")
+        );
+        return Some(1);
+    };
     let session = crate::session::resolve_session_id(
         &cwd_path,
         Path::new(&home),
