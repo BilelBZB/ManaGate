@@ -113,6 +113,8 @@ struct Module {
     absent_imports: BTreeSet<SymbolId>,
     /// `import * as ns from "spec"`: the namespace binding and its specifier.
     namespaces: BTreeMap<SymbolId, String>,
+    /// Enum members as lexical symbols (bare names inside their enum's initializers).
+    enum_members: BTreeSet<SymbolId>,
     /// Whether this module narrows types (`instanceof`, an anonymous `x is T`).
     narrowing: bool,
     /// Names of the type guards (`x is T`) declared here.
@@ -245,6 +247,10 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         links: Vec::new(),
         absent_imports: BTreeSet::new(),
         namespaces: BTreeMap::new(),
+        enum_members: scope
+            .symbol_ids()
+            .filter(|s| scope.symbol_flags(*s).is_enum_member())
+            .collect(),
         narrowing: false,
         guards: Default::default(),
         callees: Default::default(),
@@ -2276,9 +2282,11 @@ fn shorthand<'a>(
     span: Span,
 ) -> Shorthand<'a> {
     let module = &modules[file];
-    // TypeScript links a fresh literal's shorthand key to the variable only.
-    if module.fresh_keys.contains_key(&span.start) {
-        return Shorthand::Nothing;
+    // At the shorthand itself, TypeScript also joins the anonymous literal type's property and
+    // its readers (a `const { x } = f()` of the returned literal, say).
+    if let Some(owner) = module.fresh_keys.get(&span.start) {
+        let name = intern(&module.source[span.start as usize..span.end as usize]);
+        return Shorthand::Member((file, Binding::Local(*owner), name));
     }
     match module.entries.iter().find(|e| e.span.start == span.start) {
         Some(entry) => match entry_use(modules, file, entry) {
@@ -2801,6 +2809,15 @@ fn lexical_references<'a>(
         .next()
         .filter(|_| selected.next().is_none())
         .ok_or_else(|| invalid("No unambiguous lexical TypeScript binding at this position"))?;
+    // An enum member named bare inside its enum: its declaration and `E.member` uses are
+    // member sites the lexical walk does not collect.
+    if let (file, Binding::Local(s)) = binding {
+        if modules[file].enum_members.contains(&s) {
+            return Err(invalid(
+                "Enum members named by bare identifiers are not followed",
+            ));
+        }
+    }
     let mut seen = BTreeSet::new();
     let mut refs = BTreeMap::new();
     let mut pending = VecDeque::from([binding]);

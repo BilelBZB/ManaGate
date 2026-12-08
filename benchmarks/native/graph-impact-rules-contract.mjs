@@ -1,0 +1,57 @@
+/**
+ * Contract: native `graph impact` against the oracle on every identifier of a fixture written
+ * to exercise the typing rules of the native evaluator, with positive and negative neighbours:
+ * enums, excess literal keys, unions and intersections, namespace imports, qualified and
+ * unresolved type names, index signatures, `T["k"]`, `o["k"]`, destructuring declarations and
+ * assignments, tuples from array literals, rest elements, `??=`, narrowing by `instanceof` and
+ * type guards, returned literals, packages the oracle cannot see.
+ *
+ * Every position must be identical or refused by the native side, never different; the answered
+ * share is reported, and a fixed list of positives must be answered.
+ *
+ * Usage: node benchmarks/native/graph-impact-rules-contract.mjs <mana-launcher> [--json]
+ */
+import assert from "node:assert/strict";
+import {spawnSync,execFileSync} from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import ts from "typescript";
+import {fileURLToPath} from "node:url";
+
+const launcher=path.resolve(process.argv[2]??"");
+assert.ok(fs.existsSync(launcher),"usage: graph-impact-rules-contract.mjs <mana-launcher>");
+const cli=fileURLToPath(new URL("../../dist/cli/index.js",import.meta.url));
+const fixture=fileURLToPath(new URL("./fixtures/impact-rules",import.meta.url));
+const work=fs.mkdtempSync(path.join(process.env.MANA_VALIDATION_DIR??os.tmpdir(),"impact-rules-"));
+const root=path.join(work,"ws");
+fs.cpSync(fixture,root,{recursive:true});
+const g=(...a)=>execFileSync("git",["-c","user.email=a@b","-c","user.name=a",...a],{cwd:root});
+g("init","-q");g("add","-A");g("commit","-qm","fixture");
+const ask=(engine,f,l,c)=>{
+  const r=engine==="native"
+    ?spawnSync(launcher,["graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_HOME:path.join(work,"n"),MANA_EXPERIMENTAL_GRAPH_IMPACT:"1",MANA_EXPERIMENTAL_GRAPH_AST:"0"}})
+    :spawnSync(process.execPath,[cli,"graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_HOME:path.join(work,"o")}});
+  return r.status?"REFUSED":r.stdout.replace(/"backend":"[^"]*","scope":"[^"]*"/,"").trim();
+};
+const positions=[];
+for(const f of fs.readdirSync(path.join(root,"src")).sort()){
+  const name="src/"+f,src=ts.createSourceFile(name,fs.readFileSync(path.join(root,name),"utf8"),ts.ScriptTarget.ESNext,true);
+  const visit=n=>{if(ts.isIdentifier(n)){const lc=src.getLineAndCharacterOfPosition(n.getStart());positions.push([name,lc.line+1,lc.character+1,n.text]);}ts.forEachChild(n,visit);};
+  visit(src);
+}
+// Answers the native side must give (each was a refusal or a divergence before its rule).
+const required=new Set(["src/e.ts:3:3","src/ca.ts:1:36","src/da.ts:1:22","src/da.ts:2:22","src/i.ts:4:26","src/m.ts:1:22","src/q.ts:5:30","src/un.ts:1:22","src/rr.ts:1:33","src/u.ts:2:26"]);
+let identical=0,refused=0,oracleRefused=0;const divergent=[],missing=[];
+for(const [f,l,c,id] of positions){
+  const o=ask("oracle",f,l,c),n=ask("native",f,l,c);
+  if(o==="REFUSED"){oracleRefused++;if(n!=="REFUSED")divergent.push([f,l,c,id,"native answered, oracle refused"]);continue;}
+  if(n==="REFUSED"){refused++;if(required.has(`${f}:${l}:${c}`))missing.push(`${f}:${l}:${c} ${id}`);continue;}
+  if(n===o)identical++;else divergent.push([f,l,c,id,n.slice(0,200),o.slice(0,200)]);
+}
+if(!process.env.MANA_KEEP_BENCH_EVIDENCE)fs.rmSync(work,{recursive:true,force:true});
+const report={format:"mana.graph-impact-rules.v1",platform:process.platform,positions:positions.length,oracleAnswered:positions.length-oracleRefused,identical,nativeRefused:refused,divergent:divergent.length,requiredMissing:missing.length};
+console.log(JSON.stringify(report));
+for(const d of divergent.slice(0,5))console.error(JSON.stringify(d));
+for(const m of missing)console.error("required answer missing: "+m);
+process.exitCode=Number(divergent.length>0||missing.length>0);
