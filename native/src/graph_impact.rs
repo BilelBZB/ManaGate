@@ -53,6 +53,16 @@ fn intern_name(id: u32) -> String {
 }
 
 thread_local! {
+    /// Return types inferred from `return` statements, by the start of the parameter list.
+    static INFERRED: std::cell::RefCell<std::collections::HashMap<u32, Ty>> = Default::default();
+}
+
+thread_local! {
+    /// Synthetic owners of the object literals without contextual type, by span start.
+    static FRESH: std::cell::RefCell<std::collections::HashMap<u32, SymbolId>> = Default::default();
+}
+
+thread_local! {
     /// Synthetic owners of the type literals of the module being analysed, by span start.
     static TYPE_LITERALS: std::cell::RefCell<std::collections::HashMap<u32, SymbolId>> =
         Default::default();
@@ -121,6 +131,10 @@ struct Module {
     values: std::collections::HashMap<SymbolId, Ty>,
     /// Member uses resolved at query time.
     entries: Vec<Entry>,
+    /// Shorthand keys `{ x }` of object literals without contextual type: key start -> owner.
+    fresh_keys: std::collections::HashMap<u32, SymbolId>,
+    /// Whether `@types/node` is absent for this module (Node globals are then `any`).
+    node_absent: bool,
     /// Where each unresolved name was recorded (diagnosis with `MANA_IMPACT_DEBUG`).
     unresolved_sites: Vec<(u32, u32)>,
 }
@@ -327,6 +341,8 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         aliases: Default::default(),
         values: Default::default(),
         entries: Vec::new(),
+        fresh_keys: Default::default(),
+        node_absent: false,
         unresolved_sites: Vec::new(),
     };
     for node in semantic.nodes().iter() {
@@ -402,6 +418,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
             }
         }
     }
+    module.node_absent = packages.absent(file, "node:fs");
     // Injection is typed only when TypeScript can see the package declaring it.
     let injector = |source: &str, name: &str| {
         module.links.iter().find_map(|l| match l.binding {
@@ -501,6 +518,10 @@ enum Ty {
     Callback(Box<Ty>, usize, usize),
     /// `await` of a value.
     Awaited(Box<Ty>),
+    /// An unresolved global name (`JSON`, `Object`, `process`…).
+    Global(String),
+    /// `import("specifier")`: the namespace of a module.
+    Namespace(String),
 }
 
 /// A [`Ty`] evaluated across modules.
@@ -515,6 +536,11 @@ enum Value<'a> {
     Fn(&'a str, Vec<Ty>, Ty),
     /// A method of an array whose elements have the given type.
     ArrayMethod(&'a str, Ty, String),
+    /// A standard library object (`JSON`, `Math`…) and one of its members.
+    Lib(String),
+    LibMember(String, String),
+    /// The namespace of an indexed module.
+    Namespace(&'a str),
 }
 
 /// Where a member name is declared for a type, following `extends`.
@@ -643,7 +669,11 @@ fn function_ty(
             .iter()
             .map(|p| param_annotation(scope, p))
             .collect(),
-        Box::new(optional_annotation(scope, returns).unwrap_or(Ty::Unknown)),
+        Box::new(
+            optional_annotation(scope, returns)
+                .or_else(|| INFERRED.with(|i| i.borrow().get(&params.span.start).cloned()))
+                .unwrap_or(Ty::Unknown),
+        ),
     )
 }
 
@@ -687,9 +717,9 @@ fn expression_ty(
         Expression::ThisExpression(_) => this.map_or(Ty::Unknown, Ty::Sym),
         Expression::Identifier(id) => match symbol(id) {
             Some(s) => Ty::Var(s),
-            // Unresolved globals (`console`, `window`, `JSON`…) are library objects.
             None if id.name == "undefined" => Ty::Prim,
-            None => Ty::Unknown,
+            // Unresolved globals (`console`, `JSON`, `process`…).
+            None => Ty::Global(id.name.to_string()),
         },
         Expression::StaticMemberExpression(m) => {
             Ty::Prop(Box::new(again(&m.object)), m.property.name.to_string())
@@ -712,7 +742,21 @@ fn expression_ty(
             _ => Ty::Unknown,
         },
         Expression::NewExpression(n) => match &n.callee {
-            Expression::Identifier(callee) => symbol(callee).map_or(Ty::Unknown, Ty::Sym),
+            Expression::Identifier(callee) => match symbol(callee) {
+                Some(s) => Ty::Sym(s),
+                None => match callee.name.as_str() {
+                    "Date" | "RegExp" | "Error" | "TypeError" | "RangeError" | "URL"
+                    | "TextEncoder" | "TextDecoder" | "AbortController" => Ty::Prim,
+                    _ => Ty::Unknown,
+                },
+            },
+            _ => Ty::Unknown,
+        },
+        Expression::ImportExpression(i) => match &i.source {
+            Expression::StringLiteral(spec) => match spec.value.as_str() {
+                Some(spec) => Ty::Namespace(spec.to_owned()),
+                None => Ty::Unknown,
+            },
             _ => Ty::Unknown,
         },
         Expression::ParenthesizedExpression(p) => again(&p.expression),
@@ -733,22 +777,73 @@ fn expression_ty(
         | Expression::BigIntLiteral(_)
         | Expression::RegExpLiteral(_)
         | Expression::TemplateLiteral(_)
-        | Expression::ArrowFunctionExpression(_)
-        | Expression::FunctionExpression(_)
         | Expression::UnaryExpression(_)
         | Expression::BinaryExpression(_)
         | Expression::UpdateExpression(_) => Ty::Prim,
         Expression::ArrayExpression(_) => Ty::Array(Box::new(Ty::Unknown)),
-        // A spread copies members of another type: not provably fresh.
-        Expression::ObjectExpression(o)
-            if !o
-                .properties
-                .iter()
-                .any(|p| matches!(p, oxc_ast::ast::ObjectPropertyKind::SpreadProperty(_))) =>
-        {
-            Ty::Fresh
+        Expression::ArrowFunctionExpression(f) => {
+            function_ty(scope, &f.params, f.return_type.as_deref())
         }
+        Expression::FunctionExpression(f) => {
+            function_ty(scope, &f.params, f.return_type.as_deref())
+        }
+        Expression::ObjectExpression(o) => FRESH
+            .with(|f| f.borrow().get(&o.span.start).copied())
+            .map_or(Ty::Unknown, Ty::Sym),
         _ => Ty::Unknown,
+    }
+}
+
+/// Whether a contextual type is "none" (`Fresh`), possibly through members or elements of it.
+fn fresh_rooted(t: &Ty) -> bool {
+    match t {
+        Ty::Fresh => true,
+        Ty::Prop(inner, _) | Ty::Elem(inner) => fresh_rooted(inner),
+        _ => false,
+    }
+}
+
+/// Type the bindings of a destructuring pattern whose value has type `t`; record each key read as
+/// a member use (its start in `keys`).
+fn bind_pattern(
+    module: &mut Module,
+    pattern: &oxc_ast::ast::BindingPattern<'_>,
+    t: Ty,
+    keys: &mut std::collections::HashSet<u32>,
+) {
+    use oxc_ast::ast::{BindingPattern, PropertyKey};
+    match pattern {
+        BindingPattern::BindingIdentifier(id) => {
+            if let Some(symbol) = id.symbol_id.get() {
+                module.values.insert(symbol, t);
+            }
+        }
+        BindingPattern::AssignmentPattern(a) => bind_pattern(module, &a.left, t, keys),
+        BindingPattern::ArrayPattern(array) => {
+            for element in array.elements.iter().flatten() {
+                bind_pattern(module, element, Ty::Elem(Box::new(t.clone())), keys);
+            }
+        }
+        BindingPattern::ObjectPattern(object) => {
+            for property in &object.properties {
+                let PropertyKey::StaticIdentifier(key) = &property.key else {
+                    continue;
+                };
+                if property.computed {
+                    continue;
+                }
+                keys.insert(key.span.start);
+                module.entries.push(Entry {
+                    object: t.clone(),
+                    name: intern(&key.name),
+                    span: key.span,
+                    write: false,
+                    key: false,
+                });
+                let member = Ty::Prop(Box::new(t.clone()), key.name.to_string());
+                bind_pattern(module, &property.value, member, keys);
+            }
+        }
     }
 }
 
@@ -848,238 +943,6 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             module.extends.entry(owner).or_default().push(base);
         }
     };
-    for node in nodes.iter() {
-        match node.kind() {
-            AstKind::Class(class) => {
-                let Some(owner) = class.id.as_ref().and_then(|id| id.symbol_id.get()) else {
-                    continue;
-                };
-                module.declared_types.insert(owner);
-                if let Some(Expression::Identifier(base)) =
-                    class.heritage.as_ref().map(|h| &h.expression)
-                {
-                    let base = base
-                        .reference_id
-                        .get()
-                        .and_then(|r| scope.get_reference(r).symbol_id());
-                    // An unresolved base (a global class) may declare any member.
-                    if base.is_none() {
-                        module.opaque_bases.insert(owner);
-                    }
-                    heritage(module, owner, base);
-                } else if class.heritage.is_some() {
-                    module.opaque_bases.insert(owner);
-                }
-                for element in &class.body.body {
-                    match element {
-                        ClassElement::MethodDefinition(method) if !method.computed => {
-                            let f = &method.value;
-                            if method.kind == MethodDefinitionKind::Constructor {
-                                module.fields.insert(
-                                    (owner, "constructor".into()),
-                                    Ty::Fn(
-                                        f.params
-                                            .items
-                                            .iter()
-                                            .map(|p| param_annotation(scope, p))
-                                            .collect(),
-                                        Box::new(Ty::Sym(owner)),
-                                    ),
-                                );
-                                for param in &f.params.items {
-                                    if param.accessibility.is_none() && !param.readonly {
-                                        continue;
-                                    }
-                                    let BindingPattern::BindingIdentifier(id) = &param.pattern
-                                    else {
-                                        continue;
-                                    };
-                                    let Some(symbol) = id.symbol_id.get() else {
-                                        continue;
-                                    };
-                                    // A parameter property is one symbol: the parameter and
-                                    // `this.name` are the same member.
-                                    module
-                                        .parameter_properties
-                                        .insert(symbol, (owner, intern(&id.name)));
-                                    module.declared_members.insert((owner, intern(&id.name)));
-                                    module.property_names.insert(intern(&id.name));
-                                    module.fields.insert(
-                                        (owner, id.name.to_string()),
-                                        param_annotation(scope, param),
-                                    );
-                                }
-                                continue;
-                            }
-                            let Some((name, span)) = identifier_key(&method.key) else {
-                                continue;
-                            };
-                            let t = match method.kind {
-                                MethodDefinitionKind::Get => {
-                                    optional_annotation(scope, f.return_type.as_deref())
-                                        .unwrap_or(Ty::Unknown)
-                                }
-                                _ => function_ty(scope, &f.params, f.return_type.as_deref()),
-                            };
-                            declare(module, owner, &name, span, f.body.is_some(), Some(t));
-                        }
-                        ClassElement::PropertyDefinition(field) if !field.computed => {
-                            if let Some((name, span)) = identifier_key(&field.key) {
-                                let t =
-                                    optional_annotation(scope, field.type_annotation.as_deref())
-                                        .or_else(|| {
-                                            field.value.as_ref().map(|v| {
-                                                expression_ty(v, Some(owner), scope, injectors)
-                                            })
-                                        })
-                                        .unwrap_or(Ty::Unknown);
-                                declare(module, owner, &name, span, field.value.is_some(), Some(t));
-                            }
-                        }
-                        ClassElement::AccessorProperty(_) | ClassElement::TSIndexSignature(_) => {
-                            module.opaque_bases.insert(owner);
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            AstKind::TSInterfaceDeclaration(interface) => {
-                let Some(owner) = interface.id.symbol_id.get() else {
-                    continue;
-                };
-                for base in &interface.extends {
-                    match &base.type_name {
-                        oxc_ast::ast::TSTypeName::IdentifierReference(name) => {
-                            let s = name
-                                .reference_id
-                                .get()
-                                .and_then(|r| scope.get_reference(r).symbol_id());
-                            if s.is_none() {
-                                module.opaque_bases.insert(owner);
-                            }
-                            heritage(module, owner, s);
-                        }
-                        _ => {
-                            module.opaque_bases.insert(owner);
-                        }
-                    }
-                }
-                if interface
-                    .body
-                    .body
-                    .iter()
-                    .any(|s| matches!(s, TSSignature::TSIndexSignature(_)))
-                {
-                    module.opaque_bases.insert(owner);
-                }
-                signatures(module, owner, &interface.body.body, &mut declare);
-            }
-            AstKind::TSTypeLiteral(literal) => {
-                let Some(owner) =
-                    TYPE_LITERALS.with(|t| t.borrow().get(&literal.span.start).copied())
-                else {
-                    continue;
-                };
-                if literal
-                    .members
-                    .iter()
-                    .any(|s| matches!(s, TSSignature::TSIndexSignature(_)))
-                {
-                    module.opaque_bases.insert(owner);
-                }
-                signatures(module, owner, &literal.members, &mut declare);
-            }
-            AstKind::TSTypeAliasDeclaration(alias) => {
-                if let Some(s) = alias.id.symbol_id.get() {
-                    module
-                        .aliases
-                        .insert(s, annotation_ty(scope, &alias.type_annotation));
-                }
-            }
-            AstKind::Function(f) => {
-                if let Some(s) = f.id.as_ref().and_then(|id| id.symbol_id.get()) {
-                    module
-                        .values
-                        .insert(s, function_ty(scope, &f.params, f.return_type.as_deref()));
-                }
-            }
-            AstKind::FormalParameter(param) => {
-                let Some(symbol) = binding_symbol(&param.pattern) else {
-                    continue;
-                };
-                if let Some(t) = optional_annotation(scope, param.type_annotation.as_deref()) {
-                    module.values.insert(symbol, t);
-                    continue;
-                }
-                if let Some(init) = &param.initializer {
-                    module.values.insert(symbol, ty(init, node.id()));
-                    continue;
-                }
-                // A callback's parameter takes its type from the function it is passed to.
-                let function = nodes.ancestors(node.id()).find(|n| {
-                    matches!(
-                        n.kind(),
-                        AstKind::ArrowFunctionExpression(_) | AstKind::Function(_)
-                    )
-                });
-                let (Some(function), Some(index)) = (
-                    function,
-                    match nodes.parent_kind(node.id()) {
-                        AstKind::FormalParameters(list) => {
-                            list.items.iter().position(|p| p.span == param.span)
-                        }
-                        _ => None,
-                    },
-                ) else {
-                    continue;
-                };
-                if let AstKind::CallExpression(call) = nodes.parent_kind(function.id()) {
-                    if let Some(arg) = call
-                        .arguments
-                        .iter()
-                        .position(|a| a.span() == function.kind().span())
-                    {
-                        let callee = ty(&call.callee, function.id());
-                        module
-                            .values
-                            .insert(symbol, Ty::Callback(Box::new(callee), arg, index));
-                    }
-                }
-            }
-            AstKind::VariableDeclarator(variable) => {
-                let declared = optional_annotation(scope, variable.type_annotation.as_deref());
-                match &variable.id {
-                    BindingPattern::BindingIdentifier(id) => {
-                        let Some(symbol) = id.symbol_id.get() else {
-                            continue;
-                        };
-                        let t = declared
-                            .or_else(|| variable.init.as_ref().map(|v| ty(v, node.id())))
-                            .or_else(|| {
-                                // `for (const x of xs)`
-                                let mut ancestors = nodes.ancestors(node.id()).skip(1);
-                                match ancestors.next().map(|n| n.kind()) {
-                                    Some(AstKind::ForOfStatement(f)) => {
-                                        Some(Ty::Elem(Box::new(ty(&f.right, node.id()))))
-                                    }
-                                    _ => None,
-                                }
-                            })
-                            .unwrap_or(Ty::Unknown);
-                        module.values.insert(symbol, t);
-                    }
-                    _ => {}
-                }
-            }
-            AstKind::BinaryExpression(binary)
-                if binary.operator == oxc_syntax::operator::BinaryOperator::Instanceof =>
-            {
-                module.narrowing = true;
-            }
-            AstKind::TSTypePredicate(_) => module.narrowing = true,
-            _ => {}
-        }
-    }
     // The contextual type of what a function returns: its annotation; none (a fresh literal)
     // when nothing types the function itself (a declaration, a method, an unannotated variable).
     let returned = |function: oxc_semantic::NodeId| -> Ty {
@@ -1219,6 +1082,331 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             Err(()) => Ty::Elem(Box::new(t)),
         })
     };
+    // Inferred return types: every `return` of a function (and an arrow's expression body) has
+    // the same deferred type.
+    INFERRED.with(|i| {
+        let mut returns: std::collections::HashMap<u32, Vec<Ty>> = Default::default();
+        for node in nodes.iter() {
+            let (function, value) = match node.kind() {
+                AstKind::ReturnStatement(r) => {
+                    let Some(value) = &r.argument else { continue };
+                    let Some(function) = nodes.ancestors(node.id()).find(|n| {
+                        matches!(
+                            n.kind(),
+                            AstKind::ArrowFunctionExpression(_) | AstKind::Function(_)
+                        )
+                    }) else {
+                        continue;
+                    };
+                    (function.kind(), value)
+                }
+                AstKind::ArrowFunctionExpression(f) => match f.get_expression() {
+                    Some(value) => (node.kind(), value),
+                    None => continue,
+                },
+                _ => continue,
+            };
+            let key = match function {
+                AstKind::Function(f) if !f.generator => f.params.span.start,
+                AstKind::ArrowFunctionExpression(f) => f.params.span.start,
+                _ => continue,
+            };
+            returns.entry(key).or_default().push(ty(value, node.id()));
+        }
+        let mut inferred = i.borrow_mut();
+        inferred.clear();
+        for (key, types) in returns {
+            let first = format!("{:?}", types[0]);
+            if types.iter().all(|t| format!("{t:?}") == first) {
+                inferred.insert(key, types[0].clone());
+            }
+        }
+    });
+    let mut destructured: std::collections::HashSet<u32> = Default::default();
+    // Object literals without contextual type are anonymous declared types.
+    let mut minted: Vec<(
+        SymbolId,
+        &oxc_ast::ast::ObjectExpression<'_>,
+        oxc_semantic::NodeId,
+    )> = Vec::new();
+    FRESH.with(|f| f.borrow_mut().clear());
+    let synthetic_base = scope.symbols_len() + TYPE_LITERALS.with(|t| t.borrow().len());
+    for node in nodes.iter() {
+        if let AstKind::ObjectExpression(object) = node.kind() {
+            if fresh_rooted(&contextual(node.id())) {
+                let id = SymbolId::from_usize(synthetic_base + minted.len());
+                FRESH.with(|f| f.borrow_mut().insert(object.span.start, id));
+                minted.push((id, object, node.id()));
+            }
+        }
+    }
+    for (owner, object, at) in &minted {
+        module.declared_types.insert(*owner);
+        for property in &object.properties {
+            let ObjectPropertyKind::ObjectProperty(p) = property else {
+                // A spread copies members of another type.
+                module.opaque_bases.insert(*owner);
+                continue;
+            };
+            let Some((name, span)) = identifier_key(&p.key).filter(|_| !p.computed) else {
+                module.opaque_bases.insert(*owner);
+                continue;
+            };
+            let value = ty(&p.value, *at);
+            declare(module, *owner, &name, span, true, Some(value));
+            if p.shorthand {
+                module.fresh_keys.insert(span.start, *owner);
+            }
+        }
+    }
+    for node in nodes.iter() {
+        match node.kind() {
+            AstKind::Class(class) => {
+                let Some(owner) = class.id.as_ref().and_then(|id| id.symbol_id.get()) else {
+                    continue;
+                };
+                module.declared_types.insert(owner);
+                if let Some(Expression::Identifier(base)) =
+                    class.heritage.as_ref().map(|h| &h.expression)
+                {
+                    let base = base
+                        .reference_id
+                        .get()
+                        .and_then(|r| scope.get_reference(r).symbol_id());
+                    // An unresolved base (a global class) may declare any member.
+                    if base.is_none() {
+                        module.opaque_bases.insert(owner);
+                    }
+                    heritage(module, owner, base);
+                } else if class.heritage.is_some() {
+                    module.opaque_bases.insert(owner);
+                }
+                for element in &class.body.body {
+                    match element {
+                        ClassElement::MethodDefinition(method) if !method.computed => {
+                            let f = &method.value;
+                            if method.kind == MethodDefinitionKind::Constructor {
+                                module.fields.insert(
+                                    (owner, "constructor".into()),
+                                    Ty::Fn(
+                                        f.params
+                                            .items
+                                            .iter()
+                                            .map(|p| param_annotation(scope, p))
+                                            .collect(),
+                                        Box::new(Ty::Sym(owner)),
+                                    ),
+                                );
+                                for param in &f.params.items {
+                                    if param.accessibility.is_none() && !param.readonly {
+                                        continue;
+                                    }
+                                    let BindingPattern::BindingIdentifier(id) = &param.pattern
+                                    else {
+                                        continue;
+                                    };
+                                    let Some(symbol) = id.symbol_id.get() else {
+                                        continue;
+                                    };
+                                    // A parameter property is one symbol: the parameter and
+                                    // `this.name` are the same member.
+                                    module
+                                        .parameter_properties
+                                        .insert(symbol, (owner, intern(&id.name)));
+                                    module.declared_members.insert((owner, intern(&id.name)));
+                                    module.property_names.insert(intern(&id.name));
+                                    let t = optional_annotation(
+                                        scope,
+                                        param.type_annotation.as_deref(),
+                                    )
+                                    .or_else(|| {
+                                        param.initializer.as_ref().map(|init| {
+                                            expression_ty(init, Some(owner), scope, injectors)
+                                        })
+                                    })
+                                    .unwrap_or(Ty::Unknown);
+                                    module.fields.insert((owner, id.name.to_string()), t);
+                                }
+                                continue;
+                            }
+                            let Some((name, span)) = identifier_key(&method.key) else {
+                                continue;
+                            };
+                            let t = match method.kind {
+                                MethodDefinitionKind::Get => {
+                                    optional_annotation(scope, f.return_type.as_deref())
+                                        .unwrap_or(Ty::Unknown)
+                                }
+                                _ => function_ty(scope, &f.params, f.return_type.as_deref()),
+                            };
+                            declare(module, owner, &name, span, f.body.is_some(), Some(t));
+                        }
+                        ClassElement::PropertyDefinition(field) if !field.computed => {
+                            if let Some((name, span)) = identifier_key(&field.key) {
+                                let t =
+                                    optional_annotation(scope, field.type_annotation.as_deref())
+                                        .or_else(|| {
+                                            field.value.as_ref().map(|v| {
+                                                expression_ty(v, Some(owner), scope, injectors)
+                                            })
+                                        })
+                                        .unwrap_or(Ty::Unknown);
+                                declare(module, owner, &name, span, field.value.is_some(), Some(t));
+                            }
+                        }
+                        ClassElement::AccessorProperty(_) | ClassElement::TSIndexSignature(_) => {
+                            module.opaque_bases.insert(owner);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            AstKind::TSInterfaceDeclaration(interface) => {
+                let Some(owner) = interface.id.symbol_id.get() else {
+                    continue;
+                };
+                for base in &interface.extends {
+                    match &base.type_name {
+                        oxc_ast::ast::TSTypeName::IdentifierReference(name) => {
+                            let s = name
+                                .reference_id
+                                .get()
+                                .and_then(|r| scope.get_reference(r).symbol_id());
+                            if s.is_none() {
+                                module.opaque_bases.insert(owner);
+                            }
+                            heritage(module, owner, s);
+                        }
+                        _ => {
+                            module.opaque_bases.insert(owner);
+                        }
+                    }
+                }
+                if interface
+                    .body
+                    .body
+                    .iter()
+                    .any(|s| matches!(s, TSSignature::TSIndexSignature(_)))
+                {
+                    module.opaque_bases.insert(owner);
+                }
+                signatures(module, owner, &interface.body.body, &mut declare);
+            }
+            AstKind::TSTypeLiteral(literal) => {
+                let Some(owner) =
+                    TYPE_LITERALS.with(|t| t.borrow().get(&literal.span.start).copied())
+                else {
+                    continue;
+                };
+                if literal
+                    .members
+                    .iter()
+                    .any(|s| matches!(s, TSSignature::TSIndexSignature(_)))
+                {
+                    module.opaque_bases.insert(owner);
+                }
+                signatures(module, owner, &literal.members, &mut declare);
+            }
+            AstKind::TSTypeAliasDeclaration(alias) => {
+                if let Some(s) = alias.id.symbol_id.get() {
+                    module
+                        .aliases
+                        .insert(s, annotation_ty(scope, &alias.type_annotation));
+                }
+            }
+            AstKind::Function(f) => {
+                if let Some(s) = f.id.as_ref().and_then(|id| id.symbol_id.get()) {
+                    module
+                        .values
+                        .insert(s, function_ty(scope, &f.params, f.return_type.as_deref()));
+                }
+            }
+            AstKind::FormalParameter(param) => {
+                let declared = optional_annotation(scope, param.type_annotation.as_deref())
+                    .or_else(|| param.initializer.as_ref().map(|init| ty(init, node.id())))
+                    .or_else(|| {
+                        // A callback's parameter takes its type from the function it is passed to.
+                        let function = nodes.ancestors(node.id()).find(|n| {
+                            matches!(
+                                n.kind(),
+                                AstKind::ArrowFunctionExpression(_) | AstKind::Function(_)
+                            )
+                        })?;
+                        let index = match nodes.parent_kind(node.id()) {
+                            AstKind::FormalParameters(list) => {
+                                list.items.iter().position(|p| p.span == param.span)
+                            }
+                            _ => None,
+                        }?;
+                        let AstKind::CallExpression(call) = nodes.parent_kind(function.id()) else {
+                            return None;
+                        };
+                        let arg = call
+                            .arguments
+                            .iter()
+                            .position(|a| a.span() == function.kind().span())?;
+                        Some(Ty::Callback(
+                            Box::new(ty(&call.callee, function.id())),
+                            arg,
+                            index,
+                        ))
+                    });
+                let Some(t) = declared else { continue };
+                match binding_symbol(&param.pattern) {
+                    Some(symbol) => {
+                        module.values.insert(symbol, t);
+                    }
+                    None => bind_pattern(module, &param.pattern, t, &mut destructured),
+                }
+            }
+            AstKind::VariableDeclarator(variable) => {
+                let declared = optional_annotation(scope, variable.type_annotation.as_deref());
+                match &variable.id {
+                    BindingPattern::BindingIdentifier(id) => {
+                        let Some(symbol) = id.symbol_id.get() else {
+                            continue;
+                        };
+                        let t = declared
+                            .or_else(|| variable.init.as_ref().map(|v| ty(v, node.id())))
+                            .or_else(|| {
+                                // `for (const x of xs)`
+                                let mut ancestors = nodes.ancestors(node.id()).skip(1);
+                                match ancestors.next().map(|n| n.kind()) {
+                                    Some(AstKind::ForOfStatement(f)) => {
+                                        Some(Ty::Elem(Box::new(ty(&f.right, node.id()))))
+                                    }
+                                    _ => None,
+                                }
+                            })
+                            .unwrap_or(Ty::Unknown);
+                        module.values.insert(symbol, t);
+                    }
+                    pattern => {
+                        let t = declared
+                            .or_else(|| variable.init.as_ref().map(|v| ty(v, node.id())))
+                            .or_else(|| {
+                                match nodes.ancestors(node.id()).nth(1).map(|n| n.kind()) {
+                                    Some(AstKind::ForOfStatement(f)) => {
+                                        Some(Ty::Elem(Box::new(ty(&f.right, node.id()))))
+                                    }
+                                    _ => None,
+                                }
+                            });
+                        if let Some(t) = t {
+                            bind_pattern(module, pattern, t, &mut destructured);
+                        }
+                    }
+                }
+            }
+            AstKind::BinaryExpression(binary)
+                if binary.operator == oxc_syntax::operator::BinaryOperator::Instanceof =>
+            {
+                module.narrowing = true;
+            }
+            AstKind::TSTypePredicate(_) => module.narrowing = true,
+            _ => {}
+        }
+    }
     for node in nodes.iter() {
         match node.kind() {
             AstKind::StaticMemberExpression(access) => {
@@ -1246,6 +1434,7 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                 }
             }
             AstKind::ObjectExpression(object) => {
+                let minted = FRESH.with(|f| f.borrow().contains_key(&object.span.start));
                 let context = contextual(node.id());
                 for property in &object.properties {
                     let ObjectPropertyKind::ObjectProperty(p) = property else {
@@ -1257,6 +1446,9 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                     module.property_names.insert(intern(&name));
                     if p.shorthand {
                         module.shorthands.insert(p.key.span().start);
+                    }
+                    if minted {
+                        continue;
                     }
                     module.entries.push(Entry {
                         object: context.clone(),
@@ -1270,6 +1462,10 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             AstKind::BindingProperty(p) => {
                 if let Some((name, _)) = static_key(&p.key) {
                     module.property_names.insert(intern(&name));
+                }
+                if let Some((name, _)) =
+                    static_key(&p.key).filter(|_| !destructured.contains(&p.key.span().start))
+                {
                     module.unresolved_names.insert(intern(&name));
                     module
                         .unresolved_sites
@@ -1359,6 +1555,12 @@ fn evaluate<'a>(
             Value::Unknown => Value::Unknown,
             Value::Prim | Value::Fn(..) | Value::ArrayMethod(..) => Value::Prim,
             Value::Fresh => Value::Fresh,
+            Value::Lib(lib) => Value::LibMember(lib, name.clone()),
+            Value::LibMember(..) => Value::Unknown,
+            Value::Namespace(n) => match modules[n].exports.get(name) {
+                Some(Some(Binding::Local(s))) => again(n, &Ty::Var(*s)),
+                _ => Value::Unknown,
+            },
             Value::Array(f, e) => Value::ArrayMethod(f, e, name.clone()),
             Value::Owner(f, s) => match declared(modules, f, s, name, 0) {
                 Declared::At(f, s) => match modules[f].fields.get(&(s, name.clone())) {
@@ -1379,6 +1581,22 @@ fn evaluate<'a>(
             Value::Fn(f, _, r) => again(f, &r),
             Value::Any => Value::Any,
             Value::Prim => Value::Prim,
+            Value::Lib(lib) => match lib.as_str() {
+                "String" | "Number" | "Boolean" | "Symbol" | "Date" | "BigInt" | "setTimeout"
+                | "setInterval" | "clearTimeout" | "clearInterval" | "queueMicrotask"
+                | "encodeURIComponent" | "decodeURIComponent" | "isNaN" | "parseInt"
+                | "parseFloat" => Value::Prim,
+                _ => Value::Unknown,
+            },
+            Value::LibMember(lib, m) => match (lib.as_str(), m.as_str()) {
+                ("JSON", "parse") | ("Object", "create") => Value::Any,
+                ("Object", "keys") => Value::Array(file, Ty::Prim),
+                ("JSON", "stringify")
+                | ("Math" | "Date" | "Number" | "String" | "console" | "performance", _)
+                | ("Array", "isArray")
+                | ("Object", "is" | "hasOwn" | "isFrozen") => Value::Prim,
+                _ => Value::Unknown,
+            },
             Value::ArrayMethod(f, e, m) => match m.as_str() {
                 "find" | "findLast" | "at" | "pop" | "shift" => again(f, &e),
                 "filter" | "slice" | "concat" | "reverse" | "sort" | "splice" | "toSorted"
@@ -1394,6 +1612,9 @@ fn evaluate<'a>(
         Ty::Param(t, i) => match again(file, t) {
             Value::Fn(f, ps, _) => ps.get(*i).map_or(Value::Unknown, |p| again(f, p)),
             Value::Any => Value::Any,
+            Value::LibMember(lib, m) if lib == "console" || (lib == "JSON" && m == "stringify") => {
+                Value::Any
+            }
             Value::ArrayMethod(f, e, m)
                 if matches!(m.as_str(), "push" | "unshift" | "includes" | "indexOf") =>
             {
@@ -1428,9 +1649,30 @@ fn evaluate<'a>(
             }
             _ => Value::Unknown,
         },
+        Ty::Global(name) => match name.as_str() {
+            "JSON" | "Object" | "Math" | "Date" | "Number" | "String" | "Array" | "Boolean"
+            | "console" | "performance" | "Promise" | "Reflect" | "Symbol" | "Intl" | "BigInt"
+            | "setTimeout" | "setInterval" | "clearTimeout" | "clearInterval"
+            | "queueMicrotask" | "structuredClone" | "encodeURIComponent"
+            | "decodeURIComponent" | "isNaN" | "parseInt" | "parseFloat" => {
+                Value::Lib(name.clone())
+            }
+            "process" | "Buffer" | "require" | "__dirname" | "__filename" | "global" | "module"
+            | "exports" | "setImmediate"
+                if modules[file].node_absent =>
+            {
+                Value::Any
+            }
+            _ => Value::Unknown,
+        },
+        Ty::Namespace(spec) => match relative_target(modules, file, spec) {
+            Some(target) => Value::Namespace(target),
+            None => Value::Unknown,
+        },
         Ty::Awaited(t) => match again(file, t) {
             Value::Any => Value::Any,
             Value::Prim => Value::Prim,
+            Value::Namespace(n) => Value::Namespace(n),
             Value::Owner(f, s) if modules[f].declared_types.contains(&s) => Value::Owner(f, s),
             _ => Value::Unknown,
         },
@@ -1487,6 +1729,7 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
         Value::Prim | Value::Fn(..) | Value::Array(..) | Value::ArrayMethod(..) => {
             Use::Untyped(false)
         }
+        Value::Lib(_) | Value::LibMember(..) | Value::Namespace(_) => Use::Untyped(false),
         Value::Fresh => Use::Fresh,
         Value::Unknown => Use::Unknown,
         Value::Owner(f, s) => match declared(modules, f, s, &name, 0) {
@@ -1527,6 +1770,28 @@ fn canonical<'a>(
         binding = *export;
     }
     (file, binding)
+}
+
+/// Whether a shorthand `{ x }` (or `const { x } = …`) at `span` also links the variable to member
+/// sites other than itself: the property of a typed context, a read of a fresh literal's key,
+/// or anything the analysis cannot type.
+fn shorthand_links(modules: &BTreeMap<String, Module>, file: &str, span: Span) -> bool {
+    let module = &modules[file];
+    let name = intern(&module.source[span.start as usize..span.end as usize]);
+    if let Some(owner) = module.fresh_keys.get(&span.start) {
+        return modules.iter().any(|(f, m)| {
+            m.entries.iter().filter(|e| e.name == name).any(|e| {
+                matches!(entry_use(modules, f, e), Use::Member(g, s) if g == file && s == *owner)
+            })
+        });
+    }
+    match module.entries.iter().find(|e| e.span.start == span.start) {
+        Some(entry) => !matches!(
+            entry_use(modules, file, entry),
+            Use::Fresh | Use::Untyped(_)
+        ),
+        None => true,
+    }
 }
 
 /// Line and UTF-16 column of `offset` in `source`.
@@ -1844,14 +2109,8 @@ fn lexical_references<'a>(
             .into_iter()
             .flatten()
             .any(|hit| {
-                modules[file].shorthands.contains(&hit.span.start) && {
-                    // A shorthand links the variable to the property of the literal's contextual
-                    // type and to reads of that property. Without any such site anywhere, the
-                    // variable's own occurrences are the whole answer.
-                    let source = &modules[file].source;
-                    let name = intern(&source[hit.span.start as usize..hit.span.end as usize]);
-                    modules.values().any(|m| m.property_names.contains(&name))
-                }
+                modules[file].shorthands.contains(&hit.span.start)
+                    && shorthand_links(modules, file, hit.span)
             })
         {
             return Err(invalid(
