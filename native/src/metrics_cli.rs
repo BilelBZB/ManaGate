@@ -79,6 +79,68 @@ fn is_int(x: f64) -> bool {
 }
 
 /// `trial.parse(item)`; `None` when zod would throw.
+/// zod's issues for the `trial` schema of `src/core/metrics/trials.ts` (not strict).
+fn trial_issues(item: &JsValue) -> Vec<JsValue> {
+    use crate::zod::{self, Seg};
+    if !matches!(item, JsValue::Object(_)) {
+        return vec![zod::invalid_type("object", Some(item), &[])];
+    }
+    let mut out = Vec::new();
+    let text = |k: &str, out: &mut Vec<JsValue>| match item.get(k) {
+        Some(JsValue::String(v)) => {
+            if v.is_empty() {
+                out.push(zod::size("too_small", 1.0, "string", &[Seg::Key(k)]));
+            }
+        }
+        other => out.push(zod::invalid_type("string", other, &[Seg::Key(k)])),
+    };
+    text("task", &mut out);
+    match item.get("revision") {
+        Some(JsValue::String(v)) => {
+            if !(v.len() == 40 && v.bytes().all(|b| matches!(b, b'a'..=b'f' | b'0'..=b'9'))) {
+                out.push(zod::invalid_string("regex", &[Seg::Key("revision")]));
+            }
+        }
+        other => out.push(zod::invalid_type("string", other, &[Seg::Key("revision")])),
+    }
+    text("gate", &mut out);
+    text("model", &mut out);
+    text("effort", &mut out);
+    match item.get("arm") {
+        Some(JsValue::String(v)) if ARMS.contains(&v.as_str()) => {}
+        other => out.push(zod::invalid_enum(&ARMS, other, &[Seg::Key("arm")])),
+    }
+    zod::positive(item.get("repeat"), &[Seg::Key("repeat")], &mut out);
+    match item.get("success") {
+        Some(JsValue::Bool(_)) => {}
+        other => out.push(zod::invalid_type("boolean", other, &[Seg::Key("success")])),
+    }
+    const FIELDS: [(&str, bool); 14] = [
+        ("regressions", false),
+        ("criticalLost", false),
+        ("input", false),
+        ("cached", true),
+        ("output", false),
+        ("reasoning", true),
+        ("turns", false),
+        ("tools", false),
+        ("retrieval", true),
+        ("wallMs", false),
+        ("peakContext", true),
+        ("cpuMs", true),
+        ("peakRssBytes", true),
+        ("diskBytes", true),
+    ];
+    for (k, nullable) in FIELDS {
+        let v = item.get(k);
+        if nullable && matches!(v, Some(JsValue::Null)) {
+            continue;
+        }
+        zod::count(v, &[Seg::Key(k)], &mut out);
+    }
+    out
+}
+
 fn parse_trial(item: &JsValue) -> Option<Trial> {
     if !matches!(item, JsValue::Object(_)) {
         return None;
@@ -205,7 +267,14 @@ fn per_success(runs: &[&Trial]) -> Option<f64> {
 fn summarize_trials(input: &[JsValue]) -> Result<JsValue, Fail> {
     let mut groups: Vec<(JsValue, Vec<(String, Trial)>)> = Vec::new();
     for item in input {
-        let r = parse_trial(item).ok_or(Fail::Delegate)?;
+        let Some(r) = parse_trial(item) else {
+            let issues = trial_issues(item);
+            return Err(if issues.is_empty() {
+                Fail::Delegate
+            } else {
+                Fail::Zod(crate::zod::error_text(&issues))
+            });
+        };
         let sub = |k: &str| match r.value.get(k) {
             Some(JsValue::Number(x)) => *x,
             _ => 0.0,
@@ -500,6 +569,8 @@ enum Fail {
     Delegate,
     /// TypeScript throws `Error(message)`.
     Thrown(String),
+    /// TypeScript throws a `ZodError` with this complete text.
+    Zod(String),
 }
 
 /// The transcript rows in order; `None` marks a line `JSON.parse` rejects. TypeScript reads lines
@@ -804,6 +875,10 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
     let value = match value {
         Ok(value) => value,
         Err(Fail::Thrown(message)) => return Some(crate::error_exit(&message)),
+        Err(Fail::Zod(text)) => {
+            eprintln!("{}", crate::filters::redact(&text));
+            return Some(1);
+        }
         Err(Fail::Delegate) => return None,
     };
     use std::io::Write;

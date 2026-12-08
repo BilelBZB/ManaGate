@@ -170,3 +170,67 @@ pub fn extra_keys<'a>(members: &'a [(String, JsValue)], known: &[&str]) -> Vec<&
         .filter(|k| !known.contains(k))
         .collect()
 }
+
+/// `z.enum(options)` on a value that is not one of them.
+pub fn invalid_enum(options: &[&str], got: Option<&JsValue>, at: &[Seg<'_>]) -> JsValue {
+    let expected = options
+        .iter()
+        .map(|o| format!("'{o}'"))
+        .collect::<Vec<_>>()
+        .join(" | ");
+    match got {
+        Some(JsValue::String(value)) => JsValue::Object(vec![
+            ("received".into(), s(value)),
+            ("code".into(), s("invalid_enum_value")),
+            (
+                "options".into(),
+                JsValue::Array(options.iter().map(|o| s(o)).collect()),
+            ),
+            ("path".into(), path(at)),
+            (
+                "message".into(),
+                s(&format!(
+                    "Invalid enum value. Expected {expected}, received '{value}'"
+                )),
+            ),
+        ]),
+        other => {
+            let got = received(other);
+            let message = if got == "undefined" {
+                "Required".to_owned()
+            } else {
+                format!("Expected {expected}, received {got}")
+            };
+            JsValue::Object(vec![
+                ("expected".into(), s(&expected)),
+                ("received".into(), s(got)),
+                ("code".into(), s("invalid_type")),
+                ("path".into(), path(at)),
+                ("message".into(), s(&message)),
+            ])
+        }
+    }
+}
+
+/// `z.number().int().positive()`.
+pub fn positive(v: Option<&JsValue>, at: &[Seg<'_>], out: &mut Vec<JsValue>) {
+    match v {
+        Some(JsValue::Number(n)) => {
+            if n.fract() != 0.0 {
+                out.push(not_integer(at));
+            }
+            if *n <= 0.0 {
+                out.push(JsValue::Object(vec![
+                    ("code".into(), s("too_small")),
+                    ("minimum".into(), JsValue::Number(0.0)),
+                    ("type".into(), s("number")),
+                    ("inclusive".into(), JsValue::Bool(false)),
+                    ("exact".into(), JsValue::Bool(false)),
+                    ("message".into(), s("Number must be greater than 0")),
+                    ("path".into(), path(at)),
+                ]));
+            }
+        }
+        other => out.push(invalid_type("number", other, at)),
+    }
+}
