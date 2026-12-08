@@ -21,7 +21,7 @@
 //! without `.cmd`/`.bat`) are resolved and quoted as `cross-spawn` does (`win_shim.rs`).
 //!
 //! Still delegated to the TypeScript launcher, **before anything runs**: the opt-in
-//! `MANA_RENDERER=native` renderers (npm/ng/tsc/psql, and Maven with `MANA_MAVEN_RENDERER`), a shim
+//! native Maven renderer, a shim
 //! `cross-spawn` would not resolve, a shim script with a shebang, a line break in a shim argument, a declarative profile whose patterns do not
 //! compile natively,
 //! and any failure before the
@@ -1007,23 +1007,54 @@ pub fn native_reducer(command: &ParsedCommand) -> Option<Reducer> {
     if !route.recognized {
         return Some(Reducer::Generic);
     }
-    // `MANA_RENDERER=native` sends these families to the `dev-render` op, which `mana run` does
-    // not reproduce: keep that opt-in path on the TypeScript launcher.
-    if std::env::var("MANA_RENDERER").as_deref() == Ok("native")
-        && route.profile.is_none()
-        && matches!(
-            route.family.as_str(),
-            "NPM" | "ANGULAR" | "TYPESCRIPT" | "POSTGRESQL"
-        )
-    {
-        return None;
-    }
     if let Some(profile) = &route.profile {
         if !dev_tools::profile_supported(profile) {
             return None;
         }
     }
     Some(Reducer::Developer)
+}
+
+fn native_developer_observation(
+    execution: &Execution,
+    kind: &str,
+    stdout: &str,
+    stderr: &str,
+) -> Option<JsValue> {
+    const INPUT_LIMIT: usize = 8 * 1024 * 1024;
+    if stdout.len().saturating_add(stderr.len()) > INPUT_LIMIT {
+        return None;
+    }
+    let input = serde_json::to_vec(&serde_json::json!({
+        "kind": kind, "id": execution.id, "stdout": stdout, "stderr": stderr,
+        "exit": execution.exit_code, "timedOut": execution.timed_out,
+        "table": !dev_tools::psql_machine_format(&execution.args),
+    }))
+    .ok()?;
+    if input.len() > INPUT_LIMIT {
+        return None;
+    }
+    let output = crate::developer::from_bytes(&input).ok()?;
+    let field = |key| js_json::parse(&output.get(key)?.to_string()).ok();
+    let mut members = vec![
+        ("kind".into(), JsValue::String(kind.to_owned())),
+        ("status".into(), field("status")?),
+        (
+            "sessionId".into(),
+            JsValue::String(execution.session.clone()),
+        ),
+        ("resultId".into(), JsValue::String(execution.id.clone())),
+        ("text".into(), field("text")?),
+        ("rawTokenEstimate".into(), field("rawTokens")?),
+        ("returnedTokenEstimate".into(), field("sentTokens")?),
+        ("lossy".into(), field("lossy")?),
+        ("retrievable".into(), JsValue::Bool(true)),
+    ];
+    if let Some(diagnostics) = field("diagnostics") {
+        members.push(("diagnostics".into(), diagnostics));
+    }
+    members.push(("parseStatus".into(), field("parseStatus")?));
+    Some(JsValue::Object(members))
 }
 
 /// `reduceExecution(execution, store)`: reduce, add the observation fields, then deliver.
@@ -1073,20 +1104,31 @@ pub fn reduce_execution(
                 cfg!(windows),
                 filters.as_deref(),
             );
-            dev_tools::reduce_developer_tool(
-                &dev_tools::DevInput {
-                    stdout: &stdout,
-                    stderr: &stderr,
-                    exit_code: execution.exit_code,
-                    timed_out: execution.timed_out,
-                    id: &execution.id,
-                    args: &execution.args,
-                },
-                &route.family,
-                &route,
-                crate::tokens,
-            )
-            .to_js(&execution.id, &execution.session)
+            let native_renderer = std::env::var("MANA_RENDERER").as_deref() == Ok("native")
+                && route.profile.is_none()
+                && matches!(
+                    route.family.as_str(),
+                    "NPM" | "ANGULAR" | "TYPESCRIPT" | "POSTGRESQL"
+                );
+            native_renderer
+                .then(|| native_developer_observation(execution, &route.family, &stdout, &stderr))
+                .flatten()
+                .unwrap_or_else(|| {
+                    dev_tools::reduce_developer_tool(
+                        &dev_tools::DevInput {
+                            stdout: &stdout,
+                            stderr: &stderr,
+                            exit_code: execution.exit_code,
+                            timed_out: execution.timed_out,
+                            id: &execution.id,
+                            args: &execution.args,
+                        },
+                        &route.family,
+                        &route,
+                        crate::tokens,
+                    )
+                    .to_js(&execution.id, &execution.session)
+                })
         }
         Reducer::Liquibase | Reducer::Generic => {
             let reduced = if reducer == Reducer::Liquibase {
