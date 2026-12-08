@@ -378,6 +378,36 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
                     }
                 }
             }
+            // `x is T`: TypeScript references the parameter `x` of the enclosing signature.
+            AstKind::TSTypePredicate(predicate) => {
+                let oxc_ast::ast::TSTypePredicateName::Identifier(name) = &predicate.parameter_name
+                else {
+                    continue;
+                };
+                let params = semantic
+                    .nodes()
+                    .ancestors(node.id())
+                    .find_map(|n| match n.kind() {
+                        AstKind::Function(f) => Some(&f.params),
+                        AstKind::ArrowFunctionExpression(f) => Some(&f.params),
+                        AstKind::TSMethodSignature(m) => Some(&m.params),
+                        AstKind::TSFunctionType(f) => Some(&f.params),
+                        _ => None,
+                    });
+                let symbol = params.and_then(|params| {
+                    params.items.iter().find_map(|p| match &p.pattern {
+                        oxc_ast::ast::BindingPattern::BindingIdentifier(id)
+                            if id.name == name.name =>
+                        {
+                            id.symbol_id.get()
+                        }
+                        _ => None,
+                    })
+                });
+                if let Some(symbol) = symbol {
+                    module.hit(Binding::Local(symbol), name.span, false);
+                }
+            }
             _ => {}
         }
     }
@@ -500,8 +530,6 @@ enum Ty {
     Unknown,
     /// An object literal without contextual type: only its own fresh properties.
     Fresh,
-    /// `T[]`, `readonly T[]`, `Array<T>`.
-    Array(Box<Ty>),
     /// A function type: parameter types and return type.
     Fn(Vec<Ty>, Box<Ty>),
     /// The value bound to a symbol of this module (variable, parameter, function, import).
@@ -518,8 +546,8 @@ enum Ty {
     Callback(Box<Ty>, usize, usize),
     /// `await` of a value.
     Awaited(Box<Ty>),
-    /// An unresolved global name (`JSON`, `Object`, `process`…).
-    Global(String),
+    /// An unresolved global name (`JSON`, `Object`, `process`…): the error type under `noLib`.
+    Global,
     /// `import("specifier")`: the namespace of a module.
     Namespace(String),
 }
@@ -532,13 +560,7 @@ enum Value<'a> {
     Prim,
     Unknown,
     Fresh,
-    Array(&'a str, Ty),
     Fn(&'a str, Vec<Ty>, Ty),
-    /// A method of an array whose elements have the given type.
-    ArrayMethod(&'a str, Ty, String),
-    /// A standard library object (`JSON`, `Math`…) and one of its members.
-    Lib(String),
-    LibMember(String, String),
     /// The namespace of an indexed module.
     Namespace(&'a str),
 }
@@ -572,35 +594,22 @@ fn annotation_ty(scope: &oxc_semantic::Scoping, ty: &oxc_ast::ast::TSType<'_>) -
             let TSTypeName::IdentifierReference(name) = &reference.type_name else {
                 return Ty::Unknown;
             };
-            let arguments = reference.type_arguments.as_ref().map(|a| &a.params);
             let symbol = name
                 .reference_id
                 .get()
                 .and_then(|r| scope.get_reference(r).symbol_id());
             match symbol {
                 Some(symbol) => Ty::Sym(symbol),
-                // Globals: arrays are followed; other generics (Partial<T>, Promise<T>…) may carry
-                // workspace members; plain built-in types do not.
-                None => match (name.name.as_str(), arguments) {
-                    ("Array" | "ReadonlyArray", Some(a)) if a.len() == 1 => {
-                        Ty::Array(Box::new(annotation_ty(scope, &a[0])))
-                    }
-                    (_, Some(_)) => Ty::Unknown,
-                    (
-                        "Date" | "RegExp" | "Error" | "String" | "Number" | "Boolean" | "Function"
-                        | "Object" | "URL" | "Blob" | "File" | "Buffer",
-                        None,
-                    ) => Ty::Prim,
-                    _ => Ty::Unknown,
-                },
+                // Without the standard library every global type is the error type: `any`.
+                None => Ty::Any,
             }
         }
         TSType::TSTypeLiteral(literal) => TYPE_LITERALS
             .with(|t| t.borrow().get(&literal.span.start).copied())
             .map_or(Ty::Unknown, Ty::Sym),
-        TSType::TSArrayType(array) => {
-            Ty::Array(Box::new(annotation_ty(scope, &array.element_type)))
-        }
+        // Arrays need the global `Array`, absent under `noLib`: elements, methods and iteration
+        // are the error type.
+        TSType::TSArrayType(_) => Ty::Any,
         TSType::TSTypeOperatorType(op) => annotation_ty(scope, &op.type_annotation),
         TSType::TSParenthesizedType(p) => annotation_ty(scope, &p.type_annotation),
         TSType::TSUnionType(union) => {
@@ -655,6 +664,15 @@ fn optional_annotation(
 
 fn param_annotation(scope: &oxc_semantic::Scoping, p: &oxc_ast::ast::FormalParameter<'_>) -> Ty {
     optional_annotation(scope, p.type_annotation.as_deref()).unwrap_or(Ty::Unknown)
+}
+
+/// An `async` function returns a `Promise` and a generator an iterator: without the standard
+/// library (the language service runs with `noLib`), both are the error type, so `any`.
+fn settled(is_async: bool, generator: bool, t: Ty) -> Ty {
+    match t {
+        Ty::Fn(params, _) if is_async || generator => Ty::Fn(params, Box::new(Ty::Any)),
+        t => t,
+    }
 }
 
 /// `(params) => return`, from a function's own annotations.
@@ -719,7 +737,7 @@ fn expression_ty(
             Some(s) => Ty::Var(s),
             None if id.name == "undefined" => Ty::Prim,
             // Unresolved globals (`console`, `JSON`, `process`…).
-            None => Ty::Global(id.name.to_string()),
+            None => Ty::Global,
         },
         Expression::StaticMemberExpression(m) => {
             Ty::Prop(Box::new(again(&m.object)), m.property.name.to_string())
@@ -744,11 +762,7 @@ fn expression_ty(
         Expression::NewExpression(n) => match &n.callee {
             Expression::Identifier(callee) => match symbol(callee) {
                 Some(s) => Ty::Sym(s),
-                None => match callee.name.as_str() {
-                    "Date" | "RegExp" | "Error" | "TypeError" | "RangeError" | "URL"
-                    | "TextEncoder" | "TextDecoder" | "AbortController" => Ty::Prim,
-                    _ => Ty::Unknown,
-                },
+                None => Ty::Any,
             },
             _ => Ty::Unknown,
         },
@@ -780,13 +794,17 @@ fn expression_ty(
         | Expression::UnaryExpression(_)
         | Expression::BinaryExpression(_)
         | Expression::UpdateExpression(_) => Ty::Prim,
-        Expression::ArrayExpression(_) => Ty::Array(Box::new(Ty::Unknown)),
-        Expression::ArrowFunctionExpression(f) => {
-            function_ty(scope, &f.params, f.return_type.as_deref())
-        }
-        Expression::FunctionExpression(f) => {
-            function_ty(scope, &f.params, f.return_type.as_deref())
-        }
+        Expression::ArrayExpression(_) => Ty::Any,
+        Expression::ArrowFunctionExpression(f) => settled(
+            f.r#async,
+            false,
+            function_ty(scope, &f.params, f.return_type.as_deref()),
+        ),
+        Expression::FunctionExpression(f) => settled(
+            f.r#async,
+            f.generator,
+            function_ty(scope, &f.params, f.return_type.as_deref()),
+        ),
         Expression::ObjectExpression(o) => FRESH
             .with(|f| f.borrow().get(&o.span.start).copied())
             .map_or(Ty::Unknown, Ty::Sym),
@@ -1238,7 +1256,11 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                                     optional_annotation(scope, f.return_type.as_deref())
                                         .unwrap_or(Ty::Unknown)
                                 }
-                                _ => function_ty(scope, &f.params, f.return_type.as_deref()),
+                                _ => settled(
+                                    f.r#async,
+                                    f.generator,
+                                    function_ty(scope, &f.params, f.return_type.as_deref()),
+                                ),
                             };
                             declare(module, owner, &name, span, f.body.is_some(), Some(t));
                         }
@@ -1317,9 +1339,14 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             }
             AstKind::Function(f) => {
                 if let Some(s) = f.id.as_ref().and_then(|id| id.symbol_id.get()) {
-                    module
-                        .values
-                        .insert(s, function_ty(scope, &f.params, f.return_type.as_deref()));
+                    module.values.insert(
+                        s,
+                        settled(
+                            f.r#async,
+                            f.generator,
+                            function_ty(scope, &f.params, f.return_type.as_deref()),
+                        ),
+                    );
                 }
             }
             AstKind::FormalParameter(param) => {
@@ -1521,11 +1548,11 @@ fn evaluate<'a>(
     }
     let again = |f: &'a str, t: &Ty| evaluate(modules, f, t, depth + 1);
     match ty {
-        Ty::Any => Value::Any,
+        // Without the standard library, every global value is the error type.
+        Ty::Any | Ty::Global => Value::Any,
         Ty::Prim => Value::Prim,
         Ty::Unknown => Value::Unknown,
         Ty::Fresh => Value::Fresh,
-        Ty::Array(e) => Value::Array(file, (**e).clone()),
         Ty::Fn(ps, r) => Value::Fn(file, ps.clone(), (**r).clone()),
         Ty::Sym(s) => {
             let Some((f, s)) = follow(modules, file, *s) else {
@@ -1554,15 +1581,13 @@ fn evaluate<'a>(
         Ty::Prop(t, name) => match again(file, t) {
             Value::Any => Value::Any,
             Value::Unknown => Value::Unknown,
-            Value::Prim | Value::Fn(..) | Value::ArrayMethod(..) => Value::Prim,
+            // Members of primitives and functions need the absent global interfaces.
+            Value::Prim | Value::Fn(..) => Value::Any,
             Value::Fresh => Value::Fresh,
-            Value::Lib(lib) => Value::LibMember(lib, name.clone()),
-            Value::LibMember(..) => Value::Unknown,
             Value::Namespace(n) => match modules[n].exports.get(name) {
                 Some(Some(Binding::Local(s))) => again(n, &Ty::Var(*s)),
                 _ => Value::Unknown,
             },
-            Value::Array(f, e) => Value::ArrayMethod(f, e, name.clone()),
             Value::Owner(f, s) => match declared(modules, f, s, name, 0) {
                 Declared::At(f, s) => match modules[f].fields.get(&(s, name.clone())) {
                     Some(t) => again(f, t),
@@ -1573,97 +1598,26 @@ fn evaluate<'a>(
             },
         },
         Ty::Elem(t) => match again(file, t) {
-            Value::Array(f, e) => again(f, &e),
-            Value::Any => Value::Any,
-            Value::Prim => Value::Prim,
+            Value::Any | Value::Prim => Value::Any,
             _ => Value::Unknown,
         },
         Ty::Apply(t) => match again(file, t) {
             Value::Fn(f, _, r) => again(f, &r),
-            Value::Any => Value::Any,
-            Value::Prim => Value::Prim,
-            Value::Lib(lib) => match lib.as_str() {
-                "String" | "Number" | "Boolean" | "Symbol" | "Date" | "BigInt" | "setTimeout"
-                | "setInterval" | "clearTimeout" | "clearInterval" | "queueMicrotask"
-                | "encodeURIComponent" | "decodeURIComponent" | "isNaN" | "parseInt"
-                | "parseFloat" => Value::Prim,
-                _ => Value::Unknown,
-            },
-            Value::LibMember(lib, m) => match (lib.as_str(), m.as_str()) {
-                ("JSON", "parse") | ("Object", "create") => Value::Any,
-                ("Object", "keys") => Value::Array(file, Ty::Prim),
-                ("JSON", "stringify")
-                | ("Math" | "Date" | "Number" | "String" | "console" | "performance", _)
-                | ("Array", "isArray")
-                | ("Object", "is" | "hasOwn" | "isFrozen") => Value::Prim,
-                _ => Value::Unknown,
-            },
-            Value::ArrayMethod(f, e, m) => match m.as_str() {
-                "find" | "findLast" | "at" | "pop" | "shift" => again(f, &e),
-                "filter" | "slice" | "concat" | "reverse" | "sort" | "splice" | "toSorted"
-                | "toReversed" => Value::Array(f, e),
-                "join" | "indexOf" | "lastIndexOf" | "includes" | "some" | "every"
-                | "findIndex" | "findLastIndex" | "push" | "unshift" | "forEach" | "toString" => {
-                    Value::Prim
-                }
-                _ => Value::Unknown,
-            },
+            Value::Any | Value::Prim => Value::Any,
             _ => Value::Unknown,
         },
         Ty::Param(t, i) => match again(file, t) {
             Value::Fn(f, ps, _) => ps.get(*i).map_or(Value::Unknown, |p| again(f, p)),
-            Value::Any => Value::Any,
-            Value::LibMember(lib, m) if lib == "console" || (lib == "JSON" && m == "stringify") => {
-                Value::Any
-            }
-            Value::ArrayMethod(f, e, m)
-                if matches!(m.as_str(), "push" | "unshift" | "includes" | "indexOf") =>
-            {
-                again(f, &e)
-            }
+            Value::Any | Value::Prim => Value::Any,
             _ => Value::Unknown,
         },
         Ty::Callback(t, arg, param) => match again(file, t) {
-            Value::Any => Value::Any,
+            Value::Any | Value::Prim => Value::Any,
             Value::Fn(f, ps, _) => match ps.get(*arg).map(|p| again(f, p)) {
                 Some(Value::Fn(g, qs, _)) => qs.get(*param).map_or(Value::Unknown, |q| again(g, q)),
                 Some(Value::Any) => Value::Any,
                 _ => Value::Unknown,
             },
-            Value::ArrayMethod(f, e, m) => {
-                let element = match (m.as_str(), *arg, *param) {
-                    (
-                        "forEach" | "map" | "filter" | "find" | "findIndex" | "findLast"
-                        | "findLastIndex" | "some" | "every" | "flatMap",
-                        0,
-                        0,
-                    ) => true,
-                    ("reduce" | "reduceRight", 0, 1) => true,
-                    ("sort" | "toSorted", 0, 0 | 1) => true,
-                    _ => false,
-                };
-                if element {
-                    again(f, &e)
-                } else {
-                    Value::Unknown
-                }
-            }
-            _ => Value::Unknown,
-        },
-        Ty::Global(name) => match name.as_str() {
-            "JSON" | "Object" | "Math" | "Date" | "Number" | "String" | "Array" | "Boolean"
-            | "console" | "performance" | "Promise" | "Reflect" | "Symbol" | "Intl" | "BigInt"
-            | "setTimeout" | "setInterval" | "clearTimeout" | "clearInterval"
-            | "queueMicrotask" | "structuredClone" | "encodeURIComponent"
-            | "decodeURIComponent" | "isNaN" | "parseInt" | "parseFloat" => {
-                Value::Lib(name.clone())
-            }
-            "process" | "Buffer" | "require" | "__dirname" | "__filename" | "global" | "module"
-            | "exports" | "setImmediate"
-                if modules[file].node_absent =>
-            {
-                Value::Any
-            }
             _ => Value::Unknown,
         },
         Ty::Namespace(spec) => match relative_target(modules, file, spec) {
@@ -1671,8 +1625,7 @@ fn evaluate<'a>(
             None => Value::Unknown,
         },
         Ty::Awaited(t) => match again(file, t) {
-            Value::Any => Value::Any,
-            Value::Prim => Value::Prim,
+            Value::Any | Value::Prim => Value::Any,
             Value::Namespace(n) => Value::Namespace(n),
             Value::Owner(f, s) if modules[f].declared_types.contains(&s) => Value::Owner(f, s),
             _ => Value::Unknown,
@@ -1727,10 +1680,8 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
     let name = intern_name(entry.name);
     match evaluate(modules, file, &entry.object, 0) {
         Value::Any => Use::Untyped(true),
-        Value::Prim | Value::Fn(..) | Value::Array(..) | Value::ArrayMethod(..) => {
-            Use::Untyped(false)
-        }
-        Value::Lib(_) | Value::LibMember(..) | Value::Namespace(_) => Use::Untyped(false),
+        Value::Prim | Value::Fn(..) => Use::Untyped(false),
+        Value::Namespace(_) => Use::Untyped(false),
         Value::Fresh => Use::Fresh,
         Value::Unknown => Use::Unknown,
         Value::Owner(f, s) => match declared(modules, f, s, &name, 0) {
