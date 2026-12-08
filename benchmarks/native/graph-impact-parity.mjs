@@ -9,11 +9,12 @@
  *
  * Usage: node benchmarks/native/graph-impact-parity.mjs <mana-launcher> <git-corpus> [samples] [--accuracy-only]
  */
+import {fileURLToPath} from "node:url";
 import ts from "typescript";
 import fs from "node:fs";import os from "node:os";import path from "node:path";import {execFileSync,spawnSync} from "node:child_process";
 const positional=process.argv.slice(2).filter(a=>!a.startsWith("--"));
 const [launcher,root,limit]=[path.resolve(positional[0]),positional[1],Number(positional[2]??150)];
-const repo=path.resolve(path.dirname(new URL(import.meta.url).pathname),"..","..");
+const repo=fileURLToPath(new URL("../..",import.meta.url));
 const work=fs.mkdtempSync(path.join(process.env.MANA_VALIDATION_DIR??os.tmpdir(),"graph-impact-"));
 const files=execFileSync("git",["-C",root,"ls-files","*.ts"],{encoding:"utf8"}).split("\n").filter(f=>f&&!f.endsWith(".d.ts")&&!f.includes("fixtures"));
 const pos=[];let seed=Number(process.env.MANA_IMPACT_SEED??11);const r=()=>((seed=(seed*1103515245+12345)>>>0)/2**32);
@@ -27,7 +28,7 @@ for(const [f,l,c,k] of sample){
  const a=spawnSync(launcher,["graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_EXPERIMENTAL_GRAPH_IMPACT:"1",MANA_EXPERIMENTAL_GRAPH_AST:"0",MANA_HOME:path.join(work,"native")}});
  const b=spawnSync("node",[path.join(repo,"dist","cli","index.js"),"graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_HOME:path.join(work,"oracle")}});
  const x=a.status?"ERROR":strip(a.stdout.trim()),y=b.status?"ERROR":strip(b.stdout.trim());
- if(x===y)stats[a.status?"bothRefused":"same"]++;else if(a.status){stats.nativeRefused++;refusedList.push([f,l,c,k,a.stderr.trim()]);}else if(b.status){stats.oracleRefused++;refusedList.push(["ORACLE",f,l,c,k]);}else{stats.different++;diffs.push([f,l,c,k,x.slice(0,300),y.slice(0,300)]);}
+ if(x===y)stats[a.status?"bothRefused":"same"]++;else if(a.status){stats.nativeRefused++;refusedList.push([f,l,c,k,a.stderr.trim()]);}else if(b.status){stats.oracleRefused++;refusedList.push(["ORACLE",f,l,c,k,b.stderr.trim().slice(0,300)]);}else{stats.different++;diffs.push([f,l,c,k,x.slice(0,300),y.slice(0,300)]);}
 }
 // Correctness and coverage are separate verdicts. A native refusal where the oracle answers is a
 // missing capability, never a pass: the contract fails on any divergence and on any such refusal.

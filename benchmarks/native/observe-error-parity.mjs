@@ -6,6 +6,7 @@
  *
  * Usage: node benchmarks/native/observe-error-parity.mjs <mana-launcher> [--cases=N] [--json]
  */
+import {fileURLToPath} from "node:url";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import fs from "node:fs";
@@ -14,7 +15,7 @@ import path from "node:path";
 
 const bin=path.resolve(process.argv[2]??"");
 assert.ok(fs.existsSync(bin),"usage: observe-error-parity.mjs <mana-launcher>");
-const repo=path.resolve(path.dirname(new URL(import.meta.url).pathname),"..","..");
+const repo=fileURLToPath(new URL("../..",import.meta.url));
 const cli=path.join(repo,"dist","cli","index.js");
 const cases=Number(process.argv.find(a=>a.startsWith("--cases="))?.slice(8)??300);
 const work=fs.mkdtempSync(path.join(process.env.MANA_VALIDATION_DIR??os.tmpdir(),"observe-errors-"));

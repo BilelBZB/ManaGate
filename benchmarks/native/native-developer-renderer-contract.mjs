@@ -1,4 +1,5 @@
 /** Compare the opt-in renderer inside the native launcher with the existing renderer protocol. */
+import {fileURLToPath} from "node:url";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import fs from "node:fs";
@@ -44,7 +45,7 @@ for(const [tool,kind,args] of [
     // Passthrough routes (machine formats such as `psql --csv`) store no reduction: the TypeScript
     // CLI must agree, on the same command and environment.
     const oracleHome=path.join(work,"store-ts");
-    const ts=spawnSync(process.execPath,[path.resolve(path.dirname(new URL(import.meta.url).pathname),"..","..","dist","cli","index.js"),"run","--",toolFile,...args],
+    const ts=spawnSync(process.execPath,[fileURLToPath(new URL("../../dist/cli/index.js",import.meta.url)),"run","--",toolFile,...args],
       {cwd:work,env:{...env,PATH:bin+path.delimiter+path.dirname(process.execPath),MANA_HOME:oracleHome},encoding:"utf8",timeout:20000,windowsHide:true});
     assert.equal(ts.status,0,ts.stderr);
     const tsSession=fs.readdirSync(path.join(oracleHome,"sessions"))[0];
