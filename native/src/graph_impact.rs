@@ -216,8 +216,42 @@ impl Packages {
             || specifier.is_empty()
             || specifier.starts_with('.')
             || specifier.starts_with('/')
-            || specifier.contains(':')
         {
+            return false;
+        }
+        // Node built-ins are typed by `@types/node` only.
+        const BUILTINS: &[&str] = &[
+            "assert",
+            "buffer",
+            "child_process",
+            "crypto",
+            "events",
+            "fs",
+            "fs/promises",
+            "http",
+            "https",
+            "module",
+            "net",
+            "os",
+            "path",
+            "process",
+            "readline",
+            "stream",
+            "stream/promises",
+            "string_decoder",
+            "timers",
+            "url",
+            "util",
+            "worker_threads",
+            "zlib",
+        ];
+        if let Some(builtin) = specifier.strip_prefix("node:") {
+            return !builtin.is_empty() && self.missing(file, "@types/node", "@types/node");
+        }
+        if BUILTINS.contains(&specifier) {
+            return self.missing(file, "@types/node", "@types/node");
+        }
+        if specifier.contains(':') {
             return false;
         }
         let mut parts = specifier.split('/');
@@ -244,10 +278,15 @@ impl Packages {
             "@types/{}",
             package.trim_start_matches('@').replace('/', "__")
         );
+        self.missing(file, &package, &types)
+    }
+
+    /// Neither `node_modules/<package>` nor `node_modules/<types>` exists above `file`.
+    fn missing(&self, file: &str, package: &str, types: &str) -> bool {
         let mut dir = self.root.join(file);
         while dir.pop() {
             let modules = dir.join("node_modules");
-            if modules.join(&package).exists() || modules.join(&types).exists() {
+            if modules.join(package).exists() || modules.join(types).exists() {
                 return false;
             }
         }
@@ -442,6 +481,8 @@ enum Ty {
     Prim,
     /// Nothing the analysis can prove.
     Unknown,
+    /// An object literal without contextual type: only its own fresh properties.
+    Fresh,
     /// `T[]`, `readonly T[]`, `Array<T>`.
     Array(Box<Ty>),
     /// A function type: parameter types and return type.
@@ -469,6 +510,7 @@ enum Value<'a> {
     Any,
     Prim,
     Unknown,
+    Fresh,
     Array(&'a str, Ty),
     Fn(&'a str, Vec<Ty>, Ty),
     /// A method of an array whose elements have the given type.
@@ -697,6 +739,15 @@ fn expression_ty(
         | Expression::BinaryExpression(_)
         | Expression::UpdateExpression(_) => Ty::Prim,
         Expression::ArrayExpression(_) => Ty::Array(Box::new(Ty::Unknown)),
+        // A spread copies members of another type: not provably fresh.
+        Expression::ObjectExpression(o)
+            if !o
+                .properties
+                .iter()
+                .any(|p| matches!(p, oxc_ast::ast::ObjectPropertyKind::SpreadProperty(_))) =>
+        {
+            Ty::Fresh
+        }
         _ => Ty::Unknown,
     }
 }
@@ -960,6 +1011,10 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                     module.values.insert(symbol, t);
                     continue;
                 }
+                if let Some(init) = &param.initializer {
+                    module.values.insert(symbol, ty(init, node.id()));
+                    continue;
+                }
                 // A callback's parameter takes its type from the function it is passed to.
                 let function = nodes.ancestors(node.id()).find(|n| {
                     matches!(
@@ -1025,6 +1080,38 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             _ => {}
         }
     }
+    // The contextual type of what a function returns: its annotation; none (a fresh literal)
+    // when nothing types the function itself (a declaration, a method, an unannotated variable).
+    let returned = |function: oxc_semantic::NodeId| -> Ty {
+        let annotation = match nodes.kind(function) {
+            AstKind::Function(f) => f.return_type.as_deref(),
+            AstKind::ArrowFunctionExpression(f) => f.return_type.as_deref(),
+            _ => return Ty::Unknown,
+        };
+        if let Some(t) = optional_annotation(scope, annotation) {
+            return t;
+        }
+        let parent = nodes.parent_id(function);
+        let span = nodes.kind(function).span();
+        match nodes.kind(parent) {
+            AstKind::CallExpression(_) | AstKind::NewExpression(_) => Ty::Unknown,
+            AstKind::VariableDeclarator(v) if v.type_annotation.is_some() => Ty::Unknown,
+            AstKind::VariableDeclarator(_) | AstKind::MethodDefinition(_) | AstKind::Program(_) => {
+                Ty::Fresh
+            }
+            AstKind::ExportNamedDeclaration(_) | AstKind::ExportDefaultDeclaration(_) => Ty::Fresh,
+            AstKind::PropertyDefinition(p)
+                if p.type_annotation.is_none()
+                    && p.value.as_ref().is_some_and(|v| v.span() == span) =>
+            {
+                Ty::Fresh
+            }
+            _ if matches!(nodes.kind(function), AstKind::Function(f) if f.id.is_some()) => {
+                Ty::Fresh
+            }
+            _ => Ty::Unknown,
+        }
+    };
     // The contextual type of an expression position, for object-literal keys.
     let contextual = |start: oxc_semantic::NodeId| -> Ty {
         let mut id = start;
@@ -1044,10 +1131,8 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                 AstKind::VariableDeclarator(v)
                     if v.init.as_ref().is_some_and(|i| i.span() == span) =>
                 {
-                    break match optional_annotation(scope, v.type_annotation.as_deref()) {
-                        Some(t) => t,
-                        None => Ty::Unknown,
-                    };
+                    break optional_annotation(scope, v.type_annotation.as_deref())
+                        .unwrap_or(Ty::Fresh);
                 }
                 AstKind::CallExpression(call) => {
                     break match call.arguments.iter().position(|a| a.span() == span) {
@@ -1092,23 +1177,15 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                             AstKind::ArrowFunctionExpression(_) | AstKind::Function(_)
                         )
                     });
-                    break match function.map(|f| f.kind()) {
-                        Some(AstKind::Function(f)) => {
-                            optional_annotation(scope, f.return_type.as_deref())
-                                .unwrap_or(Ty::Unknown)
-                        }
-                        Some(AstKind::ArrowFunctionExpression(f)) => {
-                            optional_annotation(scope, f.return_type.as_deref())
-                                .unwrap_or(Ty::Unknown)
-                        }
-                        _ => Ty::Unknown,
+                    break match function {
+                        Some(f) => returned(f.id()),
+                        None => Ty::Unknown,
                     };
                 }
                 AstKind::ArrowFunctionExpression(f)
                     if !matches!(f.body, oxc_ast::ast::ArrowFunctionBody::FunctionBody(_)) =>
                 {
-                    break optional_annotation(scope, f.return_type.as_deref())
-                        .unwrap_or(Ty::Unknown);
+                    break returned(parent);
                 }
                 AstKind::AssignmentExpression(assign) if assign.right.span() == span => {
                     break match &assign.left {
@@ -1250,6 +1327,7 @@ fn evaluate<'a>(
         Ty::Any => Value::Any,
         Ty::Prim => Value::Prim,
         Ty::Unknown => Value::Unknown,
+        Ty::Fresh => Value::Fresh,
         Ty::Array(e) => Value::Array(file, (**e).clone()),
         Ty::Fn(ps, r) => Value::Fn(file, ps.clone(), (**r).clone()),
         Ty::Sym(s) => {
@@ -1280,6 +1358,7 @@ fn evaluate<'a>(
             Value::Any => Value::Any,
             Value::Unknown => Value::Unknown,
             Value::Prim | Value::Fn(..) | Value::ArrayMethod(..) => Value::Prim,
+            Value::Fresh => Value::Fresh,
             Value::Array(f, e) => Value::ArrayMethod(f, e, name.clone()),
             Value::Owner(f, s) => match declared(modules, f, s, name, 0) {
                 Declared::At(f, s) => match modules[f].fields.get(&(s, name.clone())) {
@@ -1315,6 +1394,11 @@ fn evaluate<'a>(
         Ty::Param(t, i) => match again(file, t) {
             Value::Fn(f, ps, _) => ps.get(*i).map_or(Value::Unknown, |p| again(f, p)),
             Value::Any => Value::Any,
+            Value::ArrayMethod(f, e, m)
+                if matches!(m.as_str(), "push" | "unshift" | "includes" | "indexOf") =>
+            {
+                again(f, &e)
+            }
             _ => Value::Unknown,
         },
         Ty::Callback(t, arg, param) => match again(file, t) {
@@ -1387,8 +1471,10 @@ fn declared<'a>(
 /// What a member entry denotes: the declaring type, `any`, a library member, or unknown.
 enum Use<'a> {
     Member(&'a str, SymbolId),
-    /// `any` or a primitive: no workspace member (a skipped name).
-    Untyped,
+    /// `any` (true) or a primitive (false): no workspace member (a skipped name).
+    Untyped(bool),
+    /// A fresh literal property: no workspace member.
+    Fresh,
     /// A member of a package type (installed, not indexed): not a workspace member.
     Package,
     Unknown,
@@ -1397,13 +1483,15 @@ enum Use<'a> {
 fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &Entry) -> Use<'a> {
     let name = intern_name(entry.name);
     match evaluate(modules, file, &entry.object, 0) {
-        Value::Any | Value::Prim | Value::Fn(..) | Value::Array(..) | Value::ArrayMethod(..) => {
-            Use::Untyped
+        Value::Any => Use::Untyped(true),
+        Value::Prim | Value::Fn(..) | Value::Array(..) | Value::ArrayMethod(..) => {
+            Use::Untyped(false)
         }
+        Value::Fresh => Use::Fresh,
         Value::Unknown => Use::Unknown,
         Value::Owner(f, s) => match declared(modules, f, s, &name, 0) {
             Declared::At(f, s) => Use::Member(f, s),
-            Declared::Any => Use::Untyped,
+            Declared::Any => Use::Untyped(true),
             Declared::Missing => {
                 let package = modules[f].links.iter().any(|l| {
                     l.binding == Binding::Local(s)
@@ -1482,7 +1570,7 @@ fn member_references<'a>(
                 selected.insert((f, Binding::Local(s), entry.name));
             }
             // A key of a literal typed `any`: a fresh property only that key names.
-            Use::Untyped if entry.key => own_key = Some(entry),
+            Use::Untyped(true) if entry.key => own_key = Some(entry),
             _ => {}
         }
     }
@@ -1524,8 +1612,8 @@ fn member_references<'a>(
                         .and_modify(|w| *w |= entry.write)
                         .or_insert(entry.write);
                 }
-                Use::Member(..) | Use::Package => {}
-                Use::Untyped => skipped = true,
+                Use::Member(..) | Use::Package | Use::Fresh => {}
+                Use::Untyped(_) => skipped = true,
                 Use::Unknown => {
                     if debug {
                         let o = entry.span.start as usize;

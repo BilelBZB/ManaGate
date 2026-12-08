@@ -44,4 +44,4 @@ console.log(JSON.stringify(report));
 const accuracyOnly=process.argv.includes("--accuracy-only");
 process.exitCode=Number(report.accuracy==="FAIL"||(!accuracyOnly&&report.coverage!=="PASS"));
 for(const d of diffs.slice(0,6))console.log(JSON.stringify(d));
-if(process.env.REFUSED)for(const q of refusedList.slice(0,25))console.log(JSON.stringify(q));
+if(process.env.REFUSED)for(const q of refusedList.slice(0,Number(process.env.REFUSED)||25))console.log(JSON.stringify(q));
