@@ -1,6 +1,6 @@
 /** Exercise V2 negotiation, interruption, isolation and rollback on a copied V1 receipt. */
 import assert from "node:assert/strict";
-import {spawnSync} from "node:child_process";
+import {spawn,spawnSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -48,7 +48,34 @@ const oldState=path.join(original,"sessions",session,"state.json");
 const before=digest(fs.readFileSync(oldState));
 fs.writeFileSync(path.join(isolated,"fixture.marker"),"synthetic Mana Gate storage protocol\n");
 fs.copyFileSync(oldState,path.join(isolated,"legacy-copy.json"));
-assert.equal(native("stage").active,1);
+const child=spawn(probe,["stage-pause",isolated],{
+  cwd:project,env:{...env,MANA_HOME:path.join(root,"unused")},stdio:["pipe","pipe","pipe"],
+});
+const staged=await new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>{child.kill();reject(new Error("Staging did not reach its checkpoint"));},15000);
+  child.once("error",error=>{clearTimeout(timer);reject(error);});
+  child.once("exit",()=>{clearTimeout(timer);reject(new Error("Staging exited before the checkpoint"));});
+  let receipt="";
+  child.stdout.setEncoding("utf8").on("data",chunk=>{
+    receipt+=chunk;
+    if(receipt.includes("\n")){
+      clearTimeout(timer);
+      resolve(JSON.parse(receipt.trim()));
+    }
+  });
+});
+const stopped=new Promise(resolve=>child.once("exit",resolve));
+assert.ok(child.kill());
+await stopped;
+assert.equal(staged.active,1);
+assert.deepEqual(native("status"),{active:1,staged:true,legacySha256:before});
+const manifest=path.join(isolated,"native-v2.staged","format.v2.json");
+const stagedManifest=fs.readFileSync(manifest);
+fs.writeFileSync(manifest,JSON.stringify({...JSON.parse(stagedManifest),version:999}));
+native("commit",1);
+assert.equal(native("status").active,1);
+fs.writeFileSync(manifest,stagedManifest);
+
 assert.ok(!fs.existsSync(path.join(isolated,"native-v2")),"Staging without commit leaves V1 active");
 assert.equal(native("commit").active,2);
 assert.equal(native("write").active,2);
@@ -70,4 +97,4 @@ assert.ok(restored.stdout.includes("Synthetic V1 source for rollback"));
 console.log(JSON.stringify({format:"mana.storage-v2-copy-contract.v1",platform:process.platform,
   version:2,lock:"os",legacyAdmission:"refused",directLegacyV2Mutation:false,
   legacySource:legacyBin?"packaged-launcher":"typescript-oracle",legacySha256:legacyBin?digest(fs.readFileSync(legacyBin)):null,
-  stageKeptV1:true,committedV2:true,rollbackRestoredV1:true,postRollbackWriteRefused:true,status:"PASS"}));
+  stageKeptV1:true,stagingProcessKilled:true,invalidManifestRefused:true,resumedCommit:true,committedV2:true,rollbackRestoredV1:true,postRollbackWriteRefused:true,status:"PASS"}));

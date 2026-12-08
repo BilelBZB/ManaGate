@@ -2,7 +2,7 @@
 #[path = "../src/l8_os_lock.rs"]
 mod l8_os_lock;
 use l8_os_lock::with_os_lock;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -42,6 +42,25 @@ fn new_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     file.sync_all()
 }
 
+fn verify_copy(root: &Path, directory: &Path, legacy_hash: &str) -> io::Result<()> {
+    let manifest = read_local(root, &directory.join("format.v2.json"), 4096)?;
+    let manifest: Value = serde_json::from_slice(&manifest)?;
+    if manifest["version"] != 2
+        || manifest["lock"] != "os"
+        || manifest["protocol"] != PROTOCOL
+        || manifest["legacySha256"] != legacy_hash
+    {
+        return Err(rejected(
+            "Unsupported storage layout or changed legacy copy",
+        ));
+    }
+    let snapshot = read_local(root, &directory.join("snapshot.v2.json"), 1024 * 1024)?;
+    if digest(&snapshot) != legacy_hash {
+        return Err(rejected("V2 snapshot hash differs"));
+    }
+    Ok(())
+}
+
 fn run(root: &Path, operation: &str) -> io::Result<Value> {
     let root = fs::canonicalize(root)?;
     if read_local(&root, &root.join("fixture.marker"), 128)? != MARKER {
@@ -70,32 +89,18 @@ fn run(root: &Path, operation: &str) -> io::Result<Value> {
                 Ok(json!({"active":1,"staged":2,"legacySha256":legacy_hash}))
             }
             "commit" => {
-                let staged = read_local(&root, &stage.join("snapshot.v2.json"), 1024 * 1024)?;
-                if digest(&staged) != legacy_hash {
-                    return Err(rejected("Staged copy hash differs"));
-                }
+                verify_copy(&root, &stage, &legacy_hash)?;
                 if v2.exists() {
                     return Err(rejected("V2 already present"));
                 }
                 fs::rename(&stage, &v2)?;
                 Ok(json!({"active":2,"legacySha256":legacy_hash}))
             }
+            "status" if !v2.try_exists()? => Ok(json!({
+                "active":1, "staged":stage.try_exists()?, "legacySha256":legacy_hash
+            })),
             "status" | "write" | "rollback" => {
-                let manifest = read_local(&root, &v2.join("format.v2.json"), 4096)?;
-                let manifest: Value = serde_json::from_slice(&manifest)?;
-                if manifest["version"] != 2
-                    || manifest["lock"] != "os"
-                    || manifest["protocol"] != PROTOCOL
-                    || manifest["legacySha256"] != legacy_hash
-                {
-                    return Err(rejected(
-                        "Unsupported storage layout or changed legacy copy",
-                    ));
-                }
-                let snapshot = read_local(&root, &v2.join("snapshot.v2.json"), 1024 * 1024)?;
-                if digest(&snapshot) != legacy_hash {
-                    return Err(rejected("V2 snapshot hash differs"));
-                }
+                verify_copy(&root, &v2, &legacy_hash)?;
                 if operation == "write" {
                     if v2.join("rollback.v2.json").exists() {
                         return Err(rejected("V2 was rolled back"));
@@ -129,6 +134,12 @@ fn main() -> io::Result<()> {
     let [operation, root] = args.as_slice() else {
         return Err(rejected("Expected operation and synthetic fixture root"));
     };
+    if operation == "stage-pause" {
+        println!("{}", run(Path::new(root), "stage")?);
+        io::stdout().flush()?;
+        io::stdin().read(&mut [0])?;
+        return Ok(());
+    }
     println!(
         "{}",
         run(
