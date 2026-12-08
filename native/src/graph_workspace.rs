@@ -720,6 +720,22 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
             };
             return Some(print(&(js_json::stringify(&result, "") + "\n")));
         }
+        "impact" if experimental_ast() && rest.len() == 3 => {
+            let result = (|| {
+                let line = checked(1, 1, u32::MAX as usize)
+                    .ok_or_else(|| err("Use one-based line and column"))?;
+                let column = checked(2, 1, u32::MAX as usize)
+                    .ok_or_else(|| err("Use one-based line and column"))?;
+                crate::graph_impact::symbol_impact(&cwd, &rest[0], line, column)
+            })();
+            match result {
+                Ok(value) => format!("{value}\n"),
+                Err(error) => {
+                    eprintln!("{error}");
+                    return Some(1);
+                }
+            }
+        }
         "validate" | "query" => {
             let file = rest.first()?;
             let input = crate::codec::read_local_text(file, 16 * 1024 * 1024)?;

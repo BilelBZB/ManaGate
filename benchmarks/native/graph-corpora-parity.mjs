@@ -59,16 +59,17 @@ function diff(native,oracle,key){
   for(const entry of o){const item=json(entry);remaining.set(item,(remaining.get(item)??0)+1);}
   let extra=0;
   const examples=[];
-  const existing=new Map(o.map(row=>[row.id??row.target,row]));
+  const identity=row=>row.id??(row.target?JSON.stringify([row.source,row.target,row.relation]):JSON.stringify([row.file,row.line,row.column]));
+  const existing=new Map(o.map(row=>[identity(row),row]));
   for(const entry of n) {
     const item=json(entry),count=remaining.get(item)??0;
     if(count)remaining.set(item,count-1);
     else {
       ++extra;
       if(examples.length<4) {
-        const previous=existing.get(entry.id??entry.target);
+        const previous=existing.get(identity(entry));
         const changed=previous&&Object.keys({...previous,...entry}).filter(name=>json(previous[name])!==json(entry[name]));
-        examples.push({id:entry.id,source:entry.source,target:entry.target,relation:entry.relation,changed});
+        examples.push({id:entry.id,source:entry.source,target:entry.target,relation:entry.relation,file:entry.file,line:entry.line,column:entry.column,write:entry.write,changed});
       }
     }
   }
@@ -91,29 +92,50 @@ for(const {id,root,query,search,impact} of corpora){
   const oracle=await workspaceGraph(root,oracleHome);
   const indexed=call(bin,["graph","index"],root,nativeHome,nativeEnv);
   let snapshotResult=null;
+  let nativeGraph;
   if(indexed.status===0) {
     const native=call(graphExample,[],root,nativeHome,nativeEnv);
     if(native.status===0){
-      const graph=JSON.parse(native.stdout);
+      const graph=nativeGraph=JSON.parse(native.stdout);
       snapshotResult={nodes:diff(graph,oracle,"nodes"),edges:diff(graph,oracle,"edges"),
         nativeSha:sha(json(graph)),oracleSha:sha(json(oracle))};
     } else snapshotResult={status:native.status,error:native.stderr};
   }
   const commands=[];
-  for(const args of [["search",search,"12"],["map",query,"1024"],["select",query,"1024"],["impact",...position(root,impact)]]){
-    const original=call(process.execPath,[cli,"graph",...args],root,oracleHome,oracleEnv);
+  const nativeGraphPath=path.join(work,id+"-native-graph.json");
+  const oracleGraphPath=path.join(work,id+"-oracle-graph.json");
+  fs.writeFileSync(oracleGraphPath,JSON.stringify(oracle));
+  if(nativeGraph) fs.writeFileSync(nativeGraphPath,JSON.stringify(nativeGraph));
+  const argsByEngine=[
+    [["validate",nativeGraphPath],["validate",oracleGraphPath]],
+    [["query",nativeGraphPath,search,"12"],["query",oracleGraphPath,search,"12"]],
+    ...[["search",search,"12"],["map",query,"1024"],["select",query,"1024"],["impact",...position(root,impact)]]
+      .map(args=>[args,args]),
+  ];
+  for(const [args,oracleArgs] of argsByEngine){
+    const original=call(process.execPath,[cli,"graph",...oracleArgs],root,oracleHome,oracleEnv);
     const native=call(bin,["graph",...args],root,nativeHome,nativeEnv);
+    const compareReferences=args[0]==="impact"&&native.status===0&&original.status===0;
+    const nativeImpact=compareReferences?JSON.parse(native.stdout):null;
+    const oracleImpact=compareReferences?JSON.parse(original.stdout):null;
     commands.push({command:args[0],nativeStatus:native.status,oracleStatus:original.status,
       exactOutput:native.stdout===original.stdout,
       exactStderr:native.stderr===original.stderr,
       nativeBytes:Buffer.byteLength(native.stdout),oracleBytes:Buffer.byteLength(original.stdout),
       nativeOutputSha:sha(native.stdout),oracleOutputSha:sha(original.stdout),
-      ...(native.status!==0?{nativeReason:native.stderr.split("\n")[0]}:{})});
+      ...(compareReferences?{
+        nativeBackend:nativeImpact.backend,oracleBackend:oracleImpact.backend,
+        references:diff(nativeImpact,oracleImpact,"references"),
+        countsMatch:nativeImpact.total===oracleImpact.total&&nativeImpact.omitted===oracleImpact.omitted,
+        testsMatch:json(nativeImpact.tests)===json(oracleImpact.tests),
+      }:{}),
+      ...(native.status!==0?{nativeReason:native.stderr.split("\n")[0]}:{}),
+      ...(original.status!==0?{oracleReason:original.stderr.split("\n")[0]}:{})});
   }
   rows.push({id,revision,oracleIndex:stats,nativeIndex:{status:indexed.status,
     ...(indexed.status===0?JSON.parse(indexed.stdout):{error:indexed.stderr})},
     snapshot:snapshotResult,commands});
 }
-console.log(JSON.stringify({format:"mana.graph-corpora-parity.v1",platform:process.platform,nodeOnNativePath:false,corpora:rows},null,2));
+console.log(JSON.stringify({format:"mana.graph-corpora-parity.v2",platform:process.platform,nodeOnNativePath:false,corpora:rows},null,2));
 process.exitCode=Number(rows.some(r=>r.nativeIndex.status!==0||!r.snapshot?.edges?.exact||
   !r.snapshot?.nodes?.exact||r.commands.some(cmd=>!cmd.exactOutput||!cmd.exactStderr||cmd.nativeStatus!==cmd.oracleStatus)));

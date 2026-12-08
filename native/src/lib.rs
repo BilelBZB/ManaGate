@@ -21,6 +21,7 @@ pub mod generic;
 mod git_diff;
 mod graph_ast;
 pub mod graph_core;
+pub mod graph_impact;
 pub mod graph_selection;
 pub mod graph_workspace;
 pub mod indexed;
