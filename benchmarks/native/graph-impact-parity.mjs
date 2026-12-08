@@ -16,7 +16,7 @@ const [launcher,root,limit]=[path.resolve(positional[0]),positional[1],Number(po
 const repo=path.resolve(path.dirname(new URL(import.meta.url).pathname),"..","..");
 const work=fs.mkdtempSync(path.join(process.env.MANA_VALIDATION_DIR??os.tmpdir(),"graph-impact-"));
 const files=execFileSync("git",["-C",root,"ls-files","*.ts"],{encoding:"utf8"}).split("\n").filter(f=>f&&!f.endsWith(".d.ts")&&!f.includes("fixtures"));
-const pos=[];let seed=11;const r=()=>((seed=(seed*1103515245+12345)>>>0)/2**32);
+const pos=[];let seed=Number(process.env.MANA_IMPACT_SEED??11);const r=()=>((seed=(seed*1103515245+12345)>>>0)/2**32);
 for(const f of files){const src=ts.createSourceFile(f,fs.readFileSync(path.join(root,f),"utf8"),ts.ScriptTarget.ESNext,true);
  const visit=n=>{if(ts.isIdentifier(n)){const lc=src.getLineAndCharacterOfPosition(n.getStart());pos.push([f,lc.line+1,lc.character+1,ts.isPropertyAccessExpression(n.parent)&&n.parent.name===n?"member":(ts.isMethodDeclaration(n.parent)||ts.isPropertyDeclaration(n.parent))?"decl":"id"]);}ts.forEachChild(n,visit);};visit(src);}
 const sample=[];const members=pos.filter(p=>p[3]!=="id"),ids=pos.filter(p=>p[3]==="id");

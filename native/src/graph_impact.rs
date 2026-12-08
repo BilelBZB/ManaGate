@@ -833,11 +833,12 @@ fn bind_pattern(
                     continue;
                 }
                 keys.insert(key.span.start);
+                // A shorthand key also declares the variable: TypeScript reports it as a write.
                 module.entries.push(Entry {
                     object: t.clone(),
                     name: intern(&key.name),
                     span: key.span,
-                    write: false,
+                    write: property.shorthand,
                     key: false,
                 });
                 let member = Ty::Prop(Box::new(t.clone()), key.name.to_string());
@@ -1772,25 +1773,33 @@ fn canonical<'a>(
     (file, binding)
 }
 
-/// Whether a shorthand `{ x }` (or `const { x } = …`) at `span` also links the variable to member
-/// sites other than itself: the property of a typed context, a read of a fresh literal's key,
-/// or anything the analysis cannot type.
-fn shorthand_links(modules: &BTreeMap<String, Module>, file: &str, span: Span) -> bool {
+/// What a shorthand `{ x }` (or `const { x } = …`) at `span` adds to the variable's references.
+enum Shorthand<'a> {
+    /// Nothing: a fresh literal key or a key whose context is `any` or untyped.
+    Nothing,
+    /// The references of the contextual member it also names.
+    Member((&'a str, Binding, u32)),
+    /// A context the analysis cannot type.
+    Refuse,
+}
+
+fn shorthand<'a>(
+    modules: &'a BTreeMap<String, Module>,
+    file: &'a str,
+    span: Span,
+) -> Shorthand<'a> {
     let module = &modules[file];
-    let name = intern(&module.source[span.start as usize..span.end as usize]);
-    if let Some(owner) = module.fresh_keys.get(&span.start) {
-        return modules.iter().any(|(f, m)| {
-            m.entries.iter().filter(|e| e.name == name).any(|e| {
-                matches!(entry_use(modules, f, e), Use::Member(g, s) if g == file && s == *owner)
-            })
-        });
+    // TypeScript links a fresh literal's shorthand key to the variable only.
+    if module.fresh_keys.contains_key(&span.start) {
+        return Shorthand::Nothing;
     }
     match module.entries.iter().find(|e| e.span.start == span.start) {
-        Some(entry) => !matches!(
-            entry_use(modules, file, entry),
-            Use::Fresh | Use::Untyped(_)
-        ),
-        None => true,
+        Some(entry) => match entry_use(modules, file, entry) {
+            Use::Fresh | Use::Untyped(_) => Shorthand::Nothing,
+            Use::Member(f, s) => Shorthand::Member((f, Binding::Local(s), entry.name)),
+            Use::Package | Use::Unknown => Shorthand::Refuse,
+        },
+        None => Shorthand::Refuse,
     }
 }
 
@@ -1850,6 +1859,23 @@ fn member_references<'a>(
         .next()
         .filter(|_| selected.next().is_none())
         .ok_or_else(|| invalid("No unambiguous lexical TypeScript binding at this position"))?;
+    member_refs(modules, wanted)
+}
+
+/// References of one declared member, `wanted = (module, owner, name)`.
+fn member_refs<'a>(
+    modules: &'a BTreeMap<String, Module>,
+    wanted: (&'a str, Binding, u32),
+) -> io::Result<BTreeMap<(&'a str, usize, usize), bool>> {
+    let key = |file: &'a str, binding: Binding| match binding {
+        Binding::Member(owner, name) => match canonical(modules, file, Binding::Local(owner)) {
+            (f, Binding::Local(s)) if modules[f].declared_types.contains(&s) => {
+                Some((f, Binding::Local(s), name))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
     // Declarations whose owner is neither a declared type nor a package import (a local
     // `InjectionToken` constant, a type parameter…) may denote the wanted member.
     let opaque =
@@ -2103,19 +2129,28 @@ fn lexical_references<'a>(
             .into_iter()
             .flatten()
             .map(|hit| (file, *hit));
-        if modules[file]
+        for hit in modules[file]
             .occurrences
             .get(&binding)
             .into_iter()
             .flatten()
-            .any(|hit| {
-                modules[file].shorthands.contains(&hit.span.start)
-                    && shorthand_links(modules, file, hit.span)
-            })
         {
-            return Err(invalid(
-                "Binding is also a shorthand property the native analysis cannot type",
-            ));
+            if !modules[file].shorthands.contains(&hit.span.start) {
+                continue;
+            }
+            match shorthand(modules, file, hit.span) {
+                Shorthand::Nothing => {}
+                Shorthand::Member(wanted) => {
+                    for (k, w) in member_refs(modules, wanted)? {
+                        refs.entry(k).and_modify(|x| *x |= w).or_insert(w);
+                    }
+                }
+                Shorthand::Refuse => {
+                    return Err(invalid(
+                        "Binding is also a shorthand property the native analysis cannot type",
+                    ))
+                }
+            }
         }
         let imports = import_sites.get(&key).into_iter().flatten().copied();
         for (file, hit) in local.chain(imports) {
