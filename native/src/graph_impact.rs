@@ -137,6 +137,8 @@ struct Module {
     node_absent: bool,
     /// Unshadowed uses of `undefined`.
     undefined_refs: Vec<Span>,
+    /// Class declarations (usable as values).
+    classes: std::collections::HashSet<SymbolId>,
     /// Where each unresolved name was recorded (diagnosis with `MANA_IMPACT_DEBUG`).
     unresolved_sites: Vec<(u32, u32)>,
 }
@@ -346,6 +348,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         fresh_keys: Default::default(),
         node_absent: false,
         undefined_refs: Vec::new(),
+        classes: Default::default(),
         unresolved_sites: Vec::new(),
     };
     for node in semantic.nodes().iter() {
@@ -556,6 +559,10 @@ enum Ty {
     Global,
     /// `import("specifier")`: the namespace of a module.
     Namespace(String),
+    /// `new C(…)`: an instance of the class value `C` evaluates to.
+    Instance(Box<Ty>),
+    /// `a ? b : c`, `a ?? b`, `a || b`: the union of two types.
+    Either(Box<Ty>, Box<Ty>),
 }
 
 /// A [`Ty`] evaluated across modules.
@@ -569,6 +576,8 @@ enum Value<'a> {
     Fn(&'a str, Vec<Ty>, Ty),
     /// The namespace of an indexed module.
     Namespace(&'a str),
+    /// A class used as a value (its constructor).
+    Class(&'a str, SymbolId),
 }
 
 /// Where a member name is declared for a type, following `extends`.
@@ -644,7 +653,8 @@ fn annotation_ty(scope: &oxc_semantic::Scoping, ty: &oxc_ast::ast::TSType<'_>) -
                 .collect(),
             Box::new(annotation_ty(scope, &f.return_type.type_annotation)),
         ),
-        TSType::TSAnyKeyword(_) => Ty::Any,
+        // `unknown` has no members until narrowed (narrowing is guarded separately).
+        TSType::TSAnyKeyword(_) | TSType::TSUnknownKeyword(_) => Ty::Any,
         TSType::TSStringKeyword(_)
         | TSType::TSNumberKeyword(_)
         | TSType::TSBooleanKeyword(_)
@@ -767,7 +777,7 @@ fn expression_ty(
         },
         Expression::NewExpression(n) => match &n.callee {
             Expression::Identifier(callee) => match symbol(callee) {
-                Some(s) => Ty::Sym(s),
+                Some(s) => Ty::Instance(Box::new(Ty::Var(s))),
                 None => Ty::Any,
             },
             _ => Ty::Unknown,
@@ -790,6 +800,13 @@ fn expression_ty(
         },
         Expression::TSTypeAssertion(a) => annotation_ty(scope, &a.type_annotation),
         Expression::AwaitExpression(a) => Ty::Awaited(Box::new(again(&a.argument))),
+        Expression::ConditionalExpression(c) => Ty::Either(
+            Box::new(again(&c.consequent)),
+            Box::new(again(&c.alternate)),
+        ),
+        Expression::LogicalExpression(l) => {
+            Ty::Either(Box::new(again(&l.left)), Box::new(again(&l.right)))
+        }
         Expression::StringLiteral(_)
         | Expression::NumericLiteral(_)
         | Expression::BooleanLiteral(_)
@@ -1191,6 +1208,7 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                     continue;
                 };
                 module.declared_types.insert(owner);
+                module.classes.insert(owner);
                 if let Some(Expression::Identifier(base)) =
                     class.heritage.as_ref().map(|h| &h.expression)
                 {
@@ -1581,15 +1599,33 @@ fn evaluate<'a>(
             }
             match modules[f].values.get(&s) {
                 Some(t) => again(f, t),
+                None if modules[f].classes.contains(&s) => Value::Class(f, s),
                 None => Value::Unknown,
             }
         }
+        // A union reads members through every side: `any` absorbs it, `undefined`/primitives are
+        // narrowed away, two different types are not followed.
+        Ty::Either(a, b) => match (again(file, a), again(file, b)) {
+            (Value::Any, _) | (_, Value::Any) => Value::Any,
+            (Value::Unknown, _) | (_, Value::Unknown) => Value::Unknown,
+            (Value::Prim, other) | (other, Value::Prim) => other,
+            (Value::Owner(f, s), Value::Owner(g, t)) if f == g && s == t => Value::Owner(f, s),
+            (Value::Fresh, Value::Fresh) => Value::Fresh,
+            _ => Value::Unknown,
+        },
+        Ty::Instance(t) => match again(file, t) {
+            Value::Class(f, s) => Value::Owner(f, s),
+            Value::Any => Value::Any,
+            _ => Value::Unknown,
+        },
         Ty::Prop(t, name) => match again(file, t) {
             Value::Any => Value::Any,
             Value::Unknown => Value::Unknown,
             // Members of primitives and functions need the absent global interfaces.
             Value::Prim | Value::Fn(..) => Value::Any,
             Value::Fresh => Value::Fresh,
+            // Static members are not followed.
+            Value::Class(..) => Value::Unknown,
             Value::Namespace(n) => match modules[n].exports.get(name) {
                 Some(Some(Binding::Local(s))) => again(n, &Ty::Var(*s)),
                 _ => Value::Unknown,
@@ -1688,6 +1724,7 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
         Value::Any => Use::Untyped(true),
         Value::Prim | Value::Fn(..) => Use::Untyped(false),
         Value::Namespace(_) => Use::Untyped(false),
+        Value::Class(..) => Use::Unknown,
         Value::Fresh => Use::Fresh,
         Value::Unknown => Use::Unknown,
         Value::Owner(f, s) => match declared(modules, f, s, &name, 0) {
@@ -1866,7 +1903,8 @@ fn member_refs<'a>(
                     if debug {
                         let o = entry.span.start as usize;
                         eprintln!(
-                            "unknown {name}: {}",
+                            "unknown {name}: {:?} :: {}",
+                            entry.object,
                             module.source[o.saturating_sub(50)..(o + 20).min(module.source.len())]
                                 .replace('\n', " ")
                         );
