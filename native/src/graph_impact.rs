@@ -156,6 +156,10 @@ struct Module {
     skipped_names: BTreeSet<u32>,
     /// Whether this module narrows types (`instanceof`, `x is T`).
     narrowing: bool,
+    /// Every name read as a property (`a.name`, destructuring keys) or declared as a member or
+    /// property signature (classes, interfaces, type literals), whatever its owner: a shorthand
+    /// `{ name }` can only link a variable to other property sites through one of these.
+    property_names: BTreeSet<u32>,
 }
 
 impl Module {
@@ -314,6 +318,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         absent_imports: BTreeSet::new(),
         skipped_names: BTreeSet::new(),
         narrowing: false,
+        property_names: BTreeSet::new(),
     };
     for node in semantic.nodes().iter() {
         match node.kind() {
@@ -801,7 +806,42 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                     }
                 }
             }
+            AstKind::StaticMemberExpression(access) => {
+                module.property_names.insert(intern(&access.property.name));
+            }
+            AstKind::ComputedMemberExpression(access) => {
+                // `o["name"]` is a property reference TypeScript resolves through `o`'s type.
+                if let oxc_ast::ast::Expression::StringLiteral(key) = &access.expression {
+                    if let Some(key) = key.value.as_str() {
+                        module.property_names.insert(intern(key));
+                        module.unresolved_names.insert(intern(key));
+                    }
+                }
+            }
+            AstKind::TSPropertySignature(p) => {
+                if let Some((name, _)) = static_key(&p.key) {
+                    module.property_names.insert(intern(&name));
+                }
+            }
+            AstKind::TSMethodSignature(m) => {
+                if let Some((name, _)) = static_key(&m.key) {
+                    module.property_names.insert(intern(&name));
+                }
+            }
+            AstKind::PropertyDefinition(f) => {
+                if let Some((name, _)) = static_key(&f.key) {
+                    module.property_names.insert(intern(&name));
+                }
+            }
+            AstKind::MethodDefinition(m) => {
+                if let Some((name, _)) = static_key(&m.key) {
+                    module.property_names.insert(intern(&name));
+                }
+            }
             AstKind::BindingProperty(p) => {
+                if let Some((name, _)) = static_key(&p.key) {
+                    module.property_names.insert(intern(&name));
+                }
                 if let Some((name, _)) = static_key(&p.key) {
                     module.unresolved_names.insert(intern(&name));
                 }
@@ -812,7 +852,7 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             AstKind::ObjectProperty(p) if p.shorthand => {
                 module.shorthands.insert(p.key.span().start);
             }
-            AstKind::ComputedMemberExpression(_) | AstKind::TSIndexSignature(_) => {
+            AstKind::TSIndexSignature(_) => {
                 // `x[key]` and index signatures can reach any member name.
             }
             _ => {}
@@ -1221,7 +1261,16 @@ fn lexical_references<'a>(
             .get(&binding)
             .into_iter()
             .flatten()
-            .any(|hit| modules[file].shorthands.contains(&hit.span.start))
+            .any(|hit| {
+                modules[file].shorthands.contains(&hit.span.start) && {
+                    // A shorthand links the variable to the property of the literal's contextual
+                    // type and to reads of that property. Without any such site anywhere, the
+                    // variable's own occurrences are the whole answer.
+                    let source = &modules[file].source;
+                    let name = intern(&source[hit.span.start as usize..hit.span.end as usize]);
+                    modules.values().any(|m| m.property_names.contains(&name))
+                }
+            })
         {
             return Err(invalid(
                 "Binding is also a shorthand property the native analysis cannot type",
