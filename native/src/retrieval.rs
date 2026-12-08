@@ -1444,6 +1444,8 @@ const USAGE_MARKER: &str = "\u{0}usage\u{0}";
 
 /// A message already in TypeScript's exact wording (Node `fs` errors included).
 const NODE_MARKER: &str = "\u{0}node\u{0}";
+/// A complete first line of TypeScript's stack (`SyntaxError: …`), printed as is.
+const RAW_MARKER: &str = "\u{0}raw\u{0}";
 
 fn usage<T>() -> Fallible<T> {
     Err(USAGE_MARKER.into())
@@ -1823,6 +1825,10 @@ fn thrown(message: &str) -> Outcome {
         eprintln!("{}", crate::filters::redact(dump));
         return Outcome::Exit(1);
     }
+    if let Some(line) = message.strip_prefix(RAW_MARKER) {
+        eprintln!("{}", crate::filters::redact(line));
+        return Outcome::Exit(1);
+    }
     if let Some(exact) = message.strip_prefix(NODE_MARKER) {
         return Outcome::Exit(crate::error_exit(exact));
     }
@@ -1928,7 +1934,12 @@ fn result_command(store: &Store, rest: &[String]) -> Fallible<Option<String>> {
                     Some(message) => format!("{NODE_MARKER}{message}"),
                     None => "os error: delegated".to_owned(),
                 })?;
-            let document = js_json::parse(&text).map_err(|e| format!("{e:?}"))?;
+            let document = js_json::parse(&text).map_err(|_| {
+                match crate::v8_json::printable_parse_error(&text) {
+                    Some(message) => format!("{RAW_MARKER}SyntaxError: {message}"),
+                    None => "os error: delegated".to_owned(),
+                }
+            })?;
             store.restore(requested, &document)?
         };
         return Ok(Some(text));

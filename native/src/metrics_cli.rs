@@ -862,13 +862,26 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
     let value = match rest {
         [t, file, ..] if t == "transcript" && !file.is_empty() => transcript_metrics(file),
         [file, ..] if !file.is_empty() => {
-            let text = crate::codec::read_local_text(file, 8 * 1024 * 1024)?;
-            // `JSON.parse` of every line first: a syntax error keeps Node's wording (delegated).
-            let lines: Option<Vec<JsValue>> = crate::js_regex::split_lines(js_json::js_trim(&text))
-                .into_iter()
-                .map(|l| js_json::parse(l).ok())
-                .collect();
-            summarize_trials(&lines?)
+            let text = match crate::codec::read_local_checked(file, 8 * 1024 * 1024) {
+                Ok(text) => text,
+                Err(Some(message)) => return Some(crate::error_exit(&message)),
+                Err(None) => return None,
+            };
+            // `JSON.parse` of every line first, with V8's message for the first invalid one.
+            let mut lines = Vec::new();
+            for line in crate::js_regex::split_lines(js_json::js_trim(&text)) {
+                match js_json::parse(line) {
+                    Ok(v) => lines.push(v),
+                    Err(_) => match crate::v8_json::printable_parse_error(line) {
+                        Some(message) => {
+                            eprintln!("SyntaxError: {message}");
+                            return Some(1);
+                        }
+                        None => return None,
+                    },
+                }
+            }
+            summarize_trials(&lines)
         }
         _ => return None,
     };

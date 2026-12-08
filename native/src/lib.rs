@@ -64,6 +64,7 @@ pub mod span_dedup;
 pub mod stats;
 pub mod stream;
 pub mod trace;
+pub mod v8_json;
 pub mod win_shim;
 pub mod zod;
 
@@ -123,8 +124,11 @@ pub fn error_exit(message: &str) -> i32 {
 /// The `ZodError` zod v3 throws for a string that is not a UUID (`z.string().uuid()`), as the
 /// CLI's top-level catch prints it (stack frames aside), exit code 1.
 pub fn zod_uuid_exit() -> i32 {
-    eprintln!(
-        "ZodError: [\n  {{\n    \"validation\": \"uuid\",\n    \"code\": \"invalid_string\",\n    \"message\": \"Invalid uuid\",\n    \"path\": []\n  }}\n]"
-    );
+    eprintln!("{}", zod_uuid_text());
     1
+}
+
+/// The text of [`zod_uuid_exit`].
+pub fn zod_uuid_text() -> &'static str {
+    "ZodError: [\n  {\n    \"validation\": \"uuid\",\n    \"code\": \"invalid_string\",\n    \"message\": \"Invalid uuid\",\n    \"path\": []\n  }\n]"
 }

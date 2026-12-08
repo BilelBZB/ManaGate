@@ -479,10 +479,27 @@ pub fn run_cli(args: &[String], replay: &mut Option<Vec<u8>>) -> Option<i32> {
     if source == "-" {
         *replay = raw.as_ref().map(|r| r.as_bytes().to_vec());
     }
-    let value = js_json::parse(&raw?).ok()?;
+    let raw = raw?;
     let home = execute::mana_home()?;
     let cwd_path = std::env::current_dir().ok()?;
     let cwd = cwd_path.to_str()?.to_owned();
+    let value = match js_json::parse(&raw) {
+        Ok(value) => value,
+        // `JSON.parse(input)` throws after `resolveSessionId(cwd)`: same side effects, V8's text.
+        Err(_) => {
+            let message = crate::v8_json::printable_parse_error(&raw)?;
+            crate::session::resolve_session_id(
+                &cwd_path,
+                Path::new(&home),
+                crate::session::DEFAULT_IDLE_MS,
+                &crate::session::SessionEnv::from_process(),
+                &runtime::now_ms,
+            )
+            .ok()?;
+            eprintln!("SyntaxError: {message}");
+            return Some(1);
+        }
+    };
     let Some(capture) = validate(&value) else {
         // `observe` runs after `resolveSessionId(cwd)`: resolve it for the same side effects,
         // then reproduce zod's issues or the process-state error.

@@ -31,7 +31,9 @@ for(let i=0;i<cases;i++){
   const capture={executable:"git",args:["status"],stdout:"",stderr:"",exitCode:0,timedOut:false,startedAt:"2026-01-01T00:00:00Z",finishedAt:"2026-01-01T00:00:01Z"};
   for(let k=0;k<1+Math.floor(r()*3);k++){const key=pick(keys),value=pick(values);if(value===undefined)delete capture[key];else capture[key]=value;}
   const doc=r()<0.05?pick([[],"text",3]):capture;
-  const file=path.join(work,"c"+i+".json");fs.writeFileSync(file,JSON.stringify(doc));
+  // A few captures are not JSON at all: V8's `SyntaxError` text, natively.
+  const text=r()<0.08?pick(["","{",JSON.stringify(doc).slice(0,-1),JSON.stringify(doc)+"x","{'a':1}","[1,]",JSON.stringify(doc).replace(":",""),"NaN"]):JSON.stringify(doc);
+  const file=path.join(work,"c"+i+".json");fs.writeFileSync(file,text);
   const a=spawnSync(bin,["observe",file],{cwd:work,env:{...env,MANA_HOME:path.join(work,"a"+i),MANA_NATIVE_TRACE:"1"},encoding:"utf8",windowsHide:true});
   const b=spawnSync(process.execPath,[cli,"observe",file],{cwd:work,env:{...env,MANA_HOME:path.join(work,"b"+i)},encoding:"utf8",windowsHide:true});
   if(b.status===0)continue;
@@ -39,8 +41,8 @@ for(let i=0;i<cases;i++){
   const lines=a.stderr.split("\n");
   if(lines.some(l=>/"path":"observe-native"/.test(l)))native++;
   const stderr=lines.filter(l=>!l.startsWith('{"manaNativeTrace"')).join("\n");
-  assert.equal(a.status,b.status,`case ${i}: status ${JSON.stringify(doc).slice(0,200)}`);
-  assert.equal(clean(stderr),clean(b.stderr),`case ${i}: stderr ${JSON.stringify(doc).slice(0,200)}`);
+  assert.equal(a.status,b.status,`case ${i}: status ${text.slice(0,200)}`);
+  assert.equal(clean(stderr),clean(b.stderr),`case ${i}: stderr ${text.slice(0,200)}`);
 }
 if(!process.env.MANA_KEEP_BENCH_EVIDENCE)fs.rmSync(work,{recursive:true,force:true});
 const report={format:"mana.observe-error-parity.v1",platform:process.platform,cases,errors,native,mismatches:0};

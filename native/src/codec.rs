@@ -742,7 +742,14 @@ pub fn decode_cli(file: &str) -> Option<i32> {
         {
             return Some(crate::error_exit(&message));
         }
-        Err(_) => return None,
+        // `JSON.parse(encoded)` threw: V8's message, when it can be printed.
+        Err(_) => match crate::v8_json::printable_parse_error(&text) {
+            Some(message) => {
+                eprintln!("SyntaxError: {message}");
+                return Some(1);
+            }
+            None => return None,
+        },
     };
     let mut out = std::io::stdout().lock();
     Some(

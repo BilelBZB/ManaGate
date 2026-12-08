@@ -32,6 +32,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if internal == "internal" && op == "signals" && rest.is_empty() {
             return mana_core::signals::run_internal();
         }
+        if internal == "internal" && op == "v8-json" && rest.is_empty() {
+            return mana_core::v8_json::run_internal();
+        }
         if internal == "internal" && op == "codec" && rest.is_empty() {
             return mana_core::codec::run_internal();
         }
@@ -358,6 +361,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 trace::mark("output");
                 trace::flush();
                 return Ok(());
+            }
+            hook_fast::Outcome::Thrown(text) => {
+                eprintln!("{}", mana_core::filters::redact(&text));
+                trace::path("hook-native");
+                trace::flush();
+                std::process::exit(1);
             }
             hook_fast::Outcome::Delegate(input) => {
                 if !entry.is_file() {

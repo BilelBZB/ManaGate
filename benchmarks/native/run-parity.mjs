@@ -251,8 +251,10 @@ for(let s=0;s<scenarios;s++){
   for(const x of list){const t=path.basename(x.argv[0]);toolCounts[t]=(toolCounts[t]??0)+1;for(const k of [x.sub,...(x.flags??[])])if(k)toolCounts[k]=(toolCounts[k]??0)+1;}
   for(let i=0;i<list.length;i++){
     const a=ts.outputs[i],b=nat.outputs[i];
-    const want={status:a.status,stdout:relabel(a.stdout,ts.ids),stderr:relabel(a.stderr,ts.ids),created:a.created};
-    const got={status:b.status,stdout:relabel(b.stdout,nat.ids),stderr:relabel(b.stderr,nat.ids),created:b.created};
+    // Stack frames name TypeScript's own files: compared without them, like every other contract.
+    const frames=t=>t.replace(/\n    at .*/g,"");
+    const want={status:a.status,stdout:relabel(a.stdout,ts.ids),stderr:frames(relabel(a.stderr,ts.ids)),created:a.created};
+    const got={status:b.status,stdout:relabel(b.stdout,nat.ids),stderr:frames(relabel(b.stderr,nat.ids)),created:b.created};
     try{assert.deepEqual(got,want);}catch{mismatches.push({scenario:s,step:i,argv:list[i].argv,want,got});}
   }
   const A=snapshot(homes.ts,ts.ids),B=snapshot(homes.native,nat.ids);

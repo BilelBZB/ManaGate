@@ -37,7 +37,10 @@ const refused=(label,r)=>{
   assert.equal(r.status,1,label+": exit code "+r.stderr);
   assert.equal(r.stdout,"",label+": stdout must be empty");
   const lines=clean(r.stderr).split("\n");
-  assert.equal(lines.length,1,label+": one stderr line");assert.match(lines[0],/^Error: /,label+": Error line");
+  // TypeScript's own error texts are reproduced where known: `Error:` and V8's `SyntaxError:` on
+  // one line, or zod's multi-line `ZodError:` dump. Never the input itself.
+  if(!lines[0].startsWith("ZodError: "))assert.equal(lines.length,1,label+": one stderr line");
+  assert.match(lines[0],/^(Error|SyntaxError|ZodError): /,label+": error line");
   noLeak(label,r);
 };
 const cases=[];
@@ -51,7 +54,8 @@ for(const args of [["graph","validate",secrets[0]],["observe",secrets[1]],
 // Hook rejections: input and environment carry the secrets.
 const event=(over={})=>JSON.stringify({cwd:project,session_id:"contract",hook_event_name:"PostToolUse",tool_name:"Bash",
   tool_input:{command:"git status"},tool_response:{stdout:"ok\n",stderr:"",interrupted:false},...over});
-for(const [label,input,env] of [["malformed json","{"+secrets[0],{}],["invalid named session",event(),{MANA_SESSION_ID:"../"+secrets[1]}],
+for(const [label,input,env] of [["malformed json","{"+secrets[0],{}],["malformed json quoting a secret","x"+secrets[0],{}],
+  ["malformed json quoting a secret's start","[1,2,3,4,5,6,7,8,9,1,x"+secrets[0].slice(0,9),{}],["invalid named session",event(),{MANA_SESSION_ID:"../"+secrets[1]}],
   ["invalid mission",event(),{MANA_MISSION_ID:secrets[3]}]]){
   const r=run(["hook","claude"],{input,env});refused("hook "+label,r);cases.push({case:"hook "+label,status:r.status});
 }

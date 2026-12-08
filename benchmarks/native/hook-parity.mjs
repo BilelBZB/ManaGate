@@ -52,10 +52,11 @@ const viaNative=(input,{extraEnv={},forbidNode,cwd})=>run(bin,["hook","claude",.
   {...clean,...extraEnv,MANA_HOME:homes.native,...(forbidNode?{PATH:noNode,Path:noNode}:{})},cwd);
 const viaNode=(input,{extraEnv={},cwd})=>run(process.execPath,[cli,"hook","claude",...(extraEnv.__observe?["--observe"]:[])],input,{...clean,...extraEnv,MANA_HOME:homes.node},cwd);
 
+// Retrieval records carry their wall clock (`"at"`): masked, everything else compared byte for byte.
 const tree=dir=>{
   const out={};
   const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);
-    if(e.isDirectory())walk(p);else out[path.relative(dir,p).split(path.sep).join("/")]=fs.readFileSync(p).toString("base64");}};
+    if(e.isDirectory())walk(p);else out[path.relative(dir,p).split(path.sep).join("/")]=Buffer.from(fs.readFileSync(p,"latin1").replace(/"at":"\d{4}-\d\d-\d\dT[\d:.]+Z"/g,'"at":"<clock>"'),"latin1").toString("base64");}};
   if(fs.existsSync(dir))walk(dir);
   return out;
 };
@@ -78,6 +79,16 @@ const nativeCase=(name,input,extraEnv={})=>{
   assert.equal(a.status,0,name+": native failed (delegated?) "+a.stderr);
   assert.equal(a.stdout,b.stdout,name+": stdout");
   assert.equal(a.status,b.status,name+": status");
+  assert.deepEqual(tree(homes.native),tree(homes.node),name+": homes differ");
+  results.push({name,mode:"native",nativeMs:a.ms,nodeMs:b.ms});
+};
+// An event TypeScript rejects by throwing a known error: answered without Node, same bytes.
+const nativeError=(name,input,extraEnv={})=>{
+  const a=viaNative(input,{extraEnv,forbidNode:true}),b=viaNode(input,{extraEnv});
+  const frames=t=>t.replace(/\n    at .*/g,"");
+  assert.equal(a.status,b.status,name+": status "+a.stderr);
+  assert.equal(a.stdout,b.stdout,name+": stdout");
+  assert.equal(frames(a.stderr),frames(b.stderr),name+": stderr");
   assert.deepEqual(tree(homes.native),tree(homes.node),name+": homes differ");
   results.push({name,mode:"native",nativeMs:a.ms,nodeMs:b.ms});
 };
@@ -156,15 +167,23 @@ if(windows)delegated("Unicode workspace delegates, matching bytes",event({cwd:un
 // Long clean outputs of plain commands are replaced natively since R6 L4: see
 // benchmarks/native/hook-replace-parity.mjs (fixed result IDs, clocks masked).
 // Explicit sessions resolve natively (`resolveSessionId` precedence), first and later events.
-// Invalid IDs delegate so the TypeScript error path stays the reference.
+// Invalid IDs throw TypeScript's own error text, reproduced natively.
 for(const [label,extra] of [["named session",{MANA_SESSION_ID:"parity"}],["mission session",{MANA_MISSION_ID:"123e4567-e89b-12d3-a456-426614174000"}]]){
   nativeCase(label+", first event",event(),extra);
   nativeCase(label+", second event",event(),extra);
 }
-delegated("invalid named session",event(),{MANA_SESSION_ID:"../bad"});
-delegated("invalid mission session",event(),{MANA_MISSION_ID:"nope"});
-delegated("user prompt evidence (search, L5)",event({hook_event_name:"UserPromptSubmit",prompt:"hello"}));
-delegated("malformed json","{");
+nativeError("invalid named session",event(),{MANA_SESSION_ID:"../bad"});
+nativeError("invalid mission session",event(),{MANA_MISSION_ID:"nope"});
+nativeError("invalid mission session over a valid name",event(),{MANA_MISSION_ID:"nope",MANA_SESSION_ID:"fine"});
+// The ledger of "parity-session" is still the refused one above: a fresh session exercises the
+// prompt evidence search itself (L5), first with no evidence, then after a recorded command.
+nativeCase("user prompt, no evidence yet",event({session_id:"prompt-session",hook_event_name:"UserPromptSubmit",prompt:"hello"}));
+nativeCase("short output in the prompt session",event({session_id:"prompt-session"}));
+nativeCase("user prompt evidence (search, L5)",event({session_id:"prompt-session",hook_event_name:"UserPromptSubmit",prompt:"what is the branch status"}));
+delegated("user prompt on a refused ledger",event({hook_event_name:"UserPromptSubmit",prompt:"hello"}));
+nativeError("malformed json","{");
+nativeError("malformed json, long source",event().slice(0,-2)+",}");
+nativeError("empty input","");
 
 const median=xs=>{const s=[...xs].sort((a,b)=>a-b);return s[Math.floor(s.length/2)];};
 // Latency on the common case, fresh homes so counters keep incrementing natively.

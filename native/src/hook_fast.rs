@@ -39,6 +39,13 @@ pub enum Outcome {
     Answer(String),
     /// Let the TypeScript hook run on the exact same input bytes.
     Delegate(Vec<u8>),
+    /// TypeScript throws here with a known text: print it on stderr (stack frames aside), exit 1.
+    Thrown(String),
+}
+
+thread_local! {
+    /// Set where the TypeScript hook would throw an error whose text is reproduced exactly.
+    static THROWN: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Entry point. `args` are the CLI arguments after the program name.
@@ -72,7 +79,17 @@ pub fn handle(args: &[String]) -> Option<Outcome> {
     }
     Some(match decide(&input, client, observe) {
         Some(answer) => Outcome::Answer(answer),
-        None => Outcome::Delegate(input),
+        None => match THROWN.with(|t| t.borrow_mut().take()) {
+            Some(text) => Outcome::Thrown(text),
+            // `JSON.parse(input)` throws before the hook runs: V8's own message.
+            None => match std::str::from_utf8(&input)
+                .ok()
+                .and_then(mana_core::v8_json::printable_parse_error)
+            {
+                Some(message) => Outcome::Thrown(format!("SyntaxError: {message}")),
+                None => Outcome::Delegate(input),
+            },
+        },
     })
 }
 
@@ -538,12 +555,22 @@ pub fn rejection(input: &[u8]) -> &'static str {
 /// hook throws there, so the caller delegates and keeps that exact error path.
 fn explicit_session(root: &Path) -> Option<Option<String>> {
     let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let thrown = |text: String| THROWN.with(|t| *t.borrow_mut() = Some(text));
     if let Some(id) = var("MANA_MISSION_ID") {
+        // `missionSession`: `z.string().uuid().parse(id)` throws zod's dump.
+        if !mana_core::session::is_uuid(&id) {
+            thrown(mana_core::zod_uuid_text().to_owned());
+            return None;
+        }
         return mana_core::session::mission_session(root, &id)
             .ok()
             .map(Some);
     }
     if let Some(name) = var("MANA_SESSION_ID") {
+        if let Err(e) = mana_core::session::validate_explicit(&name) {
+            thrown(format!("Error: {e}"));
+            return None;
+        }
         let home = crate::project::home()?;
         return mana_core::session::named_session(root, Path::new(&home), &name)
             .ok()

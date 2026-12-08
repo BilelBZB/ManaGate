@@ -98,6 +98,10 @@ for(let i=0;i<4;i++){
   write("patch"+i+"-v3.json",{...doc,version:3});
 }
 patches.push([ids[0],path.join(data,"missing.json")]);
+// Documents that are not JSON: V8's `SyntaxError` text.
+for(const [name,text] of [["truncated.json",'{"format":"mana.delta.v1"'],["empty.json",""],["garbage.json","not a delta document at all, really"]]){
+  fs.writeFileSync(path.join(data,name),text);patches.push([ids[0],path.join(data,name)]);
+}
 // Commands --------------------------------------------------------------------------------------
 const reported=ids.filter(id=>fs.existsSync(path.join(sessionsDir,session,"results",id,"reports","index.json")));
 const ref=()=>{const id=pick(ids);const k=r();return k<0.6?id:k<0.7?id.slice(0,3).toLowerCase():k<0.8?"last":k<0.85?"ZZZZZZZZ":k<0.9?id.slice(0,1):id;};
@@ -113,7 +117,8 @@ for(const [i,rows] of [[{a:1,b:"x"},{a:2,b:"y é"}],[{id:"T1",ok:true,ms:12},{id
   if(encoded){const f=path.join(cwd,"table"+i+".json");fs.writeFileSync(f,encoded);codecFiles.push(f);}
 }
 fs.writeFileSync(path.join(cwd,"bad.json"),'{"format":"mana.table.v1","keys":["a","a"],"rows":[],"before":"","after":""}');
-codecFiles.push(path.join(cwd,"bad.json"),path.join(cwd,"missing.json"),cwd);
+fs.writeFileSync(path.join(cwd,"broken.json"),'{"format":"mana.table.v1","keys":["a"],');
+codecFiles.push(path.join(cwd,"bad.json"),path.join(cwd,"missing.json"),path.join(cwd,"broken.json"),cwd);
 
 const commands=[];
 for(let i=0;i<total;i++){
