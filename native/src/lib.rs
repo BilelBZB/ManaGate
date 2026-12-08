@@ -65,6 +65,7 @@ pub mod stats;
 pub mod stream;
 pub mod trace;
 pub mod win_shim;
+pub mod zod;
 
 /// Exact ordinary-token count for the installed o200k_base policy.
 ///

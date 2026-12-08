@@ -501,10 +501,7 @@ pub fn run_cli(args: &[String], replay: &mut Option<Vec<u8>>) -> Option<i32> {
         if issues.is_empty() {
             return Some(crate::error_exit("Invalid client process state"));
         }
-        eprintln!(
-            "ZodError: {}",
-            js_json::stringify(&JsValue::Array(issues), "  ")
-        );
+        eprintln!("{}", filters::redact(&crate::zod::error_text(&issues)));
         return Some(1);
     };
     let session = crate::session::resolve_session_id(

@@ -1359,7 +1359,11 @@ impl Store {
     /// `restoreEvidence(store, session, base, document)`, after the zod schema of `delta.ts`.
     pub fn restore(&self, base: &str, document: &JsValue) -> Fallible<String> {
         if !valid_delta(document) {
-            return Err("Invalid delta document".into());
+            let issues = delta_issues(document);
+            if issues.is_empty() {
+                return Err("Invalid delta document".into());
+            }
+            return Err(format!("{ZOD_MARKER}{}", crate::zod::error_text(&issues)));
         }
         let (a_id, a) = self.delta_streams(base)?;
         let restored = crate::raw_delta::restore_raw_delta(&a, document)?;
@@ -1433,6 +1437,105 @@ impl Store {
 
 /// The zod schema of `delta.ts`: version 1 (one optional splice per stream) or 2 (up to 64), base
 /// and target SHA-256 in lower-case hex, no other member.
+/// Marks an error whose text is a complete `ZodError` dump, printed as is.
+const ZOD_MARKER: &str = "\u{0}zod\u{0}";
+
+/// zod's issues for the delta schema of `src/core/retrieval/delta.ts`.
+fn delta_issues(d: &JsValue) -> Vec<JsValue> {
+    use crate::zod::{self, Seg};
+    let JsValue::Object(members) = d else {
+        return vec![zod::invalid_type("object", Some(d), &[])];
+    };
+    let version = match d.get("version") {
+        Some(JsValue::Number(v)) if *v == 1.0 || *v == 2.0 => *v as u8,
+        _ => {
+            return vec![JsValue::Object(vec![
+                (
+                    "code".into(),
+                    JsValue::String("invalid_union_discriminator".into()),
+                ),
+                (
+                    "options".into(),
+                    JsValue::Array(vec![JsValue::Number(1.0), JsValue::Number(2.0)]),
+                ),
+                (
+                    "path".into(),
+                    JsValue::Array(vec![JsValue::String("version".into())]),
+                ),
+                (
+                    "message".into(),
+                    JsValue::String("Invalid discriminator value. Expected 1 | 2".into()),
+                ),
+            ])]
+        }
+    };
+    let mut out = Vec::new();
+    for key in ["base", "target"] {
+        match d.get(key) {
+            Some(JsValue::String(text)) => {
+                if text.len() != 64
+                    || !text
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                {
+                    out.push(zod::invalid_string("regex", &[Seg::Key(key)]));
+                }
+            }
+            other => out.push(zod::invalid_type("string", other, &[Seg::Key(key)])),
+        }
+    }
+    let splice = |v: &JsValue, at: &[Seg<'_>], out: &mut Vec<JsValue>| {
+        let JsValue::Object(fields) = v else {
+            out.push(zod::invalid_type("object", Some(v), at));
+            return;
+        };
+        let sub = |k: &'static str| -> Vec<Seg<'_>> {
+            let mut p: Vec<Seg<'_>> = at
+                .iter()
+                .map(|s| match s {
+                    Seg::Key(k) => Seg::Key(k),
+                    Seg::Index(i) => Seg::Index(*i),
+                })
+                .collect();
+            p.push(Seg::Key(k));
+            p
+        };
+        zod::count(v.get("at"), &sub("at"), out);
+        zod::count(v.get("remove"), &sub("remove"), out);
+        match v.get("insert") {
+            Some(JsValue::String(_)) => {}
+            other => out.push(zod::invalid_type("string", other, &sub("insert"))),
+        }
+        let extra = zod::extra_keys(fields, &["at", "remove", "insert"]);
+        if !extra.is_empty() {
+            out.push(zod::unrecognized(&extra, at));
+        }
+    };
+    for key in ["stdout", "stderr"] {
+        let Some(value) = d.get(key) else { continue };
+        if version == 1 {
+            splice(value, &[Seg::Key(key)], &mut out);
+            continue;
+        }
+        match value {
+            JsValue::Array(items) => {
+                if items.len() > 64 {
+                    out.push(zod::size("too_big", 64.0, "array", &[Seg::Key(key)]));
+                }
+                for (i, item) in items.iter().enumerate() {
+                    splice(item, &[Seg::Key(key), Seg::Index(i)], &mut out);
+                }
+            }
+            other => out.push(zod::invalid_type("array", Some(other), &[Seg::Key(key)])),
+        }
+    }
+    let extra = zod::extra_keys(members, &["version", "base", "target", "stdout", "stderr"]);
+    if !extra.is_empty() {
+        out.push(zod::unrecognized(&extra, &[]));
+    }
+    out
+}
+
 fn valid_delta(d: &JsValue) -> bool {
     let JsValue::Object(members) = d else {
         return false;
@@ -1699,6 +1802,10 @@ pub fn run_cli(args: &[String]) -> Outcome {
 /// form is not reproduced (system errors carry Node's own wording and paths, schema errors are
 /// zod dumps) stay delegated, so the TypeScript text remains the reference when it is present.
 fn thrown(message: &str) -> Outcome {
+    if let Some(dump) = message.strip_prefix(ZOD_MARKER) {
+        eprintln!("{}", crate::filters::redact(dump));
+        return Outcome::Exit(1);
+    }
     if message.starts_with("ENOENT")
         || message.starts_with("EACCES")
         || message.starts_with("EISDIR")
