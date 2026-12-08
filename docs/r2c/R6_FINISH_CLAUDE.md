@@ -261,3 +261,17 @@ restants le justifient.
 
 Inchangé : prototype qualifié sur copie (`l8-storage-v2-copy-contract`, verrous OS), V1 par
 défaut, aucun lecteur/écrivain du produit raccordé. Raccordement complet = lot séparé.
+
+## Clôture de la session Claude (2026-12-09)
+
+- `314acfc` : les clés shorthand de littéraux frais rejoignent la propriété à l'origine ; un membre d'enum nommé nu est refusé ; le contrat exhaustif `graph-impact-rules-contract` est ajouté (499 positions, 466 répondues par l'oracle, 404 identiques, 62 refus natifs, **0 divergence**) et inscrit dans `scripts/validate.mjs`.
+- Commit suivant : les unions d'intersections (`(A<T> & {k:1}) | (A<U> & {k:2})`) sont évaluées. Un accès sur une union dont chaque constituant déclare le membre via une même déclaration répond par cette déclaration. Le type d'un membre d'union est suivi seulement dans ce même cas. Les deux contrats Graph restent à 0 divergence.
+- Graph strict, binaire 6b1f197 : Angular, seeds 11, 7 et 99 à 100 %, 0 divergence. Les seeds Mana tournaient encore à la clôture ; le dernier état mesuré allait de 92 à 98 %, 0 divergence.
+- Familles de refus Mana restantes (repérées avec `MANA_IMPACT_DEBUG=1`) :
+  - narrowing par `instanceof` ou garde (validate.ts, tests p2-handoff, codec.ts) ;
+  - littéraux avec spread d'un retour de fonction (`{a,...f()}` puis `x.text`, dans page.ts) ;
+  - `profiles[name]` avec une clé `keyof typeof` ;
+  - union avec plusieurs déclarations distinctes (Among) ;
+  - paramètres de callbacks non annotés et `??` entre types différents (developer-tools.ts, run.ts) ;
+  - paramètres de type générique (`T` reste Unknown, donc refus).
+- Non fait dans cette session : les chemins YAML et erreurs système restants, la régression complète après le dernier commit, et la remesure Mana avec le dernier binaire.

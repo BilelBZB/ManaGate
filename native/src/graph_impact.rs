@@ -522,8 +522,9 @@ enum Value<'a> {
     Fn(&'a str, Vec<Ty>, Ty),
     /// A class used as a value (its constructor).
     Class(&'a str, SymbolId),
-    /// A union of declared types (primitives dropped): each constituent's own members.
-    Owners(Vec<(&'a str, SymbolId)>),
+    /// A union of declared types (primitives dropped): each constituent's own members. A
+    /// constituent is one type or an intersection of types (several entries).
+    Owners(Vec<Vec<(&'a str, SymbolId)>>),
     /// An intersection of declared types: a member is the one constituent declaring it.
     Both(Vec<(&'a str, SymbolId)>),
     /// A module namespace (`import * as ns`): its members are the module's exports.
@@ -2015,12 +2016,13 @@ fn evaluate<'a>(
             }
         }
         Ty::Union(parts) => {
-            let mut owners: Vec<(&'a str, SymbolId)> = Vec::new();
+            let mut owners: Vec<Vec<(&'a str, SymbolId)>> = Vec::new();
             for part in parts {
                 match again(file, part) {
                     Value::Any => return Value::Any,
                     Value::Prim => {}
-                    Value::Owner(f, s) => owners.push((f, s)),
+                    Value::Owner(f, s) => owners.push(vec![(f, s)]),
+                    Value::Both(group) => owners.push(group),
                     Value::Owners(more) => owners.extend(more),
                     _ => return Value::Unknown,
                 }
@@ -2029,7 +2031,10 @@ fn evaluate<'a>(
             owners.dedup();
             match owners.as_slice() {
                 [] => Value::Prim,
-                [(f, s)] => Value::Owner(f, *s),
+                [one] => match one.as_slice() {
+                    [(f, s)] => Value::Owner(f, *s),
+                    _ => Value::Both(one.clone()),
+                },
                 _ => Value::Owners(owners),
             }
         }
@@ -2063,8 +2068,35 @@ fn evaluate<'a>(
             // Members of primitives and functions need the absent global interfaces.
             Value::Prim | Value::Fn(..) => Value::Any,
             Value::Fresh => Value::Fresh,
-            // Static members are not followed; a union's member type is not combined.
-            Value::Class(..) | Value::Owners(_) => Value::Unknown,
+            // Static members are not followed.
+            Value::Class(..) => Value::Unknown,
+            // A union's member type is followed only when every constituent declares it through
+            // one declaration; otherwise the constituent types would have to be combined.
+            Value::Owners(groups) => {
+                let mut found = None;
+                for group in groups {
+                    let mut here = None;
+                    for (f, s) in group {
+                        match declared(modules, f, s, name, 0) {
+                            Declared::At(f, s) if here.is_none() => here = Some((f, s)),
+                            Declared::Absent => {}
+                            _ => return Value::Unknown,
+                        }
+                    }
+                    match (here, found) {
+                        (None, _) => return Value::Unknown,
+                        (Some(h), None) => found = Some(h),
+                        (Some(h), Some(f)) if h == f => {}
+                        _ => return Value::Unknown,
+                    }
+                }
+                match found
+                    .and_then(|(f, s)| modules[f].fields.get(&(s, name.clone())).map(|t| (f, t)))
+                {
+                    Some((f, t)) => again(f, t),
+                    None => Value::Unknown,
+                }
+            }
             Value::Namespace(m) => match modules[m].exports.get(name) {
                 Some(Some(Binding::Local(s))) => again(m, &Ty::Var(*s)),
                 _ => Value::Unknown,
@@ -2208,12 +2240,20 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
         Value::Owners(owners) => {
             let all = owners.len();
             let mut among = Vec::new();
-            for (f, s) in owners {
-                match declared(modules, f, s, &name, 0) {
-                    Declared::At(f, s) => among.push((f, s)),
-                    Declared::Absent => {}
-                    Declared::Any | Declared::Missing => return Use::Unknown,
+            let mut declaring = 0;
+            for group in owners {
+                let mut found = false;
+                for (f, s) in group {
+                    match declared(modules, f, s, &name, 0) {
+                        Declared::At(f, s) => {
+                            among.push((f, s));
+                            found = true;
+                        }
+                        Declared::Absent => {}
+                        Declared::Any | Declared::Missing => return Use::Unknown,
+                    }
                 }
+                declaring += usize::from(found);
             }
             among.sort();
             among.dedup();
@@ -2221,7 +2261,10 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
                 [] => Use::Untyped,
                 // A literal key takes the property of the constituent that has it; an access on
                 // a union whose other members lack it is an error unless narrowed (not modelled).
-                [(f, s)] if entry.key || all == 1 => Use::Member(f, *s),
+                // When every constituent declares it through one declaration (a shared base or
+                // generic alias), the union property's root symbol is that declaration, whatever
+                // narrowing selects.
+                [(f, s)] if entry.key || all == 1 || declaring == all => Use::Member(f, *s),
                 _ => Use::Among(among),
             }
         }
