@@ -183,3 +183,81 @@ le paquet autonome ; avec `dist/`, les défauts historiques restent en place.
 7. Graph avec `dist/` : défaut historique conservé (service de langage TypeScript pour l'impact,
    Lezer pour l'index Java) ; tree-sitter et l'impact natif restent sélectionnables
    (`MANA_EXPERIMENTAL_GRAPH_AST=1`, `MANA_EXPERIMENTAL_GRAPH_IMPACT=1`).
+
+## Jalon `531be2b` : délégations fermées, Graph strict, candidat Windows
+
+Plateforme : Linux x86_64, Node v22.23.5, Rust 1.97 local avec `--ignore-rust-version`
+(diagnostic seulement ; le candidat de référence doit être compilé en Rust 1.100.1 par Codex).
+
+### Parcours sans repli Node (contrats exécutés sur `531be2b`, 0 écart)
+
+| Contrat | Natifs | Ce qui a été fermé |
+|---|---:|---|
+| retrieval-parity (400) | 400/400 | usage, `ENOENT … stat`, intégrité `coverage result`, `SyntaxError` des documents `restore` |
+| coverage-parity (200) | 200/200 | `Invalid transcript JSON … at line N`, `lstat`, `TypeError: command.replace is not a function` |
+| session-hook-parity (224) | 224/224 | entrées non UTF-8 (décodage avec remplacement, cas d'ID invalide ajoutés) |
+| metrics-parity (200) | 200/200 | `SyntaxError` V8 des lignes d'essais |
+| checkpoint-parity (307 étapes) | 307/307 | `Command failed: git …` (le contrat compare maintenant stderr) |
+| integration-parity (280 étapes) | 280/280 | reçus d'adoption endommagés : `Invalid adoption receipt`, `SyntaxError`, `TypeError` sur `null` |
+| skills-parity (145) | 145/145 | `Skill missing, ambiguous or stale`, `Skill changed`, limite de corps |
+| bridge-parity (180) | 180/180 | usage, lecture, JSON, dumps zod (document, delta, événement), refus du service |
+| hook-parity (53) | 50/53 | sessions invalides et JSON malformé ; 3 ledgers corrompus (voir C) |
+| observe-error-parity (300) | 277/277 erreurs | `SyntaxError` V8 des captures |
+
+Nouveaux contrats différentiels : `v8-json-parity` (messages `JSON.parse` de Node 22,
+100 000 documents mutés, 0 écart ; message citant la source retenu si l'entrée contient un
+secret) et `zod-mission-parity` (schémas Bridge réels, 29 820 cas, 0 écart).
+
+### Lacunes restantes, par famille
+
+- **A. Entrée valide non traitée nativement** : Graph impact refuse encore 8 à 16 % des
+  positions Mana Gate (23/24 refus « Member has uses whose type… »). Causes regroupées :
+  propriétés d'union lues sans narrowing ni discrimination (`x.kind` sur `A | B`, littéraux
+  sous contexte union), littéraux contextuels combinés par `??=`, variables issues de callbacks
+  non typés. Angular : 100 % sur les deux graines. Stockage V2 : non raccordé au produit.
+- **B. Entrée invalide** : refus natif équivalent sur tous les contrats ci-dessus.
+- **C. États corrompus / système** : ledgers de session que TypeScript accepte mais que le
+  natif ne peut pas réécrire à l'octet (surrogate isolé, `hookCounts` non objet) : délégués
+  dans le paquet hybride, refus natif sans écriture dans le paquet autonome (contrat
+  `hook-parity`, surveillance du répertoire). Erreurs `fs` autres que `ENOENT`/`ENOTDIR`,
+  erreurs YAML du gabarit Bridge, JSON que V8 accepte mais que `js_json` refuse (surrogates
+  isolés, imbrication > 512) : délégués / refusés. Les frames de pile Node ne sont pas reproduites.
+- **D. Environnement / décision** : P3 PowerShell (politique), recette Maven réelle, build
+  Rust 1.100.1, qualification Windows, activation V2, bascule des défauts hybrides.
+
+### Graph impact en mode strict (binaire `531be2b`, sans `--accuracy-only`)
+
+| Corpus, graine (positions) | Identiques | Refus natifs | Divergences | Couverture |
+|---|---:|---:|---:|---:|
+| Angular `a7a19c5`, 11 (200) | 80 | 0 | 0 | 100 % PASS |
+| Angular `a7a19c5`, 7 (200) | 80 | 0 | 0 | 100 % PASS |
+| Mana Gate, 11 (300) | 123 | 8 | 0 | 93,89 % GAP |
+| Mana Gate, 42 (300) | 101 | 16 | 0 | 86,32 % GAP |
+| Mana Gate, 5 — vérification (150) | 60 | 4 | 0 | 93,75 % GAP |
+
+Corrections de règles générales : l'oracle ne voit que les sources indexées (aucun
+`node_modules`, `@types`, `tsconfig`) — tout spécificateur nu et tout import relatif sans source
+indexée est `any` (régression `graph-impact-scope-contract`, avec et sans paquets sur disque) ;
+`enum` littéraux ; clés en trop ; unions et intersections ; noms de type qualifiés et imports
+`* as` (export atteint par un namespace : refus lexical) ; littéraux receveurs de membre ;
+`a ??= b` ; signature d'index unique ; retours inférés typés après le marquage des littéraux du
+module (une table périmée du module précédent les rendait inconnus).
+
+### Indexation
+
+L'entrée est réutilisée seulement si l'extracteur enregistré est identique ; un index en échec
+n'est jamais publié (écriture temporaire puis renommage). Dans le paquet autonome, `map`,
+`search`, `select` et le contexte Bridge refusent un index produit par un autre extracteur
+(`Graph index was built by another extractor; run mana graph index`, ou `index_missing`).
+
+### Évaluation `tsrs` (oxc-project)
+
+Port Rust du compilateur TypeScript avec recherche de références (`tsrs_ls`), mais : cible
+TypeScript 7.1 (oracle 5.9.3), toolchain Rust 1.100.1 non installable dans cette session,
+intégration de tout le compilateur dans le binaire. Non intégré ; à réévaluer si les refus
+restants le justifient.
+
+### Stockage V2
+
+Inchangé : prototype qualifié sur copie (`l8-storage-v2-copy-contract`, verrous OS), V1 par
+défaut, aucun lecteur/écrivain du produit raccordé. Raccordement complet = lot séparé.
