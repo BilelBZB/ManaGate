@@ -711,7 +711,8 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
                 ) {
                     Ok(result) => result,
                     Err(error) => {
-                        eprintln!("{error}");
+                        // TypeScript prints `error.stack`, whose first line is `Error: <message>`.
+                        eprintln!("Error: {error}");
                         return Some(1);
                     }
                 }
@@ -729,12 +730,25 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
                     .ok_or_else(|| err("Use one-based line and column"))?;
                 let column = checked(2, 1, u32::MAX as usize)
                     .ok_or_else(|| err("Use one-based line and column"))?;
+                // `symbolImpact` indexes the workspace before resolving references.
+                if experimental_ast() {
+                    index_with(
+                        &cwd,
+                        &home,
+                        crate::graph_ast::VERSION,
+                        crate::graph_ast::extract,
+                    )?;
+                } else {
+                    // Without the native extractor, refresh what the cache can serve; the
+                    // analysis itself reads the visible sources directly.
+                    let _ = index_cached_and_sql(&cwd, &home);
+                }
                 crate::graph_impact::symbol_impact(&cwd, &rest[0], line, column)
             })();
             match result {
-                Ok(value) => format!("{value}\n"),
+                Ok(value) => format!("{}\n", js_json::stringify(&value, "")),
                 Err(error) => {
-                    eprintln!("{error}");
+                    eprintln!("Error: {error}");
                     return Some(1);
                 }
             }
