@@ -111,6 +111,8 @@ struct Module {
     /// `node_modules/@types/<pkg>` above the file). TypeScript types them as the error type,
     /// which behaves like `any`: accesses through them are never references.
     absent_imports: BTreeSet<SymbolId>,
+    /// `import * as ns from "spec"`: the namespace binding and its specifier.
+    namespaces: BTreeMap<SymbolId, String>,
     /// Whether this module narrows types (`instanceof`, an anonymous `x is T`).
     narrowing: bool,
     /// Names of the type guards (`x is T`) declared here.
@@ -233,6 +235,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         exports: BTreeMap::new(),
         links: Vec::new(),
         absent_imports: BTreeSet::new(),
+        namespaces: BTreeMap::new(),
         narrowing: false,
         guards: Default::default(),
         callees: Default::default(),
@@ -340,7 +343,16 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
                 )
             }
             ImportImportName::Default(_) => ("default".into(), None, false),
-            ImportImportName::NamespaceObject => continue,
+            ImportImportName::NamespaceObject => {
+                if let Binding::Local(symbol) = local {
+                    let spec = import.module_request.name.to_string();
+                    if packages.absent(file, &spec) {
+                        module.absent_imports.insert(symbol);
+                    }
+                    module.namespaces.insert(symbol, spec);
+                }
+                continue;
+            }
         };
         module.links.push(Link {
             source: import.module_request.name.to_string(),
@@ -459,6 +471,10 @@ enum Ty {
     Global,
     /// A declared union `A | B | …` (null and undefined removed).
     Union(Vec<Ty>),
+    /// A declared intersection `A & B & …`.
+    Inter(Vec<Ty>),
+    /// `ns.Type` in a type position: the type a namespace exports under that name.
+    NsType(Box<Ty>, String),
     /// `new C(…)`: an instance of the class value `C` evaluates to.
     Instance(Box<Ty>),
     /// `a ? b : c`, `a ?? b`, `a || b`: the union of two types.
@@ -480,6 +496,10 @@ enum Value<'a> {
     Class(&'a str, SymbolId),
     /// A union of declared types (primitives dropped): each constituent's own members.
     Owners(Vec<(&'a str, SymbolId)>),
+    /// An intersection of declared types: a member is the one constituent declaring it.
+    Both(Vec<(&'a str, SymbolId)>),
+    /// A module namespace (`import * as ns`): its members are the module's exports.
+    Namespace(&'a str),
 }
 
 /// Where a member name is declared for a type, following `extends`.
@@ -510,6 +530,28 @@ fn annotation_ty(scope: &oxc_semantic::Scoping, ty: &oxc_ast::ast::TSType<'_>) -
     use oxc_ast::ast::{TSType, TSTypeName};
     match ty {
         TSType::TSTypeReference(reference) => {
+            // `ns.Type`: the member type of a namespace value, `any` when the namespace is a
+            // global (`NodeJS`) or an unresolved import.
+            fn qualified(scope: &oxc_semantic::Scoping, name: &TSTypeName<'_>) -> Ty {
+                match name {
+                    TSTypeName::IdentifierReference(id) => match id
+                        .reference_id
+                        .get()
+                        .and_then(|r| scope.get_reference(r).symbol_id())
+                    {
+                        Some(symbol) => Ty::Var(symbol),
+                        None => Ty::Any,
+                    },
+                    TSTypeName::QualifiedName(q) => Ty::NsType(
+                        Box::new(qualified(scope, &q.left)),
+                        q.right.name.to_string(),
+                    ),
+                    _ => Ty::Unknown,
+                }
+            }
+            if matches!(reference.type_name, TSTypeName::QualifiedName(_)) {
+                return qualified(scope, &reference.type_name);
+            }
             let TSTypeName::IdentifierReference(name) = &reference.type_name else {
                 return Ty::Unknown;
             };
@@ -571,6 +613,9 @@ fn annotation_ty(scope: &oxc_semantic::Scoping, ty: &oxc_ast::ast::TSType<'_>) -
         },
         // `unknown` has no members until narrowed (narrowing is guarded separately).
         TSType::TSAnyKeyword(_) | TSType::TSUnknownKeyword(_) => Ty::Any,
+        TSType::TSIntersectionType(i) => {
+            Ty::Inter(i.types.iter().map(|t| annotation_ty(scope, t)).collect())
+        }
         TSType::TSStringKeyword(_)
         | TSType::TSNumberKeyword(_)
         | TSType::TSBooleanKeyword(_)
@@ -711,6 +756,30 @@ fn expression_ty(
         },
         Expression::TSTypeAssertion(a) => annotation_ty(scope, &a.type_annotation),
         Expression::AwaitExpression(a) => Ty::Awaited(Box::new(again(&a.argument))),
+        // `a = b` is `b`; `a ??= b` / `a ||= b` is either side; `a &&= b` keeps `b`.
+        Expression::AssignmentExpression(assign) => {
+            use oxc_ast::ast::{AssignmentOperator, AssignmentTarget};
+            let left = match &assign.left {
+                AssignmentTarget::AssignmentTargetIdentifier(i) => match symbol(i) {
+                    Some(s) => Ty::Var(s),
+                    None => Ty::Any,
+                },
+                AssignmentTarget::StaticMemberExpression(m) => {
+                    Ty::Prop(Box::new(again(&m.object)), m.property.name.to_string())
+                }
+                AssignmentTarget::ComputedMemberExpression(m) => {
+                    Ty::Elem(Box::new(again(&m.object)))
+                }
+                _ => Ty::Unknown,
+            };
+            match assign.operator {
+                AssignmentOperator::Assign | AssignmentOperator::LogicalAnd => again(&assign.right),
+                AssignmentOperator::LogicalNullish | AssignmentOperator::LogicalOr => {
+                    Ty::Either(Box::new(left), Box::new(again(&assign.right)))
+                }
+                _ => Ty::Prim,
+            }
+        }
         Expression::ConditionalExpression(c) => Ty::Either(
             Box::new(again(&c.consequent)),
             Box::new(again(&c.alternate)),
@@ -1023,6 +1092,9 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                             .get()
                             .and_then(|r| scope.get_reference(r).symbol_id())
                             .map_or(Ty::Unknown, Ty::Var),
+                        oxc_ast::ast::AssignmentTarget::ComputedMemberExpression(m) => {
+                            Ty::Elem(Box::new(ty(&m.object, parent)))
+                        }
                         _ => Ty::Unknown,
                     };
                 }
@@ -1034,6 +1106,9 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                 }
                 // `for (const x of [{…}])`: array literals iterated without contextual type.
                 AstKind::ForOfStatement(f) if f.right.span() == span => break Ty::Fresh,
+                // `[{…}].map(…)`, `({…}).x`: a member access receiver has no contextual type.
+                AstKind::StaticMemberExpression(m) if m.object.span() == span => break Ty::Fresh,
+                AstKind::ComputedMemberExpression(m) if m.object.span() == span => break Ty::Fresh,
                 AstKind::TSAsExpression(a) => break annotation_ty(scope, &a.type_annotation),
                 AstKind::TSSatisfiesExpression(a) => {
                     break annotation_ty(scope, &a.type_annotation)
@@ -1047,6 +1122,26 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             Err(()) => Ty::Elem(Box::new(t)),
         })
     };
+    let mut destructured: std::collections::HashSet<u32> = Default::default();
+    // Object literals without contextual type are anonymous declared types.
+    let mut minted: Vec<(
+        SymbolId,
+        &oxc_ast::ast::ObjectExpression<'_>,
+        oxc_semantic::NodeId,
+    )> = Vec::new();
+    FRESH.with(|f| f.borrow_mut().clear());
+    let synthetic_base = scope.symbols_len() + TYPE_LITERALS.with(|t| t.borrow().len());
+    for node in nodes.iter() {
+        if let AstKind::ObjectExpression(object) = node.kind() {
+            if fresh_rooted(&contextual(node.id())) {
+                let id = SymbolId::from_usize(synthetic_base + minted.len());
+                FRESH.with(|f| f.borrow_mut().insert(object.span.start, id));
+                minted.push((id, object, node.id()));
+            }
+        }
+    }
+    // After minting: a returned literal's type is its anonymous declared type, never one minted
+    // for another module.
     // Inferred return types: every `return` of a function (and an arrow's expression body) has
     // the same deferred type.
     INFERRED.with(|i| {
@@ -1087,24 +1182,6 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             }
         }
     });
-    let mut destructured: std::collections::HashSet<u32> = Default::default();
-    // Object literals without contextual type are anonymous declared types.
-    let mut minted: Vec<(
-        SymbolId,
-        &oxc_ast::ast::ObjectExpression<'_>,
-        oxc_semantic::NodeId,
-    )> = Vec::new();
-    FRESH.with(|f| f.borrow_mut().clear());
-    let synthetic_base = scope.symbols_len() + TYPE_LITERALS.with(|t| t.borrow().len());
-    for node in nodes.iter() {
-        if let AstKind::ObjectExpression(object) = node.kind() {
-            if fresh_rooted(&contextual(node.id())) {
-                let id = SymbolId::from_usize(synthetic_base + minted.len());
-                FRESH.with(|f| f.borrow_mut().insert(object.span.start, id));
-                minted.push((id, object, node.id()));
-            }
-        }
-    }
     for (owner, object, at) in &minted {
         module.declared_types.insert(*owner);
         for property in &object.properties {
@@ -1295,13 +1372,24 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                         }
                     }
                 }
-                if interface
+                let indexes = interface
                     .body
                     .body
                     .iter()
-                    .any(|s| matches!(s, TSSignature::TSIndexSignature(_)))
-                {
-                    module.opaque_bases.insert(owner);
+                    .filter(|s| matches!(s, TSSignature::TSIndexSignature(_)))
+                    .count();
+                for signature in &interface.body.body {
+                    if let TSSignature::TSIndexSignature(index) = signature {
+                        if indexes > 1 {
+                            module.opaque_bases.insert(owner);
+                            continue;
+                        }
+                        module.opaque_bases.insert(owner);
+                        module.fields.insert(
+                            (owner, INDEX.into()),
+                            annotation_ty(scope, &index.type_annotation.type_annotation),
+                        );
+                    }
                 }
                 signatures(module, owner, &interface.body.body, &mut declare);
             }
@@ -1311,12 +1399,23 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                 else {
                     continue;
                 };
-                if literal
+                let indexes = literal
                     .members
                     .iter()
-                    .any(|s| matches!(s, TSSignature::TSIndexSignature(_)))
-                {
-                    module.opaque_bases.insert(owner);
+                    .filter(|s| matches!(s, TSSignature::TSIndexSignature(_)))
+                    .count();
+                for signature in &literal.members {
+                    if let TSSignature::TSIndexSignature(index) = signature {
+                        if indexes > 1 {
+                            module.opaque_bases.insert(owner);
+                            continue;
+                        }
+                        module.opaque_bases.insert(owner);
+                        module.fields.insert(
+                            (owner, INDEX.into()),
+                            annotation_ty(scope, &index.type_annotation.type_annotation),
+                        );
+                    }
                 }
                 signatures(module, owner, &literal.members, &mut declare);
             }
@@ -1554,6 +1653,9 @@ fn follow<'a>(
     }
 }
 
+/// The field key of a type's index signature value type.
+const INDEX: &str = "\u{0}index";
+
 /// Evaluate `ty`, recorded in `file`, across modules.
 fn evaluate<'a>(
     modules: &'a BTreeMap<String, Module>,
@@ -1593,12 +1695,44 @@ fn evaluate<'a>(
             if modules[f].absent_imports.contains(&s) {
                 return Value::Any;
             }
+            if let Some(spec) = modules[f].namespaces.get(&s) {
+                return match relative_target(modules, f, spec) {
+                    Some(target) => Value::Namespace(target),
+                    None => Value::Unknown,
+                };
+            }
             match modules[f].values.get(&s) {
                 Some(t) => again(f, t),
                 None if modules[f].classes.contains(&s) => Value::Class(f, s),
                 // The enum object: its members are the declared enum members.
                 None if modules[f].enums.contains(&s) => Value::Owner(f, s),
                 None => Value::Unknown,
+            }
+        }
+        Ty::NsType(base, name) => match again(file, base) {
+            Value::Any => Value::Any,
+            Value::Namespace(m) => match modules[m].exports.get(name) {
+                Some(Some(Binding::Local(s))) => again(m, &Ty::Sym(*s)),
+                _ => Value::Unknown,
+            },
+            _ => Value::Unknown,
+        },
+        Ty::Inter(parts) => {
+            let mut owners: Vec<(&'a str, SymbolId)> = Vec::new();
+            for part in parts {
+                match again(file, part) {
+                    Value::Any => return Value::Any,
+                    Value::Owner(f, s) => owners.push((f, s)),
+                    Value::Both(more) => owners.extend(more),
+                    _ => return Value::Unknown,
+                }
+            }
+            owners.sort();
+            owners.dedup();
+            match owners.as_slice() {
+                [(f, s)] => Value::Owner(f, *s),
+                [] => Value::Unknown,
+                _ => Value::Both(owners),
             }
         }
         Ty::Union(parts) => {
@@ -1652,6 +1786,26 @@ fn evaluate<'a>(
             Value::Fresh => Value::Fresh,
             // Static members are not followed; a union's member type is not combined.
             Value::Class(..) | Value::Owners(_) => Value::Unknown,
+            Value::Namespace(m) => match modules[m].exports.get(name) {
+                Some(Some(Binding::Local(s))) => again(m, &Ty::Var(*s)),
+                _ => Value::Unknown,
+            },
+            Value::Both(owners) => {
+                let mut found = None;
+                for (f, s) in owners {
+                    match declared(modules, f, s, name, 0) {
+                        Declared::At(f, s) if found.is_none() => found = Some((f, s)),
+                        Declared::Absent => {}
+                        _ => return Value::Unknown,
+                    }
+                }
+                match found
+                    .and_then(|(f, s)| modules[f].fields.get(&(s, name.clone())).map(|t| (f, t)))
+                {
+                    Some((f, t)) => again(f, t),
+                    None => Value::Unknown,
+                }
+            }
             Value::Owner(f, s) => match declared(modules, f, s, name, 0) {
                 Declared::At(f, s) => match modules[f].fields.get(&(s, name.clone())) {
                     Some(t) => again(f, t),
@@ -1664,6 +1818,11 @@ fn evaluate<'a>(
         },
         Ty::Elem(t) => match again(file, t) {
             Value::Any | Value::Prim => Value::Any,
+            // `o[k]` on a type with one index signature (and no base): its value type.
+            Value::Owner(f, s) => match modules[f].fields.get(&(s, INDEX.to_owned())) {
+                Some(t) if !modules[f].extends.contains_key(&s) => again(f, t),
+                _ => Value::Unknown,
+            },
             _ => Value::Unknown,
         },
         Ty::Apply(t) => match again(file, t) {
@@ -1748,6 +1907,25 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
         Value::Class(..) => Use::Unknown,
         Value::Fresh => Use::Fresh,
         Value::Unknown => Use::Unknown,
+        // `ns.name` names a module export, never a member of a declared type.
+        Value::Namespace(_) => Use::Package,
+        Value::Both(owners) => {
+            let mut among = Vec::new();
+            for (f, s) in owners {
+                match declared(modules, f, s, &name, 0) {
+                    Declared::At(f, s) => among.push((f, s)),
+                    Declared::Absent => {}
+                    Declared::Any | Declared::Missing => return Use::Unknown,
+                }
+            }
+            among.sort();
+            among.dedup();
+            match among.as_slice() {
+                [] => Use::Untyped,
+                [(f, s)] => Use::Member(f, *s),
+                _ => Use::Among(among),
+            }
+        }
         Value::Owners(owners) => {
             let all = owners.len();
             let mut among = Vec::new();
@@ -1890,6 +2068,8 @@ fn member_references<'a>(
                     Value::Fn(..) => "fn",
                     Value::Class(..) => "class",
                     Value::Owners(_) => "owners",
+                    Value::Both(_) => "both",
+                    Value::Namespace(_) => "namespace",
                 }
             );
         }
@@ -1979,6 +2159,34 @@ fn member_refs<'a>(
                 Use::Unknown => {
                     if debug {
                         let o = entry.span.start as usize;
+                        let mut ty = entry.object.clone();
+                        for _ in 0..6 {
+                            let inner = match &ty {
+                                Ty::Var(v) => module.values.get(v).cloned(),
+                                Ty::Prop(t, _) | Ty::Elem(t) | Ty::Awaited(t) => {
+                                    Some((**t).clone())
+                                }
+                                Ty::CallbackReturn(t, _)
+                                | Ty::Callback(t, _, _)
+                                | Ty::Param(t, _) => Some((**t).clone()),
+                                _ => None,
+                            };
+                            match inner {
+                                Some(t) => {
+                                    let v = match evaluate(modules, name, &t, 0) {
+                                        Value::Any => "any",
+                                        Value::Unknown => "unknown",
+                                        Value::Owner(..) => "owner",
+                                        Value::Fresh => "fresh",
+                                        Value::Fn(..) => "fn",
+                                        _ => "other",
+                                    };
+                                    eprintln!("  via {t:?} = {v}");
+                                    ty = t;
+                                }
+                                None => break,
+                            }
+                        }
                         eprintln!(
                             "unknown {name}: {:?} :: {}",
                             entry.object,
@@ -2269,6 +2477,21 @@ fn lexical_references<'a>(
     while let Some(key @ (file, binding)) = pending.pop_front() {
         if !seen.insert(key) {
             continue;
+        }
+        // `ns.name` and `ns.Type` reach an export through a namespace import without any
+        // import link: such references are not collected, so the binding is refused.
+        let exported = modules[file].exports.values().any(|b| *b == Some(binding));
+        if exported
+            && modules.iter().any(|(m, module)| {
+                module
+                    .namespaces
+                    .values()
+                    .any(|spec| relative_target(modules, m, spec) == Some(file.as_ref()))
+            })
+        {
+            return Err(invalid(
+                "Binding is exported to a namespace import the native analysis does not follow",
+            ));
         }
         if let Some(neighbors) = adjacent.get(&key) {
             pending.extend(neighbors);
