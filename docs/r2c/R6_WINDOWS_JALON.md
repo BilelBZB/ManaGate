@@ -1,5 +1,25 @@
 # R6 — Jalon de recette Windows
 
+## Jalon du 8 décembre 2026
+
+**Verdict Windows x64.** R6 reste un candidat hybride. La résolution typée des propriétés TypeScript, la parité complète du graphe Mana Gate, la bascule coordonnée du stockage et les derniers replis Node conditionnent la livraison autonome.
+
+- **L1 à L4.** Les contrats antérieurs restent dans leurs reçus. Le contrôle `run-parity` rejoué après le travail Graph donne 24 scénarios, 130 étapes, 128 étapes attendues natives et zéro écart. La batterie couvre notamment le traitement des octets invalides par remplacement U+FFFD. Reçu `.tmp-dist/run-parity-20261208-010152.log`.
+- **L5.** Bridge, Skills et Retrieval conservent leurs sous-périmètres déjà testés. La qualification des styles YAML et des chemins d'erreur historiques reste partielle.
+- **L6.** Les profils developer, context, full et auto passent 52 cas sans Node sur le PATH. Le rendu optionnel du CLI passe cinq cas npm, ng, tsc et psql, donne le même résultat que le protocole renderer historique et exécute la commande une seule fois. Le renderer Maven optionnel et son raccordement MCP restent hybrides. Reçu `.tmp-dist/r6-graph-ast-and-mcp.log`.
+- **L7.** `MANA_EXPERIMENTAL_GRAPH_IMPACT=1` ouvre la voie lexicale Oxc, séparément de l'indexeur expérimental. Les identités suivent les portées et les imports/réexportations relatifs explicites. Le retrait de cette option rétablit le service TypeScript. Sur six symboles d'Angular RealWorld et de Mana Gate, les 45 références concordent, positions, état écriture et tests compris. Le cas typé `ArticlesService.get` reçoit cinq références dans TypeScript et un refus explicite dans Rust. Reçus `.tmp-dist/graph-corpora-v2-20261208-010133.json` et `.tmp-dist/graph-angular-typed-member.log`.
+- **L8.** Les clients réels Codex 0.174.0 et Claude Code 2.1.336 ont été vérifiés avec des profils isolés. Les deux configurations projet sont présentes. Codex rapporte un projet non approuvé et Claude Code une approbation MCP en attente. L'inventaire direct du serveur de recette annonce `mana_lookup`. L'annonce dans les clients et l'utilisation en session restent non vérifiées. Aucun hook facultatif installé, aucune session fournisseur. Reçu `.tmp-dist/doctor-installed-M9lQ74/report.json`. Le stockage V2 reste un prototype sur copie.
+
+Les graphes complets Java et Angular concordent. Les 199 fichiers de Mana Gate sont indexés à froid sans Node, mais le graphe complet diffère. Les écarts restent concentrés sur les fixtures Java déjà recensées. `query`, `search`, `map` et `select` ont donné la même réponse sur les trois requêtes. `validate` rapporte des tailles différentes sur Mana Gate. `impact` ne traite que les sources TypeScript dans les deux implémentations. L'index AST de petite fixture garde son résultat vert.
+
+Dépendances ajoutées pour ce lot : `oxc_semantic` et `oxc_ast_visit` 0.159.0 (MIT), `self_cell` 1.3.0 (Apache-2.0 ou GPL-2.0-only selon son manifeste). `oxc_syntax` 0.159.0 (MIT) était déjà verrouillée et devient directe. Cargo.lock contient les checksums du registre. Le cache partagé existant a servi aux compilations verrouillées suivantes.
+
+**Recette.** Build debug prebuilt, `cargo check` par défaut avec le verrou et 68 tests Rust verts. `full --debug-only` à `4eaa835` échoue au test P3 `owner job drains the whole synthetic cell`. La reproduction isolée confirme que la politique d'exécution PowerShell refuse `OwnerCell.ps1` avant tout processus de cellule. Le reçu rouge `.mana-validation/2026-12-08T00-58-05.168Z-7040/report.json` et le diagnostic `.tmp-dist/p3-job-diagnostic-20261208-010104.json` sont conservés. Une tentative de `fast --debug-only` est rejetée par le parseur du banc, ce profil ayant uniquement une route avec build release. Aucun réglage de sécurité modifié.
+
+Les avertissements observés dans les sorties locales comprennent l'import Rust réservé à Unix et la mutabilité inutile sur Windows, tous deux corrigés. Le message Cargo sur la canonicalisation du dossier parent et l'étiquette PowerShell `NativeCommandError` qui encapsule son stderr n'ont pas fait échouer Cargo. La validation P3 ci-dessus est un refus distinct.
+
+**Ressources.** Travail dans le worktree R6 existant, cible Cargo GNU et dépendances partagées. Environ 28,84 Gio au début et 25,44 Gio au dernier relevé. Aucun build release sur ce jalon. L'archive autonome et les mesures A/B/C/D attendent un candidat sans dépendance d'exécution à Node.
+
 La branche `codex/r6-rust-only-final` reprend `83fb4e1da247f826860d6c0f62a91182638eb540`. Ce jalon est une recette de développement. La livraison Rust-only et le comparatif final A/B/C/D restent ouverts.
 
 ## Résultats Windows x64

@@ -17,3 +17,9 @@ L'exemple `native/examples/l8_storage_v2_probe.rs` et `benchmarks/native/l8-stor
 Le contrat distinct `l8-os-lock-contract.mjs` a enregistré 960 incréments sur 960, un refus sous contention et la libération au décès du détenteur. L'ensemble constitue une recette de prototype. Aucune configuration globale, permission ou donnée du magasin réel n'a été modifiée. V2 ne s'active par défaut dans aucun binaire livré.
 
 Le même contrat a été rejoué avec le vrai lanceur hybride extrait de l'alpha Windows `5ec5167300e039af0872cfaebb5c270c4d2b30eb`. Le binaire vérifié porte le SHA-256 `cb45a611027c62239c98406a7b2effe87e7f0935e0e0349b9a660c84fda1c191`. Résultat `PASS` dans `.mana-validation/r6-storage-v2-packaged-legacy.log`. Le contrat accepte ce chemin comme deuxième argument pour reproduire ce contrôle.
+
+### Reprise après interruption sous Windows
+
+Le contrat utilise un processus qui a écrit et synchronisé le manifeste et la copie V2, mais attend encore avant de terminer. L'orchestrateur arrête ce processus, vérifie que V1 reste active, puis tente de publier le transit avec un manifeste volontairement altéré. La publication est refusée. Avec les octets d'origine, un nouveau processus vérifie le manifeste et l'empreinte avant la publication. Le contrat rejoue ensuite le lancement direct de l'ancien binaire et le retour arrière, sans changement des fichiers V2 ni de l'état V1 conservé.
+
+Reçu local `.tmp-dist/storage-v2-stage-process-kill.log`. Le test couvre un arrêt après la préparation complète. Le rétablissement après une coupure pendant l'écriture et la durabilité du renommage en cas de panne système restent à qualifier. Les consommateurs du produit utilisent toujours V1.

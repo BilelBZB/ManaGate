@@ -40,9 +40,19 @@ fs.copyFileSync(snapshot,graphExample);
 fs.chmodSync(bin,0o755);
 fs.chmodSync(graphExample,0o755);
 const corpora=[
-  {id:"mana-java-fixtures",root:java,query:"holds reservation controller",search:"StockController",impact:["src/main/java/bench/StockController.java","StockController"]},
-  {id:"angular-realworld",root:path.resolve(angular),query:"ArticlesService HttpClient",search:"AppComponent",impact:["src/app/app.component.ts","AppComponent"]},
-  {id:"mana-gate",root:path.resolve(mana),query:"graph indexWorkspace workspaceGraph",search:"extractFile",impact:["src/core/graph/index.ts","extractFile"]},
+  {id:"mana-java-fixtures",root:java,query:"holds reservation controller",search:"StockController",impact:[["src/main/java/bench/StockController.java","StockController"]]},
+  {id:"angular-realworld",root:path.resolve(angular),query:"ArticlesService HttpClient",search:"AppComponent",impact:[
+    ["src/app/app.component.ts","AppComponent"],
+    ["src/main.ts","appConfig"],
+    ["src/main.ts","error(err)"],
+    ["src/app/features/article/services/articles.service.ts","get(slug"],
+  ]},
+  {id:"mana-gate",root:path.resolve(mana),query:"graph indexWorkspace workspaceGraph",search:"extractFile",impact:[
+    ["src/core/graph/index.ts","extractFile"],
+    ["src/core/graph/index.ts","visibleSources"],
+    ["src/core/graph/index.ts","indexWorkspace"],
+    ["src/core/graph/index.ts","workspaceGraph"],
+  ]},
 ];
 const stable=(value)=>Array.isArray(value)?value.map(stable):
   value&&typeof value==="object"?Object.fromEntries(Object.keys(value).sort().map(key=>[key,stable(value[key])])):value;
@@ -109,7 +119,7 @@ for(const {id,root,query,search,impact} of corpora){
   const argsByEngine=[
     [["validate",nativeGraphPath],["validate",oracleGraphPath]],
     [["query",nativeGraphPath,search,"12"],["query",oracleGraphPath,search,"12"]],
-    ...[["search",search,"12"],["map",query,"1024"],["select",query,"1024"],["impact",...position(root,impact)]]
+    ...[["search",search,"12"],["map",query,"1024"],["select",query,"1024"],...impact.map(anchor=>["impact",...position(root,anchor)])]
       .map(args=>[args,args]),
   ];
   for(const [args,oracleArgs] of argsByEngine){
@@ -118,7 +128,7 @@ for(const {id,root,query,search,impact} of corpora){
     const compareReferences=args[0]==="impact"&&native.status===0&&original.status===0;
     const nativeImpact=compareReferences?JSON.parse(native.stdout):null;
     const oracleImpact=compareReferences?JSON.parse(original.stdout):null;
-    commands.push({command:args[0],nativeStatus:native.status,oracleStatus:original.status,
+    commands.push({command:args[0],...(args[0]==="impact"?{position:args.slice(1)}:{}),nativeStatus:native.status,oracleStatus:original.status,
       exactOutput:native.stdout===original.stdout,
       exactStderr:native.stderr===original.stderr,
       nativeBytes:Buffer.byteLength(native.stdout),oracleBytes:Buffer.byteLength(original.stdout),
