@@ -1,22 +1,7 @@
 /**
- * Contract: native novelty previews (native/src/novelty.rs) against `keepNovelLines` and
- * `noveltyPreview` (src/core/context/novelty.ts).
- *
- * Inputs: previews cut from fixture outputs at the delivery bounds (64 to 640 UTF-16 units, and
- * longer), seeded synthetic logs — repeated lines with counters, near-duplicates, varied prose,
- * CJK lines (character bigrams), Greek capital sigma (final-sigma lowercase), dotted capital I,
- * astral characters and surrogate pairs cut by the bound, whitespace-only and empty lines.
- *
- * The deflate check is the one part that cannot match byte for byte: Node compresses with its
- * bundled zlib, Rust with miniz_oxide (flate2), both at level 1. The contract therefore:
- *  - requires 0 mismatch on everything before that check (SimHash clusters, coverage knee,
- *    diversity floor): the Rust trace exposes the keep count before deflate, and the JavaScript
- *    keep must be exactly that count or its 1.2× widening;
- *  - recomputes the JavaScript gap `|ratio(full) - ratio(subset)|` with `deflateSync` on the same
- *    subset and requires the JavaScript keep to follow it (oracle self-check);
- *  - reports, without failing, the decisions that flip because the two compressors land on
- *    different sides of the 0.15 threshold, and the largest gap difference observed.
- *
+ * Exact native/TypeScript parity for the independent redundant-suffix preview.
+ * Each retained prefix must cover every distinct bounded line, without case folding.
+ * Historical compression-based traces are no longer used.
  * Usage: node benchmarks/native/novelty-parity.mjs <mana-launcher> [--cases=N] [--json]
  */
 import assert from "node:assert/strict";
@@ -25,7 +10,6 @@ import fs from "node:fs";
 import path from "node:path";
 import {createInterface} from "node:readline";
 import {fileURLToPath} from "node:url";
-import {deflateSync} from "node:zlib";
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..","..");
 const launcher=path.resolve(process.argv[2]??"");
@@ -57,40 +41,27 @@ const bounds=[64,100,200,320,480,640,2000];
 const child=spawn(launcher,["internal","novelty"],{stdio:["pipe","pipe","inherit"],windowsHide:true});
 const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();
 const ask=async req=>{child.stdin.write(JSON.stringify(req)+"\n");return JSON.parse((await lines.next()).value);};
-const ratio=b=>b.length?deflateSync(b,{level:1}).length/b.length:1;
-const mismatches=[];let calls=0,checked=0,flips=0,maxGapDiff=0,sumGapDiff=0,previews=0,previewFlips=0;
+const mismatches=[];let calls=0,previews=0;
 const record=m=>{if(mismatches.length<50)mismatches.push(m);else mismatches.length++;};
-
-/** Compare one line set. Returns "same", "flip" (deflate-only divergence) or "logic". */
 async function compare(list){
   calls++;
-  const want=keepNovelLines(list);
-  const got=await ask({op:"keep",lines:list.map(wf)});
-  if(got.beforeDeflate===null){
-    if(got.keep!==want){record({kind:"keep",want,got,lines:list.slice(0,6)});return "logic";}
-    return "same";
-  }
-  checked++;
-  const k=got.beforeDeflate,n=list.length,widened=Math.min(n,Math.floor(k*1.2));
-  const nodeGap=Math.abs(ratio(Buffer.from(list.join("\n")))-ratio(Buffer.from(list.slice(0,k).join("\n"))));
-  maxGapDiff=Math.max(maxGapDiff,Math.abs(nodeGap-got.gap));sumGapDiff+=Math.abs(nodeGap-got.gap);
-  const nodeKeep=nodeGap>0.15?widened:k;
-  if(want!==nodeKeep){record({kind:"oracle-recompute",want,nodeKeep,k,nodeGap});return "logic";}
-  if(got.keep===want)return "same";
-  if((nodeGap>0.15)!==(got.gap>0.15)){flips++;return "flip";}
-  record({kind:"keep-after-deflate",want,got,lines:list.slice(0,6)});return "logic";
+  const values=list.map(wf);
+  const want=keepNovelLines(values);
+  const got=await ask({op:"keep",lines:values});
+  if(got.keep!==want||got.beforeDeflate!==null||got.gap!==null)record({kind:"keep",want,got});
+  if(!Number.isInteger(got.keep)||got.keep<0||got.keep>values.length||
+      new Set(values.slice(0,got.keep)).size!==new Set(values).size)
+    record({kind:"distinct-line-coverage",keep:got.keep,count:values.length});
 }
-
 for(const text of texts){
   for(const bound of bounds){
-    const sample=text.slice(0,bound),list=sample.split("\n");
-    const outcome=await compare(list);
+    const sample=text.slice(0,bound).replace(/[\uD800-\uDBFF]$/,"").toWellFormed(),list=sample.split("\n");
+    await compare(list);
     previews++;
     const want=wf(noveltyPreview(text,bound).replace(/[\uD800-\uDBFF]$/,""));
     const got=(await ask({op:"preview",text:wf(text),max:bound})).text;
     if(got!==want){
-      if(outcome==="flip")previewFlips++;
-      else record({kind:"preview",bound,want:JSON.stringify(want).slice(0,200),got:JSON.stringify(got).slice(0,200)});
+      record({kind:"preview",bound,want:JSON.stringify(want).slice(0,200),got:JSON.stringify(got).slice(0,200)});
     }
   }
   await compare(text.split("\n"));
@@ -105,8 +76,7 @@ for(const text of ["a\n😀😀😀","x".repeat(63)+"😀 tail","日本\n😀"])
   }
 }
 child.stdin.end();await new Promise(r=>child.on("close",r));
-const report={format:"mana.novelty-parity.v1",platform:process.platform,lineSets:calls,deflateChecks:checked,deflateFlips:flips,
-  maxGapDifference:Number(maxGapDiff.toFixed(4)),meanGapDifference:Number((sumGapDiff/Math.max(1,checked)).toFixed(4)),previews,previewFlips,mismatches:mismatches.length};
+const report={format:"mana.novelty-parity.v2",policy:"exact-redundant-suffix",platform:process.platform,lineSets:calls,previews,mismatches:mismatches.length};
 if(process.argv.includes("--json"))process.stdout.write(JSON.stringify(report)+"\n");else console.log(report);
 for(const m of mismatches.slice(0,4))console.error(JSON.stringify(m));
-assert.equal(mismatches.length,0,"novelty parity mismatches (logic, not deflate)");
+assert.equal(mismatches.length,0,"novelty parity mismatches");
