@@ -40,6 +40,8 @@ if(fs.existsSync(out))throw Error(`Refusing to overwrite ${out}; choose a new ou
 const patterns=[
   "README.md","docs/security.md",
   "references/upstream/notices/**",
+  "native/vendor/bpe-openai/LICENSE",
+  "native/vendor/bpe-openai/PROVENANCE.md",
   "references/upstream/snapshots/public-apis/README.md",
   "references/upstream/snapshots/ecc/skills/**/SKILL.md",
   "references/upstream/snapshots/anthropic-skills/skills/webapp-testing/SKILL.md",

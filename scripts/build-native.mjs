@@ -8,7 +8,7 @@
  *
  * Usage: node scripts/build-native.mjs [--debug] [--release-flags]
  *   --debug          build the debug profile (default: release)
- *   --release-flags  also apply the path remapping used by the release profile
+ *   --release-flags  also apply release path remapping to a debug build (always on for release)
  * Local only: no network, no provider call.
  */
 import {spawnSync} from "node:child_process";
@@ -21,7 +21,7 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const debug=process.argv.includes("--debug");
 const work=path.join(root,".tmp-dist","build-native");
 fs.mkdirSync(work,{recursive:true});
-const env=localEnvironment(root,work,process.argv.includes("--release-flags"));
+const env=localEnvironment(root,work,!debug||process.argv.includes("--release-flags"));
 
 /** Run one step and stop on the first failure, echoing what ran. */
 const step=(label,cmd,args)=>{

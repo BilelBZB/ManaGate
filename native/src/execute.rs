@@ -46,7 +46,7 @@ use crate::{dev_tools, file_lock, generic, lifecycle, maven_run, runtime, stream
 use regex::Regex;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
@@ -238,7 +238,12 @@ pub(crate) fn launcher(command: &ParsedCommand, plan: Option<&win_shim::Plan>) -
             raw_args(&mut launch, &p.args);
             launch
         }
-        _ => {
+        Some(p) => {
+            let mut launch = Command::new(&p.command);
+            launch.args(&p.args);
+            launch
+        }
+        None => {
             let mut launch = Command::new(&command.executable);
             launch.args(&command.args);
             launch
@@ -282,6 +287,62 @@ pub(crate) fn shim_plan(command: &ParsedCommand) -> Result<Option<win_shim::Plan
     )
     .map(Some)
     .ok_or(())
+}
+
+/// Resolve an already allow-listed Maven invocation for MCP without enabling general shell
+/// execution. Revalidate the actual selected wrapper after PATH/PATHEXT resolution: an
+/// extensionless name can resolve to a different file than the one the root check saw.
+pub(crate) fn mcp_maven_shim_plan(
+    command: &ParsedCommand,
+    root: &Path,
+) -> Result<Option<win_shim::Plan>, ()> {
+    if !cfg!(windows) {
+        return Ok(None);
+    }
+    if !security::allowed_via_mcp(&command.executable, &command.args) {
+        return Err(());
+    }
+    let mut plan = shim_plan(command)?.ok_or(())?;
+    let target = runtime::realpath(Path::new(&plan.resolved_file)).map_err(|_| ())?;
+    let base = command.executable.rsplit(['/', '\\']).next().unwrap_or("");
+    let wrapper = command.executable.contains(['/', '\\']) || !base.eq_ignore_ascii_case("mvn");
+    if wrapper && !security::is_path_within_root(root, &target) {
+        return Err(());
+    }
+    let file = target.to_str().ok_or(())?.to_owned();
+    let extension = target
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match extension.as_str() {
+        "cmd" | "bat" if plan.verbatim => {
+            // Do not trust an arbitrary COMSPEC or a relative cmd.exe found in the workspace.
+            let system_root = std::env::var_os("SystemRoot")
+                .map(PathBuf::from)
+                .ok_or(())?;
+            if !system_root.is_absolute() {
+                return Err(());
+            }
+            let shell =
+                runtime::realpath(&system_root.join("System32").join("cmd.exe")).map_err(|_| ())?;
+            Ok(Some(
+                win_shim::checked_batch_plan(
+                    file,
+                    &command.args,
+                    shell.to_str().ok_or(())?.to_owned(),
+                )
+                .ok_or(())?,
+            ))
+        }
+        "exe" | "com" if !plan.verbatim => {
+            plan.command = file.clone();
+            plan.resolved_file = file;
+            Ok(Some(plan))
+        }
+        // Never reinterpret .js, shebang, extensionless or unresolved programs as shell code.
+        _ => Err(()),
+    }
 }
 
 /// `normalizeEnvironment`: `LC_ALL=C`, `NO_COLOR=1`, `TERM=dumb` when absent. Returns what was applied.

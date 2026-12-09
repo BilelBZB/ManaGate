@@ -26,6 +26,8 @@ import path from "node:path";
 import {createInterface} from "node:readline";
 import {fileURLToPath,pathToFileURL} from "node:url";
 
+import {normalizeFixtureHome} from "./fixture-home-normalization.mjs";
+
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..","..");
 const given=path.resolve(process.argv[2]??"");
 assert.ok(fs.existsSync(given),"usage: mcp-parity.mjs <mana-launcher>");
@@ -112,7 +114,10 @@ async function runServer(engine,home){
     // `@n`: the n-th result created so far in this server's store.
     const params=JSON.parse(JSON.stringify(req.params??{}).replace(/"@(\d)"/g,(_,n)=>JSON.stringify(created[Number(n)-1]??"NONE0000")));
     const before=new Set(resultsDir());
-    const reply=new Promise((resolve,reject)=>{pending.set(id,resolve);setTimeout(()=>reject(Error("timeout "+JSON.stringify(req))),60000);});
+    const reply=new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{pending.delete(id);reject(Error("timeout "+JSON.stringify(req)));},60000);
+      pending.set(id,message=>{clearTimeout(timer);pending.delete(id);resolve(message);});
+    });
     child.stdin.write(JSON.stringify({jsonrpc:"2.0",id,method:req.method,...(req.params?{params}:{})})+"\n");
     const m=await reply;
     for(const r of resultsDir())if(!before.has(r))created.push(r);
@@ -136,8 +141,8 @@ function snapshot(home,ids){
     if(e.isDirectory()){out[rel+"/"]="dir";walk(p);continue;}
     if(e.name.endsWith(".lock")||e.name===".last-prune")continue;
     let t=fs.readFileSync(p,"utf8");
-    if(rel.endsWith(".jsonl"))t=t.split("\n").map(l=>l?JSON.stringify(mask(JSON.parse(l))):l).join("\n");
-    else if(rel.endsWith(".json")){try{t=JSON.stringify(mask(JSON.parse(t)));}catch{}}
+    if(rel.endsWith(".jsonl"))t=t.split("\n").map(l=>l?JSON.stringify(normalizeFixtureHome(mask(JSON.parse(l)),home)):l).join("\n");
+    else if(rel.endsWith(".json")){try{t=JSON.stringify(normalizeFixtureHome(mask(JSON.parse(t)),home));}catch{}}
     out[rel]=relabel(t.split(home).join("<home>"),ids);}};
   walk(home);return out;
 }

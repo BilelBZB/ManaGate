@@ -20,6 +20,8 @@ import os from "node:os";
 import path from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 
+import {normalizeFixtureHome} from "./fixture-home-normalization.mjs";
+
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..","..");
 const launcher=path.resolve(process.argv[2]??"");
 assert.ok(fs.existsSync(launcher),"usage: hook-replace-parity.mjs <mana-launcher>");
@@ -48,7 +50,7 @@ const mask=v=>Array.isArray(v)?v.map(mask):v&&typeof v==="object"?Object.fromEnt
 const tree=dir=>{const out={};const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);
   if(e.isDirectory()){walk(p);continue;}if(e.name.endsWith(".lock")||e.name===".last-prune")continue;
   const rel=path.relative(dir,p).split(path.sep).join("/").replace(/(\/leases\/[^/]+)\.\d+$/,"$1.<clock>");let t=fs.readFileSync(p,"utf8");
-  if(rel.endsWith(".json")){try{t=JSON.stringify(mask(JSON.parse(t)));}catch{}}
+  if(rel.endsWith(".json")){try{t=JSON.stringify(normalizeFixtureHome(mask(JSON.parse(t)),dir));}catch{}}
   out[rel]=t.split(dir).join("<home>");}};if(fs.existsSync(dir))walk(dir);return out;};
 
 const event=(command,stdout,over={})=>JSON.stringify({cwd:projectReal,session_id:"replace-session",hook_event_name:"PostToolUse",tool_name:"Bash",

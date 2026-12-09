@@ -552,16 +552,31 @@ impl Server {
         } else {
             parsed.clone()
         };
+        // The MCP allow-list and realpath checks above must precede any shim resolution.
+        // Only Maven needs a Windows batch launcher: never enable a generic shell for MCP.
+        // A plan we cannot prove safe is refused before spawning rather than executed by a
+        // different launcher (which could reinterpret the arguments as a command line).
+        let plan = if maven {
+            match execute::mcp_maven_shim_plan(&prepared, &root) {
+                Ok(plan) => plan,
+                Err(()) => return refuse("MANA_REFUSED_EXECUTABLE_PATH: Maven launcher could not be resolved safely; use the normal shell path."),
+            }
+        } else {
+            None
+        };
         let before = maven.then(|| maven_run::report_files(Path::new(&parsed.cwd)));
         let home = self.home.to_string_lossy().into_owned();
-        let execution = match execute::run_command_from(&prepared, &session, &home, None, "mcp") {
-            Ok(e) => e,
-            Err(RunError::BeforeSpawn(e) | RunError::After(e)) => return Err(e.to_string()),
-            Err(RunError::Unpublished(..)) => {
-                return Err("Unable to publish captured evidence".into())
-            }
-            Err(RunError::Streamed(..)) => return Err("Unable to publish captured evidence".into()),
-        };
+        let execution =
+            match execute::run_command_from(&prepared, &session, &home, plan.as_ref(), "mcp") {
+                Ok(e) => e,
+                Err(RunError::BeforeSpawn(e) | RunError::After(e)) => return Err(e.to_string()),
+                Err(RunError::Unpublished(..)) => {
+                    return Err("Unable to publish captured evidence".into())
+                }
+                Err(RunError::Streamed(..)) => {
+                    return Err("Unable to publish captured evidence".into())
+                }
+            };
         let result = execute::reduce_execution(&execution, &home, reducer, before.as_ref(), false)
             .map_err(|e| e.to_string())?;
         match result.get("text") {

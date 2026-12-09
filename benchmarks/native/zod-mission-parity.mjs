@@ -10,13 +10,12 @@
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import fs from "node:fs";
-import {fileURLToPath} from "node:url";
 
 const launcher=process.argv[2]??"";
 assert.ok(fs.existsSync(launcher),"usage: zod-mission-parity.mjs <mana-launcher>");
 const total=Number(process.argv.find(a=>a.startsWith("--cases="))?.slice(8)??3000);
-const mission=await import(fileURLToPath(new URL("../../dist/core/bridge/mission.js",import.meta.url)));
-const handoff=await import(fileURLToPath(new URL("../../dist/core/bridge/handoff.js",import.meta.url)));
+const mission=await import(new URL("../../dist/core/bridge/mission.js",import.meta.url).href);
+const handoff=await import(new URL("../../dist/core/bridge/handoff.js",import.meta.url).href);
 
 let seed=0x2545f491;
 const r=()=>{seed^=seed<<13;seed>>>=0;seed^=seed>>>17;seed^=seed<<5;seed>>>=0;return seed/4294967296;};

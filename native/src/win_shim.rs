@@ -455,6 +455,9 @@ fn which(
 /// Spawn plan for one shim invocation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
+    /// Resolved executable (before selecting the batch interpreter). Used by MCP to
+    /// verify the actual target rather than only the original command spelling.
+    pub resolved_file: String,
     /// Program to start.
     pub command: String,
     /// Arguments; verbatim (already escaped for cmd.exe) when `verbatim`.
@@ -475,12 +478,21 @@ pub fn parse(
         return None;
     }
     let command = command.replace('"', "");
+    // Win32 filesystem lookup can silently strip trailing dots/spaces while `which`
+    // still checks the lexical suffix. Do not treat that alias as a resolved batch file:
+    // cross-spawn may refuse it, and choosing the wrong escaping rules is unsafe.
+    if command.ends_with(|c: char| c == '.' || js_json::is_js_space(c)) {
+        return None;
+    }
     let resolve = |c: &str| {
         which(c, cwd, env, env.pathext.as_deref(), fs)
             .or_else(|| which(c, cwd, env, Some(";"), fs))
             .map(|r| win_resolve(cwd, &r))
     };
     let file = resolve(&command)?;
+    if file.ends_with(|c: char| c == '.' || js_json::is_js_space(c)) {
+        return None;
+    }
     let head = fs.head(&file);
     if head.starts_with(b"#!") {
         return None;
@@ -488,6 +500,7 @@ pub fn parse(
     let lower = file.to_ascii_lowercase();
     if lower.ends_with(".com") || lower.ends_with(".exe") {
         return Some(Plan {
+            resolved_file: file,
             command,
             args: args.to_vec(),
             verbatim: false,
@@ -496,11 +509,7 @@ pub fn parse(
     if has_line_break(&command) || args.iter().any(|a| has_line_break(a)) {
         return None;
     }
-    let stripped = file.trim_end_matches(|c: char| c == '.' || js_json::is_js_space(c));
-    let batch = {
-        let l = stripped.to_ascii_lowercase();
-        l.ends_with(".bat") || l.ends_with(".cmd")
-    };
+    let batch = lower.ends_with(".bat") || lower.ends_with(".cmd");
     let mut line = Vec::with_capacity(args.len() + 1);
     if batch {
         line.push(escape_batch_command(&win_normalize(&file)));
@@ -509,9 +518,34 @@ pub fn parse(
         line.push(escape_command(&win_normalize(&command)));
         line.extend(args.iter().map(|a| escape_argument(a)));
     }
+    Some(shell_plan(
+        file,
+        line,
+        env.comspec.clone().unwrap_or_else(|| "cmd.exe".to_owned()),
+    ))
+}
+
+/// Construct the exact quoting for a canonical, already validated batch target.
+/// MCP uses this only after checking the actual file and the system interpreter.
+pub(crate) fn checked_batch_plan(file: String, args: &[String], shell: String) -> Option<Plan> {
+    let lower = file.to_ascii_lowercase();
+    if !(lower.ends_with(".bat") || lower.ends_with(".cmd"))
+        || has_line_break(&file)
+        || args.iter().any(|a| has_line_break(a))
+    {
+        return None;
+    }
+    let mut line = Vec::with_capacity(args.len() + 1);
+    line.push(escape_batch_command(&win_normalize(&file)));
+    line.extend(args.iter().map(|a| escape_batch_argument(a)));
+    Some(shell_plan(file, line, shell))
+}
+
+fn shell_plan(file: String, line: Vec<String>, interpreter: String) -> Plan {
     let shell = line.join(" ");
-    Some(Plan {
-        command: env.comspec.clone().unwrap_or_else(|| "cmd.exe".to_owned()),
+    Plan {
+        resolved_file: file,
+        command: interpreter,
         args: vec![
             "/d".into(),
             "/e:on".into(),
@@ -521,7 +555,7 @@ pub fn parse(
             format!("\"{shell}\""),
         ],
         verbatim: true,
-    })
+    }
 }
 
 /// The real file system.
@@ -677,5 +711,29 @@ mod tests {
         assert!(plan.verbatim);
         assert_eq!(plan.args[5], "\"\"C:\\m\\bin\\mvn.CMD\" \"-B\" \"test\"\"");
         assert!(parse("ng", &[], "C:\\w", &env, &fs).is_none());
+    }
+
+    #[test]
+    fn refuses_ambiguous_trailing_windows_aliases_even_when_metadata_resolves_them() {
+        struct WindowsAliases;
+        impl Files for WindowsAliases {
+            fn is_file(&self, p: &str) -> bool {
+                p.trim_end_matches(|c: char| c == '.' || js_json::is_js_space(c))
+                    .eq_ignore_ascii_case("C:\\w\\mvnw.cmd")
+            }
+            fn head(&self, _: &str) -> Vec<u8> {
+                b"@echo off".to_vec()
+            }
+        }
+        let env = ShimEnv {
+            path: Some("C:\\w".into()),
+            pathext: Some(".CMD;.EXE".into()),
+            ..Default::default()
+        };
+        let args = ["é\t`".into()];
+        assert!(parse("mvnw.cmd", &args, "C:\\w", &env, &WindowsAliases).is_some());
+        for command in ["mvnw.cmd ", "mvnw.cmd.", "mvnw.cmd\t", r#""mvnw.cmd ""#] {
+            assert!(parse(command, &args, "C:\\w", &env, &WindowsAliases).is_none());
+        }
     }
 }

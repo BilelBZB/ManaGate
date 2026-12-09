@@ -4301,7 +4301,11 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
                     l.binding == Binding::Local(s)
                         && relative_target(modules, f, &l.source).is_none()
                 });
-                if package { Use::Package } else { Use::Unknown }
+                if package {
+                    Use::Package
+                } else {
+                    Use::Unknown
+                }
             }
         },
     }
@@ -5335,15 +5339,11 @@ mod tests {
             2
         );
         assert_eq!(exported["tests"], serde_json::json!(["usage.test.ts"]));
-        assert!(
-            exported["references"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|hit| hit["file"] == "usage.test.ts"
-                    && hit["line"] == 2
-                    && hit["column"] == 17)
-        );
+        assert!(exported["references"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|hit| hit["file"] == "usage.test.ts" && hit["line"] == 2 && hit["column"] == 17));
         assert_eq!(
             json(impact(&modules, "first.ts", 2, 16).unwrap())["total"],
             2
