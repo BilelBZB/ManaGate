@@ -525,6 +525,8 @@ enum Ty {
     Inter(Vec<Ty>),
     /// `ns.Type` in a type position: the type a namespace exports under that name.
     NsType(Box<Ty>, String),
+    /// A qualified name in a type position may name an enum member, never an instance field.
+    EnumQualifier(Box<Ty>),
     /// `new C(…)`: an instance of the class value `C` evaluates to.
     Instance(Box<Ty>),
     /// `a ? b : c`, `a ?? b`, `a || b`: the union of two types.
@@ -949,6 +951,71 @@ fn bind_pattern(
                 bind_pattern(module, &property.value, member, keys);
             }
         }
+    }
+}
+
+/// A numeric constant expression of this enum. The earlier bindings are established by Oxc,
+/// not by spelling. We need the member identity and its primitive type, not its numeric value.
+fn enum_numeric(
+    expression: &oxc_ast::ast::Expression<'_>,
+    scope: &oxc_semantic::Scoping,
+    earlier: &BTreeSet<SymbolId>,
+    depth: usize,
+) -> bool {
+    use oxc_ast::ast::Expression;
+    use oxc_syntax::operator::{BinaryOperator as B, UnaryOperator as U};
+    if depth > 32 {
+        return false;
+    }
+    let nested = |e| enum_numeric(e, scope, earlier, depth + 1);
+    match expression {
+        Expression::NumericLiteral(_) => true,
+        Expression::Identifier(id) => id
+            .reference_id
+            .get()
+            .and_then(|r| scope.get_reference(r).symbol_id())
+            .is_some_and(|s| earlier.contains(&s)),
+        Expression::ParenthesizedExpression(p) => nested(&p.expression),
+        Expression::UnaryExpression(u) => {
+            matches!(u.operator, U::UnaryPlus | U::UnaryNegation | U::BitwiseNot)
+                && nested(&u.argument)
+        }
+        Expression::BinaryExpression(b) => {
+            matches!(
+                b.operator,
+                B::Addition
+                    | B::Subtraction
+                    | B::Multiplication
+                    | B::Division
+                    | B::Remainder
+                    | B::Exponential
+                    | B::ShiftLeft
+                    | B::ShiftRight
+                    | B::ShiftRightZeroFill
+                    | B::BitwiseOR
+                    | B::BitwiseXOR
+                    | B::BitwiseAnd
+            ) && nested(&b.left)
+                && nested(&b.right)
+        }
+        _ => false,
+    }
+}
+
+/// The value/namespace path preceding the last identifier of a qualified type name.
+fn qualifier_value(scope: &oxc_semantic::Scoping, name: &oxc_ast::ast::TSTypeName<'_>) -> Ty {
+    use oxc_ast::ast::TSTypeName;
+    match name {
+        TSTypeName::IdentifierReference(id) => id
+            .reference_id
+            .get()
+            .and_then(|r| scope.get_reference(r).symbol_id())
+            .map_or(Ty::Any, Ty::Var),
+        TSTypeName::QualifiedName(q) => Ty::Prop(
+            Box::new(qualifier_value(scope, &q.left)),
+            q.right.name.to_string(),
+        ),
+        _ => Ty::Unknown,
     }
 }
 
@@ -1432,8 +1499,10 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                 let Some(owner) = declaration.id.symbol_id.get() else {
                     continue;
                 };
-                // Members computed from other members (`B = A + 1`) reference them by bare name,
-                // and merged declarations split one enum: neither is modelled.
+                // A single enum with literal initializers, or numeric constant expressions
+                // using earlier members of this same enum. Merges and arbitrary computations
+                // remain unmodelled. Bare references are joined to their owning member below.
+                let mut earlier = BTreeSet::new();
                 let literal = |e: &Expression<'_>| match e {
                     Expression::StringLiteral(_) | Expression::NumericLiteral(_) => true,
                     Expression::UnaryExpression(u) => {
@@ -1441,12 +1510,31 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                     }
                     _ => false,
                 };
+                let scope_id = declaration.body.scope_id.get();
+                let supported = declaration.body.members.iter().all(|member| {
+                    let numeric = member
+                        .initializer
+                        .as_ref()
+                        .is_none_or(|e| enum_numeric(e, scope, &earlier, 0));
+                    let supported = numeric || member.initializer.as_ref().is_some_and(literal);
+                    if numeric {
+                        if let (Some(id), oxc_ast::ast::TSEnumMemberName::Identifier(name)) =
+                            (scope_id, &member.id)
+                        {
+                            if let Some(s) = scope.get_binding(id, name.name) {
+                                if scope.symbol_flags(s).is_enum_member()
+                                    && scope.symbol_declaration(s) == member.node_id.get()
+                                {
+                                    earlier.insert(s);
+                                }
+                            }
+                        }
+                    }
+                    supported
+                });
                 if module.declared_types.contains(&owner)
-                    || !declaration
-                        .body
-                        .members
-                        .iter()
-                        .all(|m| m.initializer.as_ref().is_none_or(literal))
+                    || scope.symbol_declarations(owner).count() != 1
+                    || !supported
                 {
                     module.enums.remove(&owner);
                     module.opaque_bases.insert(owner);
@@ -1759,6 +1847,17 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
     }
     for node in nodes.iter() {
         match node.kind() {
+            // `E.X` in a type annotation names the same enum member as the value access.
+            // Only a qualifier resolving to a supported enum can join a member's references.
+            AstKind::TSQualifiedName(name) => {
+                module.entries.push(Entry {
+                    object: Ty::EnumQualifier(Box::new(qualifier_value(scope, &name.left))),
+                    name: intern(&name.right.name),
+                    span: name.right.span,
+                    write: false,
+                    key: false,
+                });
+            }
             // `T["key"]` in a type names member `key` of `T` (TypeScript reports the literal,
             // inside its quotes).
             AstKind::TSIndexedAccessType(access) => {
@@ -1859,6 +1958,44 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                 }
             }
             _ => {}
+        }
+    }
+    // Enum member symbols are lexically bound within the enum's body. Join those exact
+    // bindings to the qualified member symbol; an unrelated X or a member of another enum
+    // must not be joined simply because its spelling matches.
+    let enum_aliases: Vec<_> = module
+        .enum_members
+        .iter()
+        .filter_map(|&symbol| {
+            let at = scope.symbol_declaration(symbol);
+            let AstKind::TSEnumMember(member) = nodes.kind(at) else {
+                return None;
+            };
+            let oxc_ast::ast::TSEnumMemberName::Identifier(name) = &member.id else {
+                return None;
+            };
+            let owner = nodes.ancestors(at).find_map(|node| match node.kind() {
+                AstKind::TSEnumDeclaration(declaration) => declaration.id.symbol_id.get(),
+                _ => None,
+            })?;
+            let key = intern(&name.name);
+            if module.enums.contains(&owner)
+                && module.declared_members.contains(&(owner, key))
+                && scope.symbol_declarations(symbol).count() == 1
+            {
+                Some((symbol, owner, key))
+            } else {
+                None
+            }
+        })
+        .collect();
+    for (symbol, owner, name) in enum_aliases {
+        for hit in module
+            .occurrences
+            .remove(&Binding::Local(symbol))
+            .unwrap_or_default()
+        {
+            module.hit(Binding::Member(owner, name), hit.span, hit.write);
         }
     }
     // Every use of a parameter property's parameter is a use of the member.
@@ -1999,7 +2136,8 @@ fn ty_roots(module: &Module, t: &Ty, depth: usize, out: &mut Vec<SymbolId>) -> b
         | Ty::Callback(t, _, _)
         | Ty::CallbackReturn(t, _)
         | Ty::Instance(t)
-        | Ty::NsType(t, _) => ty_roots(module, t, depth + 1, out),
+        | Ty::NsType(t, _)
+        | Ty::EnumQualifier(t) => ty_roots(module, t, depth + 1, out),
         Ty::KeyOf(t) => ty_roots(module, t, depth + 1, out),
         Ty::Either(a, b) | Ty::Index(a, b) => {
             ty_roots(module, a, depth + 1, out) && ty_roots(module, b, depth + 1, out)
@@ -2098,8 +2236,16 @@ fn evaluate<'a>(
                 None => Value::Unknown,
             }
         }
+        Ty::EnumQualifier(t) => again(file, t),
         Ty::NsType(base, name) => match again(file, base) {
             Value::Any => Value::Any,
+            Value::Owner(f, s) if modules[f].enums.contains(&s) => {
+                if modules[f].declared_members.contains(&(s, intern(name))) {
+                    Value::Prim
+                } else {
+                    Value::Unknown
+                }
+            }
             Value::Namespace(m) => match modules[m].exports.get(name) {
                 Some(Some(Binding::Local(s))) => again(m, &Ty::Sym(*s)),
                 _ => Value::Unknown,
@@ -2416,6 +2562,21 @@ enum Use<'a> {
 
 fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &Entry) -> Use<'a> {
     let name = intern_name(entry.name);
+    if let Ty::EnumQualifier(qualifier) = &entry.object {
+        return match evaluate(modules, file, qualifier, 0) {
+            Value::Owner(f, s) if modules[f].enums.contains(&s) => {
+                match declared(modules, f, s, &name, 0) {
+                    Declared::At(f, s) => Use::Member(f, s),
+                    Declared::Absent | Declared::Any => Use::Package,
+                    Declared::Missing => Use::Unknown,
+                }
+            }
+            // Other qualified type names denote namespace exports, not object properties.
+            // An unmodelled qualifier might still refer to an enum: don't hide that gap.
+            Value::Unknown => Use::Unknown,
+            _ => Use::Package,
+        };
+    }
     match evaluate(modules, file, &entry.object, 0) {
         Value::Any => Use::Untyped,
         Value::Prim | Value::Fn(..) => Use::Untyped,
