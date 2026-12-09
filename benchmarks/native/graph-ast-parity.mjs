@@ -96,6 +96,31 @@ const jsGraph = JSON.parse(read(native)).entries["module.js"].graph;
 assert.deepEqual(jsGraph.nodes.map(n => n.label), ["module.js", "total", "abs"]);
 assert.equal(jsGraph.edges[1].source, jsGraph.nodes[1].id);
 
+// Deletion from the visible source set (move the synthetic file to an unindexed suffix).
+fs.renameSync(path.join(project,"module.js"),path.join(project,"module.retained"));
+const removed=index(native,true);
+assert.equal(removed.status,0,removed.stderr);
+assert.deepEqual(JSON.parse(removed.stdout),{parsed:0,reused:3,skipped:0,removed:1});
+assert.ok(!Object.hasOwn(JSON.parse(read(native)).entries,"module.js"));
+
+// A fresh package without dist must refuse an index produced by the oracle, including
+// when the source bytes are unchanged. Reindexing must not reuse entries across engines.
+const pkg=path.join(work,"native-only");fs.mkdirSync(pkg);
+const packaged=path.join(pkg,path.basename(launcher));fs.copyFileSync(launcher,packaged);
+fs.chmodSync(packaged,0o755);
+const latestOracle=index(oracle,false);
+assert.equal(latestOracle.status,0,latestOracle.stderr);
+const oracleIndex=read(oracle);
+const cross=spawnSync(packaged,["graph","search","changed"],{cwd:project,encoding:"utf8",
+  env:{...runtimeEnv,MANA_HOME:oracle,MANA_EXPERIMENTAL_GRAPH_AST:"1"}});
+assert.equal(cross.status,1,cross.stderr);
+assert.match(cross.stderr,/Graph index was built by another extractor/);
+assert.equal(read(oracle),oracleIndex,"A read refusal must not change the cache");
+const switched=index(oracle,true);
+assert.equal(switched.status,0,switched.stderr);
+assert.deepEqual(JSON.parse(switched.stdout),{parsed:3,reused:0,skipped:0,removed:0});
+assert.equal(JSON.parse(read(oracle)).extractor,"rust-ast-2");
+
 const files = Object.keys(expected).sort();
 let mismatches = 0;
 for (const file of files) {
@@ -106,5 +131,5 @@ for (const file of files) {
     ++mismatches;
   }
 }
-console.log(JSON.stringify({format:"mana.graph-ast-parity.v1",platform:process.platform,files:files.length,nativeOnlyJavaScript:1,nodeOnPath:false,mismatches}));
+console.log(JSON.stringify({format:"mana.graph-ast-parity.v1",platform:process.platform,files:files.length,nativeOnlyJavaScript:1,removedEntries:1,crossExtractorRefused:true,crossExtractorReparsed:3,nodeOnPath:false,mismatches}));
 process.exitCode = Number(mismatches !== 0);
