@@ -205,6 +205,11 @@ struct Module {
     enums: std::collections::HashSet<SymbolId>,
     /// Where each unresolved name was recorded (diagnosis with `MANA_IMPACT_DEBUG`).
     unresolved_sites: Vec<(u32, u32)>,
+    /// Member reads whose untyped receiver provably keeps its declared type (flow analysis):
+    /// no narrowing in the module can retype them.
+    flow_any: BTreeSet<u32>,
+    /// Static members: `(owner, name)`.
+    static_members: std::collections::HashSet<(SymbolId, u32)>,
 }
 
 impl Module {
@@ -339,6 +344,8 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         classes: Default::default(),
         enums: Default::default(),
         unresolved_sites: Vec::new(),
+        flow_any: BTreeSet::new(),
+        static_members: Default::default(),
     };
     let mut index_query_sites = Vec::new();
     for node in semantic.nodes().iter() {
@@ -1838,6 +1845,741 @@ fn exact_guard_target(
     }
 }
 
+/// The type a user-defined guard `function g(v: unknown): v is T` asserts, for a simple,
+/// single-declaration, non-generic, non-asserting predicate on its only parameter.
+fn type_guard_target(
+    semantic: &oxc_semantic::Semantic<'_>,
+    callee: &oxc_ast::ast::Expression<'_>,
+) -> Option<SymbolId> {
+    use oxc_ast::ast::{BindingPattern, Expression, TSType, TSTypeName};
+    let scope = semantic.scoping();
+    let nodes = semantic.nodes();
+    let Expression::Identifier(id) = callee.without_parentheses() else {
+        return None;
+    };
+    let guard_symbol = scope.get_reference(id.reference_id.get()?).symbol_id()?;
+    if scope.symbol_declarations(guard_symbol).count() != 1 || scope.symbol_is_mutated(guard_symbol)
+    {
+        return None;
+    }
+    let AstKind::Function(f) = nodes.kind(scope.symbol_declaration(guard_symbol)) else {
+        return None;
+    };
+    if f.type_parameters.is_some()
+        || f.r#async
+        || f.generator
+        || f.params.items.len() != 1
+        || f.params.rest.is_some()
+    {
+        return None;
+    }
+    let TSType::TSTypePredicate(predicate) = &f.return_type.as_ref()?.type_annotation else {
+        return None;
+    };
+    let oxc_ast::ast::TSTypePredicateName::Identifier(param) = &predicate.parameter_name else {
+        return None;
+    };
+    let BindingPattern::BindingIdentifier(binding) = &f.params.items[0].pattern else {
+        return None;
+    };
+    if predicate.asserts || param.name != binding.name {
+        return None;
+    }
+    let TSType::TSTypeReference(reference) = &predicate.type_annotation.as_ref()?.type_annotation
+    else {
+        return None;
+    };
+    if reference.type_arguments.is_some() {
+        return None;
+    }
+    let TSTypeName::IdentifierReference(target) = &reference.type_name else {
+        return None;
+    };
+    target
+        .reference_id
+        .get()
+        .and_then(|r| scope.get_reference(r).symbol_id())
+}
+
+/// Control-flow state of an explicitly untyped reference (`any`/`unknown`) where it is read.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Flow {
+    /// The declared untyped type reaches the read: no narrowing applies.
+    Declared,
+    /// Narrowed to exactly this simple class or interface.
+    Narrowed(SymbolId),
+    /// Anything the analysis does not model.
+    Unproved,
+}
+
+/// A narrowable reference: a variable, or `this.name` inside one method.
+#[derive(Clone, PartialEq, Eq)]
+enum FlowRoot {
+    Var(SymbolId),
+    This(String, oxc_semantic::NodeId),
+}
+
+/// A conservative replay of TypeScript's flow typing for one untyped reference, restricted to
+/// straight-line code: block statements, `if`, early `return`/`throw` guards, `&&`/`||`/`?:`,
+/// plain assignments and the reference's own declaration. Every other construct that can
+/// narrow, reassign or capture the reference (calls taking it, loops, `switch`, `try`, closures,
+/// condition aliases, other operators) yields `Unproved`, so callers keep their refusal.
+struct FlowCx<'s, 'a> {
+    semantic: &'s oxc_semantic::Semantic<'a>,
+    root: FlowRoot,
+    /// References that may narrow or replace the root (anything but a property read through it).
+    bare: Vec<Span>,
+    /// All references, with their node: exact property reads and guard operands.
+    sites: Vec<(oxc_semantic::NodeId, Span)>,
+    /// A reference escapes the model (a const condition alias, a bare `this`).
+    escaped: bool,
+    /// Explicitly `any` (an assignment resets to it); `unknown` is not reset by assignment.
+    any: std::cell::Cell<bool>,
+    depth: usize,
+}
+
+fn this_function(
+    semantic: &oxc_semantic::Semantic<'_>,
+    at: oxc_semantic::NodeId,
+) -> Option<oxc_semantic::NodeId> {
+    semantic.nodes().ancestors(at).find_map(|n| match n.kind() {
+        AstKind::Function(_) => Some(n.id()),
+        _ => None,
+    })
+}
+
+fn untyped_annotation(t: Option<&oxc_ast::ast::TSTypeAnnotation<'_>>) -> Option<bool> {
+    use oxc_ast::ast::TSType;
+    match t.map(|a| &a.type_annotation) {
+        Some(TSType::TSAnyKeyword(_)) => Some(true),
+        Some(TSType::TSUnknownKeyword(_)) => Some(false),
+        _ => None,
+    }
+}
+
+impl<'s, 'a> FlowCx<'s, 'a> {
+    fn new(semantic: &'s oxc_semantic::Semantic<'a>, root: FlowRoot, depth: usize) -> Self {
+        let nodes = semantic.nodes();
+        let scope = semantic.scoping();
+        let mut cx = FlowCx {
+            semantic,
+            root,
+            bare: Vec::new(),
+            sites: Vec::new(),
+            escaped: false,
+            any: std::cell::Cell::new(false),
+            depth,
+        };
+        let read_through = |node: oxc_semantic::NodeId, span: Span| match nodes.parent_kind(node) {
+            AstKind::StaticMemberExpression(m) => m.object.span() == span,
+            AstKind::ComputedMemberExpression(m) => m.object.span() == span,
+            _ => false,
+        };
+        let mut found = Vec::new();
+        match &cx.root {
+            FlowRoot::Var(symbol) => {
+                for r in scope.get_resolved_references(*symbol) {
+                    let node = r.node_id();
+                    found.push((node, nodes.kind(node).span()));
+                }
+            }
+            FlowRoot::This(name, function) => {
+                let within = nodes.kind(*function).span();
+                for node in nodes.iter() {
+                    let span = node.kind().span();
+                    if span.start < within.start || span.end > within.end {
+                        continue;
+                    }
+                    let is_this = match node.kind() {
+                        AstKind::StaticMemberExpression(m) => {
+                            matches!(m.object, oxc_ast::ast::Expression::ThisExpression(_))
+                                .then(|| m.property.name == name.as_str())
+                        }
+                        AstKind::ComputedMemberExpression(m) => matches!(
+                            m.object,
+                            oxc_ast::ast::Expression::ThisExpression(_)
+                        )
+                        .then(|| {
+                            !matches!(&m.expression, oxc_ast::ast::Expression::StringLiteral(k)
+                                        if k.value.as_str() != Some(name.as_str()))
+                        }),
+                        AstKind::ThisExpression(_) => {
+                            let member_object = match nodes.parent_kind(node.id()) {
+                                AstKind::StaticMemberExpression(m) => m.object.span() == span,
+                                AstKind::ComputedMemberExpression(m) => m.object.span() == span,
+                                _ => false,
+                            };
+                            if !member_object
+                                && this_function(semantic, node.id()) == Some(*function)
+                            {
+                                cx.escaped = true;
+                            }
+                            None
+                        }
+                        _ => None,
+                    };
+                    if is_this == Some(true)
+                        && this_function(semantic, node.id()) == Some(*function)
+                    {
+                        found.push((node.id(), span));
+                    }
+                }
+            }
+        }
+        for (node, span) in found {
+            if !read_through(node, span) {
+                cx.bare.push(span);
+                // `const ok = x instanceof C; if (ok) …` narrows `x` through an alias.
+                let aliased = nodes.ancestors(node).find_map(|n| match n.kind() {
+                    AstKind::VariableDeclarator(v) => Some(
+                        matches!(nodes.parent_kind(n.id()), AstKind::VariableDeclaration(d) if d.kind.is_const())
+                            && v.init.as_ref().is_some_and(|i| {
+                                i.span().start <= span.start && span.end <= i.span().end
+                            }),
+                    ),
+                    AstKind::Function(_)
+                    | AstKind::ArrowFunctionExpression(_)
+                    | AstKind::BlockStatement(_)
+                    | AstKind::FunctionBody(_) => Some(false),
+                    _ => None,
+                });
+                cx.escaped |= aliased == Some(true);
+            }
+            cx.sites.push((node, span));
+        }
+        cx
+    }
+
+    fn bare_in(&self, span: Span) -> usize {
+        self.bare
+            .iter()
+            .filter(|b| span.start <= b.start && b.end <= span.end)
+            .count()
+    }
+
+    fn is_root(&self, e: &oxc_ast::ast::Expression<'_>) -> bool {
+        use oxc_ast::ast::Expression;
+        let scope = self.semantic.scoping();
+        match (&self.root, e.without_parentheses()) {
+            (FlowRoot::Var(symbol), Expression::Identifier(id)) => {
+                id.reference_id
+                    .get()
+                    .and_then(|r| scope.get_reference(r).symbol_id())
+                    == Some(*symbol)
+            }
+            (FlowRoot::This(name, _), Expression::StaticMemberExpression(m)) => {
+                matches!(m.object, Expression::ThisExpression(_))
+                    && m.property.name == name.as_str()
+            }
+            _ => false,
+        }
+    }
+
+    /// The state at the root's declaration (parameter, variable or class field).
+    fn initial(&self) -> Flow {
+        let nodes = self.semantic.nodes();
+        let scope = self.semantic.scoping();
+        match &self.root {
+            FlowRoot::Var(symbol) => {
+                if scope.symbol_declarations(*symbol).count() != 1 {
+                    return Flow::Unproved;
+                }
+                match nodes.kind(scope.symbol_declaration(*symbol)) {
+                    AstKind::FormalParameter(p)
+                        if p.initializer.is_none()
+                            && !p.optional
+                            && matches!(
+                                p.pattern,
+                                oxc_ast::ast::BindingPattern::BindingIdentifier(_)
+                            ) =>
+                    {
+                        match untyped_annotation(p.type_annotation.as_deref()) {
+                            Some(any) => {
+                                self.any.set(any);
+                                Flow::Declared
+                            }
+                            None => Flow::Unproved,
+                        }
+                    }
+                    AstKind::VariableDeclarator(v)
+                        if matches!(v.id, oxc_ast::ast::BindingPattern::BindingIdentifier(_)) =>
+                    {
+                        if let Some(any) = untyped_annotation(v.type_annotation.as_deref()) {
+                            self.any.set(any);
+                            return Flow::Declared;
+                        }
+                        if v.type_annotation.is_some() || self.depth > 3 {
+                            return Flow::Unproved;
+                        }
+                        // An unannotated copy of an untyped reference starts with the copied
+                        // reference's flow type at that point; only an unnarrowed copy is modelled.
+                        let Some(init) = &v.init else {
+                            return Flow::Unproved;
+                        };
+                        let root = match init.without_parentheses() {
+                            oxc_ast::ast::Expression::Identifier(id) => match id
+                                .reference_id
+                                .get()
+                                .and_then(|r| scope.get_reference(r).symbol_id())
+                            {
+                                Some(s) => FlowRoot::Var(s),
+                                None => return Flow::Unproved,
+                            },
+                            oxc_ast::ast::Expression::StaticMemberExpression(m)
+                                if matches!(
+                                    m.object,
+                                    oxc_ast::ast::Expression::ThisExpression(_)
+                                ) =>
+                            {
+                                let decl = scope.symbol_declaration(*symbol);
+                                match this_function(self.semantic, decl) {
+                                    Some(f) => FlowRoot::This(m.property.name.to_string(), f),
+                                    None => return Flow::Unproved,
+                                }
+                            }
+                            _ => return Flow::Unproved,
+                        };
+                        let inner = FlowCx::new(self.semantic, root, self.depth + 1);
+                        let target = init.without_parentheses().span();
+                        let Some(&(site, _)) = inner.sites.iter().find(|(_, s)| *s == target)
+                        else {
+                            return Flow::Unproved;
+                        };
+                        match inner.state_before(site) {
+                            Flow::Declared => {
+                                self.any.set(inner.any.get());
+                                Flow::Declared
+                            }
+                            _ => Flow::Unproved,
+                        }
+                    }
+                    _ => Flow::Unproved,
+                }
+            }
+            FlowRoot::This(name, function) => {
+                use oxc_ast::ast::{ClassElement, MethodDefinitionKind, PropertyKey};
+                let method = nodes.parent_id(*function);
+                let AstKind::MethodDefinition(m) = nodes.kind(method) else {
+                    return Flow::Unproved;
+                };
+                if m.r#static || m.computed || m.kind == MethodDefinitionKind::Constructor {
+                    return Flow::Unproved;
+                }
+                let AstKind::Class(class) = nodes.parent_kind(nodes.parent_id(method)) else {
+                    return Flow::Unproved;
+                };
+                let mut found = Vec::new();
+                for element in &class.body.body {
+                    match element {
+                        ClassElement::PropertyDefinition(p) if matches!(&p.key, PropertyKey::StaticIdentifier(k) if k.name == name.as_str()) =>
+                        {
+                            found.push(if p.r#static || p.computed || p.declare {
+                                None
+                            } else {
+                                untyped_annotation(p.type_annotation.as_deref())
+                            });
+                        }
+                        ClassElement::MethodDefinition(d) if matches!(&d.key, PropertyKey::StaticIdentifier(k) if k.name == name.as_str()) =>
+                        {
+                            // A getter typed `any`/`unknown` reads as that type; never reset it
+                            // by an assignment (there may be no setter).
+                            found.push(match d.kind {
+                                MethodDefinitionKind::Get if !d.r#static && !d.computed => {
+                                    untyped_annotation(d.value.return_type.as_deref())
+                                        .map(|_| false)
+                                }
+                                _ => None,
+                            });
+                        }
+                        ClassElement::AccessorProperty(_) | ClassElement::TSIndexSignature(_) => {
+                            return Flow::Unproved;
+                        }
+                        _ => {}
+                    }
+                }
+                match found.as_slice() {
+                    [Some(any)] => {
+                        self.any.set(*any);
+                        Flow::Declared
+                    }
+                    _ => Flow::Unproved,
+                }
+            }
+        }
+    }
+
+    /// Effect of a condition on the root, on the given branch.
+    fn apply(&self, test: &oxc_ast::ast::Expression<'_>, branch: bool, prior: Flow) -> Flow {
+        use oxc_ast::ast::Expression;
+        if self.bare_in(test.span()) == 0 {
+            return prior;
+        }
+        match test.without_parentheses() {
+            Expression::UnaryExpression(u)
+                if u.operator == oxc_syntax::operator::UnaryOperator::LogicalNot =>
+            {
+                self.apply(&u.argument, !branch, prior)
+            }
+            Expression::BinaryExpression(b)
+                if b.operator == oxc_syntax::operator::BinaryOperator::Instanceof
+                    && self.is_root(&b.left)
+                    && self.bare_in(test.span()) == 1
+                    && prior == Flow::Declared =>
+            {
+                let Expression::Identifier(c) = b.right.without_parentheses() else {
+                    return Flow::Unproved;
+                };
+                let scope = self.semantic.scoping();
+                let Some(target) = c
+                    .reference_id
+                    .get()
+                    .and_then(|r| scope.get_reference(r).symbol_id())
+                else {
+                    return Flow::Unproved;
+                };
+                if !branch {
+                    Flow::Declared
+                } else if exact_guard_target(self.semantic, target, true) {
+                    Flow::Narrowed(target)
+                } else {
+                    Flow::Unproved
+                }
+            }
+            Expression::CallExpression(call)
+                if call.arguments.len() == 1
+                    && call.type_arguments.is_none()
+                    && !call.optional
+                    && call.arguments[0]
+                        .as_expression()
+                        .is_some_and(|a| self.is_root(a))
+                    && self.bare_in(test.span()) == 1
+                    && prior == Flow::Declared =>
+            {
+                match type_guard_target(self.semantic, &call.callee) {
+                    Some(_) if !branch => Flow::Declared,
+                    Some(target) if exact_guard_target(self.semantic, target, false) => {
+                        Flow::Narrowed(target)
+                    }
+                    _ => Flow::Unproved,
+                }
+            }
+            _ => Flow::Unproved,
+        }
+    }
+
+    /// The state after a statement that is entirely before the read.
+    fn step(&self, statement: &oxc_ast::ast::Statement<'_>, prior: Flow) -> Flow {
+        use oxc_ast::ast::{AssignmentTarget, Expression, Statement};
+        let span = statement.span();
+        if let FlowRoot::Var(symbol) = &self.root {
+            let declared = self
+                .semantic
+                .nodes()
+                .kind(self.semantic.scoping().symbol_declaration(*symbol))
+                .span();
+            if span.start <= declared.start && declared.end <= span.end {
+                return if matches!(statement, Statement::VariableDeclaration(_)) {
+                    self.initial()
+                } else {
+                    Flow::Unproved
+                };
+            }
+        }
+        if self.bare_in(span) == 0 {
+            return prior;
+        }
+        match statement {
+            Statement::ExpressionStatement(e) => {
+                let Expression::AssignmentExpression(a) = &e.expression else {
+                    return Flow::Unproved;
+                };
+                let target = match &a.left {
+                    AssignmentTarget::AssignmentTargetIdentifier(id) => {
+                        let scope = self.semantic.scoping();
+                        matches!(&self.root, FlowRoot::Var(s)
+                            if id.reference_id.get().and_then(|r| scope.get_reference(r).symbol_id()) == Some(*s))
+                    }
+                    AssignmentTarget::StaticMemberExpression(m) => {
+                        matches!(&self.root, FlowRoot::This(name, _)
+                            if matches!(m.object, Expression::ThisExpression(_)) && m.property.name == name.as_str())
+                    }
+                    _ => false,
+                };
+                // Assigning an explicitly `any` reference resets its flow type to `any`.
+                if a.operator == oxc_syntax::operator::AssignmentOperator::Assign
+                    && target
+                    && prior != Flow::Unproved
+                    && self.any.get()
+                {
+                    Flow::Declared
+                } else {
+                    Flow::Unproved
+                }
+            }
+            // `if (guard) return;`: the rest of the block is the guard's false branch.
+            Statement::IfStatement(i) if i.alternate.is_none() => {
+                let terminal = |s: &Statement<'_>| {
+                    matches!(
+                        s,
+                        Statement::ReturnStatement(_) | Statement::ThrowStatement(_)
+                    )
+                };
+                let ends = match &i.consequent {
+                    Statement::BlockStatement(b) => {
+                        matches!(b.body.as_slice(), [only] if terminal(only))
+                    }
+                    other => terminal(other),
+                };
+                if ends
+                    && self.bare_in(i.test.span())
+                        == self.bare_in(span) - self.bare_in(i.consequent.span())
+                {
+                    self.apply(&i.test, false, prior)
+                } else {
+                    Flow::Unproved
+                }
+            }
+            _ => Flow::Unproved,
+        }
+    }
+
+    /// The flow state immediately before `node` is evaluated.
+    fn state_before(&self, node: oxc_semantic::NodeId) -> Flow {
+        if self.escaped {
+            return Flow::Unproved;
+        }
+        let nodes = self.semantic.nodes();
+        let mut child = node;
+        // Pending branch effects, innermost first, applied once the outer state is known.
+        let mut effects: Vec<(oxc_semantic::NodeId, bool)> = Vec::new();
+        let start = loop {
+            let parent = nodes.parent_id(child);
+            if parent == child {
+                return Flow::Unproved;
+            }
+            let child_span = nodes.kind(child).span();
+            let parent_kind = nodes.kind(parent);
+            let earlier = |span: Span| {
+                self.bare
+                    .iter()
+                    .any(|b| span.start <= b.start && b.end <= child_span.start)
+            };
+            match parent_kind {
+                AstKind::BlockStatement(_) | AstKind::FunctionBody(_) => {
+                    let statements = match parent_kind {
+                        AstKind::BlockStatement(b) => &b.body,
+                        AstKind::FunctionBody(b) => &b.statements,
+                        _ => unreachable!(),
+                    };
+                    let before = if let AstKind::FunctionBody(_) = parent_kind {
+                        self.entry(nodes.parent_id(parent))
+                    } else {
+                        self.state_before(parent)
+                    };
+                    let mut state = before;
+                    for statement in statements.iter() {
+                        if statement.span().start >= child_span.start {
+                            break;
+                        }
+                        state = self.step(statement, state);
+                    }
+                    break state;
+                }
+                AstKind::IfStatement(i) => {
+                    if i.consequent.span() == child_span {
+                        effects.push((parent, true));
+                    } else if i.alternate.as_ref().is_some_and(|a| a.span() == child_span) {
+                        effects.push((parent, false));
+                    } else if i.test.span() != child_span {
+                        return Flow::Unproved;
+                    }
+                }
+                AstKind::ConditionalExpression(c) => {
+                    if c.consequent.span() == child_span {
+                        effects.push((parent, true));
+                    } else if c.alternate.span() == child_span {
+                        effects.push((parent, false));
+                    } else if c.test.span() != child_span {
+                        return Flow::Unproved;
+                    }
+                }
+                AstKind::LogicalExpression(l) => {
+                    if l.right.span() == child_span {
+                        match l.operator {
+                            oxc_syntax::operator::LogicalOperator::And => {
+                                effects.push((parent, true))
+                            }
+                            oxc_syntax::operator::LogicalOperator::Or => {
+                                effects.push((parent, false))
+                            }
+                            _ if self.bare_in(l.left.span()) == 0 => {}
+                            _ => return Flow::Unproved,
+                        }
+                    }
+                }
+                AstKind::AssignmentExpression(a) if a.right.span() == child_span => {
+                    if self
+                        .bare
+                        .iter()
+                        .any(|b| a.left.span().start <= b.start && b.end <= a.left.span().end)
+                    {
+                        return Flow::Unproved;
+                    }
+                }
+                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_) => {
+                    return Flow::Unproved;
+                }
+                AstKind::ParenthesizedExpression(_)
+                | AstKind::TSNonNullExpression(_)
+                | AstKind::TSAsExpression(_)
+                | AstKind::TSSatisfiesExpression(_)
+                | AstKind::StaticMemberExpression(_)
+                | AstKind::ComputedMemberExpression(_)
+                | AstKind::ChainExpression(_)
+                | AstKind::CallExpression(_)
+                | AstKind::NewExpression(_)
+                | AstKind::BinaryExpression(_)
+                | AstKind::UnaryExpression(_)
+                | AstKind::AwaitExpression(_)
+                | AstKind::TemplateLiteral(_)
+                | AstKind::ArrayExpression(_)
+                | AstKind::ObjectExpression(_)
+                | AstKind::ObjectProperty(_)
+                | AstKind::SpreadElement(_)
+                | AstKind::SequenceExpression(_)
+                | AstKind::ReturnStatement(_)
+                | AstKind::ThrowStatement(_)
+                | AstKind::ExpressionStatement(_)
+                | AstKind::VariableDeclarator(_)
+                | AstKind::VariableDeclaration(_) => {
+                    if earlier(parent_kind.span()) {
+                        return Flow::Unproved;
+                    }
+                }
+                _ => return Flow::Unproved,
+            }
+            child = parent;
+        };
+        // Apply the branch effects from the outermost condition inwards.
+        let mut state = start;
+        for (at, branch) in effects.into_iter().rev() {
+            let test = match nodes.kind(at) {
+                AstKind::IfStatement(i) => &i.test,
+                AstKind::ConditionalExpression(c) => &c.test,
+                AstKind::LogicalExpression(l) => &l.left,
+                _ => return Flow::Unproved,
+            };
+            state = self.apply(test, branch, state);
+            if state == Flow::Unproved {
+                break;
+            }
+        }
+        state
+    }
+
+    /// The state at the start of a function body.
+    fn entry(&self, function: oxc_semantic::NodeId) -> Flow {
+        let nodes = self.semantic.nodes();
+        match &self.root {
+            FlowRoot::Var(symbol) => {
+                let declaration = self.semantic.scoping().symbol_declaration(*symbol);
+                let owner = nodes.ancestors(declaration).find_map(|n| match n.kind() {
+                    AstKind::Function(_) | AstKind::ArrowFunctionExpression(_) => Some(n.id()),
+                    _ => None,
+                });
+                if matches!(nodes.kind(declaration), AstKind::FormalParameter(_))
+                    && owner == Some(function)
+                {
+                    self.initial()
+                } else {
+                    Flow::Unproved
+                }
+            }
+            FlowRoot::This(_, method) if *method == function => self.initial(),
+            FlowRoot::This(..) => Flow::Unproved,
+        }
+    }
+}
+
+/// The flow state of a member read's receiver when it is exactly a narrowable reference.
+fn receiver_flow(
+    semantic: &oxc_semantic::Semantic<'_>,
+    access: oxc_semantic::NodeId,
+    object: &oxc_ast::ast::Expression<'_>,
+) -> Flow {
+    use oxc_ast::ast::Expression;
+    let scope = semantic.scoping();
+    let root = match object {
+        Expression::Identifier(id) => match id
+            .reference_id
+            .get()
+            .and_then(|r| scope.get_reference(r).symbol_id())
+        {
+            Some(s) => FlowRoot::Var(s),
+            None => return Flow::Unproved,
+        },
+        Expression::StaticMemberExpression(m)
+            if matches!(m.object, Expression::ThisExpression(_)) =>
+        {
+            match this_function(semantic, access) {
+                Some(f) => FlowRoot::This(m.property.name.to_string(), f),
+                None => return Flow::Unproved,
+            }
+        }
+        _ => return Flow::Unproved,
+    };
+    let cx = FlowCx::new(semantic, root, 0);
+    let state = cx.state_before(access);
+    // Only a reference whose declared type is untyped is modelled.
+    match state {
+        Flow::Declared | Flow::Narrowed(_) => state,
+        Flow::Unproved => Flow::Unproved,
+    }
+}
+
+/// Narrowing-aware receiver type: `Some(Ty::Sym(target))` for a proved narrowing, `None` (and a
+/// recorded proof) when the declared untyped type provably reaches the read. Only consulted where
+/// this module narrows the receiver's root, so ordinary reads keep their usual analysis.
+fn flow_object(
+    semantic: &oxc_semantic::Semantic<'_>,
+    module: &mut Module,
+    access: oxc_semantic::NodeId,
+    object: &oxc_ast::ast::Expression<'_>,
+    entry_start: u32,
+) -> Option<Ty> {
+    use oxc_ast::ast::Expression;
+    let scope = semantic.scoping();
+    let relevant = match object {
+        Expression::Identifier(id) => id
+            .reference_id
+            .get()
+            .and_then(|r| scope.get_reference(r).symbol_id())
+            .is_some_and(|s| {
+                module.narrowed_roots.contains(&s)
+                    || module.narrowing
+                    || module.guard_calls.iter().any(|(_, args)| match args {
+                        Some(args) => args.contains(&s),
+                        None => true,
+                    })
+            }),
+        Expression::StaticMemberExpression(m) => {
+            module.narrowing && matches!(m.object, Expression::ThisExpression(_))
+        }
+        _ => false,
+    };
+    if !relevant {
+        return None;
+    }
+    match receiver_flow(semantic, access, object) {
+        Flow::Narrowed(target) => Some(Ty::Sym(target)),
+        Flow::Declared => {
+            module.flow_any.insert(entry_start);
+            None
+        }
+        Flow::Unproved => None,
+    }
+}
+
 /// Prove all effects of a particularly simple property guard: a normal instance method
 /// consisting of `if (this.field instanceof C) return this.field.member; return <literal>`.
 /// Both reads refer to the same explicitly untyped data property. No getter, mutation,
@@ -2909,10 +3651,16 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                                     function_ty(scope, &f.params, f.return_type.as_deref()),
                                 ),
                             };
+                            if method.r#static {
+                                module.static_members.insert((owner, intern(&name)));
+                            }
                             declare(module, owner, &name, span, f.body.is_some(), Some(t));
                         }
                         ClassElement::PropertyDefinition(field) if !field.computed => {
                             if let Some((name, span)) = identifier_key(&field.key) {
+                                if field.r#static {
+                                    module.static_members.insert((owner, intern(&name)));
+                                }
                                 let t =
                                     optional_annotation(scope, field.type_annotation.as_deref())
                                         .or_else(|| {
@@ -3408,9 +4156,19 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                     AstKind::UpdateExpression(update) => update.argument.span() == access.span,
                     _ => false,
                 };
+                let object = match guarded_owner(semantic, node.id(), &access.object) {
+                    Some(target) => Ty::Sym(target),
+                    None => flow_object(
+                        semantic,
+                        module,
+                        node.id(),
+                        &access.object,
+                        access.property.span.start,
+                    )
+                    .unwrap_or_else(|| ty(&access.object, node.id())),
+                };
                 module.entries.push(Entry {
-                    object: guarded_owner(semantic, node.id(), &access.object)
-                        .map_or_else(|| ty(&access.object, node.id()), Ty::Sym),
+                    object,
                     name: intern(&access.property.name),
                     span: access.property.span,
                     write,
@@ -3424,9 +4182,14 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                     if let Some(name) = key.value.as_str() {
                         module.property_names.insert(intern(name));
                         // TypeScript never flags a string-literal access as a write.
+                        let start = key.span.start + 1;
+                        let object = match guarded_owner(semantic, node.id(), &access.object) {
+                            Some(target) => Ty::Sym(target),
+                            None => flow_object(semantic, module, node.id(), &access.object, start)
+                                .unwrap_or_else(|| ty(&access.object, node.id())),
+                        };
                         module.entries.push(Entry {
-                            object: guarded_owner(semantic, node.id(), &access.object)
-                                .map_or_else(|| ty(&access.object, node.id()), Ty::Sym),
+                            object,
                             name: intern(name),
                             span: Span::new(key.span.start + 1, key.span.end.saturating_sub(1)),
                             write: false,
@@ -4191,6 +4954,9 @@ fn compatible_record_intersection(
 /// Whether a deferred receiver could have a more specific identity after a guard.
 fn may_narrow(modules: &BTreeMap<String, Module>, file: &str, entry: &Entry) -> bool {
     let m = &modules[file];
+    if m.flow_any.contains(&entry.span.start) {
+        return false;
+    }
     if m.narrowing {
         return true;
     }
@@ -4579,22 +5345,24 @@ fn member_references<'a>(
     member_refs(modules, wanted)
 }
 
-/// The TypeScript reference service can join overridden members and interface implementations
-/// into one reference family. The current native lookup follows inherited declarations, but does
-/// not yet model the reference identity of redeclarations. Detect a related declaration instead
-/// of returning a partial answer. Never merge unrelated homonyms by name.
-fn related_member_unproved<'a>(
+/// The TypeScript reference service joins overridden members and interface implementations
+/// into one reference family: a search from a member also covers the same-named members of
+/// every base type, and any candidate whose own base members meet that set. Two declarations
+/// are therefore related exactly when they share a declaring ancestor-or-self. Returns the
+/// family, or `None` when an unresolved or static link could change it (refuse, never guess).
+fn related_member_family<'a>(
     modules: &'a BTreeMap<String, Module>,
     wanted: (&'a str, SymbolId),
     member: u32,
-) -> bool {
+) -> Option<BTreeSet<(&'a str, SymbolId)>> {
     type Owner<'a> = (&'a str, SymbolId);
     let mut links: BTreeMap<Owner<'a>, Vec<Owner<'a>>> = BTreeMap::new();
+    let mut bases: BTreeMap<Owner<'a>, Vec<Owner<'a>>> = BTreeMap::new();
     let mut uncertain = BTreeSet::new();
     for (file, module) in modules {
         for (symbol, base) in &module.reference_heritage {
             let derived = (file.as_str(), *symbol);
-            let bases = match evaluate(modules, file, base, 0) {
+            let resolved = match evaluate(modules, file, base, 0) {
                 Value::Owner(f, s) | Value::Class(f, s) => vec![(f, s)],
                 Value::Both(owners) => owners,
                 // The oracle cannot see a type from an absent package. It does not provide
@@ -4605,13 +5373,14 @@ fn related_member_unproved<'a>(
                     continue;
                 }
             };
-            for base in bases {
+            for base in resolved {
                 if !modules[base.0].declared_types.contains(&base.1) {
                     uncertain.insert(derived);
                     continue;
                 }
                 links.entry(derived).or_default().push(base);
                 links.entry(base).or_default().push(derived);
+                bases.entry(derived).or_default().push(base);
             }
         }
     }
@@ -4628,18 +5397,48 @@ fn related_member_unproved<'a>(
     let declares =
         |(file, owner): Owner<'a>| modules[file].declared_members.contains(&(owner, member));
     let related = component(wanted);
-    if related
-        .iter()
-        .any(|&owner| owner != wanted && declares(owner))
-    {
-        return true;
-    }
     // An unresolved base might connect this family to an indexed redeclaration. Keep the
     // refusal when that unresolved component carries the queried name; unrelated components
     // with no such declarations cannot hide a member redeclaration of that name.
-    uncertain
+    if uncertain
         .iter()
         .any(|&owner| related.contains(&owner) || component(owner).into_iter().any(declares))
+    {
+        return None;
+    }
+    if !related
+        .iter()
+        .any(|&owner| owner != wanted && declares(owner))
+    {
+        return Some(BTreeSet::from([wanted]));
+    }
+    // Declaring ancestor-or-self owners of `start`, through extends and implements.
+    let lineage = |start: Owner<'a>| {
+        let mut seen = BTreeSet::new();
+        let mut pending = VecDeque::from([start]);
+        while let Some(owner) = pending.pop_front() {
+            if seen.insert(owner) {
+                pending.extend(bases.get(&owner).into_iter().flatten().copied());
+            }
+        }
+        seen.into_iter()
+            .filter(|&o| declares(o))
+            .collect::<BTreeSet<_>>()
+    };
+    let search = lineage(wanted);
+    let family: BTreeSet<_> = related
+        .iter()
+        .copied()
+        .filter(|&owner| declares(owner) && !lineage(owner).is_disjoint(&search))
+        .collect();
+    // A static member never joins an instance member family: model neither.
+    if family
+        .iter()
+        .any(|(file, owner)| modules[*file].static_members.contains(&(*owner, member)))
+    {
+        return None;
+    }
+    family.contains(&wanted).then_some(family)
 }
 
 /// References of one declared member, `wanted = (module, owner, name)`.
@@ -4647,13 +5446,16 @@ fn member_refs<'a>(
     modules: &'a BTreeMap<String, Module>,
     wanted: (&'a str, Binding, u32),
 ) -> io::Result<BTreeMap<(&'a str, usize, usize), bool>> {
-    if let Binding::Local(owner) = wanted.1 {
-        if related_member_unproved(modules, (wanted.0, owner), wanted.2) {
-            return Err(invalid(
-                "Member has uses whose type the native analysis cannot resolve",
-            ));
-        }
-    }
+    let family = match wanted.1 {
+        Binding::Local(owner) => related_member_family(modules, (wanted.0, owner), wanted.2)
+            .ok_or_else(|| {
+                invalid("Member has uses whose type the native analysis cannot resolve")
+            })?,
+        _ => BTreeSet::new(),
+    };
+    let in_family = |f: &'a str, s: SymbolId| {
+        family.contains(&(f, s)) || (f, Binding::Local(s)) == (wanted.0, wanted.1)
+    };
     let key = |file: &'a str, binding: Binding| match binding {
         Binding::Member(owner, name) => match canonical(modules, file, Binding::Local(owner)) {
             (f, Binding::Local(s)) if modules[f].declared_types.contains(&s) => {
@@ -4703,6 +5505,9 @@ fn member_refs<'a>(
         (everywhere, roots)
     };
     let narrows = |file: &str, entry: &Entry| {
+        if modules[file].flow_any.contains(&entry.span.start) {
+            return false;
+        }
         let (everywhere, roots) = narrowed_in(file);
         if everywhere {
             return true;
@@ -4716,7 +5521,7 @@ fn member_refs<'a>(
     for (name, module) in modules {
         for entry in module.entries.iter().filter(|e| e.name == wanted.2) {
             match entry_use(modules, name, entry) {
-                Use::Member(f, s) if (f, Binding::Local(s)) == (wanted.0, wanted.1) => {
+                Use::Member(f, s) if in_family(f, s) => {
                     let (line, column) = position(&module.source, entry.span.start as usize);
                     refs.entry((name.as_str(), line, column))
                         .and_modify(|w| *w |= entry.write)
@@ -4724,8 +5529,8 @@ fn member_refs<'a>(
                 }
                 Use::Member(..) | Use::Package | Use::Fresh | Use::TupleLength(_) => {}
                 Use::UnionMembers(owners) => {
-                    if let Binding::Local(owner) = wanted.1 {
-                        if owners.contains(&(wanted.0, owner)) {
+                    if let Binding::Local(_) = wanted.1 {
+                        if owners.iter().any(|&(f, s)| in_family(f, s)) {
                             let (line, column) =
                                 position(&module.source, entry.span.start as usize);
                             refs.entry((name.as_str(), line, column))
@@ -4735,10 +5540,10 @@ fn member_refs<'a>(
                     }
                 }
                 Use::Among(among) => {
-                    let Binding::Local(owner) = wanted.1 else {
+                    let Binding::Local(_) = wanted.1 else {
                         continue;
                     };
-                    let hit = among.contains(&(wanted.0, owner));
+                    let hit = among.iter().any(|&(f, s)| in_family(f, s));
                     if hit && debug {
                         let o = entry.span.start as usize;
                         let (line, column) = position(&module.source, o);
@@ -4828,7 +5633,10 @@ fn member_refs<'a>(
     }
     for (name, module) in modules {
         for (binding, hits) in &module.occurrences {
-            if key(name, *binding) != Some(wanted) {
+            let Some((f, Binding::Local(s), n)) = key(name, *binding) else {
+                continue;
+            };
+            if n != wanted.2 || !in_family(f, s) {
                 continue;
             }
             for hit in hits {
