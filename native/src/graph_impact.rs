@@ -1327,8 +1327,31 @@ fn nullish_record_owner(
     let AstKind::VariableDeclarator(variable) = nodes.kind(declaration) else {
         return None;
     };
-    // A non-exported const, with no other uses, cannot be aliased or previously narrowed in
-    // this captured module. Script globals and augmented namespaces are deliberately excluded.
+    // A non-exported const cannot be reassigned. TypeScript only narrows `table[key]` from
+    // references in the same function body, so other uses elsewhere (an alias at module level,
+    // another function) cannot change this read's type. Script globals and augmented
+    // namespaces are deliberately excluded.
+    let function_of = |at: oxc_semantic::NodeId| {
+        nodes.ancestors(at).find_map(|n| {
+            matches!(
+                n.kind(),
+                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
+            )
+            .then_some(n.id())
+        })
+    };
+    let Expression::Identifier(table_ref) = access.object.without_parentheses() else {
+        return None;
+    };
+    let site_function = function_of(scope.get_reference(table_ref.reference_id.get()?).node_id());
+    let isolated = site_function.is_some()
+        && scope.get_resolved_references(dictionary).all(|r| {
+            r.node_id()
+                == scope
+                    .get_reference(table_ref.reference_id.get().unwrap())
+                    .node_id()
+                || function_of(r.node_id()) != site_function
+        });
     if !nodes
         .program()
         .body
@@ -1336,7 +1359,7 @@ fn nullish_record_owner(
         .any(|s| s.is_module_declaration())
         || scope.symbol_declarations(dictionary).count() != 1
         || scope.symbol_is_mutated(dictionary)
-        || scope.get_resolved_references(dictionary).count() != 1
+        || !isolated
         || !matches!(nodes.parent_kind(declaration), AstKind::VariableDeclaration(v) if v.kind.is_const())
         || nodes.ancestors(declaration).any(|n| {
             matches!(
@@ -1409,7 +1432,12 @@ fn nullish_record_owner(
     let Expression::ObjectExpression(literal) = assign.right.without_parentheses() else {
         return None;
     };
-    if literal.properties.len() != interface.body.body.len() || literal.properties.is_empty() {
+    // The result is `NonNullable<table[key]> | <literal>`. Every interface property must also
+    // be a key of the literal, so that each interface member read through the result is a
+    // property of both constituents (its reference family joins the contextually typed key).
+    // Extra literal keys are excess properties: reads of them name no interface member. The
+    // value expressions do not change member identity.
+    if literal.properties.len() < interface.body.body.len() || literal.properties.is_empty() {
         return None;
     }
     let mut fields = BTreeMap::new();
@@ -1433,6 +1461,7 @@ fn nullish_record_owner(
             return None;
         }
     }
+    let mut seen = BTreeSet::new();
     for item in &literal.properties {
         let ObjectPropertyKind::ObjectProperty(property) = item else {
             return None;
@@ -1444,18 +1473,14 @@ fn nullish_record_owner(
             || property.method
             || property.shorthand
             || property.kind != PropertyKind::Init
+            || key.name == "__proto__"
         {
             return None;
         }
-        let kind = match property.value.without_parentheses() {
-            Expression::NumericLiteral(_) => 0,
-            Expression::StringLiteral(_) => 1,
-            Expression::BooleanLiteral(_) => 2,
-            _ => return None,
-        };
-        if fields.remove(key.name.as_str()) != Some(kind) {
+        if !seen.insert(key.name.as_str()) {
             return None;
         }
+        fields.remove(key.name.as_str());
     }
     fields.is_empty().then_some(owner)
 }
