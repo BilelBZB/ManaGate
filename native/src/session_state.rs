@@ -129,10 +129,10 @@ impl Stored {
 }
 
 fn stored_json<S: JsonString>(state: &Stored<S>) -> String {
-    let present: Vec<(String, JsonValue<S>)> = state
+    let present: Vec<(S, JsonValue<S>)> = state
         .slots
         .iter()
-        .filter_map(|(k, v)| v.clone().map(|v| (k.clone(), v)))
+        .filter_map(|(k, v)| v.clone().map(|v| (S::from_text(k), v)))
         .collect();
     js_json::stringify_as(&JsonValue::Object(present), "  ") + "\n"
 }
@@ -181,7 +181,7 @@ impl Ledger {
                         (
                             "emission".into(),
                             Some(JsonValue::Object(vec![(
-                                "sinceFull".into(),
+                                S::from_text("sinceFull"),
                                 JsonValue::Number(0.0),
                             )])),
                         ),
@@ -194,7 +194,7 @@ impl Ledger {
         if parsed == JsonValue::Null {
             return Err(bad("null ledger"));
         }
-        let field = |k: &str| parsed.get(k).cloned();
+        let field = |k: &str| parsed.get_text(k).cloned();
         let slots = READ_ORDER
             .iter()
             .map(|&k| {
@@ -209,9 +209,10 @@ impl Ledger {
                         _ => JsonValue::Number(0.0),
                     }),
                     "emission" => Some(match field(k) {
-                        None | Some(JsonValue::Null) => {
-                            JsonValue::Object(vec![("sinceFull".into(), JsonValue::Number(0.0))])
-                        }
+                        None | Some(JsonValue::Null) => JsonValue::Object(vec![(
+                            S::from_text("sinceFull"),
+                            JsonValue::Number(0.0),
+                        )]),
                         Some(v) => v,
                     }),
                     _ => field(k),
@@ -593,19 +594,23 @@ impl Ledger {
 }
 
 /// `hookCounts` after `counts[reason] = (counts[reason] ?? 0) + 1`.
-fn counted<S: Clone>(state: &Stored<S>, reason: &str) -> io::Result<JsonValue<S>> {
-    let counts: Vec<(String, JsonValue<S>)> = match state.get("hookCounts") {
+fn counted<S: JsonString>(state: &Stored<S>, reason: &str) -> io::Result<JsonValue<S>> {
+    let counts: Vec<(S, JsonValue<S>)> = match state.get("hookCounts") {
         None | Some(JsonValue::Null) => vec![],
         Some(JsonValue::Object(m)) => m.clone(),
         Some(_) => return Err(bad("non-object hookCounts")),
     };
-    let next = match counts.iter().find(|(k, _)| k == reason).map(|(_, v)| v) {
+    let next = match counts
+        .iter()
+        .find(|(k, _)| k.matches_text(reason))
+        .map(|(_, v)| v)
+    {
         None | Some(JsonValue::Null) => 1.0,
         Some(JsonValue::Number(n)) => n + 1.0,
         Some(_) => return Err(bad("non-numeric hook counter")),
     };
     let mut value = JsonValue::Object(counts);
-    value.set(reason, JsonValue::Number(next));
+    value.set_text(reason, JsonValue::Number(next));
     Ok(value)
 }
 

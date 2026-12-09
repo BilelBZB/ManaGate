@@ -166,6 +166,22 @@ const touchedWithoutNode=async input=>{
     nativeCase("opaque UTF-16 ledger value "+JSON.stringify(goal),event());
     assert.equal(JSON.parse(fs.readFileSync(nativeLedger,"utf8")).goal,goal);
   }
+  // JSON object keys also consist of UTF-16 units. Duplicate escapes and astral spelling
+  // must compare by code unit, with JavaScript's integer-key ordering, not replacement chars.
+  editBoth(t=>t.replace('"hookCounts": {','"hookCounts": {"\\uD800":1,"2":3,"\\ud800":4,"01":5,"\\udc00":6,"\\ud83d\\ude00":7,"😀":8,'));
+  nativeCase("opaque UTF-16 ledger keys",event());
+  const counts=JSON.parse(fs.readFileSync(nativeLedger,"utf8")).hookCounts;
+  assert.equal(counts["\ud800"],4);
+  assert.equal(counts["\udc00"],6);
+  assert.equal(counts["😀"],8);
+  assert.equal(Object.keys(counts)[0],"2");
+  editBoth(t=>t.replace('"emission": {','"emission": {"\\ud800":{"\\udc00":"\\ud800","\\ufffd":"\\udc00"},'));
+  nativeCase("nested opaque UTF-16 ledger keys",event());
+  const nested=JSON.parse(fs.readFileSync(nativeLedger,"utf8")).emission["\ud800"];
+  assert.equal(nested["\udc00"],"\ud800");
+  assert.equal(nested["\ufffd"],"\udc00");
+  // Restore the ordinary emission shape before testing the unrelated corruption case.
+  editBoth(t=>{const state=JSON.parse(t);delete state.emission["\ud800"];return JSON.stringify(state,null,2)+"\n";});
   // Retain the original value for the following structural-corruption regression.
   editBoth(t=>t.replace(/"goal": [^\n]+/,'"goal": "\\ud800",'));
 }

@@ -12,8 +12,8 @@
 //!
 //! Limits: the ordinary parser rejects lone surrogates, which cannot live in a Rust `String`.
 //! A separate, lossless value parser is used only for opaque ledger counter updates; it retains
-//! UTF-16 code units without making them available to string-consuming operations. Object keys
-//! still require well-formed Unicode. Nesting depth is capped at 512.
+//! UTF-16 code units in values and keys without making them available to string-consuming
+//! operations. Nesting depth is capped at 512.
 //!
 //! Contract: `benchmarks/native/js-json-parity.mjs` compares `mana internal js-json` with
 //! `JSON.stringify(JSON.parse(text), null, 2)` on fixtures and generated documents.
@@ -34,7 +34,7 @@ pub enum JsonValue<S> {
     /// An array.
     Array(Vec<JsonValue<S>>),
     /// An object, members in JavaScript enumeration order.
-    Object(Vec<(String, JsonValue<S>)>),
+    Object(Vec<(S, JsonValue<S>)>),
 }
 
 /// The ordinary JSON representation, used by all string-consuming product operations.
@@ -45,22 +45,43 @@ pub type JsValue = JsonValue<String>;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct LedgerString(Vec<u16>);
 
+impl JsValue {
+    /// Member lookup on an ordinary Unicode object.
+    pub fn get(&self, key: &str) -> Option<&JsValue> {
+        self.get_text(key)
+    }
+
+    /// Set or append a member, following JavaScript ordering for array-index keys.
+    pub fn set(&mut self, key: &str, value: JsValue) {
+        self.set_text(key, value);
+    }
+}
+
 impl<S> JsonValue<S> {
-    /// Member lookup on an object.
-    pub fn get(&self, key: &str) -> Option<&JsonValue<S>> {
+    /// Look up a well-formed field name without converting other keys to Unicode.
+    pub(crate) fn get_text(&self, key: &str) -> Option<&JsonValue<S>>
+    where
+        S: JsonString,
+    {
         match self {
-            JsonValue::Object(members) => members.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+            JsonValue::Object(members) => members
+                .iter()
+                .find(|(k, _)| k.matches_text(key))
+                .map(|(_, v)| v),
             _ => None,
         }
     }
 
-    /// Set or append a member, following JavaScript ordering for array-index keys.
-    pub fn set(&mut self, key: &str, value: JsonValue<S>) {
+    /// Change one well-formed field; all other keys retain their original code units.
+    pub(crate) fn set_text(&mut self, key: &str, value: JsonValue<S>)
+    where
+        S: JsonString,
+    {
         if let JsonValue::Object(members) = self {
-            if let Some(slot) = members.iter_mut().find(|(k, _)| k == key) {
+            if let Some(slot) = members.iter_mut().find(|(k, _)| k.matches_text(key)) {
                 slot.1 = value;
             } else {
-                members.push((key.to_owned(), value));
+                members.push((S::from_text(key), value));
                 order_keys(members);
             }
         }
@@ -124,8 +145,8 @@ fn array_index(key: &str) -> Option<u32> {
 }
 
 /// Integer-index keys first in ascending order, then the others in insertion order.
-fn order_keys<S>(members: &mut [(String, JsonValue<S>)]) {
-    members.sort_by(|(a, _), (b, _)| match (array_index(a), array_index(b)) {
+fn order_keys<S: JsonString>(members: &mut [(S, JsonValue<S>)]) {
+    members.sort_by(|(a, _), (b, _)| match (a.key_index(), b.key_index()) {
         (Some(x), Some(y)) => x.cmp(&y),
         (Some(_), None) => std::cmp::Ordering::Less,
         (None, Some(_)) => std::cmp::Ordering::Greater,
@@ -144,6 +165,8 @@ pub(crate) trait JsonString: Clone + PartialEq {
     fn parse_string(parser: &mut Parser<'_>) -> Result<Self, ParseError>;
     fn from_text(text: &str) -> Self;
     fn quote_string(&self, out: &mut String);
+    fn matches_text(&self, text: &str) -> bool;
+    fn key_index(&self) -> Option<u32>;
 }
 
 impl JsonString for String {
@@ -155,6 +178,12 @@ impl JsonString for String {
     }
     fn quote_string(&self, out: &mut String) {
         quote(self, out);
+    }
+    fn matches_text(&self, text: &str) -> bool {
+        self == text
+    }
+    fn key_index(&self) -> Option<u32> {
+        array_index(self)
     }
 }
 
@@ -168,6 +197,21 @@ impl JsonString for LedgerString {
     fn quote_string(&self, out: &mut String) {
         quote_utf16(&self.0, out);
     }
+    fn matches_text(&self, text: &str) -> bool {
+        self.0.iter().copied().eq(text.encode_utf16())
+    }
+    fn key_index(&self) -> Option<u32> {
+        // Array-index keys are canonical ASCII decimals. No conversion of arbitrary UTF-16
+        // to replacement characters; such a key is never an array index.
+        if self.0.is_empty() || (self.0.len() > 1 && self.0[0] == u16::from(b'0')) {
+            return None;
+        }
+        let n = self.0.iter().try_fold(0u32, |n, &unit| {
+            let digit = unit.checked_sub(u16::from(b'0')).filter(|d| *d <= 9)?;
+            n.checked_mul(10)?.checked_add(u32::from(digit))
+        })?;
+        (n != u32::MAX).then_some(n)
+    }
 }
 
 /// `JSON.parse`, restricted to Unicode strings usable by ordinary Rust operations.
@@ -175,7 +219,7 @@ pub fn parse(text: &str) -> Result<JsValue, ParseError> {
     parse_as::<String>(text)
 }
 
-/// Count-only callers choose `LedgerString` explicitly; keys remain strict Unicode.
+/// Count-only callers choose `LedgerString` explicitly for both values and keys.
 pub(crate) fn parse_as<S: JsonString>(text: &str) -> Result<JsonValue<S>, ParseError> {
     let mut p = Parser {
         text,
@@ -258,7 +302,7 @@ impl Parser<'_> {
     fn object<S: JsonString>(&mut self) -> Result<JsonValue<S>, ParseError> {
         self.nest()?;
         self.pos += 1;
-        let mut members: Vec<(String, JsonValue<S>)> = Vec::new();
+        let mut members: Vec<(S, JsonValue<S>)> = Vec::new();
         self.ws();
         if self.peek() == Some(b'}') {
             self.pos += 1;
@@ -270,7 +314,7 @@ impl Parser<'_> {
             if self.peek() != Some(b'"') {
                 return Err(self.err("expected key"));
             }
-            let key = self.string()?;
+            let key = S::parse_string(self)?;
             self.ws();
             self.eat(":")?;
             self.ws();
@@ -630,7 +674,7 @@ fn write_value<S: JsonString>(value: &JsonValue<S>, indent: &str, level: usize, 
                     out.push(',');
                 }
                 newline(indent, level + 1, out);
-                quote(k, out);
+                k.quote_string(out);
                 out.push(':');
                 if !indent.is_empty() {
                     out.push(' ');
@@ -728,8 +772,28 @@ mod tests {
             r#"{"goal":"\ud800a\udc00😀�\\\"","nested":["\ud800\ud800","\udc00\ud800"]}"#
         );
         assert!(parse(source).is_err());
-        assert!(parse_as::<LedgerString>(r#"{"\ud800":1}"#).is_err());
+        // The general string-consuming parser remains strict, including object keys.
+        assert!(parse(r#"{"\ud800":1}"#).is_err());
         assert!(parse_as::<LedgerString>(r#""\ud800\uXX00""#).is_err());
+    }
+
+    #[test]
+    fn opaque_ledger_keys_preserve_units_order_and_identity() {
+        let source = r#"{"\uD800":1,"2":3,"\ud800":4,"01":5,"\udc00":6,"\ud83d\ude00":7,"😀":8,"\ufffd":9,"4294967294":10,"4294967295":11}"#;
+        let mut value = parse_as::<LedgerString>(source).unwrap();
+        assert_eq!(
+            stringify_as(&value, ""),
+            r#"{"2":3,"4294967294":10,"\ud800":4,"01":5,"\udc00":6,"😀":8,"�":9,"4294967295":11}"#
+        );
+        assert_eq!(value.get_text("�"), Some(&JsonValue::Number(9.0)));
+        assert_eq!(value.get_text("😀"), Some(&JsonValue::Number(8.0)));
+        value.set_text("1", JsonValue::Number(12.0));
+        value.set_text("�", JsonValue::Number(13.0));
+        assert_eq!(
+            stringify_as(&value, ""),
+            r#"{"1":12,"2":3,"4294967294":10,"\ud800":4,"01":5,"\udc00":6,"😀":8,"�":13,"4294967295":11}"#
+        );
+        assert!(parse(source).is_err());
     }
 
     #[test]
