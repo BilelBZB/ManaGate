@@ -103,6 +103,8 @@ struct Module {
     source: String,
     /// Constructor parameters that also declare a member: `(class, member name)`.
     parameter_properties: BTreeMap<SymbolId, (SymbolId, u32)>,
+    /// The declaring identifier of each parameter property.
+    parameter_property_sites: BTreeMap<SymbolId, Span>,
     /// Classes and interfaces declared in this module (member owners with a declaration).
     declared_types: BTreeSet<SymbolId>,
     /// Member names used here on a value whose type was not resolved (`x.name`, `{ name }`
@@ -132,8 +134,12 @@ struct Module {
     enum_members: BTreeSet<SymbolId>,
     /// Whether this module narrows types (`instanceof`, an anonymous `x is T`).
     narrowing: bool,
-    /// Names of the type guards (`x is T`) declared here.
+    /// Names of the type guards (`x is T`) declared here that may be called from anywhere:
+    /// `name` matches identifier calls, `.name` member calls.
     guards: std::collections::HashSet<String>,
+    /// Guards confined to this module: non-exported functions whose every reference is a
+    /// direct identifier call here. Only identifier calls in this module can reach them.
+    local_guards: std::collections::HashSet<String>,
     /// Names called here (identifiers and member names).
     callees: std::collections::HashSet<String>,
     /// Variables narrowed by `x instanceof C` (`any` becomes `C`), by root identifier.
@@ -291,6 +297,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
     let mut module = Module {
         source: String::new(),
         parameter_properties: BTreeMap::new(),
+        parameter_property_sites: BTreeMap::new(),
         declared_types: BTreeSet::new(),
         unresolved_names: BTreeSet::new(),
         shorthands: BTreeSet::new(),
@@ -309,6 +316,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
             .collect(),
         narrowing: false,
         guards: Default::default(),
+        local_guards: Default::default(),
         callees: Default::default(),
         narrowed_roots: BTreeSet::new(),
         guard_calls: Vec::new(),
@@ -357,11 +365,11 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
             AstKind::BindingIdentifier(identifier) => {
                 if let Some(id) = identifier.symbol_id.get() {
                     // TypeScript `declarationIsWriteAccess`: variables only with an initializer,
-                    // functions only with a body, catch bindings never, other declarations always.
+                    // functions only with a body, other declarations (catch bindings included,
+                    // as the TypeScript 5.9 reference service reports them) always.
                     let write = match semantic.nodes().parent_kind(node.id()) {
                         AstKind::VariableDeclarator(v) => v.init.is_some(),
                         AstKind::Function(f) => f.body.is_some(),
-                        AstKind::CatchParameter(_) => false,
                         _ => true,
                     };
                     module.hit(Binding::Local(id), identifier.span, write);
@@ -2017,19 +2025,53 @@ fn exact_guard_target(
     target: SymbolId,
     instance: bool,
 ) -> bool {
-    use oxc_ast::ast::ClassElement;
+    exact_guard_target_at(semantic, target, instance, 0)
+}
+
+fn exact_guard_target_at(
+    semantic: &oxc_semantic::Semantic<'_>,
+    target: SymbolId,
+    instance: bool,
+    depth: usize,
+) -> bool {
+    use oxc_ast::ast::{ClassElement, Expression};
     let scope = semantic.scoping();
     let nodes = semantic.nodes();
-    if scope.symbol_declarations(target).count() != 1 || scope.symbol_is_mutated(target) {
+    if depth > 4
+        || scope.symbol_declarations(target).count() != 1
+        || scope.symbol_is_mutated(target)
+    {
         return false;
     }
     // Reuse the ordinary member-identity model only for a simple, non-generic declared
-    // type. No constructor aliases, custom hasInstance, inheritance or signature merging.
+    // type. No constructor aliases, custom hasInstance (a computed static) or signature merging.
+    // `instanceof` narrows to the instance type whatever the class extends: a base that is an
+    // unresolved global (absent under noLib, so no hasInstance) or a simple local class is
+    // admitted; inherited members are then resolved (or refused) by the ordinary lookup.
     match nodes.kind(scope.symbol_declaration(target)) {
         AstKind::Class(class) => {
+            let heritage_ok = match class.heritage.as_ref() {
+                None => true,
+                Some(h) if instance && h.type_arguments.is_none() => {
+                    match h.expression.without_parentheses() {
+                        Expression::Identifier(base) => {
+                            match base
+                                .reference_id
+                                .get()
+                                .and_then(|r| scope.get_reference(r).symbol_id())
+                            {
+                                None => true,
+                                Some(b) => exact_guard_target_at(semantic, b, true, depth + 1),
+                            }
+                        }
+                        _ => false,
+                    }
+                }
+                Some(_) => false,
+            };
             class.type_parameters.is_none()
-                && class.heritage.is_none()
-                && class.implements.is_empty()
+                && heritage_ok
+                && (instance || class.implements.is_empty())
                 && class.decorators.is_empty()
                 && class.body.body.iter().all(|e| match e {
                     ClassElement::PropertyDefinition(p) => !p.computed && !p.r#static,
@@ -2100,6 +2142,25 @@ fn type_guard_target(
         .and_then(|r| scope.get_reference(r).symbol_id())
 }
 
+/// A named import from a relative module, used as an `instanceof` target: the instance type
+/// is resolved across modules at query time (a non-class there evaluates to no member).
+fn imported_class_binding(semantic: &oxc_semantic::Semantic<'_>, symbol: SymbolId) -> bool {
+    let scope = semantic.scoping();
+    let nodes = semantic.nodes();
+    if scope.symbol_declarations(symbol).count() != 1 || scope.symbol_is_mutated(symbol) {
+        return false;
+    }
+    let declaration = scope.symbol_declaration(symbol);
+    let AstKind::ImportSpecifier(specifier) = nodes.kind(declaration) else {
+        return false;
+    };
+    if specifier.import_kind.is_type() {
+        return false;
+    }
+    nodes.ancestors(declaration).any(|n| matches!(n.kind(),
+        AstKind::ImportDeclaration(i) if i.source.value.starts_with('.') && !i.import_kind.is_type()))
+}
+
 /// Control-flow state of an explicitly untyped reference (`any`/`unknown`) where it is read.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Flow {
@@ -2134,6 +2195,9 @@ struct FlowCx<'s, 'a> {
     escaped: bool,
     /// Explicitly `any` (an assignment resets to it); `unknown` is not reset by assignment.
     any: std::cell::Cell<bool>,
+    /// The declared type is `any`/`unknown`: only then are guards modelled. Any other declared
+    /// type is only proved through a path with no narrowing-capable reference at all.
+    untyped: std::cell::Cell<bool>,
     depth: usize,
 }
 
@@ -2167,6 +2231,7 @@ impl<'s, 'a> FlowCx<'s, 'a> {
             sites: Vec::new(),
             escaped: false,
             any: std::cell::Cell::new(false),
+            untyped: std::cell::Cell::new(false),
             depth,
         };
         let read_through = |node: oxc_semantic::NodeId, span: Span| match nodes.parent_kind(node) {
@@ -2285,36 +2350,66 @@ impl<'s, 'a> FlowCx<'s, 'a> {
                 }
                 match nodes.kind(scope.symbol_declaration(*symbol)) {
                     AstKind::FormalParameter(p)
-                        if p.initializer.is_none()
-                            && !p.optional
-                            && matches!(
-                                p.pattern,
-                                oxc_ast::ast::BindingPattern::BindingIdentifier(_)
-                            ) =>
+                        if matches!(
+                            p.pattern,
+                            oxc_ast::ast::BindingPattern::BindingIdentifier(_)
+                        ) =>
                     {
-                        match untyped_annotation(p.type_annotation.as_deref()) {
-                            Some(any) => {
-                                self.any.set(any);
-                                Flow::Declared
-                            }
-                            None => Flow::Unproved,
-                        }
+                        // Its declared type (annotation, default or contextual type) reaches the
+                        // body; guards are modelled only for an explicit any/unknown.
+                        let untyped = if p.initializer.is_none() && !p.optional {
+                            untyped_annotation(p.type_annotation.as_deref())
+                        } else {
+                            None
+                        };
+                        self.any.set(untyped == Some(true));
+                        self.untyped.set(untyped.is_some());
+                        Flow::Declared
+                    }
+                    // `catch (e)`: `any` without strict options (the oracle's configuration).
+                    AstKind::CatchParameter(c)
+                        if matches!(
+                            c.pattern,
+                            oxc_ast::ast::BindingPattern::BindingIdentifier(_)
+                        ) =>
+                    {
+                        let untyped = match c.type_annotation.as_deref() {
+                            None => Some(true),
+                            some => untyped_annotation(some),
+                        };
+                        self.any.set(untyped == Some(true));
+                        self.untyped.set(untyped.is_some());
+                        Flow::Declared
+                    }
+                    // A destructured binding keeps its declared (element or property) type.
+                    AstKind::VariableDeclarator(v)
+                        if !matches!(v.id, oxc_ast::ast::BindingPattern::BindingIdentifier(_)) =>
+                    {
+                        self.any.set(false);
+                        self.untyped.set(false);
+                        Flow::Declared
                     }
                     AstKind::VariableDeclarator(v)
                         if matches!(v.id, oxc_ast::ast::BindingPattern::BindingIdentifier(_)) =>
                     {
                         if let Some(any) = untyped_annotation(v.type_annotation.as_deref()) {
                             self.any.set(any);
+                            self.untyped.set(true);
                             return Flow::Declared;
                         }
-                        if v.type_annotation.is_some() || self.depth > 3 {
-                            return Flow::Unproved;
-                        }
-                        // An unannotated copy of an untyped reference starts with the copied
-                        // reference's flow type at that point; only an unnarrowed copy is modelled.
-                        let Some(init) = &v.init else {
-                            return Flow::Unproved;
+                        let plain = |cx: &Self| {
+                            cx.any.set(false);
+                            cx.untyped.set(false);
+                            Flow::Declared
                         };
+                        if v.type_annotation.is_some() {
+                            return plain(self);
+                        }
+                        let Some(init) = &v.init else {
+                            return plain(self);
+                        };
+                        // An unannotated copy of a reference starts with the copied reference's
+                        // flow type there; only an unnarrowed copy of an untyped one is modelled.
                         let root = match init.without_parentheses() {
                             oxc_ast::ast::Expression::Identifier(id) => match id
                                 .reference_id
@@ -2322,7 +2417,7 @@ impl<'s, 'a> FlowCx<'s, 'a> {
                                 .and_then(|r| scope.get_reference(r).symbol_id())
                             {
                                 Some(s) => FlowRoot::Var(s),
-                                None => return Flow::Unproved,
+                                None => return plain(self),
                             },
                             oxc_ast::ast::Expression::StaticMemberExpression(m)
                                 if matches!(
@@ -2336,8 +2431,12 @@ impl<'s, 'a> FlowCx<'s, 'a> {
                                     None => return Flow::Unproved,
                                 }
                             }
-                            _ => return Flow::Unproved,
+                            // Any other initializer: its declared type, not modelled as untyped.
+                            _ => return plain(self),
                         };
+                        if self.depth > 3 {
+                            return Flow::Unproved;
+                        }
                         let inner = FlowCx::new(self.semantic, root, self.depth + 1);
                         let target = init.without_parentheses().span();
                         let Some(&(site, _)) = inner.sites.iter().find(|(_, s)| *s == target)
@@ -2347,6 +2446,7 @@ impl<'s, 'a> FlowCx<'s, 'a> {
                         match inner.state_before(site) {
                             Flow::Declared => {
                                 self.any.set(inner.any.get());
+                                self.untyped.set(inner.untyped.get());
                                 Flow::Declared
                             }
                             _ => Flow::Unproved,
@@ -2399,6 +2499,7 @@ impl<'s, 'a> FlowCx<'s, 'a> {
                 match found.as_slice() {
                     [Some(any)] => {
                         self.any.set(*any);
+                        self.untyped.set(true);
                         Flow::Declared
                     }
                     _ => Flow::Unproved,
@@ -2419,11 +2520,40 @@ impl<'s, 'a> FlowCx<'s, 'a> {
             {
                 self.apply(&u.argument, !branch, prior)
             }
+            // `a && b` is true when both are; false when `a` is false, or `a` true and `b` false
+            // (and dually for `||`). Paths meet as a union: the untyped declared type absorbs
+            // any narrowing; two different narrowings are not modelled.
+            Expression::LogicalExpression(l)
+                if matches!(
+                    l.operator,
+                    oxc_syntax::operator::LogicalOperator::And
+                        | oxc_syntax::operator::LogicalOperator::Or
+                ) =>
+            {
+                let and = l.operator == oxc_syntax::operator::LogicalOperator::And;
+                if branch == and {
+                    // Both operands take this branch, left first.
+                    let left = self.apply(&l.left, branch, prior);
+                    self.apply(&l.right, branch, left)
+                } else {
+                    let short = self.apply(&l.left, branch, prior);
+                    let through = self.apply(&l.right, branch, self.apply(&l.left, !branch, prior));
+                    match (short, through) {
+                        (Flow::Unproved, _) | (_, Flow::Unproved) => Flow::Unproved,
+                        (a, b) if a == b => a,
+                        (Flow::Declared, _) | (_, Flow::Declared) if self.untyped.get() => {
+                            Flow::Declared
+                        }
+                        _ => Flow::Unproved,
+                    }
+                }
+            }
             Expression::BinaryExpression(b)
                 if b.operator == oxc_syntax::operator::BinaryOperator::Instanceof
                     && self.is_root(&b.left)
                     && self.bare_in(test.span()) == 1
-                    && prior == Flow::Declared =>
+                    && prior == Flow::Declared
+                    && self.untyped.get() =>
             {
                 let Expression::Identifier(c) = b.right.without_parentheses() else {
                     return Flow::Unproved;
@@ -2438,7 +2568,9 @@ impl<'s, 'a> FlowCx<'s, 'a> {
                 };
                 if !branch {
                     Flow::Declared
-                } else if exact_guard_target(self.semantic, target, true) {
+                } else if exact_guard_target(self.semantic, target, true)
+                    || imported_class_binding(self.semantic, target)
+                {
                     Flow::Narrowed(target)
                 } else {
                     Flow::Unproved
@@ -2452,7 +2584,8 @@ impl<'s, 'a> FlowCx<'s, 'a> {
                         .as_expression()
                         .is_some_and(|a| self.is_root(a))
                     && self.bare_in(test.span()) == 1
-                    && prior == Flow::Declared =>
+                    && prior == Flow::Declared
+                    && self.untyped.get() =>
             {
                 match type_guard_target(self.semantic, &call.callee) {
                     Some(_) if !branch => Flow::Declared,
@@ -2523,10 +2656,21 @@ impl<'s, 'a> FlowCx<'s, 'a> {
                         Statement::ReturnStatement(_) | Statement::ThrowStatement(_)
                     )
                 };
+                // A block of plain statements (no control flow) ending in return/throw.
                 let ends = match &i.consequent {
-                    Statement::BlockStatement(b) => {
-                        matches!(b.body.as_slice(), [only] if terminal(only))
-                    }
+                    Statement::BlockStatement(b) => match b.body.split_last() {
+                        Some((last, rest)) => {
+                            terminal(last)
+                                && rest.iter().all(|s| {
+                                    matches!(
+                                        s,
+                                        Statement::ExpressionStatement(_)
+                                            | Statement::VariableDeclaration(_)
+                                    )
+                                })
+                        }
+                        None => false,
+                    },
                     other => terminal(other),
                 };
                 if ends
@@ -2572,6 +2716,18 @@ impl<'s, 'a> FlowCx<'s, 'a> {
                     };
                     let before = if let AstKind::FunctionBody(_) = parent_kind {
                         self.entry(nodes.parent_id(parent))
+                    } else if let AstKind::CatchClause(clause) = nodes.parent_kind(parent) {
+                        // A catch body starts with its own parameter's declared type.
+                        let own = match (&self.root, &clause.param) {
+                            (FlowRoot::Var(symbol), Some(param)) => matches!(&param.pattern,
+                                oxc_ast::ast::BindingPattern::BindingIdentifier(id) if id.symbol_id.get() == Some(*symbol)),
+                            _ => false,
+                        };
+                        if own {
+                            self.initial()
+                        } else {
+                            Flow::Unproved
+                        }
                     } else {
                         self.state_before(parent)
                     };
@@ -2628,6 +2784,14 @@ impl<'s, 'a> FlowCx<'s, 'a> {
                 AstKind::Function(_) | AstKind::ArrowFunctionExpression(_) => {
                     return Flow::Unproved;
                 }
+                // The body of `for (const x of …)`: each iteration assigns the head's variable,
+                // so a variable declared there starts every iteration with its declared type.
+                AstKind::ForOfStatement(f) if f.body.span() == child_span => {
+                    break self.loop_head(&f.left);
+                }
+                AstKind::ForInStatement(f) if f.body.span() == child_span => {
+                    break self.loop_head(&f.left);
+                }
                 AstKind::ParenthesizedExpression(_)
                 | AstKind::TSNonNullExpression(_)
                 | AstKind::TSAsExpression(_)
@@ -2674,6 +2838,26 @@ impl<'s, 'a> FlowCx<'s, 'a> {
             }
         }
         state
+    }
+
+    /// The state at the start of a `for…of`/`for…in` body for a variable declared in its head.
+    fn loop_head(&self, left: &oxc_ast::ast::ForStatementLeft<'_>) -> Flow {
+        let FlowRoot::Var(symbol) = &self.root else {
+            return Flow::Unproved;
+        };
+        let oxc_ast::ast::ForStatementLeft::VariableDeclaration(declaration) = left else {
+            return Flow::Unproved;
+        };
+        let at = self
+            .semantic
+            .nodes()
+            .kind(self.semantic.scoping().symbol_declaration(*symbol))
+            .span();
+        if declaration.span.start <= at.start && at.end <= declaration.span.end {
+            self.initial()
+        } else {
+            Flow::Unproved
+        }
     }
 
     /// The state at the start of a function body.
@@ -3820,6 +4004,7 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                                     module
                                         .parameter_properties
                                         .insert(symbol, (owner, intern(&id.name)));
+                                    module.parameter_property_sites.insert(symbol, id.span);
                                     module.declared_members.insert((owner, intern(&id.name)));
                                     module.property_names.insert(intern(&id.name));
                                     let t = optional_annotation(
@@ -4264,18 +4449,47 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             }
             // A type guard narrows where it is called: record its name, and every callee name.
             AstKind::TSTypePredicate(_) => {
+                let mut binding = None;
                 let named = nodes.ancestors(node.id()).find_map(|n| match n.kind() {
-                    AstKind::Function(f) => Some(f.id.as_ref().map(|id| id.name.to_string())),
+                    AstKind::Function(f) => {
+                        binding = f.id.as_ref().and_then(|id| id.symbol_id.get());
+                        Some(f.id.as_ref().map(|id| id.name.to_string()))
+                    }
                     AstKind::MethodDefinition(m) => Some(identifier_key(&m.key).map(|(k, _)| k)),
                     AstKind::TSMethodSignature(m) => Some(identifier_key(&m.key).map(|(k, _)| k)),
                     AstKind::VariableDeclarator(v) => Some(match &v.id {
-                        BindingPattern::BindingIdentifier(id) => Some(id.name.to_string()),
+                        BindingPattern::BindingIdentifier(id) => {
+                            binding = id.symbol_id.get();
+                            Some(id.name.to_string())
+                        }
                         _ => None,
                     }),
                     _ => None,
                 });
+                // Confined: a single non-exported declaration only ever called directly here.
+                let confined = binding.is_some_and(|symbol| {
+                    let declaration = scope.symbol_declaration(symbol);
+                    scope.symbol_declarations(symbol).count() == 1
+                        && !scope.symbol_is_mutated(symbol)
+                        && !nodes.ancestors(declaration).any(|a| {
+                            matches!(
+                                a.kind(),
+                                AstKind::ExportNamedDeclaration(_)
+                                    | AstKind::ExportDefaultDeclaration(_)
+                            )
+                        })
+                        && scope.get_resolved_references(symbol).all(|r| {
+                            let at = r.node_id();
+                            matches!(nodes.parent_kind(at), AstKind::CallExpression(c)
+                                if c.callee.span() == nodes.kind(at).span())
+                        })
+                });
                 match named.flatten() {
+                    Some(name) if confined => {
+                        module.local_guards.insert(name);
+                    }
                     Some(name) => {
+                        module.guards.insert(format!(".{name}"));
                         module.guards.insert(name);
                     }
                     // An anonymous guard: narrowing anywhere in this module.
@@ -4285,11 +4499,13 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             AstKind::CallExpression(call) => {
                 let callee = match &call.callee {
                     Expression::Identifier(id) => Some(id.name.to_string()),
-                    Expression::StaticMemberExpression(m) => Some(m.property.name.to_string()),
+                    Expression::StaticMemberExpression(m) => Some(format!(".{}", m.property.name)),
                     _ => None,
                 };
                 if let Some(callee) = callee {
-                    module.callees.insert(callee.clone());
+                    module
+                        .callees
+                        .insert(callee.trim_start_matches('.').to_owned());
                     let mut roots = Vec::new();
                     let mut rooted = true;
                     for argument in &call.arguments {
@@ -4447,6 +4663,66 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                 }
             }
             _ => {}
+        }
+    }
+    // `catch (e)` binds `any` without strict options (the oracle's configuration), or its
+    // explicit annotation.
+    for node in nodes.iter() {
+        if let AstKind::CatchParameter(c) = node.kind() {
+            if let oxc_ast::ast::BindingPattern::BindingIdentifier(id) = &c.pattern {
+                if let Some(symbol) = id.symbol_id.get() {
+                    let t = match c.type_annotation.as_deref() {
+                        None => Ty::Any,
+                        Some(a) => annotation_ty(scope, &a.type_annotation),
+                    };
+                    module.values.entry(symbol).or_insert(t);
+                }
+            }
+        }
+    }
+    // `const e = guarded.member` (or a copy of the guarded reference) inside a proved narrowing:
+    // the variable's type follows the narrowed receiver, as in TypeScript's flow typing.
+    for node in nodes.iter() {
+        let AstKind::VariableDeclarator(v) = node.kind() else {
+            continue;
+        };
+        let (oxc_ast::ast::BindingPattern::BindingIdentifier(id), None, Some(init)) =
+            (&v.id, &v.type_annotation, &v.init)
+        else {
+            continue;
+        };
+        let Some(symbol) = id.symbol_id.get() else {
+            continue;
+        };
+        let Expression::StaticMemberExpression(member) = init.without_parentheses() else {
+            continue;
+        };
+        let Expression::Identifier(object) = &member.object else {
+            continue;
+        };
+        let Some(root) = object
+            .reference_id
+            .get()
+            .and_then(|r| scope.get_reference(r).symbol_id())
+        else {
+            continue;
+        };
+        if !module.narrowed_roots.contains(&root) || member.optional {
+            continue;
+        }
+        let Some(&(site, _)) = FlowCx::new(semantic, FlowRoot::Var(root), 0)
+            .sites
+            .iter()
+            .find(|(_, span)| *span == object.span)
+        else {
+            continue;
+        };
+        let access = nodes.parent_id(site);
+        if let Flow::Narrowed(target) = receiver_flow(semantic, access, &member.object) {
+            module.values.insert(
+                symbol,
+                Ty::Prop(Box::new(Ty::Sym(target)), member.property.name.to_string()),
+            );
         }
     }
     collect_inline_union_sites(semantic, module);
@@ -5175,9 +5451,10 @@ fn may_narrow(modules: &BTreeMap<String, Module>, file: &str, entry: &Entry) -> 
     }
     let mut roots = m.narrowed_roots.clone();
     for (callee, args) in &m.guard_calls {
-        if modules
-            .values()
-            .any(|module| module.guards.contains(callee))
+        if m.local_guards.contains(callee)
+            || modules
+                .values()
+                .any(|module| module.guards.contains(callee))
         {
             match args {
                 Some(args) => roots.extend(args.iter().copied()),
@@ -5709,7 +5986,7 @@ fn member_refs<'a>(
         let mut roots = m.narrowed_roots.clone();
         let mut everywhere = m.narrowing;
         for (callee, args) in &m.guard_calls {
-            if guards.contains(callee) {
+            if guards.contains(callee) || m.local_guards.contains(callee) {
                 match args {
                     Some(args) => roots.extend(args.iter().copied()),
                     None => everywhere = true,
@@ -5773,7 +6050,8 @@ fn member_refs<'a>(
                 Use::Untyped => {
                     let narrowed = narrows(name, entry);
                     if debug && narrowed {
-                        eprintln!("narrowed {}", crate::filters::redact(name));
+                        let (line, column) = position(&module.source, entry.span.start as usize);
+                        eprintln!("narrowed {}:{line}:{column}", crate::filters::redact(name));
                     }
                     skipped |= narrowed
                 }
@@ -6090,9 +6368,18 @@ fn impact(
             }
         }
     }
-    // A parameter property selects its member; any other lexical binding wins over members.
+    // On its declaration, a parameter property selects both the parameter and the member (the
+    // member family covers both). On a use inside the constructor, TypeScript resolves the
+    // parameter only: the lexical binding wins and the member is not searched.
     let properties = &modules[file].parameter_properties;
-    if selected
+    let property_sites = &modules[file].parameter_property_sites;
+    let on_declaration = |s: &SymbolId| property_sites.get(s).is_some_and(|span| contains(*span));
+    let parameter_use = selected.iter().any(
+        |(_, b)| matches!(b, Binding::Local(s) if properties.contains_key(s) && !on_declaration(s)),
+    );
+    if parameter_use {
+        selected.retain(|(_, b)| !matches!(b, Binding::Member(..)));
+    } else if selected
         .iter()
         .any(|(_, b)| matches!(b, Binding::Member(..)))
     {
