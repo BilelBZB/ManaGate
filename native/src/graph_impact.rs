@@ -145,6 +145,8 @@ struct Module {
     values: std::collections::HashMap<SymbolId, Ty>,
     /// Member uses resolved at query time.
     entries: Vec<Entry>,
+    /// Anonymous object literal owners whose explicit members can be enumerated.
+    fresh_owners: BTreeSet<SymbolId>,
     /// Shorthand keys `{ x }` of object literals without contextual type: key start -> owner.
     fresh_keys: std::collections::HashMap<u32, SymbolId>,
     /// Whether `@types/node` is absent for this module (Node globals are then `any`).
@@ -264,6 +266,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         aliases: Default::default(),
         values: Default::default(),
         entries: Vec::new(),
+        fresh_owners: BTreeSet::new(),
         fresh_keys: Default::default(),
         node_absent: false,
         undefined_refs: Vec::new(),
@@ -487,6 +490,10 @@ enum Ty {
     Prop(Box<Ty>, String),
     /// Element of an array (or `any`) value.
     Elem(Box<Ty>),
+    /// Computed access retains the key's type for exact `keyof` lookup.
+    Index(Box<Ty>, Box<Ty>),
+    /// Keys of the operand, rather than the operand's object type.
+    KeyOf(Box<Ty>),
     /// Result of calling a value of the inner (function) type.
     Apply(Box<Ty>),
     /// Declared type of parameter `index` of a function value.
@@ -600,6 +607,11 @@ fn annotation_ty(scope: &oxc_semantic::Scoping, ty: &oxc_ast::ast::TSType<'_>) -
         // Arrays need the global `Array`, absent under `noLib`: elements, methods and iteration
         // are the error type.
         TSType::TSArrayType(_) => Ty::Any,
+        TSType::TSTypeOperatorType(op)
+            if op.operator == oxc_ast::ast::TSTypeOperatorOperator::Keyof =>
+        {
+            Ty::KeyOf(Box::new(annotation_ty(scope, &op.type_annotation)))
+        }
         TSType::TSTypeOperatorType(op) => annotation_ty(scope, &op.type_annotation),
         TSType::TSParenthesizedType(p) => annotation_ty(scope, &p.type_annotation),
         TSType::TSUnionType(union) => {
@@ -767,7 +779,7 @@ fn expression_ty(
                 Some(k) => Ty::Prop(Box::new(again(&m.object)), k.to_owned()),
                 None => Ty::Unknown,
             },
-            _ => Ty::Elem(Box::new(again(&m.object))),
+            _ => Ty::Index(Box::new(again(&m.object)), Box::new(again(&m.expression))),
         },
         Expression::CallExpression(c) => call(c),
         Expression::ChainExpression(chain) => match &chain.expression {
@@ -1235,6 +1247,7 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
         }
     });
     for (owner, object, at) in &minted {
+        module.fresh_owners.insert(*owner);
         module.declared_types.insert(*owner);
         for property in &object.properties {
             let ObjectPropertyKind::ObjectProperty(p) = property else {
@@ -1922,7 +1935,8 @@ fn ty_roots(module: &Module, t: &Ty, depth: usize, out: &mut Vec<SymbolId>) -> b
         | Ty::CallbackReturn(t, _)
         | Ty::Instance(t)
         | Ty::NsType(t, _) => ty_roots(module, t, depth + 1, out),
-        Ty::Either(a, b) => {
+        Ty::KeyOf(t) => ty_roots(module, t, depth + 1, out),
+        Ty::Either(a, b) | Ty::Index(a, b) => {
             ty_roots(module, a, depth + 1, out) && ty_roots(module, b, depth + 1, out)
         }
         Ty::Union(parts) | Ty::Inter(parts) => {
@@ -1935,6 +1949,36 @@ fn ty_roots(module: &Module, t: &Ty, depth: usize, out: &mut Vec<SymbolId>) -> b
 
 /// The field key of a type's index signature value type.
 const INDEX: &str = "\u{0}index";
+
+/// Resolve an explicitly recorded `keyof` through value/type aliases only. A matching
+/// owner proves the key belongs to the same table; no arbitrary string or numeric key is
+/// treated as a member name.
+fn key_owner<'a>(
+    modules: &'a BTreeMap<String, Module>,
+    file: &'a str,
+    ty: &Ty,
+    depth: usize,
+) -> Option<(&'a str, SymbolId)> {
+    if depth > 24 {
+        return None;
+    }
+    match ty {
+        Ty::KeyOf(t) => match evaluate(modules, file, t, depth + 1) {
+            Value::Owner(f, s) => Some((f, s)),
+            _ => None,
+        },
+        Ty::Var(s) | Ty::Sym(s) => {
+            let (f, s) = follow(modules, file, *s)?;
+            let t = if matches!(ty, Ty::Var(_)) {
+                modules[f].values.get(&s)?
+            } else {
+                modules[f].aliases.get(&s)?
+            };
+            key_owner(modules, f, t, depth + 1)
+        }
+        _ => None,
+    }
+}
 
 /// Evaluate `ty`, recorded in `file`, across modules.
 fn evaluate<'a>(
@@ -1950,7 +1994,7 @@ fn evaluate<'a>(
     match ty {
         // Without the standard library, every global value is the error type.
         Ty::Any | Ty::Global => Value::Any,
-        Ty::Prim => Value::Prim,
+        Ty::Prim | Ty::KeyOf(_) => Value::Prim,
         Ty::Unknown => Value::Unknown,
         Ty::Fresh => Value::Fresh,
         Ty::Fn(ps, r) => Value::Fn(file, ps.clone(), (**r).clone()),
@@ -2156,6 +2200,39 @@ fn evaluate<'a>(
                 Declared::Absent => Value::Any,
             },
         },
+        Ty::Index(t, key) => {
+            if let Value::Owner(f, s) = again(file, t) {
+                let m = &modules[f];
+                // No inherited, computed, spread or index-signature keys: enumerate only
+                // fully known tables. Every field must resolve to the SAME declaration's
+                // type, so further narrowing of the key cannot change that identity.
+                if key_owner(modules, file, key, depth + 1) == Some((f, s))
+                    && m.fresh_owners.contains(&s)
+                    && !m.opaque_bases.contains(&s)
+                    && !m.extends.contains_key(&s)
+                {
+                    let mut common = None;
+                    for (_, name) in m.declared_members.iter().filter(|(owner, _)| *owner == s) {
+                        let Some(value) = m.fields.get(&(s, intern_name(*name))) else {
+                            return Value::Unknown;
+                        };
+                        let Value::Owner(g, u) = again(f, value) else {
+                            return Value::Unknown;
+                        };
+                        if !modules[g].declared_types.contains(&u)
+                            || common.is_some_and(|p| p != (g, u))
+                        {
+                            return Value::Unknown;
+                        }
+                        common = Some((g, u));
+                    }
+                    if let Some((g, u)) = common {
+                        return Value::Owner(g, u);
+                    }
+                }
+            }
+            again(file, &Ty::Elem(t.clone()))
+        }
         Ty::Elem(t) => match again(file, t) {
             Value::Any | Value::Prim => Value::Any,
             // `o[k]` on a type with one index signature (and no base): its value type.
