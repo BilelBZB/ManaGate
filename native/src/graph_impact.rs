@@ -214,6 +214,10 @@ struct Module {
     /// Member reads whose untyped receiver provably keeps its declared type (flow analysis):
     /// no narrowing in the module can retype them.
     flow_any: BTreeSet<u32>,
+    /// Absent global type names that a `flow_any` proof assumed (see `flow_proved`).
+    flow_assumed: BTreeMap<u32, BTreeSet<String>>,
+    /// Global type names declared here: top-level declarations of a script, `declare global`.
+    global_types: BTreeSet<String>,
     /// Static members: `(owner, name)`.
     static_members: std::collections::HashSet<(SymbolId, u32)>,
     /// Enums with a computed (non-constant) member: their members keep their identity as
@@ -356,6 +360,8 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         enums: Default::default(),
         unresolved_sites: Vec::new(),
         flow_any: BTreeSet::new(),
+        flow_assumed: BTreeMap::new(),
+        global_types: BTreeSet::new(),
         static_members: Default::default(),
         computed_enums: Default::default(),
     };
@@ -367,11 +373,26 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
                     // TypeScript `declarationIsWriteAccess`: variables only with an initializer,
                     // functions only with a body, other declarations (catch bindings included,
                     // as the TypeScript 5.9 reference service reports them) always.
-                    let write = match semantic.nodes().parent_kind(node.id()) {
-                        AstKind::VariableDeclarator(v) => v.init.is_some(),
-                        AstKind::Function(f) => f.body.is_some(),
-                        _ => true,
-                    };
+                    // Anything in an ambient context (`declare …`, `declare global`, an ambient
+                    // namespace or module) is a write: TypeScript assumes it may come from JS.
+                    let ambient = semantic
+                        .nodes()
+                        .ancestors(node.id())
+                        .any(|a| match a.kind() {
+                            AstKind::Function(f) => f.declare,
+                            AstKind::VariableDeclaration(d) => d.declare,
+                            AstKind::Class(c) => c.declare,
+                            AstKind::TSGlobalDeclaration(_)
+                            | AstKind::TSExternalModuleDeclaration(_) => true,
+                            AstKind::TSNamespaceDeclaration(n) => n.declare,
+                            _ => false,
+                        });
+                    let write = ambient
+                        || match semantic.nodes().parent_kind(node.id()) {
+                            AstKind::VariableDeclarator(v) => v.init.is_some(),
+                            AstKind::Function(f) => f.body.is_some(),
+                            _ => true,
+                        };
                     module.hit(Binding::Local(id), identifier.span, write);
                 }
             }
@@ -2103,24 +2124,47 @@ fn type_guard_target(
     {
         return None;
     }
-    let AstKind::Function(f) = nodes.kind(scope.symbol_declaration(guard_symbol)) else {
-        return None;
-    };
-    if f.type_parameters.is_some()
-        || f.r#async
-        || f.generator
-        || f.params.items.len() != 1
-        || f.params.rest.is_some()
+    // `function g(v): v is T` or `const g = (v): v is T => …` (an immutable const).
+    let (type_parameters, is_async, generator, params, return_type) =
+        match nodes.kind(scope.symbol_declaration(guard_symbol)) {
+            AstKind::Function(f) => (
+                f.type_parameters.is_some(),
+                f.r#async,
+                f.generator,
+                &f.params,
+                f.return_type.as_ref(),
+            ),
+            AstKind::VariableDeclarator(v)
+                if matches!(nodes.parent_kind(scope.symbol_declaration(guard_symbol)),
+                    AstKind::VariableDeclaration(d) if d.kind.is_const())
+                    && v.type_annotation.is_none() =>
+            {
+                let Some(Expression::ArrowFunctionExpression(a)) =
+                    v.init.as_ref().map(|i| i.without_parentheses())
+                else {
+                    return None;
+                };
+                (
+                    a.type_parameters.is_some(),
+                    a.r#async,
+                    false,
+                    &a.params,
+                    a.return_type.as_ref(),
+                )
+            }
+            _ => return None,
+        };
+    if type_parameters || is_async || generator || params.items.len() != 1 || params.rest.is_some()
     {
         return None;
     }
-    let TSType::TSTypePredicate(predicate) = &f.return_type.as_ref()?.type_annotation else {
+    let TSType::TSTypePredicate(predicate) = &return_type?.type_annotation else {
         return None;
     };
     let oxc_ast::ast::TSTypePredicateName::Identifier(param) = &predicate.parameter_name else {
         return None;
     };
-    let BindingPattern::BindingIdentifier(binding) = &f.params.items[0].pattern else {
+    let BindingPattern::BindingIdentifier(binding) = &params.items[0].pattern else {
         return None;
     };
     if predicate.asserts || param.name != binding.name {
@@ -2140,6 +2184,35 @@ fn type_guard_target(
         .reference_id
         .get()
         .and_then(|r| scope.get_reference(r).symbol_id())
+}
+
+/// `type T = G<…>` (or `= G`) where `G` resolves to nothing in this module: the name of an
+/// assumed-absent global type (the project is checked for a global declaration at query time).
+fn absent_global_alias(semantic: &oxc_semantic::Semantic<'_>, target: SymbolId) -> Option<String> {
+    use oxc_ast::ast::{TSType, TSTypeName};
+    let scope = semantic.scoping();
+    if scope.symbol_declarations(target).count() != 1 {
+        return None;
+    }
+    let AstKind::TSTypeAliasDeclaration(alias) =
+        semantic.nodes().kind(scope.symbol_declaration(target))
+    else {
+        return None;
+    };
+    if alias.type_parameters.is_some() || alias.declare {
+        return None;
+    }
+    let TSType::TSTypeReference(reference) = &alias.type_annotation else {
+        return None;
+    };
+    let TSTypeName::IdentifierReference(name) = &reference.type_name else {
+        return None;
+    };
+    let unresolved = name
+        .reference_id
+        .get()
+        .is_none_or(|r| scope.get_reference(r).symbol_id().is_none());
+    unresolved.then(|| name.name.to_string())
 }
 
 /// A named import from a relative module, used as an `instanceof` target: the instance type
@@ -2198,6 +2271,10 @@ struct FlowCx<'s, 'a> {
     /// The declared type is `any`/`unknown`: only then are guards modelled. Any other declared
     /// type is only proved through a path with no narrowing-capable reference at all.
     untyped: std::cell::Cell<bool>,
+    /// Global type names a proof assumed absent (checked against the project at query time).
+    assumed: std::cell::RefCell<BTreeSet<String>>,
+    /// Uses of consts whose initializer mentions the root (possible condition aliases).
+    alias_uses: Vec<Span>,
     depth: usize,
 }
 
@@ -2232,11 +2309,48 @@ impl<'s, 'a> FlowCx<'s, 'a> {
             escaped: false,
             any: std::cell::Cell::new(false),
             untyped: std::cell::Cell::new(false),
+            assumed: Default::default(),
+            alias_uses: Vec::new(),
             depth,
+        };
+        // An argument of a call to a local function whose return type is explicitly not a
+        // predicate or assertion cannot narrow (an inferred return type might be a predicate).
+        let plain_callee = |callee: &oxc_ast::ast::Expression<'_>| {
+            let oxc_ast::ast::Expression::Identifier(id) = callee.without_parentheses() else {
+                return false;
+            };
+            let Some(symbol) = id
+                .reference_id
+                .get()
+                .and_then(|r| scope.get_reference(r).symbol_id())
+            else {
+                return false;
+            };
+            if scope.symbol_declarations(symbol).count() != 1 || scope.symbol_is_mutated(symbol) {
+                return false;
+            }
+            let return_type = match nodes.kind(scope.symbol_declaration(symbol)) {
+                AstKind::Function(f) => f.return_type.as_ref(),
+                _ => return false,
+            };
+            return_type.is_some_and(|t| {
+                !matches!(
+                    t.type_annotation,
+                    oxc_ast::ast::TSType::TSTypePredicate(_)
+                        | oxc_ast::ast::TSType::TSAnyKeyword(_)
+                        | oxc_ast::ast::TSType::TSTypeReference(_)
+                        | oxc_ast::ast::TSType::TSTypeQuery(_)
+                )
+            })
         };
         let read_through = |node: oxc_semantic::NodeId, span: Span| match nodes.parent_kind(node) {
             AstKind::StaticMemberExpression(m) => m.object.span() == span,
             AstKind::ComputedMemberExpression(m) => m.object.span() == span,
+            AstKind::CallExpression(c) => {
+                c.callee.span() != span
+                    && c.arguments.iter().any(|a| a.span() == span)
+                    && plain_callee(&c.callee)
+            }
             _ => false,
         };
         let mut found = Vec::new();
@@ -2290,16 +2404,26 @@ impl<'s, 'a> FlowCx<'s, 'a> {
                 }
             }
         }
+        let mut alias_symbols = Vec::new();
         for (node, span) in found {
             if !read_through(node, span) {
                 cx.bare.push(span);
-                // `const ok = x instanceof C; if (ok) …` narrows `x` through an alias.
+                // `const ok = x instanceof C; if (ok) …` narrows `x` through an alias: record the
+                // const so that a condition using it is not modelled (see `apply`).
                 let aliased = nodes.ancestors(node).find_map(|n| match n.kind() {
                     AstKind::VariableDeclarator(v) => Some(
                         matches!(nodes.parent_kind(n.id()), AstKind::VariableDeclaration(d) if d.kind.is_const())
                             && v.init.as_ref().is_some_and(|i| {
                                 i.span().start <= span.start && span.end <= i.span().end
-                            }),
+                            })
+                            && {
+                                if let oxc_ast::ast::BindingPattern::BindingIdentifier(id) = &v.id {
+                                    if let Some(alias) = id.symbol_id.get() {
+                                        alias_symbols.push(alias);
+                                    }
+                                }
+                                !matches!(v.id, oxc_ast::ast::BindingPattern::BindingIdentifier(_))
+                            },
                     ),
                     AstKind::Function(_)
                     | AstKind::ArrowFunctionExpression(_)
@@ -2310,6 +2434,11 @@ impl<'s, 'a> FlowCx<'s, 'a> {
                 cx.escaped |= aliased == Some(true);
             }
             cx.sites.push((node, span));
+        }
+        for alias in alias_symbols {
+            for r in scope.get_resolved_references(alias) {
+                cx.alias_uses.push(nodes.kind(r.node_id()).span());
+            }
         }
         cx
     }
@@ -2511,6 +2640,14 @@ impl<'s, 'a> FlowCx<'s, 'a> {
     /// Effect of a condition on the root, on the given branch.
     fn apply(&self, test: &oxc_ast::ast::Expression<'_>, branch: bool, prior: Flow) -> Flow {
         use oxc_ast::ast::Expression;
+        let t = test.span();
+        if self
+            .alias_uses
+            .iter()
+            .any(|u| t.start <= u.start && u.end <= t.end)
+        {
+            return Flow::Unproved;
+        }
         if self.bare_in(test.span()) == 0 {
             return prior;
         }
@@ -2584,12 +2721,24 @@ impl<'s, 'a> FlowCx<'s, 'a> {
                         .as_expression()
                         .is_some_and(|a| self.is_root(a))
                     && self.bare_in(test.span()) == 1
-                    && prior == Flow::Declared
-                    && self.untyped.get() =>
+                    && prior == Flow::Declared =>
             {
                 match type_guard_target(self.semantic, &call.callee) {
-                    Some(_) if !branch => Flow::Declared,
-                    Some(target) if exact_guard_target(self.semantic, target, false) => {
+                    // A predicate on an alias of an absent global type (noLib) narrows to the
+                    // error type: `any` stays `any`-like, any other type is unchanged.
+                    Some(target)
+                        if branch && absent_global_alias(self.semantic, target).is_some() =>
+                    {
+                        if let Some(name) = absent_global_alias(self.semantic, target) {
+                            self.assumed.borrow_mut().insert(name);
+                        }
+                        prior
+                    }
+                    Some(_) if !branch && self.untyped.get() => Flow::Declared,
+                    Some(target)
+                        if self.untyped.get()
+                            && exact_guard_target(self.semantic, target, false) =>
+                    {
                         Flow::Narrowed(target)
                     }
                     _ => Flow::Unproved,
@@ -2650,10 +2799,15 @@ impl<'s, 'a> FlowCx<'s, 'a> {
             }
             // `if (guard) return;`: the rest of the block is the guard's false branch.
             Statement::IfStatement(i) if i.alternate.is_none() => {
+                // Every jump leaves the statement sequence: `break`/`continue` never fall through
+                // to the next statement of this block either.
                 let terminal = |s: &Statement<'_>| {
                     matches!(
                         s,
-                        Statement::ReturnStatement(_) | Statement::ThrowStatement(_)
+                        Statement::ReturnStatement(_)
+                            | Statement::ThrowStatement(_)
+                            | Statement::BreakStatement(_)
+                            | Statement::ContinueStatement(_)
                     )
                 };
                 // A block of plain statements (no control flow) ending in return/throw.
@@ -2792,6 +2946,11 @@ impl<'s, 'a> FlowCx<'s, 'a> {
                 AstKind::ForInStatement(f) if f.body.span() == child_span => {
                     break self.loop_head(&f.left);
                 }
+                // The iterated expression is evaluated once, before the loop starts.
+                AstKind::ForOfStatement(f)
+                    if f.right.span() == child_span && self.bare_in(f.left.span()) == 0 => {}
+                AstKind::ForInStatement(f)
+                    if f.right.span() == child_span && self.bare_in(f.left.span()) == 0 => {}
                 AstKind::ParenthesizedExpression(_)
                 | AstKind::TSNonNullExpression(_)
                 | AstKind::TSAsExpression(_)
@@ -2889,9 +3048,10 @@ fn receiver_flow(
     semantic: &oxc_semantic::Semantic<'_>,
     access: oxc_semantic::NodeId,
     object: &oxc_ast::ast::Expression<'_>,
-) -> Flow {
+) -> (Flow, BTreeSet<String>) {
     use oxc_ast::ast::Expression;
     let scope = semantic.scoping();
+    let unproved = || (Flow::Unproved, BTreeSet::new());
     let root = match object {
         Expression::Identifier(id) => match id
             .reference_id
@@ -2899,24 +3059,26 @@ fn receiver_flow(
             .and_then(|r| scope.get_reference(r).symbol_id())
         {
             Some(s) => FlowRoot::Var(s),
-            None => return Flow::Unproved,
+            None => return unproved(),
         },
         Expression::StaticMemberExpression(m)
             if matches!(m.object, Expression::ThisExpression(_)) =>
         {
             match this_function(semantic, access) {
                 Some(f) => FlowRoot::This(m.property.name.to_string(), f),
-                None => return Flow::Unproved,
+                None => return unproved(),
             }
         }
-        _ => return Flow::Unproved,
+        _ => return unproved(),
     };
     let cx = FlowCx::new(semantic, root, 0);
     let state = cx.state_before(access);
-    // Only a reference whose declared type is untyped is modelled.
+    let assumed = cx.assumed.into_inner();
     match state {
-        Flow::Declared | Flow::Narrowed(_) => state,
-        Flow::Unproved => Flow::Unproved,
+        Flow::Declared => (state, assumed),
+        // A narrowing never rests on an absent-global assumption.
+        Flow::Narrowed(_) if assumed.is_empty() => (state, assumed),
+        _ => (Flow::Unproved, BTreeSet::new()),
     }
 }
 
@@ -2954,12 +3116,15 @@ fn flow_object(
         return None;
     }
     match receiver_flow(semantic, access, object) {
-        Flow::Narrowed(target) => Some(Ty::Sym(target)),
-        Flow::Declared => {
+        (Flow::Narrowed(target), _) => Some(Ty::Sym(target)),
+        (Flow::Declared, assumed) => {
             module.flow_any.insert(entry_start);
+            if !assumed.is_empty() {
+                module.flow_assumed.insert(entry_start, assumed);
+            }
             None
         }
-        Flow::Unproved => None,
+        (Flow::Unproved, _) => None,
     }
 }
 
@@ -4665,6 +4830,41 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             _ => {}
         }
     }
+    // Global type declarations: every top-level declaration of a script, and `declare global`.
+    {
+        use oxc_ast::ast::{Declaration, Statement};
+        let program = nodes.program();
+        let script = !program.body.iter().any(|s| s.is_module_declaration());
+        let mut names = Vec::new();
+        let visit = |statements: &[Statement<'_>], names: &mut Vec<String>| {
+            for statement in statements {
+                let declaration = statement.as_declaration();
+                match declaration {
+                    Some(Declaration::TSTypeAliasDeclaration(d)) => {
+                        names.push(d.id.name.to_string())
+                    }
+                    Some(Declaration::TSInterfaceDeclaration(d)) => {
+                        names.push(d.id.name.to_string())
+                    }
+                    Some(Declaration::ClassDeclaration(d)) => {
+                        names.extend(d.id.as_ref().map(|i| i.name.to_string()))
+                    }
+                    Some(Declaration::TSEnumDeclaration(d)) => names.push(d.id.name.to_string()),
+                    Some(Declaration::TSNamespaceDeclaration(d)) => names.push(d.id.to_string()),
+                    _ => {}
+                }
+            }
+        };
+        if script {
+            visit(&program.body, &mut names);
+        }
+        for node in nodes.iter() {
+            if let AstKind::TSGlobalDeclaration(d) = node.kind() {
+                visit(&d.body.body, &mut names);
+            }
+        }
+        module.global_types.extend(names);
+    }
     // `catch (e)` binds `any` without strict options (the oracle's configuration), or its
     // explicit annotation.
     for node in nodes.iter() {
@@ -4718,7 +4918,7 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             continue;
         };
         let access = nodes.parent_id(site);
-        if let Flow::Narrowed(target) = receiver_flow(semantic, access, &member.object) {
+        if let (Flow::Narrowed(target), _) = receiver_flow(semantic, access, &member.object) {
             module.values.insert(
                 symbol,
                 Ty::Prop(Box::new(Ty::Sym(target)), member.property.name.to_string()),
@@ -5441,9 +5641,19 @@ fn compatible_record_intersection(
 }
 
 /// Whether a deferred receiver could have a more specific identity after a guard.
+/// A flow proof holds when none of the global types it assumed absent is declared anywhere.
+fn flow_proved(modules: &BTreeMap<String, Module>, m: &Module, start: u32) -> bool {
+    m.flow_any.contains(&start)
+        && m.flow_assumed.get(&start).is_none_or(|names| {
+            !modules
+                .values()
+                .any(|other| names.iter().any(|n| other.global_types.contains(n)))
+        })
+}
+
 fn may_narrow(modules: &BTreeMap<String, Module>, file: &str, entry: &Entry) -> bool {
     let m = &modules[file];
-    if m.flow_any.contains(&entry.span.start) {
+    if flow_proved(modules, m, entry.span.start) {
         return false;
     }
     if m.narrowing {
@@ -5996,7 +6206,7 @@ fn member_refs<'a>(
         (everywhere, roots)
     };
     let narrows = |file: &str, entry: &Entry| {
-        if modules[file].flow_any.contains(&entry.span.start) {
+        if flow_proved(modules, &modules[file], entry.span.start) {
             return false;
         }
         let (everywhere, roots) = narrowed_in(file);
