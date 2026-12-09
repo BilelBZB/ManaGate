@@ -1,91 +1,95 @@
-//! Range and marker accounting adapted from RTK v0.49.0 parse_hunk_header/compact_diff.
-//! Mana keeps changed lines, combined diffs and diagnostic context. Only ordinary context can fold.
-use std::borrow::Cow;
+//! Compact ordinary context in two-way Git patches.
+//!
+//! The previous implementation used RTK v0.49.0 for range and marker accounting.
+//! This implementation validates each whole hunk against Git's unified-patch
+//! format before it emits a compacted hunk. Historical notices remain in the
+//! repository; the output markers remain compatible with existing consumers.
+use std::ops::Range;
 
-#[derive(Clone, Copy)]
-struct Range {
-    line: usize,
-    left: usize,
-}
-impl Range {
-    fn parse(field: &str, sign: char) -> Option<Self> {
-        let field = field.strip_prefix(sign)?;
-        let (start, count) = field.split_once(',').unwrap_or((field, "1"));
-        let line: usize = start.parse().ok()?;
-        let left: usize = count.parse().ok()?;
-        line.checked_add(left)?;
-        Some(Self { line, left })
-    }
-    fn advance(&mut self, n: usize) -> Option<()> {
-        self.left = self.left.checked_sub(n)?;
-        self.line += n;
-        Some(())
-    }
-}
-fn header(line: &str) -> Option<(Range, Range)> {
-    let (ranges, _) = line.strip_prefix("@@ ")?.split_once(" @@")?;
-    let (old, new) = ranges.split_once(' ')?;
-    Some((Range::parse(old, '-')?, Range::parse(new, '+')?))
+fn coordinates(field: &str, sign: char) -> Option<Range<usize>> {
+    let coordinate = field.strip_prefix(sign)?;
+    let (first, length) = coordinate.split_once(',').unwrap_or((coordinate, "1"));
+    let first = first.parse::<usize>().ok()?;
+    let end = first.checked_add(length.parse().ok()?)?;
+    Some(first..end)
 }
 
+fn hunk_coordinates(line: &str) -> Option<(Range<usize>, Range<usize>)> {
+    let (coordinates_text, _) = line.strip_prefix("@@ ")?.split_once(" @@")?;
+    let mut fields = coordinates_text.split_ascii_whitespace();
+    let before = coordinates(fields.next()?, '-')?;
+    let after = coordinates(fields.next()?, '+')?;
+    if fields.next().is_some() {
+        return None;
+    }
+    Some((before, after))
+}
+
+/// Return compacted text only when a validated hunk contains foldable context.
+/// Output coordinates are one-based positions in the original input.
 pub fn compact(raw: &str, critical: &regex::Regex) -> Option<String> {
     let lines: Vec<_> = raw.split('\n').collect();
-    let mut output: Vec<Cow<'_, str>> = Vec::new();
-    let mut hunk: Option<(Range, Range)> = None;
-    let mut i = 0;
-    let mut folded = false;
-    while i < lines.len() {
-        let line = lines[i];
-        if line.starts_with("@@") || line.starts_with("diff ") {
-            // Unknown/combined headers terminate the preceding hunk and retain all following lines.
-            hunk = header(line);
-        } else if let Some((old, new)) = &mut hunk {
-            if old.left == 0 && new.left == 0 {
-                hunk = None;
-            } else if line.starts_with(' ') {
-                let cap = old.left.min(new.left);
-                if cap == 0 {
-                    return None;
+    let mut output = Vec::new();
+    let mut cursor = 0;
+    let mut changed = false;
+    while let Some(&line) = lines.get(cursor) {
+        output.push(line.to_owned());
+        cursor += 1;
+        let Some((mut before, mut after)) = hunk_coordinates(line) else {
+            continue;
+        };
+        let mut pending = Vec::new();
+        while !before.is_empty() || !after.is_empty() {
+            let &row = lines.get(cursor)?;
+            let marker = row.as_bytes().first().copied()?;
+            if marker == b' ' && !critical.is_match(row) {
+                pending.push((cursor, before.next()?, after.next()?));
+            } else {
+                changed |= flush_context(&lines, &mut pending, &mut output);
+                match marker {
+                    b' ' => {
+                        before.next()?;
+                        after.next()?;
+                    }
+                    b'-' => { before.next()?; }
+                    b'+' => { after.next()?; }
+                    b'\\' if row.starts_with("\\ No newline") => {}
+                    _ => return None,
                 }
-                let n = lines[i..]
-                    .iter()
-                    .take(cap)
-                    .take_while(|l| l.starts_with(' ') && !critical.is_match(l))
-                    .count()
-                    .max(1); // A diagnostic is a one-line span and always stays visible.
-                if n > 3 {
-                    output.push(Cow::Borrowed(line));
-                    output.push(Cow::Owned(format!(
-                        "[context {} lines old {} new {}; raw {}..{}]",
-                        n - 2,
-                        old.line + 1,
-                        new.line + 1,
-                        i + 2,
-                        i + n - 1
-                    )));
-                    output.push(Cow::Borrowed(lines[i + n - 1]));
-                    folded = true;
-                } else {
-                    output.extend(lines[i..i + n].iter().map(|l| Cow::Borrowed(*l)));
-                }
-                old.advance(n)?;
-                new.advance(n)?;
-                i += n;
-                continue;
-            } else if line.starts_with('+') {
-                new.advance(1)?;
-            } else if line.starts_with('-') {
-                old.advance(1)?;
-            } else if !line.starts_with("\\ No newline") {
-                // Unexpected records, including output from an external diff driver, stay raw.
-                return None;
+                output.push(row.to_owned());
             }
+            cursor += 1;
         }
-        output.push(Cow::Borrowed(line));
-        i += 1;
+        changed |= flush_context(&lines, &mut pending, &mut output);
     }
-    folded.then(|| output.join("\n"))
+    changed.then(|| output.join("\n"))
 }
+
+fn flush_context(
+    lines: &[&str],
+    pending: &mut Vec<(usize, usize, usize)>,
+    output: &mut Vec<String>,
+) -> bool {
+    if let [first, skipped, .., last] = pending.as_slice() {
+        if pending.len() >= 4 {
+            output.push(lines[first.0].to_owned());
+            output.push(format!(
+                "[context {} lines old {} new {}; raw {}..{}]",
+                pending.len() - 2,
+                skipped.1,
+                skipped.2,
+                skipped.0 + 1,
+                last.0
+            ));
+            output.push(lines[last.0].to_owned());
+            pending.clear();
+            return true;
+        }
+    }
+    output.extend(pending.drain(..).map(|(index, _, _)| lines[index].to_owned()));
+    false
+}
+
 
 #[cfg(test)]
 mod tests {
@@ -117,5 +121,11 @@ mod tests {
         ] {
             assert!(compact(raw, &critical).is_none());
         }
+    }
+    #[test]
+    fn truncated_hunk_keeps_raw_input() {
+        let critical = regex::Regex::new("SQLSTATE").unwrap();
+        let raw = "@@ -1,5 +1,5 @@\n a\n b\n c\n d";
+        assert!(compact(raw, &critical).is_none());
     }
 }
