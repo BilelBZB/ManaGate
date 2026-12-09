@@ -68,13 +68,16 @@ fn js_pair(a: &str, b: &str) -> String {
 }
 
 /// Path text of a resolved workspace, lower-cased on Windows like `process.platform === "win32"`.
-fn workspace_text(p: &Path) -> String {
-    let text = p.to_string_lossy().into_owned();
-    if cfg!(windows) {
+fn workspace_case(text: &str, windows: bool) -> String {
+    if windows {
         text.to_lowercase()
     } else {
-        text
+        text.to_owned()
     }
+}
+
+fn workspace_text(p: &Path) -> String {
+    workspace_case(&p.to_string_lossy(), cfg!(windows))
 }
 
 /// `workspaceKey(cwd)`.
@@ -106,9 +109,13 @@ pub fn validate_explicit(id: &str) -> io::Result<&str> {
 /// `deriveHookSessionId(cwd, rawId)`.
 pub fn derive_hook(cwd: &Path, raw_id: &str) -> String {
     let workspace = workspace_text(&runtime::resolve(cwd));
+    hook_id_from_workspace(&workspace, raw_id)
+}
+
+fn hook_id_from_workspace(workspace: &str, raw_id: &str) -> String {
     format!(
         "H{}",
-        sha_hex(&js_pair(&workspace, raw_id))[..32].to_ascii_uppercase()
+        sha_hex(&js_pair(workspace, raw_id))[..32].to_ascii_uppercase()
     )
 }
 
@@ -376,6 +383,19 @@ pub fn run_internal() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_unicode_hook_identity_matches_node() {
+        // Node 22.23.5: JSON.stringify([resolved.toLowerCase(), rawId]).
+        // Include contextual final sigma, multi-code-point casing and an astral letter.
+        let resolved = r"C:\Projet É\İ\ΟΣ\𐐀";
+        let workspace = workspace_case(resolved, true);
+        assert_eq!(workspace, "c:\\projet é\\i\u{307}\\ος\\𐐨");
+        assert_eq!(
+            hook_id_from_workspace(&workspace, "é😀"),
+            "HFDBF141D24EA4B24376E02BFFE20BE3A"
+        );
+    }
 
     #[test]
     fn explicit_ids() {

@@ -74,8 +74,8 @@ assert.deepEqual(tree(homes.native),tree(homes.node),"seeded homes differ");
 const mainLedger=path.relative(homes.node,ledger());
 
 const results=[];
-const nativeCase=(name,input,extraEnv={})=>{
-  const a=viaNative(input,{extraEnv,forbidNode:true}),b=viaNode(input,{extraEnv});
+const nativeCase=(name,input,extraEnv={},cwd=project)=>{
+  const a=viaNative(input,{extraEnv,forbidNode:true,cwd}),b=viaNode(input,{extraEnv,cwd});
   assert.equal(a.status,0,name+": native failed (delegated?) "+a.stderr);
   assert.equal(a.stdout,b.stdout,name+": stdout");
   assert.equal(a.status,b.status,name+": status");
@@ -201,7 +201,11 @@ const touchedWithoutNode=async input=>{
   results.push({name,mode:"native-refusal",nativeMs:a.ms});
 }
 
-if(windows)delegated("Unicode workspace delegates, matching bytes",event({cwd:unicodeProject}),{},unicodeProject);
+// Former Windows-only delegation is now required to work natively. Keep the original
+// workspace and event, and compare the two homes byte-for-byte without Node on the native PATH.
+if(windows)nativeCase("Unicode workspace, matching bytes",event({cwd:unicodeProject}),{},unicodeProject);
+const unicodeCaseProject=directory("Project É-İ-ΟΣ-𐐀");
+nativeCase("Unicode workspace casing and astral letter",event({cwd:unicodeCaseProject,session_id:"é😀"}),{},unicodeCaseProject);
 // Long clean outputs of plain commands are replaced natively since R6 L4: see
 // benchmarks/native/hook-replace-parity.mjs (fixed result IDs, clocks masked).
 // Explicit sessions resolve natively (`resolveSessionId` precedence), first and later events.
@@ -241,6 +245,7 @@ for(let i=0;i<15;i++){timing.native.push(viaNative(seed,{forbidNode:true}).ms);t
 assert.deepEqual(tree(homes.native),tree(homes.node),"timing homes differ");
 const report={format:"mana.hook-parity.v1",platform:process.platform,arch:process.arch,node:process.version,
   cases:results.length,native:results.filter(r=>r.mode==="native"||r.mode==="native-refusal").length,delegated:results.filter(r=>r.mode==="delegated").length,
+  delegatedCases:results.filter(r=>r.mode==="delegated").map(r=>r.name),
   shortOutputP50Ms:{native:+median(timing.native).toFixed(1),node:+median(timing.node).toFixed(1)}};
 if(!process.env.MANA_KEEP_BENCH_EVIDENCE)fs.rmSync(work,{recursive:true,force:true});
 if(process.argv.includes("--json"))process.stdout.write(JSON.stringify(report)+"\n");

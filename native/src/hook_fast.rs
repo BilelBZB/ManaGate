@@ -24,7 +24,6 @@
 //! - `src/core/locking/file-lock.ts`: lock file protocol (`wx`, `"<pid>\n"`, unlink).
 
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{self, Read};
 use std::path::Path;
@@ -602,14 +601,6 @@ fn hook_session(root: &Path, raw_id: &str) -> Option<String> {
     if raw_id.trim().is_empty() {
         return None;
     }
-    let workspace = if cfg!(windows) {
-        if !workspace.is_ascii() {
-            return None;
-        }
-        workspace.to_ascii_lowercase()
-    } else {
-        workspace.to_owned()
-    };
     // `path.resolve(cwd)` is the identity for an absolute, already normalised current directory.
     if workspace.len() > 1 && (workspace.ends_with('/') || workspace.ends_with('\\')) {
         let drive_root = cfg!(windows) && workspace.len() == 3 && workspace.as_bytes()[1] == b':';
@@ -617,10 +608,9 @@ fn hook_session(root: &Path, raw_id: &str) -> Option<String> {
             return None;
         }
     }
-    let payload = serde_json::to_string(&[workspace.as_str(), raw_id]).ok()?;
-    let digest = Sha256::digest(payload.as_bytes());
-    let hex: String = digest.iter().map(|b| format!("{b:02X}")).collect();
-    Some(format!("H{}", &hex[..32]))
+    // Use the same path normalization, JavaScript JSON encoding and Unicode lower-casing
+    // as `session hook`, rather than retaining a separate ASCII-only Windows identity.
+    Some(mana_core::session::derive_hook(root, raw_id))
 }
 
 /// `SessionStateStore.countHook` through the native ledger (`session_state`), refused before any
