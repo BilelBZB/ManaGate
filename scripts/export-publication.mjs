@@ -2,7 +2,7 @@
 // Create a private, review-only source snapshot from an explicit Git file allowlist.
 // No network, repository mutation, cleanup, archive extraction, or publication.
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, realpathSync, mkdirSync, writeFileSync } from 'node:fs';
+import { lstatSync, realpathSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname, basename, join, relative, isAbsolute, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 
@@ -11,9 +11,9 @@ const LIMIT_FILE = 32 * 1024 * 1024;
 const LIMIT_TOTAL = 256 * 1024 * 1024;
 const planPath = 'publication/files.json';
 const fail = message => { throw new Error(message); };
-function run(args, cwd = process.cwd()) {
-  const r = spawnSync('git', args, { cwd, env, windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: LIMIT_FILE + 1024 * 1024 });
+function run(args, cwd = process.cwd(), input, maxBuffer = LIMIT_FILE + 1024 * 1024) {
+  const r = spawnSync('git', args, { cwd, env, windowsHide: true, input, maxBuffer,
+    stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
   if (r.error || r.signal || r.status !== 0) fail('Git inspection failed; check objects and repository locally.');
   return r.stdout;
 }
@@ -24,11 +24,11 @@ function inside(parent, child) {
 function safePath(p) {
   if (typeof p !== 'string' || !p || p.length > 240 || /[\\:\x00-\x1f<>"|?*]/.test(p) || p.startsWith('/')) return false;
   return p.split('/').every(part => part && part !== '.' && part !== '..' && !/[. ]$/.test(part)
-    && !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part));
+    && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(part));
 }
 function forbidden(p) {
   const parts = p.split('/');
-  if (parts.some(x => /^(?:\.git|\.ssh|\.aws|\.gnupg|\.local(?:-.*)?|\.private|node_modules|target|private-data|credentials|secrets|backups|uploads|exports)$/i.test(x))) return true;
+  if (parts.some(x => /^(?:\.git|git~[1-9][0-9]*|\.ssh|\.aws|\.gnupg|\.local(?:-.*)?|\.private|node_modules|target|private-data|credentials|secrets|backups|uploads|exports)$/i.test(x))) return true;
   const f = parts.at(-1);
   if (f === '.env.example' || /\.example\.ged(?:com)?$/i.test(f)) return false;
   return /^(?:\.env(?:\..*)?|\.envrc(?:\..*)?|\.npmrc(?:\..*)?|\.netrc|\.pypirc|\.git-credentials|id_rsa|id_ed25519|application-(?:local|private|prod|uat)(?:\..*)?)$/i.test(f)
@@ -63,23 +63,42 @@ function exportSnapshot(sha, outArg) {
   const entries = entryTree(root, sha);
   const plan = JSON.parse(readBlob(root, entries.get(planPath)).toString('utf8'));
   if (plan.schema !== 1 || plan.purpose !== 'private-review-only' || !Array.isArray(plan.files) || !plan.files.length) fail('No valid review allowlist exists at the requested commit.');
-  const files = [...plan.files];
-  // A separately approved root licence can be added later without changing the source allowlist.
-  for (const p of ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'COPYING']) if (entries.has(p) && !files.includes(p)) files.push(p);
-  const keys = new Set();
+  const keys = new Map();
+  const files = plan.files.map(path => {
+    if (!safePath(path) || forbidden(path) || path.toLowerCase() === planPath) fail('Unsafe allowlist path.');
+    const parts = path.split('/');
+    for (let i = 1; i <= parts.length; i++) {
+      const prefix = parts.slice(0, i).join('/');
+      const key = prefix.normalize('NFC').toLowerCase();
+      const file = i === parts.length;
+      const previous = keys.get(key);
+      if (previous && (previous.path !== prefix || previous.file || file)) fail('Conflicting allowlist paths.');
+      keys.set(key, { path: prefix, file });
+    }
+    const entry = entries.get(path);
+    if (!entry || entry.type !== 'blob' || !['100644', '100755'].includes(entry.mode)) fail('An allowlisted path is missing or not a regular Git blob.');
+    return { path, ...entry };
+  });
+  const requests = files.map(file => file.oid).join('\n') + '\n';
+  const raw = run(['cat-file', '--batch'], root, requests, LIMIT_TOTAL + files.length * 100);
+  let offset = 0;
   let total = 0;
-  const payload = [];
-  for (const path of files) {
-    if (!safePath(path) || forbidden(path) || path === planPath) fail('Unsafe allowlist path.');
-    const key = path.normalize('NFC').toLowerCase();
-    if (keys.has(key)) fail('Duplicate or case-colliding allowlist paths.');
-    keys.add(key);
-    const e = entries.get(path);
-    const buf = readBlob(root, e);
-    total += buf.length;
+  const payload = files.map(({ path, mode, oid }) => {
+    const end = raw.indexOf(10, offset);
+    if (end < 0 || end - offset > 100) fail('Invalid Git blob header.');
+    const [actual, type, count] = raw.toString('ascii', offset, end).split(' ');
+    const size = Number(count);
+    if (actual !== oid || type !== 'blob' || !Number.isSafeInteger(size) || size < 0 || size > LIMIT_FILE) fail('Invalid or oversized blob.');
+    const next = end + 1 + size;
+    if (raw[next] !== 10) fail('Blob size mismatch.');
+    const buf = raw.subarray(end + 1, next);
+    offset = next + 1;
+    total += size;
     if (total > LIMIT_TOTAL) fail('Snapshot exceeds total size limit.');
-    payload.push({ path, mode: e.mode, buf, sha256: createHash('sha256').update(buf).digest('hex') });
-  }
+    if (buf.subarray(0, 100).toString('utf8').startsWith('version https://git-lfs.github.com/spec/v1\n')) fail('LFS objects require separate review.');
+    return { path, mode, buf, sha256: createHash('sha256').update(buf).digest('hex') };
+  });
+  if (offset !== raw.length) fail('Unexpected trailing Git blob output.');
   // All source paths and blobs have been checked before any directory is created.
   const abs = resolve(outArg);
   const parent = realpathSync(dirname(abs));
