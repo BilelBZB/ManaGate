@@ -66,7 +66,7 @@ const namespaceRequired=["src/namespace-client.ts:2:9","src/namespace-client.ts:
 const nullishReference=["src/q.ts:1:22","src/q.ts:2:32","src/q.ts:9:12","src/q.ts:9:22","src/q.ts:9:50","src/q.ts:9:62"];
 const nullishRequired=["src/nullish-record.ts:1:34","src/nullish-record.ts:1:57","src/nullish-record.ts:1:80","src/nullish-record.ts:4:39","src/nullish-record.ts:4:57","src/nullish-record.ts:4:81","src/nullish-record.ts:5:19","src/nullish-record.ts:7:34","src/nullish-record.ts:8:68"];
 const indexReference=["src/ca.ts:2:39","src/q.ts:3:17"];
-const indexRequired=["src/index-parameter.ts:1:14","src/index-parameter.ts:2:27","src/index-parameter.ts:3:30","src/index-parameter.ts:4:27","src/index-parameter.ts:6:31"];
+const indexRequired=["src/index-parameter.ts:1:14","src/index-parameter.ts:2:27","src/index-parameter.ts:3:30","src/index-parameter.ts:4:27","src/index-parameter.ts:6:31","src/index-parameter.ts:5:35","src/index-parameter.ts:5:69"];
 const inlineReference=["src/u.ts:1:21","src/u.ts:1:40","src/u.ts:1:53","src/u.ts:1:68","src/u.ts:1:91","src/u.ts:1:107","src/u.ts:5:14","src/u.ts:6:14","src/u.ts:6:27","src/u.ts:6:38","src/u.ts:7:9","src/u.ts:7:34","src/u.ts:8:30"];
 const inlineRequired=["src/discriminated-inline.ts:1:26","src/discriminated-inline.ts:1:44","src/discriminated-inline.ts:1:68","src/discriminated-inline.ts:1:96","src/discriminated-inline.ts:1:114","src/discriminated-inline.ts:1:138","src/discriminated-inline.ts:1:169","src/discriminated-inline.ts:1:187","src/discriminated-inline.ts:1:212","src/discriminated-inline.ts:4:25","src/discriminated-inline.ts:4:43","src/discriminated-inline.ts:4:62","src/discriminated-inline.ts:5:25","src/discriminated-inline.ts:5:43","src/discriminated-inline.ts:5:66","src/discriminated-inline.ts:6:25","src/discriminated-inline.ts:6:43","src/discriminated-inline.ts:6:65","src/discriminated-inline.ts:7:13","src/discriminated-inline.ts:7:47","src/discriminated-inline.ts:8:16","src/discriminated-inline.ts:11:13","src/discriminated-inline.ts:11:47","src/discriminated-inline.ts:12:16","src/discriminated-inline.ts:14:45","src/discriminated-inline.ts:14:63","src/discriminated-inline.ts:15:34","src/discriminated-inline.ts:15:58","src/discriminated-inline.ts:16:68","src/discriminated-inline.ts:16:91"];
 const tupleReference=["src/rr.ts:2:37","src/rr.ts:6:64","src/rr2.ts:6:12","src/rr2.ts:6:19","src/rr2.ts:6:39","src/rr2.ts:6:49"];
@@ -80,16 +80,17 @@ const required=new Set(reference===undefined?[...requiredCurrent,...fixedReferen
 // q.ts:5:30 pointed at whitespace before the two literal keys (columns 37 and 47).
 const available=new Set(positions.map(([f,l,c])=>`${f}:${l}:${c}`));
 for(const key of required)assert.ok(available.has(key),`required position not sampled: ${key}`);
+const batch=process.argv.includes("--batch-diagnostic")?await (await import("./graph-impact-batch-diagnostic.mjs")).batchImpact(launcher,root,work,positions):null;
 let identical=0,refused=0,oracleRefused=0;const divergent=[],missing=[],gaps=[];
-for(const [f,l,c,id] of positions){
-  const o=ask("oracle",f,l,c),n=ask("native",f,l,c);
+for(const [i,[f,l,c,id]] of positions.entries()){
+  const o=batch?(batch.answers[i].oracle??"REFUSED"):ask("oracle",f,l,c),n=batch?(batch.answers[i].native??"REFUSED"):ask("native",f,l,c);
   if(o==="REFUSED"){oracleRefused++;if(required.has(`${f}:${l}:${c}`))missing.push(`${f}:${l}:${c} ${id}: oracle refused`);if(n!=="REFUSED")divergent.push([f,l,c,id,"native answered, oracle refused"]);continue;}
   if(n==="REFUSED"){refused++;gaps.push([f,l,c,id]);if(required.has(`${f}:${l}:${c}`))missing.push(`${f}:${l}:${c} ${id}`);continue;}
   if(n===o)identical++;else divergent.push([f,l,c,id,n.slice(0,200),o.slice(0,200)]);
 }
 if(reference!==undefined){assert.equal(positions.length,617,"reference position count");assert.equal(positions.length-oracleRefused,584,"reference oracle answer count");}
 if(!process.env.MANA_KEEP_BENCH_EVIDENCE)fs.rmSync(work,{recursive:true,force:true});
-const report={format:"mana.graph-impact-rules.v1",platform:process.platform,positions:positions.length,oracleAnswered:positions.length-oracleRefused,identical,nativeRefused:refused,divergent:divergent.length,requiredMissing:missing.length,required:required.size,...(reference!==undefined?{referenceTree}:{} )};
+const report={format:"mana.graph-impact-rules.v1",platform:process.platform,positions:positions.length,oracleAnswered:positions.length-oracleRefused,identical,nativeRefused:refused,divergent:divergent.length,requiredMissing:missing.length,required:required.size,...(batch?batch.receipt:{}),...(reference!==undefined?{referenceTree}:{} )};
 console.log(JSON.stringify(report));
 for(const d of divergent.slice(0,5))console.error(JSON.stringify(d));
 for(const m of missing)console.error("required answer missing: "+m);

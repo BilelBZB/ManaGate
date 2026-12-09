@@ -87,6 +87,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         if internal == "internal" && op == "route" && rest.is_empty() {
             return mana_core::exec_route::run_internal();
         }
+        if internal == "internal" && op == "graph-impact-batch" && rest.is_empty() {
+            return mana_core::graph_impact::run_batch_diagnostic();
+        }
         if internal == "internal" && op == "win-shim" && rest.is_empty() {
             return mana_core::win_shim::run_internal();
         }

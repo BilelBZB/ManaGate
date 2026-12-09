@@ -8,7 +8,14 @@ import {indexWorkspace,workspaceGraph} from "./index.js";
  */
 export async function symbolImpact(cwd:string,file:string,line:number,column:number,home?:string){
   if(![line,column].every(n=>Number.isSafeInteger(n)&&n>=1))throw Error("Use one-based line and column");
-  const root=await fs.realpath(cwd),target=path.resolve(root,file);
+  const snapshot=await prepareSymbolImpact(cwd,home);
+  try{return snapshot.query(file,line,column);}finally{snapshot.dispose();}
+}
+
+/** Capture the same bounded source universe once. A caller reusing the service must ensure
+ * the input is a frozen workspace and dispose the service, as symbolImpact does. */
+export async function prepareSymbolImpact(cwd:string,home?:string){
+  const root=await fs.realpath(cwd);
   await indexWorkspace(root,home);
   const graph=await workspaceGraph(root,home);
   const names=new Set(graph.nodes.map(n=>n.source_file).filter((p):p is string=>!!p&&/\.tsx?$/.test(p)));
@@ -21,7 +28,6 @@ export async function symbolImpact(cwd:string,file:string,line:number,column:num
     if(stat.size>2*1024*1024||total>64*1024*1024)throw Error("Semantic analysis exceeds the workspace budget");
     sources.set(full,await fs.readFile(full,"utf8"));
   }
-  if(!sources.has(target))throw Error("Select an indexed TypeScript source");
   const read=(name:string)=>sources.get(path.resolve(name));
   const service=ts.createLanguageService({
     getCompilationSettings:()=>({module:ts.ModuleKind.NodeNext,moduleResolution:ts.ModuleResolutionKind.NodeNext,target:ts.ScriptTarget.ESNext,noLib:true,experimentalDecorators:true}),
@@ -29,7 +35,10 @@ export async function symbolImpact(cwd:string,file:string,line:number,column:num
     getScriptSnapshot:name=>{const value=read(name);return value===undefined?undefined:ts.ScriptSnapshot.fromString(value);},
     getDefaultLibFileName:()=>"",fileExists:name=>read(name)!==undefined,readFile:read,readDirectory:()=>[],
   });
-  try{
+  return {dispose:()=>service.dispose(),query(file:string,line:number,column:number){
+    if(![line,column].every(n=>Number.isSafeInteger(n)&&n>=1))throw Error("Use one-based line and column");
+    const target=path.resolve(root,file);
+    if(!sources.has(target))throw Error("Select an indexed TypeScript source");
     const program=service.getProgram(),source=program?.getSourceFile(target);
     if(!source)throw Error("Cannot load selected source");
     const lines=source.getLineStarts(),start=lines[line-1],end=lines[line]??source.text.length;
@@ -43,5 +52,5 @@ export async function symbolImpact(cwd:string,file:string,line:number,column:num
     }).sort((a,b)=>a.file.localeCompare(b.file)||a.line-b.line||a.column-b.column);
     return {backend:"typescript-language-service",scope:"indexed project sources, relative module resolution",references:hits.slice(0,128),
       total:hits.length,omitted:Math.max(0,hits.length-128),tests:[...new Set(hits.filter(h=>/\.(?:spec|test)\.tsx?$/.test(h.file)).map(h=>h.file))]};
-  }finally{service.dispose();}
+  }};
 }

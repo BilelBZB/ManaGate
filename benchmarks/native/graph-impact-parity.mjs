@@ -23,10 +23,11 @@ for(const f of files){const src=ts.createSourceFile(f,fs.readFileSync(path.join(
  const visit=n=>{if(ts.isIdentifier(n)){const lc=src.getLineAndCharacterOfPosition(n.getStart());pos.push([f,lc.line+1,lc.character+1,ts.isPropertyAccessExpression(n.parent)&&n.parent.name===n?"member":(ts.isMethodDeclaration(n.parent)||ts.isPropertyDeclaration(n.parent))?"decl":"id"]);}ts.forEachChild(n,visit);};visit(src);}
 const sample=[];const members=pos.filter(p=>p[3]!=="id"),ids=pos.filter(p=>p[3]==="id");
 while(sample.length<limit){const pool=r()<0.6?members:ids;sample.push(pool[Math.floor(r()*pool.length)]);}
+const batch=process.argv.includes("--batch-diagnostic")?await (await import("./graph-impact-batch-diagnostic.mjs")).batchImpact(launcher,root,work,sample):null;
 const stats={same:0,nativeRefused:0,oracleRefused:0,bothRefused:0,different:0};const diffs=[];const refusedList=[];
-for(const [f,l,c,k] of sample){
- const a=spawnSync(launcher,["graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_EXPERIMENTAL_GRAPH_IMPACT:"1",MANA_EXPERIMENTAL_GRAPH_AST:"0",MANA_HOME:path.join(work,"native")}});
- const b=spawnSync(process.execPath,[path.join(repo,"dist","cli","index.js"),"graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_HOME:path.join(work,"oracle")}});
+for(const [i,[f,l,c,k]] of sample.entries()){
+ const a=batch?batch.natives[i]:spawnSync(launcher,["graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_EXPERIMENTAL_GRAPH_IMPACT:"1",MANA_EXPERIMENTAL_GRAPH_AST:"0",MANA_HOME:path.join(work,"native")}});
+ const b=batch?batch.oracles[i]:spawnSync(process.execPath,[path.join(repo,"dist","cli","index.js"),"graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_HOME:path.join(work,"oracle")}});
  const x=impactResult("native",a)??"ERROR",y=impactResult("oracle",b)??"ERROR";
  if(x===y)stats[a.status?"bothRefused":"same"]++;else if(a.status){stats.nativeRefused++;refusedList.push([f,l,c,k,a.stderr.trim()]);}else if(b.status){stats.oracleRefused++;refusedList.push(["ORACLE",f,l,c,k,b.stderr.trim().slice(0,300)]);}else{stats.different++;diffs.push([f,l,c,k,x.slice(0,300),y.slice(0,300)]);}
 }
@@ -35,7 +36,7 @@ for(const [f,l,c,k] of sample){
 // `--accuracy-only` keeps only the correctness verdict, for diagnosis while gaps remain.
 const distinct=new Set(sample.map(([f,l,c])=>f+":"+l+":"+c)).size;
 const oracleAnswers=stats.same+stats.nativeRefused+stats.different;
-const report={format:"mana.graph-impact-parity.v2",platform:process.platform,root,samples:limit,distinctPositions:distinct,
+const report={format:"mana.graph-impact-parity.v2",platform:process.platform,root,samples:limit,...(batch?batch.receipt:{}),distinctPositions:distinct,
   identical:stats.same,bothRefused:stats.bothRefused,nativeRefusedOracleAnswered:stats.nativeRefused,
   divergent:stats.different,nativeAnsweredOracleRefused:stats.oracleRefused,
   coverageOfOracleAnswers:oracleAnswers?+(100*stats.same/oracleAnswers).toFixed(2):null,

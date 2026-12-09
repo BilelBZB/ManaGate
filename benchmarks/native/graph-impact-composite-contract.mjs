@@ -12,6 +12,15 @@ assert.ok(fs.existsSync(launcher),"usage: graph-impact-composite-contract.mjs <m
 const cli=fileURLToPath(new URL("../../dist/cli/index.js",import.meta.url));
 // + requires a native answer; ? allows a conservative semantic refusal, but never a false answer.
 const cases=[
+  {name:"index-parameter-typeof",files:{"src/a.ts":`
+export const /*+*/key = "outer";
+export type A = { [/*+*/key: string]: typeof /*+*/key };
+export type B = { [/*+*/key: number]: typeof /*+*/key };
+export type C = { [/*?*/key: string]: typeof /*+*/other };
+export const /*+*/other = 1;
+export type D = { [/*+*/undefined: string]: typeof /*+*/undefined };
+export const /*+*/outer = key;
+`}},
   {name:"intersection-and-index",files:{"src/a.ts":`
 interface Left { /*+*/shared: number; left: string }
 interface Right { /*+*/shared: number; right: boolean }

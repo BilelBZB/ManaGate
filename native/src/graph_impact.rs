@@ -27,7 +27,7 @@ fn invalid(message: impl std::fmt::Display) -> io::Error {
 enum Binding {
     Local(SymbolId),
     Reexport(u32),
-    /// A declaration-only index signature parameter, with its own local identity.
+    /// An index signature parameter, with its own local identity.
     IndexParameter(u32),
     /// A class member: the module-local symbol naming the class (its declaration or an import
     /// binding) and the interned member name.
@@ -340,6 +340,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         enums: Default::default(),
         unresolved_sites: Vec::new(),
     };
+    let mut index_query_sites = Vec::new();
     for node in semantic.nodes().iter() {
         match node.kind() {
             AstKind::BindingIdentifier(identifier) => {
@@ -386,12 +387,11 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
                     }
                 }
             }
-            // Index signature parameters are not lexical symbols in Oxc. For a simple
-            // signature without a value-side type expression referring back to the parameter,
-            // its declaration is its only reference. Do not equate it with a surrounding
-            // binding of the same name or with parameters of another signature.
+            // Index signature parameters are not lexical symbols in Oxc. A simple
+            // signature has just its declaration; a direct `typeof parameter` also
+            // contributes that exact type-query token. Never merge separate signatures.
             AstKind::TSIndexSignatureName(parameter) => {
-                use oxc_ast::ast::{TSType, TSTypeName};
+                use oxc_ast::ast::{TSType, TSTypeName, TSTypeQueryExprName};
                 let AstKind::TSIndexSignature(index) = semantic.nodes().parent_kind(node.id())
                 else {
                     continue;
@@ -402,6 +402,21 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
                         | TSType::TSNumberKeyword(_)
                         | TSType::TSSymbolKeyword(_)
                 );
+                let direct_query = match &index.type_annotation.type_annotation {
+                    TSType::TSTypeQuery(query) if query.type_arguments.is_none() => {
+                        match &query.expr_name {
+                            TSTypeQueryExprName::IdentifierReference(id)
+                                if id.name == parameter.name
+                                    && source.get(id.span.start as usize..id.span.end as usize)
+                                        == Some(id.name.as_str()) =>
+                            {
+                                Some(id.span)
+                            }
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
                 let value_is_simple = match &index.type_annotation.type_annotation {
                     TSType::TSStringKeyword(_)
                     | TSType::TSNumberKeyword(_)
@@ -416,7 +431,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
                     }
                     _ => false,
                 };
-                if key_is_primitive && value_is_simple {
+                if key_is_primitive && (value_is_simple || direct_query.is_some()) {
                     let start = parameter.span.start as usize;
                     let end = start + parameter.name.len();
                     // The decoded identifier can have a different source spelling. Only admit
@@ -427,7 +442,11 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
                             .is_some_and(|tail| tail.trim_start().starts_with(':'))
                     {
                         let span = Span::new(start as u32, end as u32);
-                        module.hit(Binding::IndexParameter(span.start), span, true);
+                        let binding = Binding::IndexParameter(span.start);
+                        module.hit(binding, span, true);
+                        if let Some(query_span) = direct_query {
+                            index_query_sites.push((binding, query_span));
+                        }
                     }
                 }
             }
@@ -644,6 +663,18 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         if let Some(sites) = namespace_sites(&semantic, symbol, &module.absent_imports) {
             module.namespace_sites.insert(symbol, sites);
         }
+    }
+    // Oxc does not introduce an index signature parameter scope. For a proven direct
+    // `typeof parameter` value annotation, TypeScript resolves the token to that parameter,
+    // even if an outer binding uses the same spelling. Move only that exact token.
+    for (binding, span) in index_query_sites {
+        for (key, hits) in &mut module.occurrences {
+            if matches!(key, Binding::Local(_)) {
+                hits.retain(|hit| hit.span != span);
+            }
+        }
+        module.undefined_refs.retain(|site| *site != span);
+        module.hit(binding, span, false);
     }
     module.source = source;
     Ok(module)
@@ -5264,29 +5295,26 @@ fn format(refs: BTreeMap<(&str, usize, usize), bool>) -> io::Result<crate::js_js
     ]))
 }
 
-pub fn symbol_impact(
-    root: &Path,
-    file: &str,
-    line: usize,
-    column: usize,
-) -> io::Result<crate::js_json::JsValue> {
-    let root = crate::runtime::realpath(root)?;
+fn impact_file(root: &Path, file: &str) -> io::Result<String> {
     let file = std::path::absolute(root.join(file))?;
-    let file = file
-        .strip_prefix(&root)
+    Ok(file
+        .strip_prefix(root)
         .map_err(|_| invalid("Select an indexed TypeScript source"))?
         .to_str()
         .ok_or_else(|| invalid("Select an indexed TypeScript source"))?
-        .replace('\\', "/");
+        .replace('\\', "/"))
+}
+
+fn impact_modules(root: &Path) -> io::Result<BTreeMap<String, Module>> {
     let mut total = 0;
     let mut modules = BTreeMap::new();
-    let sources = crate::graph_workspace::visible_sources(&root)?;
-    let packages = Packages::new(&root, &sources);
+    let sources = crate::graph_workspace::visible_sources(root)?;
+    let packages = Packages::new(root, &sources);
     for name in sources {
         if !(name.ends_with(".ts") || name.ends_with(".tsx")) {
             continue;
         }
-        if let Some((source, _)) = crate::graph_workspace::source_snapshot(&root, &name)? {
+        if let Some((source, _)) = crate::graph_workspace::source_snapshot(root, &name)? {
             total += source.len();
             if total > MAX_SOURCE_BYTES {
                 return Err(invalid("Semantic analysis exceeds the workspace budget"));
@@ -5297,7 +5325,73 @@ pub fn symbol_impact(
     if packages.enabled {
         unresolved_relative_imports(&mut modules);
     }
+    Ok(modules)
+}
+
+pub fn symbol_impact(
+    root: &Path,
+    file: &str,
+    line: usize,
+    column: usize,
+) -> io::Result<crate::js_json::JsValue> {
+    let root = crate::runtime::realpath(root)?;
+    let file = impact_file(&root, file)?;
+    let modules = impact_modules(&root)?;
     impact(&modules, &file, line, column)
+}
+
+/// Opt-in local diagnostic, NOT a CLI or packaging qualification. Read the same admitted
+/// sources as symbol_impact once. Bound requests; return the normal answer/error per query.
+/// The harness must use a frozen corpus, check the tree before/after, and verify CLI samples.
+pub fn run_batch_diagnostic() -> Result<(), Box<dyn std::error::Error>> {
+    use std::io::{Read, Write};
+    const INPUT_LIMIT: u64 = 2 * 1024 * 1024;
+    const OUTPUT_LIMIT: usize = 32 * 1024 * 1024;
+    if std::env::var("MANA_IMPACT_BATCH").as_deref() != Ok("1") {
+        return Err(invalid("Graph batch diagnostic is not enabled").into());
+    }
+    let mut input = String::new();
+    io::stdin()
+        .lock()
+        .take(INPUT_LIMIT + 1)
+        .read_to_string(&mut input)?;
+    if input.len() as u64 > INPUT_LIMIT {
+        return Err(invalid("Graph batch input exceeds budget").into());
+    }
+    let queries: Vec<(String, usize, usize)> =
+        serde_json::from_str(&input).map_err(|_| invalid("Invalid graph batch queries"))?;
+    if queries.is_empty()
+        || queries.len() > 2048
+        || queries.iter().any(|(f, l, c)| {
+            f.len() > 4096 || *l == 0 || *c == 0 || *l > u32::MAX as usize || *c > u32::MAX as usize
+        })
+    {
+        return Err(invalid("Invalid graph batch query bounds").into());
+    }
+    let root = crate::runtime::realpath(&std::env::current_dir()?)?;
+    let modules = impact_modules(&root)?;
+    let mut output = String::from("[");
+    for (i, (file, line, column)) in queries.iter().enumerate() {
+        let answer = match impact_file(&root, file)
+            .and_then(|f| impact(&modules, &f, *line, *column))
+        {
+            Ok(value) => {
+                serde_json::json!({"status":0,"stdout":crate::js_json::stringify(&value,"")+"\n","stderr":""})
+            }
+            Err(e) => serde_json::json!({"status":1,"stdout":"","stderr":format!("Error: {e}\n")}),
+        };
+        let answer = answer.to_string();
+        if output.len() + answer.len() + 3 > OUTPUT_LIMIT {
+            return Err(invalid("Graph batch output exceeds budget").into());
+        }
+        if i != 0 {
+            output.push(',');
+        }
+        output.push_str(&answer);
+    }
+    output.push_str("]\n");
+    io::stdout().lock().write_all(output.as_bytes())?;
+    Ok(())
 }
 
 #[cfg(test)]
