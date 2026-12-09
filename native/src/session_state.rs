@@ -18,7 +18,7 @@
 //! Contract: `benchmarks/native/session-state-parity.mjs`.
 
 use crate::file_lock::{with_file_lock, LockOptions};
-use crate::js_json::{self, number_to_string, JsValue};
+use crate::js_json::{self, number_to_string, JsValue, JsonString, JsonValue, LedgerString};
 use sha2::{Digest, Sha256};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -28,15 +28,15 @@ use std::path::{Path, PathBuf};
 pub const SPAN_REFERENCE_TTL_MS: f64 = 30.0 * 60.0 * 1000.0;
 
 /// One property of a JavaScript object literal; `None` is `undefined`.
-pub type Slot = (String, Option<JsValue>);
+pub type Slot<S = String> = (String, Option<JsonValue<S>>);
 
 /// A ledger as TypeScript holds it in memory between `readStored` and `writeStored`.
 #[derive(Debug, Clone)]
-pub struct Stored {
+pub struct Stored<S = String> {
     /// Session identifier (also the `sessionId` slot).
     pub session: String,
     /// Slots in object order.
-    pub slots: Vec<Slot>,
+    pub slots: Vec<Slot<S>>,
 }
 
 const READ_ORDER: [&str; 16] = [
@@ -87,21 +87,24 @@ fn obj(members: Vec<(&str, JsValue)>) -> JsValue {
     )
 }
 
-impl Stored {
+impl<S> Stored<S> {
     /// Slot value, `None` when absent or `undefined`.
-    pub fn get(&self, key: &str) -> Option<&JsValue> {
+    pub fn get(&self, key: &str) -> Option<&JsonValue<S>> {
         self.slots
             .iter()
             .find(|(k, _)| k == key)
             .and_then(|(_, v)| v.as_ref())
     }
     /// `{...state, key: value}`.
-    pub fn set(&mut self, key: &str, value: Option<JsValue>) {
+    pub fn set(&mut self, key: &str, value: Option<JsonValue<S>>) {
         match self.slots.iter_mut().find(|(k, _)| k == key) {
             Some(slot) => slot.1 = value,
             None => self.slots.push((key.to_owned(), value)),
         }
     }
+}
+
+impl Stored {
     fn number(&self, key: &str, default: f64) -> io::Result<f64> {
         match self.get(key) {
             None | Some(JsValue::Null) => Ok(default),
@@ -116,15 +119,22 @@ impl Stored {
             _ => 0.0,
         }
     }
+}
+
+impl Stored {
     /// `JSON.stringify(state, null, 2) + "\n"`.
     pub fn to_json(&self) -> String {
-        let present: Vec<(String, JsValue)> = self
-            .slots
-            .iter()
-            .filter_map(|(k, v)| v.clone().map(|v| (k.clone(), v)))
-            .collect();
-        js_json::stringify(&JsValue::Object(present), "  ") + "\n"
+        stored_json(self)
     }
+}
+
+fn stored_json<S: JsonString>(state: &Stored<S>) -> String {
+    let present: Vec<(String, JsonValue<S>)> = state
+        .slots
+        .iter()
+        .filter_map(|(k, v)| v.clone().map(|v| (k.clone(), v)))
+        .collect();
+    js_json::stringify_as(&JsonValue::Object(present), "  ") + "\n"
 }
 
 /// Paths of one session ledger.
@@ -150,6 +160,12 @@ impl Ledger {
 
     /// `readStored`.
     pub fn read(&self) -> io::Result<Stored> {
+        self.read_as::<String>()
+    }
+
+    /// Count-only operations preserve string values opaquely; other ledger operations keep the
+    /// strict reader until their string semantics also support arbitrary UTF-16.
+    fn read_as<S: JsonString>(&self) -> io::Result<Stored<S>> {
         let text = match fs::read_to_string(self.file()) {
             Ok(t) => t,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -158,21 +174,24 @@ impl Ledger {
                     slots: vec![
                         (
                             "sessionId".into(),
-                            Some(JsValue::String(self.session.clone())),
+                            Some(JsonValue::String(S::from_text(&self.session))),
                         ),
-                        ("changedFiles".into(), Some(JsValue::Array(vec![]))),
-                        ("revision".into(), Some(JsValue::Number(0.0))),
+                        ("changedFiles".into(), Some(JsonValue::Array(vec![]))),
+                        ("revision".into(), Some(JsonValue::Number(0.0))),
                         (
                             "emission".into(),
-                            Some(obj(vec![("sinceFull", JsValue::Number(0.0))])),
+                            Some(JsonValue::Object(vec![(
+                                "sinceFull".into(),
+                                JsonValue::Number(0.0),
+                            )])),
                         ),
                     ],
                 })
             }
             Err(e) => return Err(e),
         };
-        let parsed = js_json::parse(&text).map_err(|e| bad(&e.0))?;
-        if parsed == JsValue::Null {
+        let parsed = js_json::parse_as::<S>(&text).map_err(|e| bad(&e.0))?;
+        if parsed == JsonValue::Null {
             return Err(bad("null ledger"));
         }
         let field = |k: &str| parsed.get(k).cloned();
@@ -180,18 +199,18 @@ impl Ledger {
             .iter()
             .map(|&k| {
                 let v = match k {
-                    "sessionId" => Some(JsValue::String(self.session.clone())),
+                    "sessionId" => Some(JsonValue::String(S::from_text(&self.session))),
                     "changedFiles" => Some(match field(k) {
-                        Some(a @ JsValue::Array(_)) => a,
-                        _ => JsValue::Array(vec![]),
+                        Some(a @ JsonValue::Array(_)) => a,
+                        _ => JsonValue::Array(vec![]),
                     }),
                     "revision" => Some(match field(k) {
-                        Some(n @ JsValue::Number(_)) => n,
-                        _ => JsValue::Number(0.0),
+                        Some(n @ JsonValue::Number(_)) => n,
+                        _ => JsonValue::Number(0.0),
                     }),
                     "emission" => Some(match field(k) {
-                        None | Some(JsValue::Null) => {
-                            obj(vec![("sinceFull", JsValue::Number(0.0))])
+                        None | Some(JsonValue::Null) => {
+                            JsonValue::Object(vec![("sinceFull".into(), JsonValue::Number(0.0))])
                         }
                         Some(v) => v,
                     }),
@@ -208,6 +227,10 @@ impl Ledger {
 
     /// `writeStored`: temporary file then rename, mode 0600 on Unix.
     pub fn write(&self, state: &Stored) -> io::Result<()> {
+        self.write_as(state)
+    }
+
+    fn write_as<S: JsonString>(&self, state: &Stored<S>) -> io::Result<()> {
         fs::create_dir_all(&self.dir)?;
         let file = self.file();
         let temp = self
@@ -220,7 +243,9 @@ impl Ledger {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        options.open(&temp)?.write_all(state.to_json().as_bytes())?;
+        options
+            .open(&temp)?
+            .write_all(stored_json(state).as_bytes())?;
         fs::rename(&temp, &file)
     }
 
@@ -232,10 +257,10 @@ impl Ledger {
     /// `countHook`.
     pub fn count_hook(&self, reason: &str) -> io::Result<()> {
         self.locked(|l| {
-            let mut state = l.read()?;
+            let mut state = l.read_as::<LedgerString>()?;
             let value = counted(&state, reason)?;
             state.set("hookCounts", Some(value));
-            l.write(&state)
+            l.write_as(&state)
         })
     }
 
@@ -252,7 +277,7 @@ impl Ledger {
             (e.kind() == io::ErrorKind::InvalidData && STRUCTURAL.contains(&what.as_str()))
                 .then_some(what)
         };
-        match self.read() {
+        match self.read_as::<LedgerString>() {
             Err(e) => defect(e),
             Ok(state) => counted(&state, reason).err().and_then(defect),
         }
@@ -263,7 +288,7 @@ impl Ledger {
     }
 
     pub fn count_hook_checked(&self, reason: &str) -> io::Result<()> {
-        counted(&self.read()?, reason)?;
+        counted(&self.read_as::<LedgerString>()?, reason)?;
         self.count_hook(reason)
     }
 
@@ -568,19 +593,19 @@ impl Ledger {
 }
 
 /// `hookCounts` after `counts[reason] = (counts[reason] ?? 0) + 1`.
-fn counted(state: &Stored, reason: &str) -> io::Result<JsValue> {
-    let counts: Vec<(String, JsValue)> = match state.get("hookCounts") {
-        None | Some(JsValue::Null) => vec![],
-        Some(JsValue::Object(m)) => m.clone(),
+fn counted<S: Clone>(state: &Stored<S>, reason: &str) -> io::Result<JsonValue<S>> {
+    let counts: Vec<(String, JsonValue<S>)> = match state.get("hookCounts") {
+        None | Some(JsonValue::Null) => vec![],
+        Some(JsonValue::Object(m)) => m.clone(),
         Some(_) => return Err(bad("non-object hookCounts")),
     };
     let next = match counts.iter().find(|(k, _)| k == reason).map(|(_, v)| v) {
-        None | Some(JsValue::Null) => 1.0,
-        Some(JsValue::Number(n)) => n + 1.0,
+        None | Some(JsonValue::Null) => 1.0,
+        Some(JsonValue::Number(n)) => n + 1.0,
         Some(_) => return Err(bad("non-numeric hook counter")),
     };
-    let mut value = JsValue::Object(counts);
-    value.set(reason, JsValue::Number(next));
+    let mut value = JsonValue::Object(counts);
+    value.set(reason, JsonValue::Number(next));
     Ok(value)
 }
 

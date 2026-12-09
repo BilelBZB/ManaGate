@@ -10,8 +10,10 @@
 //! - strings are escaped like `JSON.stringify` (short escapes, `\u00xx` lowercase for other
 //!   controls, everything else verbatim, U+2028 included).
 //!
-//! Limits: a lone surrogate escape (`"\ud800"`) cannot live in a Rust `String`; parsing reports it
-//! as an error so callers delegate to TypeScript. Nesting depth is capped at 512.
+//! Limits: the ordinary parser rejects lone surrogates, which cannot live in a Rust `String`.
+//! A separate, lossless value parser is used only for opaque ledger counter updates; it retains
+//! UTF-16 code units without making them available to string-consuming operations. Object keys
+//! still require well-formed Unicode. Nesting depth is capped at 512.
 //!
 //! Contract: `benchmarks/native/js-json-parity.mjs` compares `mana internal js-json` with
 //! `JSON.stringify(JSON.parse(text), null, 2)` on fixtures and generated documents.
@@ -20,33 +22,41 @@ use std::fmt::Write as _;
 
 /// A JSON value with JavaScript semantics.
 #[derive(Debug, Clone, PartialEq)]
-pub enum JsValue {
+pub enum JsonValue<S> {
     /// `null`.
     Null,
     /// `true` / `false`.
     Bool(bool),
     /// A double, as in JavaScript.
     Number(f64),
-    /// A well-formed string.
-    String(String),
+    /// A string, whose representation is selected by the parser.
+    String(S),
     /// An array.
-    Array(Vec<JsValue>),
+    Array(Vec<JsonValue<S>>),
     /// An object, members in JavaScript enumeration order.
-    Object(Vec<(String, JsValue)>),
+    Object(Vec<(String, JsonValue<S>)>),
 }
 
-impl JsValue {
+/// The ordinary JSON representation, used by all string-consuming product operations.
+pub type JsValue = JsonValue<String>;
+
+/// Opaque UTF-16 string values for count-only ledger read/write. They are a distinct type,
+/// so callers cannot accidentally pass them to ordinary string-consuming operations.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct LedgerString(Vec<u16>);
+
+impl<S> JsonValue<S> {
     /// Member lookup on an object.
-    pub fn get(&self, key: &str) -> Option<&JsValue> {
+    pub fn get(&self, key: &str) -> Option<&JsonValue<S>> {
         match self {
-            JsValue::Object(members) => members.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+            JsonValue::Object(members) => members.iter().find(|(k, _)| k == key).map(|(_, v)| v),
             _ => None,
         }
     }
 
     /// Set or append a member, following JavaScript ordering for array-index keys.
-    pub fn set(&mut self, key: &str, value: JsValue) {
-        if let JsValue::Object(members) = self {
+    pub fn set(&mut self, key: &str, value: JsonValue<S>) {
+        if let JsonValue::Object(members) = self {
             if let Some(slot) = members.iter_mut().find(|(k, _)| k == key) {
                 slot.1 = value;
             } else {
@@ -114,7 +124,7 @@ fn array_index(key: &str) -> Option<u32> {
 }
 
 /// Integer-index keys first in ascending order, then the others in insertion order.
-fn order_keys(members: &mut [(String, JsValue)]) {
+fn order_keys<S>(members: &mut [(String, JsonValue<S>)]) {
     members.sort_by(|(a, _), (b, _)| match (array_index(a), array_index(b)) {
         (Some(x), Some(y)) => x.cmp(&y),
         (Some(_), None) => std::cmp::Ordering::Less,
@@ -123,14 +133,50 @@ fn order_keys(members: &mut [(String, JsValue)]) {
     });
 }
 
-struct Parser<'a> {
+pub(crate) struct Parser<'a> {
     text: &'a str,
     pos: usize,
     depth: usize,
 }
 
-/// `JSON.parse`.
+/// Internal representation choice. Only the ledger counter path uses `LedgerString`.
+pub(crate) trait JsonString: Clone + PartialEq {
+    fn parse_string(parser: &mut Parser<'_>) -> Result<Self, ParseError>;
+    fn from_text(text: &str) -> Self;
+    fn quote_string(&self, out: &mut String);
+}
+
+impl JsonString for String {
+    fn parse_string(parser: &mut Parser<'_>) -> Result<Self, ParseError> {
+        parser.string()
+    }
+    fn from_text(text: &str) -> Self {
+        text.to_owned()
+    }
+    fn quote_string(&self, out: &mut String) {
+        quote(self, out);
+    }
+}
+
+impl JsonString for LedgerString {
+    fn parse_string(parser: &mut Parser<'_>) -> Result<Self, ParseError> {
+        parser.string_units().map(Self)
+    }
+    fn from_text(text: &str) -> Self {
+        Self(text.encode_utf16().collect())
+    }
+    fn quote_string(&self, out: &mut String) {
+        quote_utf16(&self.0, out);
+    }
+}
+
+/// `JSON.parse`, restricted to Unicode strings usable by ordinary Rust operations.
 pub fn parse(text: &str) -> Result<JsValue, ParseError> {
+    parse_as::<String>(text)
+}
+
+/// Count-only callers choose `LedgerString` explicitly; keys remain strict Unicode.
+pub(crate) fn parse_as<S: JsonString>(text: &str) -> Result<JsonValue<S>, ParseError> {
     let mut p = Parser {
         text,
         pos: 0,
@@ -165,12 +211,12 @@ impl Parser<'_> {
             Err(self.err("unexpected token"))
         }
     }
-    fn value(&mut self) -> Result<JsValue, ParseError> {
+    fn value<S: JsonString>(&mut self) -> Result<JsonValue<S>, ParseError> {
         match self.peek() {
-            Some(b'n') => self.eat("null").map(|()| JsValue::Null),
-            Some(b't') => self.eat("true").map(|()| JsValue::Bool(true)),
-            Some(b'f') => self.eat("false").map(|()| JsValue::Bool(false)),
-            Some(b'"') => self.string().map(JsValue::String),
+            Some(b'n') => self.eat("null").map(|()| JsonValue::Null),
+            Some(b't') => self.eat("true").map(|()| JsonValue::Bool(true)),
+            Some(b'f') => self.eat("false").map(|()| JsonValue::Bool(false)),
+            Some(b'"') => S::parse_string(self).map(JsonValue::String),
             Some(b'[') => self.array(),
             Some(b'{') => self.object(),
             Some(b'-' | b'0'..=b'9') => self.number(),
@@ -184,7 +230,7 @@ impl Parser<'_> {
         }
         Ok(())
     }
-    fn array(&mut self) -> Result<JsValue, ParseError> {
+    fn array<S: JsonString>(&mut self) -> Result<JsonValue<S>, ParseError> {
         self.nest()?;
         self.pos += 1;
         let mut items = Vec::new();
@@ -192,7 +238,7 @@ impl Parser<'_> {
         if self.peek() == Some(b']') {
             self.pos += 1;
             self.depth -= 1;
-            return Ok(JsValue::Array(items));
+            return Ok(JsonValue::Array(items));
         }
         loop {
             self.ws();
@@ -203,21 +249,21 @@ impl Parser<'_> {
                 Some(b']') => {
                     self.pos += 1;
                     self.depth -= 1;
-                    return Ok(JsValue::Array(items));
+                    return Ok(JsonValue::Array(items));
                 }
                 _ => return Err(self.err("expected , or ]")),
             }
         }
     }
-    fn object(&mut self) -> Result<JsValue, ParseError> {
+    fn object<S: JsonString>(&mut self) -> Result<JsonValue<S>, ParseError> {
         self.nest()?;
         self.pos += 1;
-        let mut members: Vec<(String, JsValue)> = Vec::new();
+        let mut members: Vec<(String, JsonValue<S>)> = Vec::new();
         self.ws();
         if self.peek() == Some(b'}') {
             self.pos += 1;
             self.depth -= 1;
-            return Ok(JsValue::Object(members));
+            return Ok(JsonValue::Object(members));
         }
         loop {
             self.ws();
@@ -242,13 +288,13 @@ impl Parser<'_> {
                     self.pos += 1;
                     self.depth -= 1;
                     order_keys(&mut members);
-                    return Ok(JsValue::Object(members));
+                    return Ok(JsonValue::Object(members));
                 }
                 _ => return Err(self.err("expected , or }")),
             }
         }
     }
-    fn number(&mut self) -> Result<JsValue, ParseError> {
+    fn number<S: JsonString>(&mut self) -> Result<JsonValue<S>, ParseError> {
         let start = self.pos;
         let b = self.text.as_bytes();
         let mut i = self.pos;
@@ -292,7 +338,7 @@ impl Parser<'_> {
         let value: f64 = self.text[start..i]
             .parse()
             .map_err(|_| self.err("invalid number"))?;
-        Ok(JsValue::Number(value))
+        Ok(JsonValue::Number(value))
     }
     fn hex4(&mut self) -> Result<u32, ParseError> {
         let s = self
@@ -305,6 +351,43 @@ impl Parser<'_> {
         self.pos += 4;
         u32::from_str_radix(s, 16).map_err(|_| self.err("bad escape"))
     }
+    /// Same JSON string grammar, but keep UTF-16 code units until the whole value is read.
+    fn string_units(&mut self) -> Result<Vec<u16>, ParseError> {
+        self.pos += 1;
+        let mut units = Vec::new();
+        loop {
+            let rest = &self.text[self.pos..];
+            let stop = rest
+                .find(|c: char| c == '"' || c == '\\' || (c as u32) < 0x20)
+                .ok_or_else(|| self.err("unterminated string"))?;
+            units.extend(rest[..stop].encode_utf16());
+            self.pos += stop;
+            match self.peek() {
+                Some(b'"') => {
+                    self.pos += 1;
+                    return Ok(units);
+                }
+                Some(b'\\') => {
+                    self.pos += 1;
+                    let escape = self.peek().ok_or_else(|| self.err("bad escape"))?;
+                    self.pos += 1;
+                    let unit = match escape {
+                        b'"' | b'\\' | b'/' => u16::from(escape),
+                        b'b' => 8,
+                        b'f' => 12,
+                        b'n' => 10,
+                        b'r' => 13,
+                        b't' => 9,
+                        b'u' => self.hex4()? as u16,
+                        _ => return Err(self.err("bad escape")),
+                    };
+                    units.push(unit);
+                }
+                _ => return Err(self.err("control character in string")),
+            }
+        }
+    }
+
     fn string(&mut self) -> Result<String, ParseError> {
         self.pos += 1;
         let mut out = String::new();
@@ -484,33 +567,51 @@ fn shortest_digits(abs: f64) -> (String, i32) {
 pub fn quote(s: &str, out: &mut String) {
     out.push('"');
     for c in s.chars() {
+        quote_char(c, out);
+    }
+    out.push('"');
+}
+
+fn quote_char(c: char, out: &mut String) {
+    match c {
+        '"' => out.push_str("\\\""),
+        '\\' => out.push_str("\\\\"),
+        '\u{8}' => out.push_str("\\b"),
+        '\u{c}' => out.push_str("\\f"),
+        '\n' => out.push_str("\\n"),
+        '\r' => out.push_str("\\r"),
+        '\t' => out.push_str("\\t"),
+        c if (c as u32) < 0x20 => {
+            let _ = write!(out, "\\u{:04x}", c as u32);
+        }
+        c => out.push(c),
+    }
+}
+
+/// Well-formed JSON.stringify: pairs become their Unicode character, isolated units are escaped.
+fn quote_utf16(units: &[u16], out: &mut String) {
+    out.push('"');
+    for c in char::decode_utf16(units.iter().copied()) {
         match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
+            Ok(c) => quote_char(c, out),
+            Err(e) => {
+                let _ = write!(out, "\\u{:04x}", e.unpaired_surrogate());
             }
-            c => out.push(c),
         }
     }
     out.push('"');
 }
 
-fn write_value(value: &JsValue, indent: &str, level: usize, out: &mut String) {
+fn write_value<S: JsonString>(value: &JsonValue<S>, indent: &str, level: usize, out: &mut String) {
     match value {
-        JsValue::Null => out.push_str("null"),
-        JsValue::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        JsValue::Number(n) if n.is_finite() => out.push_str(&number_to_string(*n)),
-        JsValue::Number(_) => out.push_str("null"),
-        JsValue::String(s) => quote(s, out),
-        JsValue::Array(items) if items.is_empty() => out.push_str("[]"),
-        JsValue::Object(members) if members.is_empty() => out.push_str("{}"),
-        JsValue::Array(items) => {
+        JsonValue::Null => out.push_str("null"),
+        JsonValue::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        JsonValue::Number(n) if n.is_finite() => out.push_str(&number_to_string(*n)),
+        JsonValue::Number(_) => out.push_str("null"),
+        JsonValue::String(s) => s.quote_string(out),
+        JsonValue::Array(items) if items.is_empty() => out.push_str("[]"),
+        JsonValue::Object(members) if members.is_empty() => out.push_str("{}"),
+        JsonValue::Array(items) => {
             out.push('[');
             for (i, item) in items.iter().enumerate() {
                 if i > 0 {
@@ -522,7 +623,7 @@ fn write_value(value: &JsValue, indent: &str, level: usize, out: &mut String) {
             newline(indent, level, out);
             out.push(']');
         }
-        JsValue::Object(members) => {
+        JsonValue::Object(members) => {
             out.push('{');
             for (i, (k, v)) in members.iter().enumerate() {
                 if i > 0 {
@@ -554,6 +655,10 @@ fn newline(indent: &str, level: usize, out: &mut String) {
 /// `JSON.stringify(value, null, indent)` with `indent` given as the literal indentation string
 /// (`""` for compact output, `"  "` for the two-space form used by Mana Gate files).
 pub fn stringify(value: &JsValue, indent: &str) -> String {
+    stringify_as(value, indent)
+}
+
+pub(crate) fn stringify_as<S: JsonString>(value: &JsonValue<S>, indent: &str) -> String {
     let mut out = String::new();
     write_value(value, indent, 0, &mut out);
     out
@@ -611,6 +716,20 @@ mod tests {
         ] {
             assert_eq!(number_to_string(v), s, "{v}");
         }
+    }
+
+    #[test]
+    fn opaque_ledger_values_preserve_isolated_units() {
+        let source =
+            r#"{"goal":"\uD800a\uDC00\ud83d\ude00�\\\"","nested":["\ud800\ud800","\udc00\ud800"]}"#;
+        let value = parse_as::<LedgerString>(source).unwrap();
+        assert_eq!(
+            stringify_as(&value, ""),
+            r#"{"goal":"\ud800a\udc00😀�\\\"","nested":["\ud800\ud800","\udc00\ud800"]}"#
+        );
+        assert!(parse(source).is_err());
+        assert!(parse_as::<LedgerString>(r#"{"\ud800":1}"#).is_err());
+        assert!(parse_as::<LedgerString>(r#""\ud800\uXX00""#).is_err());
     }
 
     #[test]

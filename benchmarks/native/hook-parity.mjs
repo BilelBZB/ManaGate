@@ -156,12 +156,18 @@ const touchedWithoutNode=async input=>{
   watcher.close();
   return [...seen];
 };
-// Valid JSON the native reader cannot represent (a lone surrogate) stays with TypeScript.
+// A count-only update preserves a valid JS string even when it contains isolated UTF-16 units.
+// This formerly delegated. Require byte-for-byte equality with TypeScript *without* Node.
 {
-  const name="lone surrogate in ledger";
   editBoth(t=>t.replace("{\n",'{\n  "goal": "\\ud800",\n'));
-  assert.deepEqual(await touchedWithoutNode(event()),[],name+": session directory touched before delegation");
-  delegated(name,event());
+  nativeCase("lone surrogate in ledger",event());
+  for(const goal of ["\udc00x","\ud800\ud800","\ud800a😀�\udc00"]){
+    editBoth(t=>t.replace(/"goal": [^\n]+/,`"goal": ${JSON.stringify(goal)},`));
+    nativeCase("opaque UTF-16 ledger value "+JSON.stringify(goal),event());
+    assert.equal(JSON.parse(fs.readFileSync(nativeLedger,"utf8")).goal,goal);
+  }
+  // Retain the original value for the following structural-corruption regression.
+  editBoth(t=>t.replace(/"goal": [^\n]+/,'"goal": "\\ud800",'));
 }
 // A structurally invalid ledger is refused natively, before any write and without repair.
 // Documented divergence: TypeScript silently replaces a non-object hookCounts.

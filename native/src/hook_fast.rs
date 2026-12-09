@@ -145,8 +145,8 @@ fn decide(input: &[u8], client: &'static str, observe: bool) -> Option<String> {
     let session = explicit_session(&root)?.or_else(|| hook_session(&root, session_id))?;
     let home = crate::project::home()?;
     // A ledger whose structure is invalid (a field of the wrong kind) is refused before any
-    // write, lock included: no repair, no reset. Valid JSON the native reader cannot represent
-    // (a lone surrogate) is not structural and stays with TypeScript where it is present.
+    // write, lock included: no repair, no reset. Isolated UTF-16 units in opaque values are
+    // preserved by count-only operations; operations that consume strings still use strict read.
     if let Some(defect) = mana_core::session_state::Ledger::new(Path::new(&home), &session)
         .structural_defect(&format!("{client}.probe"))
     {
