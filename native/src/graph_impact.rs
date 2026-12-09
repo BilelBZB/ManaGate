@@ -27,6 +27,8 @@ fn invalid(message: impl std::fmt::Display) -> io::Error {
 enum Binding {
     Local(SymbolId),
     Reexport(u32),
+    /// A declaration-only index signature parameter, with its own local identity.
+    IndexParameter(u32),
     /// A class member: the module-local symbol naming the class (its declaration or an import
     /// binding) and the interned member name.
     Member(SymbolId, u32),
@@ -348,6 +350,51 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
                             node.kind().span(),
                             reference.is_write() || shorthand,
                         );
+                    }
+                }
+            }
+            // Index signature parameters are not lexical symbols in Oxc. For a simple
+            // signature without a value-side type expression referring back to the parameter,
+            // its declaration is its only reference. Do not equate it with a surrounding
+            // binding of the same name or with parameters of another signature.
+            AstKind::TSIndexSignatureName(parameter) => {
+                use oxc_ast::ast::{TSType, TSTypeName};
+                let AstKind::TSIndexSignature(index) = semantic.nodes().parent_kind(node.id())
+                else {
+                    continue;
+                };
+                let key_is_primitive = matches!(
+                    parameter.type_annotation.type_annotation,
+                    TSType::TSStringKeyword(_)
+                        | TSType::TSNumberKeyword(_)
+                        | TSType::TSSymbolKeyword(_)
+                );
+                let value_is_simple = match &index.type_annotation.type_annotation {
+                    TSType::TSStringKeyword(_)
+                    | TSType::TSNumberKeyword(_)
+                    | TSType::TSBooleanKeyword(_)
+                    | TSType::TSBigIntKeyword(_)
+                    | TSType::TSSymbolKeyword(_)
+                    | TSType::TSAnyKeyword(_)
+                    | TSType::TSUnknownKeyword(_) => true,
+                    TSType::TSTypeReference(reference) => {
+                        reference.type_arguments.is_none()
+                            && matches!(&reference.type_name, TSTypeName::IdentifierReference(id) if id.name != parameter.name)
+                    }
+                    _ => false,
+                };
+                if key_is_primitive && value_is_simple {
+                    let start = parameter.span.start as usize;
+                    let end = start + parameter.name.len();
+                    // The decoded identifier can have a different source spelling. Only admit
+                    // exact token spans; escaped identifiers keep the existing refusal.
+                    if source.get(start..end) == Some(parameter.name.as_str())
+                        && source
+                            .get(end..parameter.span.end as usize)
+                            .is_some_and(|tail| tail.trim_start().starts_with(':'))
+                    {
+                        let span = Span::new(start as u32, end as u32);
+                        module.hit(Binding::IndexParameter(span.start), span, true);
                     }
                 }
             }
@@ -922,15 +969,181 @@ fn function_ty(
     )
 }
 
+/// A nullish assignment of a matching literal into a local, explicitly typed dictionary.
+/// The result has the index signature's value type: the existing value and the new literal
+/// have the same contextual declaration. Require proof of the complete literal shape rather
+/// than silently treating every contextual object as its annotation.
+fn nullish_record_owner(
+    semantic: &oxc_semantic::Semantic<'_>,
+    assign: &oxc_ast::ast::AssignmentExpression<'_>,
+) -> Option<SymbolId> {
+    use oxc_ast::ast::{
+        AssignmentOperator, AssignmentTarget, Expression, ObjectPropertyKind, PropertyKey,
+        PropertyKind, TSSignature, TSType, TSTypeName,
+    };
+    if assign.operator != AssignmentOperator::LogicalNullish {
+        return None;
+    }
+    let scope = semantic.scoping();
+    let nodes = semantic.nodes();
+    let symbol = |e: &Expression<'_>| match e.without_parentheses() {
+        Expression::Identifier(id) => id
+            .reference_id
+            .get()
+            .and_then(|r| scope.get_reference(r).symbol_id()),
+        _ => None,
+    };
+    let AssignmentTarget::ComputedMemberExpression(access) = &assign.left else {
+        return None;
+    };
+    let dictionary = symbol(&access.object)?;
+    let declaration = scope.symbol_declaration(dictionary);
+    let AstKind::VariableDeclarator(variable) = nodes.kind(declaration) else {
+        return None;
+    };
+    // A non-exported const, with no other uses, cannot be aliased or previously narrowed in
+    // this captured module. Script globals and augmented namespaces are deliberately excluded.
+    if !nodes
+        .program()
+        .body
+        .iter()
+        .any(|s| s.is_module_declaration())
+        || scope.symbol_declarations(dictionary).count() != 1
+        || scope.symbol_is_mutated(dictionary)
+        || scope.get_resolved_references(dictionary).count() != 1
+        || !matches!(nodes.parent_kind(declaration), AstKind::VariableDeclaration(v) if v.kind.is_const())
+        || nodes.ancestors(declaration).any(|n| {
+            matches!(
+                n.kind(),
+                AstKind::ExportNamedDeclaration(_)
+                    | AstKind::TSNamespaceDeclaration(_)
+                    | AstKind::TSGlobalDeclaration(_)
+            )
+        })
+        || !matches!(&variable.init, Some(Expression::ObjectExpression(o)) if o.properties.is_empty())
+    {
+        return None;
+    }
+    let TSType::TSTypeLiteral(map) = &variable.type_annotation.as_ref()?.type_annotation else {
+        return None;
+    };
+    let [TSSignature::TSIndexSignature(index)] = map.members.as_slice() else {
+        return None;
+    };
+    if index.readonly
+        || index.r#static
+        || !matches!(
+            index.parameter.type_annotation.type_annotation,
+            TSType::TSStringKeyword(_)
+        )
+    {
+        return None;
+    }
+    // Only a string literal or an unmodified, explicitly string-typed parameter is proven to
+    // select the string index. An arbitrary computed expression may select something else.
+    if !matches!(&access.expression, Expression::StringLiteral(_)) {
+        let key = symbol(&access.expression)?;
+        let AstKind::FormalParameter(parameter) = nodes.kind(scope.symbol_declaration(key)) else {
+            return None;
+        };
+        if scope.symbol_declarations(key).count() != 1
+            || scope.symbol_is_mutated(key)
+            || parameter.optional
+            || parameter.initializer.is_some()
+            || !matches!(
+                parameter
+                    .type_annotation
+                    .as_ref()
+                    .map(|a| &a.type_annotation),
+                Some(TSType::TSStringKeyword(_))
+            )
+        {
+            return None;
+        }
+    }
+    let TSType::TSTypeReference(reference) = &index.type_annotation.type_annotation else {
+        return None;
+    };
+    let TSTypeName::IdentifierReference(name) = &reference.type_name else {
+        return None;
+    };
+    let owner = scope.get_reference(name.reference_id.get()?).symbol_id()?;
+    let AstKind::TSInterfaceDeclaration(interface) = nodes.kind(scope.symbol_declaration(owner))
+    else {
+        return None;
+    };
+    if reference.type_arguments.is_some()
+        || scope.symbol_declarations(owner).count() != 1
+        || interface.type_parameters.is_some()
+        || !interface.extends.is_empty()
+        || interface.declare
+    {
+        return None;
+    }
+    let Expression::ObjectExpression(literal) = assign.right.without_parentheses() else {
+        return None;
+    };
+    if literal.properties.len() != interface.body.body.len() || literal.properties.is_empty() {
+        return None;
+    }
+    let mut fields = BTreeMap::new();
+    for member in &interface.body.body {
+        let TSSignature::TSPropertySignature(property) = member else {
+            return None;
+        };
+        let PropertyKey::StaticIdentifier(key) = &property.key else {
+            return None;
+        };
+        if property.optional || property.readonly || property.computed || key.name == "__proto__" {
+            return None;
+        }
+        let kind = match &property.type_annotation.as_ref()?.type_annotation {
+            TSType::TSNumberKeyword(_) => 0,
+            TSType::TSStringKeyword(_) => 1,
+            TSType::TSBooleanKeyword(_) => 2,
+            _ => return None,
+        };
+        if fields.insert(key.name.as_str(), kind).is_some() {
+            return None;
+        }
+    }
+    for item in &literal.properties {
+        let ObjectPropertyKind::ObjectProperty(property) = item else {
+            return None;
+        };
+        let PropertyKey::StaticIdentifier(key) = &property.key else {
+            return None;
+        };
+        if property.computed
+            || property.method
+            || property.shorthand
+            || property.kind != PropertyKind::Init
+        {
+            return None;
+        }
+        let kind = match property.value.without_parentheses() {
+            Expression::NumericLiteral(_) => 0,
+            Expression::StringLiteral(_) => 1,
+            Expression::BooleanLiteral(_) => 2,
+            _ => return None,
+        };
+        if fields.remove(key.name.as_str()) != Some(kind) {
+            return None;
+        }
+    }
+    fields.is_empty().then_some(owner)
+}
+
 /// The type of an expression, deferred to query time where it crosses modules.
 fn expression_ty(
     e: &oxc_ast::ast::Expression<'_>,
     this: Option<SymbolId>,
-    scope: &oxc_semantic::Scoping,
+    semantic: &oxc_semantic::Semantic<'_>,
     injectors: Injectors,
 ) -> Ty {
     use oxc_ast::ast::{Argument, ChainElement, Expression};
-    let again = |e: &Expression<'_>| expression_ty(e, this, scope, injectors);
+    let scope = semantic.scoping();
+    let again = |e: &Expression<'_>| expression_ty(e, this, semantic, injectors);
     let symbol = |id: &oxc_ast::ast::IdentifierReference<'_>| {
         id.reference_id
             .get()
@@ -1025,7 +1238,11 @@ fn expression_ty(
             match assign.operator {
                 AssignmentOperator::Assign | AssignmentOperator::LogicalAnd => again(&assign.right),
                 AssignmentOperator::LogicalNullish | AssignmentOperator::LogicalOr => {
-                    Ty::Either(Box::new(left), Box::new(again(&assign.right)))
+                    if let Some(owner) = nullish_record_owner(semantic, assign) {
+                        Ty::Sym(owner)
+                    } else {
+                        Ty::Either(Box::new(left), Box::new(again(&assign.right)))
+                    }
                 }
                 _ => Ty::Prim,
             }
@@ -1441,7 +1658,7 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
         None
     };
     let ty = |e: &Expression<'_>, at: oxc_semantic::NodeId| {
-        expression_ty(e, enclosing_class(at), scope, injectors)
+        expression_ty(e, enclosing_class(at), semantic, injectors)
     };
     let mut declare = |module: &mut Module,
                        owner: SymbolId,
@@ -1628,7 +1845,7 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                 AstKind::ComputedMemberExpression(m) if m.object.span() == span => break Ty::Fresh,
                 AstKind::TSAsExpression(a) => break annotation_ty(scope, &a.type_annotation),
                 AstKind::TSSatisfiesExpression(a) => {
-                    break annotation_ty(scope, &a.type_annotation)
+                    break annotation_ty(scope, &a.type_annotation);
                 }
                 _ => break Ty::Unknown,
             }
@@ -1832,7 +2049,7 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                                     )
                                     .or_else(|| {
                                         param.initializer.as_ref().map(|init| {
-                                            expression_ty(init, Some(owner), scope, injectors)
+                                            expression_ty(init, Some(owner), semantic, injectors)
                                         })
                                     })
                                     .unwrap_or(Ty::Unknown);
@@ -1862,7 +2079,7 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                                     optional_annotation(scope, field.type_annotation.as_deref())
                                         .or_else(|| {
                                             field.value.as_ref().map(|v| {
-                                                expression_ty(v, Some(owner), scope, injectors)
+                                                expression_ty(v, Some(owner), semantic, injectors)
                                             })
                                         })
                                         .unwrap_or(Ty::Unknown);
@@ -3779,7 +3996,7 @@ fn lexical_references<'a>(
                 Shorthand::Refuse => {
                     return Err(invalid(
                         "Binding is also a shorthand property the native analysis cannot type",
-                    ))
+                    ));
                 }
             }
         }
