@@ -2038,15 +2038,44 @@ fn evaluate<'a>(
                 _ => Value::Owners(owners),
             }
         }
-        // A union reads members through every side: `any` absorbs it, `undefined`/primitives are
-        // narrowed away, two different types are not followed.
+        // An inferred union of two known object types has the same candidate declarations as
+        // an annotated union. Keep the alternatives separate: `entry_use` can prove a common
+        // declaration, but still refuses multiple distinct declarations and missing members.
         Ty::Either(a, b) => match (again(file, a), again(file, b)) {
             (Value::Any, _) | (_, Value::Any) => Value::Any,
             (Value::Unknown, _) | (_, Value::Unknown) => Value::Unknown,
             (Value::Prim, other) | (other, Value::Prim) => other,
             (Value::Owner(f, s), Value::Owner(g, t)) if f == g && s == t => Value::Owner(f, s),
             (Value::Fresh, Value::Fresh) => Value::Fresh,
-            _ => Value::Unknown,
+            (left, right) => {
+                let mut groups = Vec::new();
+                for value in [left, right] {
+                    match value {
+                        Value::Owner(f, s) if modules[f].declared_types.contains(&s) => {
+                            groups.push(vec![(f, s)])
+                        }
+                        Value::Both(group) => groups.push(group),
+                        Value::Owners(more) => groups.extend(more),
+                        _ => return Value::Unknown,
+                    }
+                }
+                if groups
+                    .iter()
+                    .flatten()
+                    .any(|(f, s)| !modules[*f].declared_types.contains(s))
+                {
+                    return Value::Unknown;
+                }
+                groups.sort();
+                groups.dedup();
+                match groups.as_slice() {
+                    [one] => match one.as_slice() {
+                        [(f, s)] => Value::Owner(f, *s),
+                        _ => Value::Both(one.clone()),
+                    },
+                    _ => Value::Owners(groups),
+                }
+            }
         },
         Ty::CallbackReturn(t, arg) => match again(file, t) {
             Value::Any | Value::Prim => Value::Any,
@@ -2379,10 +2408,10 @@ fn member_references<'a>(
     for entry in modules[file].entries.iter().filter(|e| inside(e.span)) {
         if std::env::var_os("MANA_IMPACT_DEBUG").is_some() {
             eprintln!(
-                "entry {} key={} object={:?} value={}",
-                intern_name(entry.name),
+                "entry {} key={} object={} value={}",
+                crate::filters::redact(&intern_name(entry.name)),
                 entry.key,
-                entry.object,
+                crate::filters::redact(&format!("{:?}", entry.object)),
                 match evaluate(modules, file, &entry.object, 0) {
                     Value::Any => "any",
                     Value::Unknown => "unknown",
@@ -2449,7 +2478,7 @@ fn member_refs<'a>(
         m.occurrences.keys().any(|b| {
             let hit = matches!(b, Binding::Member(owner, member) if *member == wanted.2 && opaque(name, *owner));
             if hit && std::env::var_os("MANA_IMPACT_DEBUG").is_some() {
-                if let Binding::Member(owner, _) = b { eprintln!("opaque {name}: owner {owner:?}"); }
+                if let Binding::Member(owner, _) = b { eprintln!("opaque {}: owner {owner:?}", crate::filters::redact(name)); }
             }
             hit
         })
@@ -2502,11 +2531,11 @@ fn member_refs<'a>(
                     let hit = among.contains(&(wanted.0, owner));
                     if hit && debug {
                         let o = entry.span.start as usize;
+                        let (line, column) = position(&module.source, o);
                         eprintln!(
-                            "among {name} key={}: {}",
-                            entry.key,
-                            module.source[o.saturating_sub(50)..(o + 20).min(module.source.len())]
-                                .replace('\n', " ")
+                            "among {}:{line}:{column} key={}",
+                            crate::filters::redact(name),
+                            entry.key
                         );
                     }
                     hidden |= hit;
@@ -2515,7 +2544,7 @@ fn member_refs<'a>(
                 Use::Untyped => {
                     let narrowed = narrows(name, entry);
                     if debug && narrowed {
-                        eprintln!("narrowed {name}");
+                        eprintln!("narrowed {}", crate::filters::redact(name));
                     }
                     skipped |= narrowed
                 }
@@ -2544,18 +2573,17 @@ fn member_refs<'a>(
                                         Value::Fn(..) => "fn",
                                         _ => "other",
                                     };
-                                    eprintln!("  via {t:?} = {v}");
+                                    eprintln!(
+                                        "  via {} = {v}",
+                                        crate::filters::redact(&format!("{t:?}"))
+                                    );
                                     ty = t;
                                 }
                                 None => break,
                             }
                         }
-                        eprintln!(
-                            "unknown {name}: {:?} :: {}",
-                            entry.object,
-                            module.source[o.saturating_sub(50)..(o + 20).min(module.source.len())]
-                                .replace('\n', " ")
-                        );
+                        let (line, column) = position(&module.source, o);
+                        eprintln!("unknown {}:{line}:{column}", crate::filters::redact(name));
                     }
                     hidden = true;
                 }
@@ -2569,10 +2597,10 @@ fn member_refs<'a>(
             {
                 let o = *o as usize;
                 let _ = n;
+                let (line, column) = position(&module.source, o);
                 eprintln!(
-                    "unresolved {name}: {}",
-                    module.source[o.saturating_sub(50)..(o + 20).min(module.source.len())]
-                        .replace('\n', " ")
+                    "unresolved {}:{line}:{column}",
+                    crate::filters::redact(name)
                 );
             }
         }
