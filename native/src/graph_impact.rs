@@ -1487,7 +1487,7 @@ fn guarded_owner(
     access: oxc_semantic::NodeId,
     object: &oxc_ast::ast::Expression<'_>,
 ) -> Option<SymbolId> {
-    use oxc_ast::ast::{BindingPattern, ClassElement, Expression, TSType, TSTypeName};
+    use oxc_ast::ast::{BindingPattern, Expression, TSType, TSTypeName};
     let scope = semantic.scoping();
     let nodes = semantic.nodes();
     let symbol = |e: &Expression<'_>| match e.without_parentheses() {
@@ -1497,19 +1497,70 @@ fn guarded_owner(
             .and_then(|r| scope.get_reference(r).symbol_id()),
         _ => None,
     };
-    let root = symbol(object)?;
-    let parameter = scope.symbol_declaration(root);
-    let AstKind::FormalParameter(p) = nodes.kind(parameter) else {
-        return None;
+    let Some(root) = symbol(object) else {
+        return nodes.ancestors(access).find_map(|ancestor| {
+            let AstKind::IfStatement(test) = ancestor.kind() else {
+                return None;
+            };
+            let (span, target) = complete_this_guard(semantic, ancestor.id(), test)?;
+            (span == nodes.kind(access).span()).then_some(target)
+        });
     };
-    if scope.symbol_declarations(root).count() != 1
-        || scope.symbol_is_mutated(root)
-        || !matches!(
-            p.type_annotation.as_ref().map(|a| &a.type_annotation),
-            Some(TSType::TSAnyKeyword(_) | TSType::TSUnknownKeyword(_))
-        )
-    {
+    let parameter = scope.symbol_declaration(root);
+    if scope.symbol_declarations(root).count() != 1 || scope.symbol_is_mutated(root) {
         return None;
+    }
+    let untyped_parameter = |s| {
+        let AstKind::FormalParameter(p) = nodes.kind(scope.symbol_declaration(s)) else {
+            return false;
+        };
+        scope.symbol_declarations(s).count() == 1
+            && !scope.symbol_is_mutated(s)
+            && p.initializer.is_none()
+            && !p.optional
+            && matches!(
+                p.type_annotation.as_ref().map(|a| &a.type_annotation),
+                Some(TSType::TSAnyKeyword(_) | TSType::TSUnknownKeyword(_))
+            )
+    };
+    if !untyped_parameter(root) {
+        // A straight-line immutable alias of an untyped formal parameter starts with
+        // that same untyped value. Never generalise to a previously narrowed initializer.
+        let AstKind::VariableDeclarator(alias) = nodes.kind(parameter) else {
+            return None;
+        };
+        let init = alias.init.as_ref()?;
+        let original = symbol(init)?;
+        let declaration = nodes.parent_id(parameter);
+        if alias.type_annotation.is_some()
+            || !matches!(nodes.kind(declaration), AstKind::VariableDeclaration(v) if v.kind.is_const())
+            || !matches!(nodes.parent_kind(declaration), AstKind::FunctionBody(_))
+            || !untyped_parameter(original)
+            || scope
+                .get_resolved_references(original)
+                .any(|r| nodes.kind(r.node_id()).span().start < init.span().start)
+        {
+            return None;
+        }
+        let original_function = nodes
+            .ancestors(scope.symbol_declaration(original))
+            .find_map(|n| {
+                matches!(
+                    n.kind(),
+                    AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
+                )
+                .then_some(n.id())
+            });
+        let alias_function = nodes.ancestors(parameter).find_map(|n| {
+            matches!(
+                n.kind(),
+                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
+            )
+            .then_some(n.id())
+        });
+        if original_function.is_none() || original_function != alias_function {
+            return None;
+        }
     }
     let enclosing_function = |at| {
         nodes.ancestors(at).find_map(|n| match n.kind() {
@@ -1628,12 +1679,23 @@ fn guarded_owner(
         }
         _ => return None,
     };
+    exact_guard_target(semantic, target, instance).then_some(target)
+}
+
+fn exact_guard_target(
+    semantic: &oxc_semantic::Semantic<'_>,
+    target: SymbolId,
+    instance: bool,
+) -> bool {
+    use oxc_ast::ast::ClassElement;
+    let scope = semantic.scoping();
+    let nodes = semantic.nodes();
     if scope.symbol_declarations(target).count() != 1 || scope.symbol_is_mutated(target) {
-        return None;
+        return false;
     }
     // Reuse the ordinary member-identity model only for a simple, non-generic declared
     // type. No constructor aliases, custom hasInstance, inheritance or signature merging.
-    let exact = match nodes.kind(scope.symbol_declaration(target)) {
+    match nodes.kind(scope.symbol_declaration(target)) {
         AstKind::Class(class) => {
             class.type_parameters.is_none()
                 && class.heritage.is_none()
@@ -1649,8 +1711,139 @@ fn guarded_owner(
             i.type_parameters.is_none() && i.extends.is_empty()
         }
         _ => false,
+    }
+}
+
+/// Prove all effects of a particularly simple property guard: a normal instance method
+/// consisting of `if (this.field instanceof C) return this.field.member; return <literal>`.
+/// Both reads refer to the same explicitly untyped data property. No getter, mutation,
+/// inherited field, extra true-branch operation or later reference can escape the proof.
+fn complete_this_guard(
+    semantic: &oxc_semantic::Semantic<'_>,
+    guard_id: oxc_semantic::NodeId,
+    guard: &oxc_ast::ast::IfStatement<'_>,
+) -> Option<(Span, SymbolId)> {
+    use oxc_ast::ast::{
+        ClassElement, Expression, MethodDefinitionKind, PropertyKey, Statement, TSType,
     };
-    exact.then_some(target)
+    let nodes = semantic.nodes();
+    let scope = semantic.scoping();
+    if guard.alternate.is_some() {
+        return None;
+    }
+    let Expression::BinaryExpression(binary) = &guard.test else {
+        return None;
+    };
+    if binary.operator != oxc_syntax::operator::BinaryOperator::Instanceof {
+        return None;
+    }
+    let Expression::StaticMemberExpression(left) = &binary.left else {
+        return None;
+    };
+    if left.optional || !matches!(left.object, Expression::ThisExpression(_)) {
+        return None;
+    }
+    let Expression::Identifier(id) = &binary.right else {
+        return None;
+    };
+    let target = scope.get_reference(id.reference_id.get()?).symbol_id()?;
+    if !exact_guard_target(semantic, target, true) {
+        return None;
+    }
+    let Statement::ReturnStatement(returned) = &guard.consequent else {
+        return None;
+    };
+    let Expression::StaticMemberExpression(access) = returned.argument.as_ref()? else {
+        return None;
+    };
+    let Expression::StaticMemberExpression(right) = &access.object else {
+        return None;
+    };
+    if access.optional
+        || right.optional
+        || !matches!(right.object, Expression::ThisExpression(_))
+        || left.property.name != right.property.name
+    {
+        return None;
+    }
+    let body_id = nodes.parent_id(guard_id);
+    let AstKind::FunctionBody(body) = nodes.kind(body_id) else {
+        return None;
+    };
+    let [first, Statement::ReturnStatement(last)] = body.statements.as_slice() else {
+        return None;
+    };
+    if first.span() != guard.span
+        || !matches!(
+            last.argument,
+            Some(
+                Expression::StringLiteral(_)
+                    | Expression::NumericLiteral(_)
+                    | Expression::BooleanLiteral(_)
+            )
+        )
+    {
+        return None;
+    }
+    let function_id = nodes.parent_id(body_id);
+    let AstKind::Function(function) = nodes.kind(function_id) else {
+        return None;
+    };
+    if function.r#async
+        || function.generator
+        || function.type_parameters.is_some()
+        || function.this_param.is_some()
+        || !function.params.items.is_empty()
+        || function.params.rest.is_some()
+    {
+        return None;
+    }
+    let method_id = nodes.parent_id(function_id);
+    let AstKind::MethodDefinition(method) = nodes.kind(method_id) else {
+        return None;
+    };
+    if method.kind != MethodDefinitionKind::Method
+        || method.r#static
+        || method.computed
+        || method.optional
+        || !method.decorators.is_empty()
+    {
+        return None;
+    }
+    let AstKind::Class(class) = nodes.parent_kind(nodes.parent_id(method_id)) else {
+        return None;
+    };
+    let owner = class.id.as_ref()?.symbol_id.get()?;
+    if !exact_guard_target(semantic, owner, true) {
+        return None;
+    }
+    let mut matched = 0;
+    for element in &class.body.body {
+        if let ClassElement::PropertyDefinition(field) = element {
+            if matches!(&field.key, PropertyKey::StaticIdentifier(k) if k.name == left.property.name)
+            {
+                if field.r#static
+                    || field.computed
+                    || field.optional
+                    || field.declare
+                    || field.value.is_some()
+                    || !field.decorators.is_empty()
+                    || !matches!(
+                        field.type_annotation.as_ref().map(|a| &a.type_annotation),
+                        Some(TSType::TSAnyKeyword(_) | TSType::TSUnknownKeyword(_))
+                    )
+                {
+                    return None;
+                }
+                matched += 1;
+            }
+        } else if let ClassElement::MethodDefinition(m) = element {
+            if matches!(&m.key, PropertyKey::StaticIdentifier(k) if k.name == left.property.name) {
+                return None;
+            }
+        }
+    }
+    (matched == 1).then_some((access.span, target))
 }
 
 /// The subset of inline discriminated aliases for which both contextual literals and a
@@ -2880,7 +3073,14 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                     Some(root) => {
                         module.narrowed_roots.insert(root);
                     }
-                    None => module.narrowing = true,
+                    None => {
+                        let parent = nodes.parent_id(node.id());
+                        let proved = matches!(nodes.kind(parent), AstKind::IfStatement(guard)
+                            if guard.test.span() == binary.span && complete_this_guard(semantic, parent, guard).is_some());
+                        if !proved {
+                            module.narrowing = true;
+                        }
+                    }
                 }
             }
             // A type guard narrows where it is called: record its name, and every callee name.
