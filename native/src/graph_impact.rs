@@ -119,6 +119,13 @@ struct Module {
     absent_imports: BTreeSet<SymbolId>,
     /// `import * as ns from "spec"`: the namespace binding and its specifier.
     namespaces: BTreeMap<SymbolId, String>,
+    /// A namespace is complete only when every reference is a direct, read-only named access.
+    namespace_sites: BTreeMap<SymbolId, Vec<(String, Hit)>>,
+    /// Modules with a complete list of directly exported, unaliased lexical bindings.
+    namespace_exports_complete: bool,
+    /// Other module routes not modelled by namespace reference search (barrels, import types...).
+    namespace_opaque_sources: BTreeSet<String>,
+    namespace_opaque_world: bool,
     /// Enum members as lexical symbols (bare names inside their enum's initializers).
     enum_members: BTreeSet<SymbolId>,
     /// Whether this module narrows types (`instanceof`, an anonymous `x is T`).
@@ -264,6 +271,10 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         links: Vec::new(),
         absent_imports: BTreeSet::new(),
         namespaces: BTreeMap::new(),
+        namespace_sites: BTreeMap::new(),
+        namespace_exports_complete: false,
+        namespace_opaque_sources: BTreeSet::new(),
+        namespace_opaque_world: !packages.enabled,
         enum_members: scope
             .symbol_ids()
             .filter(|s| scope.symbol_flags(*s).is_enum_member())
@@ -473,8 +484,171 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
             });
         }
     }
+    // A namespace's export names are not necessarily the identities of the local bindings:
+    // aliases, re-exports, merged declarations and default exports require separate semantics.
+    module.namespace_exports_complete = record.star_export_entries.is_empty()
+        && record.indirect_export_entries.is_empty()
+        && !file.ends_with(".d.ts")
+        && record.local_export_entries.iter().all(|export| {
+            let (Some(name), Some(local)) =
+                (export_name(&export.export_name), export.local_name.name())
+            else {
+                return false;
+            };
+            if name != local.as_str() {
+                return false;
+            }
+            matches!(module.exports.get(&name), Some(Some(Binding::Local(s)))
+                if scope.symbol_declarations(*s).count() == 1
+                    && !module.namespaces.contains_key(s)
+                    && !module.links.iter().any(|link| link.binding == Binding::Local(*s)))
+        });
+    for export in record
+        .star_export_entries
+        .iter()
+        .chain(record.indirect_export_entries.iter())
+    {
+        if let Some(request) = &export.module_request {
+            module
+                .namespace_opaque_sources
+                .insert(request.name.to_string());
+        }
+    }
+    // Do not remove a conservative refusal when another route could hide references to the
+    // same export. These routes retain their existing unsupported status, not a guessed match.
+    for node in semantic.nodes().iter() {
+        use oxc_ast::ast::Expression;
+        let literal = match node.kind() {
+            AstKind::TSImportType(import) => Some(&import.source),
+            AstKind::TSExternalModuleReference(import) => Some(&import.expression),
+            AstKind::ImportExpression(import) => match &import.source {
+                Expression::StringLiteral(s) => Some(s.as_ref()),
+                _ => {
+                    module.namespace_opaque_world = true;
+                    None
+                }
+            },
+            AstKind::TSGlobalDeclaration(_) | AstKind::TSExportAssignment(_) => {
+                module.namespace_opaque_world = true;
+                None
+            }
+            _ => None,
+        };
+        if let Some(s) = literal {
+            match s.value.as_str() {
+                Some(spec) => {
+                    module.namespace_opaque_sources.insert(spec.to_owned());
+                }
+                None => module.namespace_opaque_world = true,
+            }
+        }
+    }
+    for &symbol in module.namespaces.keys() {
+        // A whole namespace passed as a value, a destructuring, a type query on the whole
+        // namespace or a computed name can introduce reference sites beyond this simple walk.
+        // Only publish sites for imports whose entire use set has been accounted for.
+        if scope.symbol_is_mutated(symbol)
+            || scope.symbol_declarations(symbol).count() != 1
+            || module
+                .exports
+                .values()
+                .any(|binding| *binding == Some(Binding::Local(symbol)))
+        {
+            continue;
+        }
+        if let Some(sites) = namespace_sites(&semantic, symbol, &module.absent_imports) {
+            module.namespace_sites.insert(symbol, sites);
+        }
+    }
     module.source = source;
     Ok(module)
+}
+
+/// Collect exact uses of one namespace import, with Oxc lexical identity rather than spelling.
+/// Initially only read-only dot access and type qualification are admitted. No inference of
+/// namespaces through assignment, destructuring, a computed key or an arbitrary expression.
+fn namespace_sites(
+    semantic: &oxc_semantic::Semantic<'_>,
+    symbol: SymbolId,
+    absent_imports: &BTreeSet<SymbolId>,
+) -> Option<Vec<(String, Hit)>> {
+    use oxc_ast::ast::TSTypeName;
+    let nodes = semantic.nodes();
+    let mut sites = Vec::new();
+    for reference in semantic.scoping().get_resolved_references(symbol) {
+        let at = reference.node_id();
+        let span = nodes.kind(at).span();
+        let parent = nodes.parent_id(at);
+        let (name, site) = match nodes.kind(parent) {
+            AstKind::StaticMemberExpression(access) if access.object.span() == span => {
+                // Exclude assignment targets, including nested/destructured targets, and all
+                // updates. A read of `ns.x.y` within an assignment can conservatively wait.
+                let accessed = access.span;
+                if nodes
+                    .ancestors(parent)
+                    .any(|ancestor| match ancestor.kind() {
+                        AstKind::AssignmentExpression(assign) => {
+                            let left = assign.left.span();
+                            left.start <= accessed.start && accessed.end <= left.end
+                        }
+                        AstKind::UpdateExpression(update) => {
+                            let target = update.argument.span();
+                            target.start <= accessed.start && accessed.end <= target.end
+                        }
+                        AstKind::ForInStatement(_) | AstKind::ForOfStatement(_) => true,
+                        _ => false,
+                    })
+                {
+                    return None;
+                }
+                (access.property.name.to_string(), access.property.span)
+            }
+            AstKind::TSQualifiedName(qualified) if qualified.left.span() == span => {
+                (qualified.right.name.to_string(), qualified.right.span)
+            }
+            AstKind::TSTypeQuery(query) if query.expr_name.span() == span => {
+                // The oracle cannot resolve a bare package import. `Missing.Type<typeof ns>`
+                // is consequently the error type, not a namespace type that could expose more
+                // member references. Admit ONLY this directly nested type argument; a normal
+                // `type T = typeof ns` still needs the full namespace type analysis.
+                let params_id = nodes.parent_id(parent);
+                let AstKind::TSTypeParameterInstantiation(params) = nodes.kind(params_id) else {
+                    return None;
+                };
+                let AstKind::TSTypeReference(reference) = nodes.parent_kind(params_id) else {
+                    return None;
+                };
+                if !params.params.iter().any(|t| t.span() == query.span) {
+                    return None;
+                }
+                let mut name = &reference.type_name;
+                while let TSTypeName::QualifiedName(qualified) = name {
+                    name = &qualified.left;
+                }
+                let TSTypeName::IdentifierReference(id) = name else {
+                    return None;
+                };
+                if !id
+                    .reference_id
+                    .get()
+                    .and_then(|r| semantic.scoping().get_reference(r).symbol_id())
+                    .is_some_and(|s| absent_imports.contains(&s))
+                {
+                    return None;
+                }
+                continue;
+            }
+            _ => return None,
+        };
+        sites.push((
+            name,
+            Hit {
+                span: site,
+                write: false,
+            },
+        ));
+    }
+    Some(sites)
 }
 
 /// Members resolved through declared types: declarations in classes (methods, accessors,
@@ -3432,6 +3606,50 @@ fn impact(
             }
         }
     }
+    // Namespace property tokens have no local lexical symbol. Resolve them to exactly the
+    // exported binding, and put the property site in the same import-reference graph as
+    // explicit named imports. Refuse the whole affected export family if a route is opaque.
+    let opaque_world = modules.values().any(|module| module.namespace_opaque_world);
+    let opaque_sources: BTreeSet<_> = modules
+        .iter()
+        .flat_map(|(name, module)| {
+            module
+                .namespace_opaque_sources
+                .iter()
+                .filter_map(|spec| relative_target(modules, name, spec))
+        })
+        .collect();
+    let mut namespace_blocked = BTreeSet::new();
+    for (name, module) in modules {
+        for (symbol, spec) in &module.namespaces {
+            let Some(target) = relative_target(modules, name, spec) else {
+                continue;
+            };
+            let Some(sites) = module.namespace_sites.get(symbol).filter(|_| {
+                !opaque_world
+                    && !opaque_sources.contains(target)
+                    && modules[target].namespace_exports_complete
+            }) else {
+                namespace_blocked.insert(target);
+                continue;
+            };
+            for (export_name, hit) in sites {
+                let Some(Some(export)) = modules[target].exports.get(export_name) else {
+                    // The symbol may be an error symbol in TypeScript. Never map a missing
+                    // export by spelling to an unrelated local declaration.
+                    continue;
+                };
+                let to = (target, *export);
+                import_sites
+                    .entry(to)
+                    .or_default()
+                    .push((name.as_str(), *hit));
+                if name == file && contains(hit.span) {
+                    selected.insert(to);
+                }
+            }
+        }
+    }
     // A parameter property selects its member; any other lexical binding wins over members.
     let properties = &modules[file].parameter_properties;
     if selected
@@ -3480,7 +3698,14 @@ fn impact(
     } else if selected.is_empty() {
         member_references(modules, file, offset)?
     } else {
-        lexical_references(modules, &adjacent, &import_sites, selected, (file, offset))?
+        lexical_references(
+            modules,
+            &adjacent,
+            &import_sites,
+            &namespace_blocked,
+            selected,
+            (file, offset),
+        )?
     };
     format(refs)
 }
@@ -3490,6 +3715,7 @@ fn lexical_references<'a>(
     modules: &'a BTreeMap<String, Module>,
     adjacent: &BTreeMap<(&'a str, Binding), Vec<(&'a str, Binding)>>,
     import_sites: &BTreeMap<(&'a str, Binding), Vec<(&'a str, Hit)>>,
+    namespace_blocked: &BTreeSet<&'a str>,
     selected: BTreeSet<(&'a str, Binding)>,
     origin: (&str, usize),
 ) -> io::Result<BTreeMap<(&'a str, usize, usize), bool>> {
@@ -3514,17 +3740,9 @@ fn lexical_references<'a>(
         if !seen.insert(key) {
             continue;
         }
-        // `ns.name` and `ns.Type` reach an export through a namespace import without any
-        // import link: such references are not collected, so the binding is refused.
+        // Do not return an incomplete export family if any namespace route was not proved.
         let exported = modules[file].exports.values().any(|b| *b == Some(binding));
-        if exported
-            && modules.iter().any(|(m, module)| {
-                module
-                    .namespaces
-                    .values()
-                    .any(|spec| relative_target(modules, m, spec) == Some(file.as_ref()))
-            })
-        {
+        if exported && namespace_blocked.contains(file) {
             return Err(invalid(
                 "Binding is exported to a namespace import the native analysis does not follow",
             ));

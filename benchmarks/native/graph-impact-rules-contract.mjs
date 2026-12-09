@@ -10,6 +10,8 @@
  * share is reported, and a fixed list of positives must be answered.
  *
  * Usage: node benchmarks/native/graph-impact-rules-contract.mjs <mana-launcher> [--json]
+ *        [--reference=<git-ref>] uses the exact dd343a0 fixture tree for stable comparisons.
+ * The alternate local ref is useful with a reconstructed bundle; its tree must match exactly.
  */
 import {impactResult} from "./graph-impact-result.mjs";
 import assert from "node:assert/strict";
@@ -26,7 +28,23 @@ const cli=fileURLToPath(new URL("../../dist/cli/index.js",import.meta.url));
 const fixture=fileURLToPath(new URL("./fixtures/impact-rules",import.meta.url));
 const work=fs.mkdtempSync(path.join(process.env.MANA_VALIDATION_DIR??os.tmpdir(),"impact-rules-"));
 const root=path.join(work,"ws");
-fs.cpSync(fixture,root,{recursive:true});
+const reference=process.argv.find(a=>a.startsWith("--reference="))?.slice("--reference=".length);
+const referenceTree="14c5e8744c492a2ab49d732025d35cefb8a7c5d3";
+if(reference!==undefined){
+  assert.ok(reference&&!reference.startsWith("-"),"invalid reference ref");
+  const repo=fileURLToPath(new URL("../..",import.meta.url));
+  const git=(...args)=>execFileSync("git",args,{cwd:repo,maxBuffer:16*1024*1024});
+  assert.equal(git("rev-parse",`${reference}:benchmarks/native/fixtures/impact-rules`).toString().trim(),referenceTree,"reference fixture tree changed");
+  fs.mkdirSync(root,{recursive:true});
+  for(const item of git("ls-tree","-r","-z",referenceTree).toString().split("\0").filter(Boolean)){
+    const match=/^100644 blob ([0-9a-f]{40})\t(.+)$/.exec(item);
+    assert.ok(match,"unexpected reference fixture entry");
+    const dest=path.resolve(root,match[2]);
+    assert.ok(dest.startsWith(root+path.sep),"reference fixture escapes root");
+    fs.mkdirSync(path.dirname(dest),{recursive:true});
+    fs.writeFileSync(dest,git("cat-file","blob",match[1]));
+  }
+}else fs.cpSync(fixture,root,{recursive:true});
 const g=(...a)=>execFileSync("git",["-c","user.email=a@b","-c","user.name=a",...a],{cwd:root});
 g("init","-q");g("add","-A");g("commit","-qm","fixture");
 const ask=(engine,f,l,c)=>{
@@ -42,21 +60,26 @@ for(const f of fs.readdirSync(path.join(root,"src")).sort()){
   visit(src);
 }
 // Answers the native side must give (each was a refusal or a divergence before its rule).
-const required=new Set(["src/e.ts:3:3","src/ca.ts:1:36","src/da.ts:1:22","src/da.ts:2:22","src/i.ts:4:26","src/m.ts:1:22","src/q.ts:5:37","src/q.ts:5:47","src/un.ts:1:22","src/rr.ts:1:33","src/u.ts:2:26","src/either.ts:1:27","src/either.ts:4:26","src/either.ts:7:12","src/either.ts:7:29","src/either.ts:10:19","src/keyof.ts:1:26","src/keyof.ts:2:26","src/keyof.ts:3:30","src/keyof.ts:4:31","src/keyof.ts:7:65","src/keyof.ts:7:80","src/spread.ts:1:26","src/spread.ts:2:19","src/spread.ts:4:30","src/spread.ts:5:17","src/spread.ts:6:24","src/spread.ts:7:28","src/spread.ts:8:25","src/spread.ts:9:44","src/enum-calc.ts:1:22","src/enum-calc.ts:1:35","src/enum-calc.ts:1:44","src/enum-calc.ts:1:57","src/enum-calc.ts:1:68","src/enum-calc.ts:1:83","src/enum-calc.ts:2:23","src/enum-calc.ts:2:36","src/enum-calc.ts:2:45","src/enum-calc.ts:3:25","src/enum-calc.ts:3:42","src/enum-calc.ts:3:58","src/enum-calc.ts:4:26","src/enum-calc.ts:4:44","src/enum-calc.ts:5:7","src/enum-calc.ts:6:18","src/enum-calc.ts:7:29","src/enum-calc.ts:8:30","src/enum-calc.ts:9:52","src/enum-client.ts:2:24","src/enum-client.ts:2:36","src/enum-client.ts:2:53","src/enum-client.ts:3:26","src/guard-local.ts:1:22","src/guard-local.ts:2:22","src/guard-local.ts:4:36","src/guard-local.ts:4:56","src/guard-local.ts:7:26","src/guard-local.ts:8:30","src/guard-local.ts:11:28","src/guard-local.ts:11:47","src/guard-local.ts:12:16","src/guard-local.ts:20:29","src/guard-related.ts:20:28","src/guard-related.ts:21:60"]);
+const requiredCurrent=["src/e.ts:3:3","src/ca.ts:1:36","src/da.ts:1:22","src/da.ts:2:22","src/i.ts:4:26","src/m.ts:1:22","src/q.ts:5:37","src/q.ts:5:47","src/un.ts:1:22","src/rr.ts:1:33","src/u.ts:2:26","src/either.ts:1:27","src/either.ts:4:26","src/either.ts:7:12","src/either.ts:7:29","src/either.ts:10:19","src/keyof.ts:1:26","src/keyof.ts:2:26","src/keyof.ts:3:30","src/keyof.ts:4:31","src/keyof.ts:7:65","src/keyof.ts:7:80","src/spread.ts:1:26","src/spread.ts:2:19","src/spread.ts:4:30","src/spread.ts:5:17","src/spread.ts:6:24","src/spread.ts:7:28","src/spread.ts:8:25","src/spread.ts:9:44","src/enum-calc.ts:1:22","src/enum-calc.ts:1:35","src/enum-calc.ts:1:44","src/enum-calc.ts:1:57","src/enum-calc.ts:1:68","src/enum-calc.ts:1:83","src/enum-calc.ts:2:23","src/enum-calc.ts:2:36","src/enum-calc.ts:2:45","src/enum-calc.ts:3:25","src/enum-calc.ts:3:42","src/enum-calc.ts:3:58","src/enum-calc.ts:4:26","src/enum-calc.ts:4:44","src/enum-calc.ts:5:7","src/enum-calc.ts:6:18","src/enum-calc.ts:7:29","src/enum-calc.ts:8:30","src/enum-calc.ts:9:52","src/enum-client.ts:2:24","src/enum-client.ts:2:36","src/enum-client.ts:2:53","src/enum-client.ts:3:26","src/guard-local.ts:1:22","src/guard-local.ts:2:22","src/guard-local.ts:4:36","src/guard-local.ts:4:56","src/guard-local.ts:7:26","src/guard-local.ts:8:30","src/guard-local.ts:11:28","src/guard-local.ts:11:47","src/guard-local.ts:12:16","src/guard-local.ts:20:29","src/guard-related.ts:20:28","src/guard-related.ts:21:60"];
+const fixedReference=["src/a.ts:1:18","src/a.ts:2:14","src/a.ts:2:17","src/a.ts:6:17","src/a.ts:6:22","src/a.ts:7:1","src/a.ts:8:14","src/a.ts:9:14","src/a.ts:10:14","src/a.ts:10:19","src/i.ts:7:71","src/n.ts:3:28","src/n.ts:4:9","src/n.ts:5:32"];
+const namespaceRequired=["src/namespace-client.ts:2:9","src/namespace-client.ts:3:31","src/namespace-client.ts:3:53","src/namespace-client.ts:3:83","src/namespace-client.ts:4:29","src/namespace-client.ts:4:60","src/namespace-export.ts:1:18","src/namespace-export.ts:2:17","src/namespace-export.ts:2:29","src/namespace-export.ts:3:14","src/namespace-export.ts:3:25","src/namespace-export.ts:4:14"];
+const required=new Set(reference===undefined?[...requiredCurrent,...fixedReference,...namespaceRequired]:[...requiredCurrent.slice(0,30),...fixedReference]);
 // Required positions must exist and must actually exercise an oracle answer. The previous
 // q.ts:5:30 pointed at whitespace before the two literal keys (columns 37 and 47).
 const available=new Set(positions.map(([f,l,c])=>`${f}:${l}:${c}`));
 for(const key of required)assert.ok(available.has(key),`required position not sampled: ${key}`);
-let identical=0,refused=0,oracleRefused=0;const divergent=[],missing=[];
+let identical=0,refused=0,oracleRefused=0;const divergent=[],missing=[],gaps=[];
 for(const [f,l,c,id] of positions){
   const o=ask("oracle",f,l,c),n=ask("native",f,l,c);
   if(o==="REFUSED"){oracleRefused++;if(required.has(`${f}:${l}:${c}`))missing.push(`${f}:${l}:${c} ${id}: oracle refused`);if(n!=="REFUSED")divergent.push([f,l,c,id,"native answered, oracle refused"]);continue;}
-  if(n==="REFUSED"){refused++;if(required.has(`${f}:${l}:${c}`))missing.push(`${f}:${l}:${c} ${id}`);continue;}
+  if(n==="REFUSED"){refused++;gaps.push([f,l,c,id]);if(required.has(`${f}:${l}:${c}`))missing.push(`${f}:${l}:${c} ${id}`);continue;}
   if(n===o)identical++;else divergent.push([f,l,c,id,n.slice(0,200),o.slice(0,200)]);
 }
+if(reference!==undefined){assert.equal(positions.length,617,"reference position count");assert.equal(positions.length-oracleRefused,584,"reference oracle answer count");}
 if(!process.env.MANA_KEEP_BENCH_EVIDENCE)fs.rmSync(work,{recursive:true,force:true});
-const report={format:"mana.graph-impact-rules.v1",platform:process.platform,positions:positions.length,oracleAnswered:positions.length-oracleRefused,identical,nativeRefused:refused,divergent:divergent.length,requiredMissing:missing.length};
+const report={format:"mana.graph-impact-rules.v1",platform:process.platform,positions:positions.length,oracleAnswered:positions.length-oracleRefused,identical,nativeRefused:refused,divergent:divergent.length,requiredMissing:missing.length,required:required.size,...(reference!==undefined?{referenceTree}:{} )};
 console.log(JSON.stringify(report));
 for(const d of divergent.slice(0,5))console.error(JSON.stringify(d));
 for(const m of missing)console.error("required answer missing: "+m);
+if(process.env.MANA_IMPACT_REPORT_REFUSALS)for(const gap of gaps)console.error("native refusal: "+JSON.stringify(gap));
 process.exitCode=Number(divergent.length>0||missing.length>0);
