@@ -91,6 +91,12 @@ struct Link {
     equivalent: bool,
 }
 
+/// Ordered keys of a fresh literal that copies a fully known function return.
+enum LiteralPart {
+    Own(u32),
+    Call(SymbolId),
+}
+
 struct Module {
     source: String,
     /// Constructor parameters that also declare a member: `(class, member name)`.
@@ -147,6 +153,12 @@ struct Module {
     entries: Vec<Entry>,
     /// Anonymous object literal owners whose explicit members can be enumerated.
     fresh_owners: BTreeSet<SymbolId>,
+    /// Plain, non-spreading object literals, with a complete list of own data properties.
+    spread_sources: BTreeSet<SymbolId>,
+    /// Ordered members of supported spread literals; unknown shapes remain opaque.
+    literal_spreads: BTreeMap<SymbolId, Vec<LiteralPart>>,
+    /// Functions with a single declaration, no generics/overloads or reassignment.
+    spread_functions: BTreeSet<SymbolId>,
     /// Shorthand keys `{ x }` of object literals without contextual type: key start -> owner.
     fresh_keys: std::collections::HashMap<u32, SymbolId>,
     /// Whether `@types/node` is absent for this module (Node globals are then `any`).
@@ -267,6 +279,9 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         values: Default::default(),
         entries: Vec::new(),
         fresh_owners: BTreeSet::new(),
+        spread_sources: BTreeSet::new(),
+        literal_spreads: BTreeMap::new(),
+        spread_functions: BTreeSet::new(),
         fresh_keys: Default::default(),
         node_absent: false,
         undefined_refs: Vec::new(),
@@ -1249,6 +1264,46 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
     for (owner, object, at) in &minted {
         module.fresh_owners.insert(*owner);
         module.declared_types.insert(*owner);
+        let mut parts = Vec::new();
+        let mut names = BTreeSet::new();
+        let mut complete = true;
+        let mut spreads = false;
+        for property in &object.properties {
+            match property {
+                ObjectPropertyKind::ObjectProperty(p) => {
+                    if let Some((name, _)) = identifier_key(&p.key).filter(|_| {
+                        !p.computed && !p.method && p.kind == oxc_ast::ast::PropertyKind::Init
+                    }) {
+                        let key = intern(&name);
+                        if name == "__proto__" || !names.insert(key) {
+                            complete = false;
+                        }
+                        parts.push(LiteralPart::Own(key));
+                    } else {
+                        complete = false;
+                    }
+                }
+                ObjectPropertyKind::SpreadProperty(p) => {
+                    spreads = true;
+                    // Only a call to a known function with a plain literal return can be copied
+                    // exactly. No inferred class shape, union, optional key or generic substitution.
+                    match ty(&p.argument, *at) {
+                        Ty::Apply(callee) => match *callee {
+                            Ty::Var(s) => parts.push(LiteralPart::Call(s)),
+                            _ => complete = false,
+                        },
+                        _ => complete = false,
+                    }
+                }
+            }
+        }
+        if complete {
+            if spreads {
+                module.literal_spreads.insert(*owner, parts);
+            } else {
+                module.spread_sources.insert(*owner);
+            }
+        }
         for property in &object.properties {
             let ObjectPropertyKind::ObjectProperty(p) = property else {
                 // A spread copies members of another type.
@@ -1493,6 +1548,16 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             }
             AstKind::Function(f) => {
                 if let Some(s) = f.id.as_ref().and_then(|id| id.symbol_id.get()) {
+                    if f.body.is_some()
+                        && !f.r#async
+                        && !f.generator
+                        && f.type_parameters.is_none()
+                        && f.return_type.is_none()
+                        && scope.symbol_redeclarations(s).len() <= 1
+                        && !scope.symbol_is_mutated(s)
+                    {
+                        module.spread_functions.insert(s);
+                    }
                     module.values.insert(
                         s,
                         settled(
@@ -2278,7 +2343,40 @@ fn declared<'a>(
     depth: usize,
 ) -> Declared<'a> {
     let module = &modules[file];
-    if module.declared_members.contains(&(owner, intern(name))) {
+    let key = intern(name);
+    if let Some(parts) = module.literal_spreads.get(&owner) {
+        // A later own key shadows a copied key. A later spread copies the original symbol
+        // for its known keys, rather than joining a previous own declaration to that symbol.
+        for part in parts.iter().rev() {
+            match part {
+                LiteralPart::Own(n) if *n == key => return Declared::At(file, owner),
+                LiteralPart::Own(_) => {}
+                LiteralPart::Call(s) => {
+                    let Some((f, s)) = follow(modules, file, *s) else {
+                        return Declared::Missing;
+                    };
+                    let m = &modules[f];
+                    if !m.spread_functions.contains(&s) {
+                        return Declared::Missing;
+                    }
+                    let Some(Ty::Fn(_, ret)) = m.values.get(&s) else {
+                        return Declared::Missing;
+                    };
+                    let Ty::Sym(source) = ret.as_ref() else {
+                        return Declared::Missing;
+                    };
+                    if !m.spread_sources.contains(source) {
+                        return Declared::Missing;
+                    }
+                    if m.declared_members.contains(&(*source, key)) {
+                        return Declared::At(f, *source);
+                    }
+                }
+            }
+        }
+        return Declared::Absent;
+    }
+    if module.declared_members.contains(&(owner, key)) {
         return Declared::At(file, owner);
     }
     if depth > 16 || !module.declared_types.contains(&owner) || module.opaque_bases.contains(&owner)

@@ -41,7 +41,7 @@ for(const f of fs.readdirSync(path.join(root,"src")).sort()){
   visit(src);
 }
 // Answers the native side must give (each was a refusal or a divergence before its rule).
-const required=new Set(["src/e.ts:3:3","src/ca.ts:1:36","src/da.ts:1:22","src/da.ts:2:22","src/i.ts:4:26","src/m.ts:1:22","src/q.ts:5:30","src/un.ts:1:22","src/rr.ts:1:33","src/u.ts:2:26","src/either.ts:1:27","src/either.ts:4:26","src/either.ts:7:12","src/either.ts:7:29","src/either.ts:10:19","src/keyof.ts:1:26","src/keyof.ts:2:26","src/keyof.ts:3:30","src/keyof.ts:4:31","src/keyof.ts:7:65","src/keyof.ts:7:80"]);
+const required=new Set(["src/e.ts:3:3","src/ca.ts:1:36","src/da.ts:1:22","src/da.ts:2:22","src/i.ts:4:26","src/m.ts:1:22","src/q.ts:5:30","src/un.ts:1:22","src/rr.ts:1:33","src/u.ts:2:26","src/either.ts:1:27","src/either.ts:4:26","src/either.ts:7:12","src/either.ts:7:29","src/either.ts:10:19","src/keyof.ts:1:26","src/keyof.ts:2:26","src/keyof.ts:3:30","src/keyof.ts:4:31","src/keyof.ts:7:65","src/keyof.ts:7:80","src/spread.ts:1:26","src/spread.ts:2:19","src/spread.ts:4:30","src/spread.ts:5:17","src/spread.ts:6:24","src/spread.ts:7:28","src/spread.ts:8:25","src/spread.ts:9:44"]);
 let identical=0,refused=0,oracleRefused=0;const divergent=[],missing=[];
 for(const [f,l,c,id] of positions){
   const o=ask("oracle",f,l,c),n=ask("native",f,l,c);
