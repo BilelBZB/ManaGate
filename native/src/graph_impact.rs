@@ -143,6 +143,9 @@ struct Module {
     fields: std::collections::HashMap<(SymbolId, String), Ty>,
     /// `extends` of classes and interfaces (module-local symbols).
     extends: std::collections::HashMap<SymbolId, Vec<SymbolId>>,
+    /// Type relationships relevant to reference search, including implements. Kept separate
+    /// from member lookup: an implements clause is not an inherited runtime property.
+    reference_heritage: Vec<(SymbolId, Ty)>,
     /// Types whose members cannot all be listed (global base, index signature, accessors).
     opaque_bases: std::collections::HashSet<SymbolId>,
     /// `type X = …`.
@@ -274,6 +277,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         declared_members: Default::default(),
         fields: Default::default(),
         extends: Default::default(),
+        reference_heritage: Vec::new(),
         opaque_bases: Default::default(),
         aliases: Default::default(),
         values: Default::default(),
@@ -1019,6 +1023,199 @@ fn qualifier_value(scope: &oxc_semantic::Scoping, name: &oxc_ast::ast::TSTypeNam
     }
 }
 
+/// A type name in an extends/implements clause, resolved in the same captured-source
+/// universe as ordinary annotations. It describes declaration identity, not substitution.
+fn heritage_type(scope: &oxc_semantic::Scoping, name: &oxc_ast::ast::TSTypeName<'_>) -> Ty {
+    use oxc_ast::ast::TSTypeName;
+    match name {
+        TSTypeName::IdentifierReference(id) => id
+            .reference_id
+            .get()
+            .and_then(|r| scope.get_reference(r).symbol_id())
+            .map_or(Ty::Any, Ty::Sym),
+        TSTypeName::QualifiedName(q) => Ty::NsType(
+            Box::new(qualifier_value(scope, &q.left)),
+            q.right.name.to_string(),
+        ),
+        _ => Ty::Unknown,
+    }
+}
+
+/// Resolve a positive guard at the first straight-line statement of its true branch.
+/// The parameter must have an explicit any/unknown type, no reassignment and no earlier
+/// references. No inference is made across a nested branch, closure, later statement or
+/// call argument. All unproved sites retain the existing conservative narrowing guards.
+fn guarded_owner(
+    semantic: &oxc_semantic::Semantic<'_>,
+    access: oxc_semantic::NodeId,
+    object: &oxc_ast::ast::Expression<'_>,
+) -> Option<SymbolId> {
+    use oxc_ast::ast::{BindingPattern, ClassElement, Expression, TSType, TSTypeName};
+    let scope = semantic.scoping();
+    let nodes = semantic.nodes();
+    let symbol = |e: &Expression<'_>| match e.without_parentheses() {
+        Expression::Identifier(id) => id
+            .reference_id
+            .get()
+            .and_then(|r| scope.get_reference(r).symbol_id()),
+        _ => None,
+    };
+    let root = symbol(object)?;
+    let parameter = scope.symbol_declaration(root);
+    let AstKind::FormalParameter(p) = nodes.kind(parameter) else {
+        return None;
+    };
+    if scope.symbol_declarations(root).count() != 1
+        || scope.symbol_is_mutated(root)
+        || !matches!(
+            p.type_annotation.as_ref().map(|a| &a.type_annotation),
+            Some(TSType::TSAnyKeyword(_) | TSType::TSUnknownKeyword(_))
+        )
+    {
+        return None;
+    }
+    let enclosing_function = |at| {
+        nodes.ancestors(at).find_map(|n| match n.kind() {
+            AstKind::Function(_) | AstKind::ArrowFunctionExpression(_) => Some(n.id()),
+            _ => None,
+        })
+    };
+    if enclosing_function(parameter) != enclosing_function(access) {
+        return None;
+    }
+    let mut child = nodes.kind(access).span();
+    let mut statement = false;
+    let mut found = None;
+    for parent in nodes.ancestors(access) {
+        // Walk actual AST parents, including equal-span wrappers. Never skip an intervening
+        // conditional, short-circuit expression, nested function or other flow boundary.
+        let span = parent.kind().span();
+        match parent.kind() {
+            AstKind::ParenthesizedExpression(_)
+            | AstKind::TSNonNullExpression(_)
+            | AstKind::BinaryExpression(_)
+                if !statement => {}
+            AstKind::AssignmentExpression(a)
+                if !statement
+                    && a.right.span() == child
+                    && matches!(
+                        a.left,
+                        oxc_ast::ast::AssignmentTarget::AssignmentTargetIdentifier(_)
+                    ) => {}
+            AstKind::CallExpression(c) if !statement && c.callee.span() == child => {}
+            AstKind::ReturnStatement(_) | AstKind::ExpressionStatement(_) if !statement => {
+                statement = true;
+            }
+            AstKind::BlockStatement(block)
+                if statement && block.body.first().is_some_and(|s| s.span() == child) => {}
+            AstKind::IfStatement(test) if statement && test.consequent.span() == child => {
+                found = Some((parent.id(), test));
+                break;
+            }
+            _ => return None,
+        }
+        child = span;
+    }
+    let (guard_id, guard) = found?;
+    // The guard itself must be a statement in the parameter's function, not in an outer
+    // conditional/loop. Earlier references may have narrowed an untyped parameter already.
+    if !matches!(nodes.parent_kind(guard_id), AstKind::FunctionBody(_))
+        || scope.get_resolved_references(root).any(|r| {
+            let start = nodes.kind(r.node_id()).span().start;
+            start < guard.span.start
+                || (guard.test.span().end <= start && start < object.span().start)
+        })
+    {
+        return None;
+    }
+    let (target, instance) = match guard.test.without_parentheses() {
+        Expression::BinaryExpression(binary)
+            if binary.operator == oxc_syntax::operator::BinaryOperator::Instanceof
+                && symbol(&binary.left) == Some(root) =>
+        {
+            (symbol(&binary.right)?, true)
+        }
+        Expression::CallExpression(call)
+            if call.arguments.len() == 1
+                && call.type_arguments.is_none()
+                && call.arguments[0].as_expression().and_then(symbol) == Some(root) =>
+        {
+            let guard_symbol = symbol(&call.callee)?;
+            if scope.symbol_declarations(guard_symbol).count() != 1
+                || scope.symbol_is_mutated(guard_symbol)
+            {
+                return None;
+            }
+            let AstKind::Function(f) = nodes.kind(scope.symbol_declaration(guard_symbol)) else {
+                return None;
+            };
+            if f.type_parameters.is_some()
+                || f.r#async
+                || f.generator
+                || f.params.items.len() != 1
+                || f.params.rest.is_some()
+            {
+                return None;
+            }
+            let TSType::TSTypePredicate(predicate) = &f.return_type.as_ref()?.type_annotation
+            else {
+                return None;
+            };
+            let oxc_ast::ast::TSTypePredicateName::Identifier(param) = &predicate.parameter_name
+            else {
+                return None;
+            };
+            let BindingPattern::BindingIdentifier(binding) = &f.params.items[0].pattern else {
+                return None;
+            };
+            if predicate.asserts || param.name != binding.name {
+                return None;
+            }
+            let TSType::TSTypeReference(reference) =
+                &predicate.type_annotation.as_ref()?.type_annotation
+            else {
+                return None;
+            };
+            if reference.type_arguments.is_some() {
+                return None;
+            }
+            let TSTypeName::IdentifierReference(id) = &reference.type_name else {
+                return None;
+            };
+            (
+                id.reference_id
+                    .get()
+                    .and_then(|r| scope.get_reference(r).symbol_id())?,
+                false,
+            )
+        }
+        _ => return None,
+    };
+    if scope.symbol_declarations(target).count() != 1 || scope.symbol_is_mutated(target) {
+        return None;
+    }
+    // Reuse the ordinary member-identity model only for a simple, non-generic declared
+    // type. No constructor aliases, custom hasInstance, inheritance or signature merging.
+    let exact = match nodes.kind(scope.symbol_declaration(target)) {
+        AstKind::Class(class) => {
+            class.type_parameters.is_none()
+                && class.heritage.is_none()
+                && class.implements.is_empty()
+                && class.decorators.is_empty()
+                && class.body.body.iter().all(|e| match e {
+                    ClassElement::PropertyDefinition(p) => !p.computed && !p.r#static,
+                    ClassElement::MethodDefinition(m) => !m.computed && !m.r#static,
+                    _ => false,
+                })
+        }
+        AstKind::TSInterfaceDeclaration(i) if !instance => {
+            i.type_parameters.is_none() && i.extends.is_empty()
+        }
+        _ => false,
+    };
+    exact.then_some(target)
+}
+
 /// Collect declarations, member types, value types and typed member uses of one module.
 fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors: Injectors) {
     use oxc_ast::ast::{
@@ -1396,6 +1593,16 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                 };
                 module.declared_types.insert(owner);
                 module.classes.insert(owner);
+                if let Some(h) = &class.heritage {
+                    module
+                        .reference_heritage
+                        .push((owner, ty(&h.expression, node.id())));
+                }
+                for implemented in &class.implements {
+                    module
+                        .reference_heritage
+                        .push((owner, heritage_type(scope, &implemented.expression)));
+                }
                 if let Some(Expression::Identifier(base)) =
                     class.heritage.as_ref().map(|h| &h.expression)
                 {
@@ -1564,6 +1771,9 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                     continue;
                 };
                 for base in &interface.extends {
+                    module
+                        .reference_heritage
+                        .push((owner, heritage_type(scope, &base.type_name)));
                     match &base.type_name {
                         oxc_ast::ast::TSTypeName::IdentifierReference(name) => {
                             let s = name
@@ -1891,7 +2101,8 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                     _ => false,
                 };
                 module.entries.push(Entry {
-                    object: ty(&access.object, node.id()),
+                    object: guarded_owner(semantic, node.id(), &access.object)
+                        .map_or_else(|| ty(&access.object, node.id()), Ty::Sym),
                     name: intern(&access.property.name),
                     span: access.property.span,
                     write,
@@ -1906,7 +2117,8 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                         module.property_names.insert(intern(name));
                         // TypeScript never flags a string-literal access as a write.
                         module.entries.push(Entry {
-                            object: ty(&access.object, node.id()),
+                            object: guarded_owner(semantic, node.id(), &access.object)
+                                .map_or_else(|| ty(&access.object, node.id()), Ty::Sym),
                             name: intern(name),
                             span: Span::new(key.span.start + 1, key.span.end.saturating_sub(1)),
                             write: false,
@@ -2786,11 +2998,81 @@ fn member_references<'a>(
     member_refs(modules, wanted)
 }
 
+/// The TypeScript reference service can join overridden members and interface implementations
+/// into one reference family. The current native lookup follows inherited declarations, but does
+/// not yet model the reference identity of redeclarations. Detect a related declaration instead
+/// of returning a partial answer. Never merge unrelated homonyms by name.
+fn related_member_unproved<'a>(
+    modules: &'a BTreeMap<String, Module>,
+    wanted: (&'a str, SymbolId),
+    member: u32,
+) -> bool {
+    type Owner<'a> = (&'a str, SymbolId);
+    let mut links: BTreeMap<Owner<'a>, Vec<Owner<'a>>> = BTreeMap::new();
+    let mut uncertain = BTreeSet::new();
+    for (file, module) in modules {
+        for (symbol, base) in &module.reference_heritage {
+            let derived = (file.as_str(), *symbol);
+            let bases = match evaluate(modules, file, base, 0) {
+                Value::Owner(f, s) | Value::Class(f, s) => vec![(f, s)],
+                Value::Both(owners) => owners,
+                // The oracle cannot see a type from an absent package. It does not provide
+                // another indexed member declaration.
+                Value::Any => continue,
+                _ => {
+                    uncertain.insert(derived);
+                    continue;
+                }
+            };
+            for base in bases {
+                if !modules[base.0].declared_types.contains(&base.1) {
+                    uncertain.insert(derived);
+                    continue;
+                }
+                links.entry(derived).or_default().push(base);
+                links.entry(base).or_default().push(derived);
+            }
+        }
+    }
+    let component = |start: Owner<'a>| {
+        let mut seen = BTreeSet::new();
+        let mut pending = VecDeque::from([start]);
+        while let Some(owner) = pending.pop_front() {
+            if seen.insert(owner) {
+                pending.extend(links.get(&owner).into_iter().flatten().copied());
+            }
+        }
+        seen
+    };
+    let declares =
+        |(file, owner): Owner<'a>| modules[file].declared_members.contains(&(owner, member));
+    let related = component(wanted);
+    if related
+        .iter()
+        .any(|&owner| owner != wanted && declares(owner))
+    {
+        return true;
+    }
+    // An unresolved base might connect this family to an indexed redeclaration. Keep the
+    // refusal when that unresolved component carries the queried name; unrelated components
+    // with no such declarations cannot hide a member redeclaration of that name.
+    uncertain
+        .iter()
+        .any(|&owner| related.contains(&owner) || component(owner).into_iter().any(declares))
+}
+
 /// References of one declared member, `wanted = (module, owner, name)`.
 fn member_refs<'a>(
     modules: &'a BTreeMap<String, Module>,
     wanted: (&'a str, Binding, u32),
 ) -> io::Result<BTreeMap<(&'a str, usize, usize), bool>> {
+    if let Binding::Local(owner) = wanted.1 {
+        if related_member_unproved(modules, (wanted.0, owner), wanted.2) {
+            return Err(invalid(
+                "Member has uses whose type the native analysis cannot resolve",
+            ));
+        }
+    }
     let key = |file: &'a str, binding: Binding| match binding {
         Binding::Member(owner, name) => match canonical(modules, file, Binding::Local(owner)) {
             (f, Binding::Local(s)) if modules[f].declared_types.contains(&s) => {
