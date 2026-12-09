@@ -163,6 +163,9 @@ struct Module {
     values: std::collections::HashMap<SymbolId, Ty>,
     /// Member uses resolved at query time.
     entries: Vec<Entry>,
+    /// Complete inline discriminated type aliases and the exact variants of proven uses.
+    inline_union_peers: BTreeMap<SymbolId, Vec<SymbolId>>,
+    proven_union_sites: BTreeMap<u32, Vec<SymbolId>>,
     /// Anonymous object literal owners whose explicit members can be enumerated.
     fresh_owners: BTreeSet<SymbolId>,
     /// Plain, non-spreading object literals, with a complete list of own data properties.
@@ -295,6 +298,8 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         aliases: Default::default(),
         values: Default::default(),
         entries: Vec::new(),
+        inline_union_peers: BTreeMap::new(),
+        proven_union_sites: BTreeMap::new(),
         fresh_owners: BTreeSet::new(),
         spread_sources: BTreeSet::new(),
         literal_spreads: BTreeMap::new(),
@@ -1607,6 +1612,419 @@ fn guarded_owner(
     exact.then_some(target)
 }
 
+/// The subset of inline discriminated aliases for which both contextual literals and a
+/// straight-line discriminator guard can be proved without a type checker. The field kinds
+/// are intentionally restricted to literal/primitive values and their simple arrays.
+#[derive(Clone)]
+enum InlineField {
+    String,
+    Number,
+    Boolean,
+    Tag(String),
+    Array(Box<InlineField>),
+}
+
+impl InlineField {
+    fn annotation(t: &oxc_ast::ast::TSType<'_>) -> Option<Self> {
+        use oxc_ast::ast::{TSLiteral, TSType};
+        Some(match t {
+            TSType::TSStringKeyword(_) => Self::String,
+            TSType::TSNumberKeyword(_) => Self::Number,
+            TSType::TSBooleanKeyword(_) => Self::Boolean,
+            TSType::TSLiteralType(l) => match &l.literal {
+                TSLiteral::StringLiteral(s) => Self::Tag(s.value.as_str()?.to_owned()),
+                _ => return None,
+            },
+            TSType::TSArrayType(a) => {
+                let element = Self::annotation(&a.element_type)?;
+                if matches!(element, Self::Array(_)) {
+                    return None;
+                }
+                Self::Array(Box::new(element))
+            }
+            _ => return None,
+        })
+    }
+
+    fn accepts(&self, expression: &oxc_ast::ast::Expression<'_>) -> bool {
+        use oxc_ast::ast::Expression;
+        match (self, expression.without_parentheses()) {
+            (Self::String, Expression::StringLiteral(_))
+            | (Self::Number, Expression::NumericLiteral(_))
+            | (Self::Boolean, Expression::BooleanLiteral(_)) => true,
+            (Self::Tag(tag), Expression::StringLiteral(s)) => {
+                s.value.as_str() == Some(tag.as_str())
+            }
+            (Self::Array(t), Expression::ArrayExpression(a)) => a
+                .elements
+                .iter()
+                .all(|e| e.as_expression().is_some_and(|e| t.accepts(e))),
+            _ => false,
+        }
+    }
+}
+
+struct InlineVariant {
+    owner: SymbolId,
+    fields: BTreeMap<String, (bool, InlineField)>,
+}
+
+struct InlineUnion {
+    discriminator: String,
+    variants: Vec<InlineVariant>,
+}
+
+impl InlineUnion {
+    fn tag<'a>(&self, variant: &'a InlineVariant) -> Option<&'a str> {
+        match variant.fields.get(&self.discriminator) {
+            Some((false, InlineField::Tag(tag))) => Some(tag),
+            _ => None,
+        }
+    }
+}
+
+fn inline_union_definition(
+    alias: &oxc_ast::ast::TSTypeAliasDeclaration<'_>,
+) -> Option<InlineUnion> {
+    use oxc_ast::ast::{PropertyKey, TSSignature, TSType};
+    if alias.type_parameters.is_some() || alias.declare {
+        return None;
+    }
+    let TSType::TSUnionType(union) = &alias.type_annotation else {
+        return None;
+    };
+    if !(2..=16).contains(&union.types.len()) {
+        return None;
+    }
+    let mut variants = Vec::new();
+    for t in &union.types {
+        let TSType::TSTypeLiteral(literal) = t else {
+            return None;
+        };
+        let owner = TYPE_LITERALS.with(|ids| ids.borrow().get(&literal.span.start).copied())?;
+        let mut fields = BTreeMap::new();
+        for signature in &literal.members {
+            let TSSignature::TSPropertySignature(property) = signature else {
+                return None;
+            };
+            let PropertyKey::StaticIdentifier(key) = &property.key else {
+                return None;
+            };
+            if property.computed || key.name == "__proto__" {
+                return None;
+            }
+            let field =
+                InlineField::annotation(&property.type_annotation.as_ref()?.type_annotation)?;
+            if fields
+                .insert(key.name.to_string(), (property.optional, field))
+                .is_some()
+            {
+                return None;
+            }
+        }
+        variants.push(InlineVariant { owner, fields });
+    }
+    // Distinct required literal tags prevent the constituents being collapsed by assignability.
+    let discriminator = variants.first()?.fields.keys().find(|name| {
+        let mut seen = BTreeSet::new();
+        variants.iter().all(|v| matches!(v.fields.get(*name), Some((false, InlineField::Tag(tag))) if seen.insert(tag)))
+    })?.clone();
+    Some(InlineUnion {
+        discriminator,
+        variants,
+    })
+}
+
+fn inline_alias<'a>(
+    scope: &oxc_semantic::Scoping,
+    groups: &'a BTreeMap<SymbolId, InlineUnion>,
+    annotation: &oxc_ast::ast::TSType<'_>,
+) -> Option<&'a InlineUnion> {
+    use oxc_ast::ast::{TSType, TSTypeName};
+    let TSType::TSTypeReference(reference) = annotation else {
+        return None;
+    };
+    if reference.type_arguments.is_some() {
+        return None;
+    }
+    let TSTypeName::IdentifierReference(id) = &reference.type_name else {
+        return None;
+    };
+    groups.get(&scope.get_reference(id.reference_id.get()?).symbol_id()?)
+}
+
+fn inline_literal_owner(
+    semantic: &oxc_semantic::Semantic<'_>,
+    at: oxc_semantic::NodeId,
+    object: &oxc_ast::ast::ObjectExpression<'_>,
+    groups: &BTreeMap<SymbolId, InlineUnion>,
+) -> Option<SymbolId> {
+    use oxc_ast::ast::{Expression, ObjectPropertyKind, PropertyKey, PropertyKind};
+    let scope = semantic.scoping();
+    let nodes = semantic.nodes();
+    let group = match nodes.parent_kind(at) {
+        AstKind::VariableDeclarator(v)
+            if v.init.as_ref().is_some_and(|e| e.span() == object.span) =>
+        {
+            inline_alias(scope, groups, &v.type_annotation.as_ref()?.type_annotation)?
+        }
+        AstKind::CallExpression(call) if call.type_arguments.is_none() => {
+            let index = call
+                .arguments
+                .iter()
+                .position(|a| a.span() == object.span)?;
+            let Expression::Identifier(callee) = &call.callee else {
+                return None;
+            };
+            let symbol = scope
+                .get_reference(callee.reference_id.get()?)
+                .symbol_id()?;
+            if scope.symbol_declarations(symbol).count() != 1 || scope.symbol_is_mutated(symbol) {
+                return None;
+            }
+            let AstKind::Function(function) = nodes.kind(scope.symbol_declaration(symbol)) else {
+                return None;
+            };
+            if function.type_parameters.is_some()
+                || function.params.rest.is_some()
+                || function.body.is_none()
+            {
+                return None;
+            }
+            let parameter = function.params.items.get(index)?;
+            inline_alias(
+                scope,
+                groups,
+                &parameter.type_annotation.as_ref()?.type_annotation,
+            )?
+        }
+        _ => return None,
+    };
+    let mut properties = BTreeMap::new();
+    for property in &object.properties {
+        let ObjectPropertyKind::ObjectProperty(p) = property else {
+            return None;
+        };
+        let PropertyKey::StaticIdentifier(key) = &p.key else {
+            return None;
+        };
+        if p.computed
+            || p.method
+            || p.shorthand
+            || p.kind != PropertyKind::Init
+            || properties.insert(key.name.as_str(), &p.value).is_some()
+        {
+            return None;
+        }
+    }
+    let mut candidates = group.variants.iter().filter(|v| {
+        properties
+            .iter()
+            .all(|(name, value)| v.fields.get(*name).is_some_and(|(_, t)| t.accepts(value)))
+            && v.fields
+                .iter()
+                .all(|(name, (optional, _))| *optional || properties.contains_key(name.as_str()))
+    });
+    let first = candidates.next()?;
+    candidates.next().is_none().then_some(first.owner)
+}
+
+/// Resolve all direct reads of a union parameter as a group. No writes, aliases, nested
+/// functions, computed keys, or control-flow joins are accepted. A single top-level
+/// equality guard that returns on its true branch can filter the remaining constituents.
+fn inline_parameter_sites(
+    semantic: &oxc_semantic::Semantic<'_>,
+    root: SymbolId,
+    groups: &BTreeMap<SymbolId, InlineUnion>,
+) -> Option<Vec<(u32, Vec<SymbolId>)>> {
+    use oxc_ast::ast::{Expression, Statement};
+    let scope = semantic.scoping();
+    let nodes = semantic.nodes();
+    let parameter = scope.symbol_declaration(root);
+    let AstKind::FormalParameter(p) = nodes.kind(parameter) else {
+        return None;
+    };
+    if p.optional
+        || p.initializer.is_some()
+        || scope.symbol_declarations(root).count() != 1
+        || scope.symbol_is_mutated(root)
+    {
+        return None;
+    }
+    let group = inline_alias(scope, groups, &p.type_annotation.as_ref()?.type_annotation)?;
+    let function_node = nodes
+        .ancestors(parameter)
+        .find(|n| matches!(n.kind(), AstKind::Function(_)))?;
+    let AstKind::Function(function) = function_node.kind() else {
+        return None;
+    };
+    if function.type_parameters.is_some() || function.generator || function.r#async {
+        return None;
+    }
+    let body = function.body.as_ref()?;
+    let mut guard = None;
+    for statement in &body.statements {
+        match statement {
+            Statement::ExpressionStatement(_)
+            | Statement::ReturnStatement(_)
+            | Statement::VariableDeclaration(_) => {}
+            Statement::IfStatement(test) if guard.is_none() && test.alternate.is_none() => {
+                let Expression::BinaryExpression(binary) = test.test.without_parentheses() else {
+                    return None;
+                };
+                if binary.operator != oxc_syntax::operator::BinaryOperator::StrictEquality {
+                    return None;
+                }
+                let Expression::StaticMemberExpression(access) = binary.left.without_parentheses()
+                else {
+                    return None;
+                };
+                let Expression::Identifier(id) = access.object.without_parentheses() else {
+                    return None;
+                };
+                if scope.get_reference(id.reference_id.get()?).symbol_id() != Some(root)
+                    || access.property.name != group.discriminator.as_str()
+                {
+                    return None;
+                }
+                let Expression::StringLiteral(value) = binary.right.without_parentheses() else {
+                    return None;
+                };
+                let value = value.value.as_str()?;
+                if !group.variants.iter().any(|v| group.tag(v) == Some(value)) {
+                    return None;
+                }
+                let returned = match &test.consequent {
+                    Statement::ReturnStatement(r) => r.span,
+                    Statement::BlockStatement(block) => match block.body.as_slice() {
+                        [Statement::ReturnStatement(r)] => r.span,
+                        _ => return None,
+                    },
+                    _ => return None,
+                };
+                guard = Some((test.span, access.span, returned, value));
+            }
+            _ => return None,
+        }
+    }
+    let mut sites = Vec::new();
+    for reference in scope.get_resolved_references(root) {
+        let at = reference.node_id();
+        let parent = nodes.parent_id(at);
+        let AstKind::StaticMemberExpression(access) = nodes.kind(parent) else {
+            return None;
+        };
+        if access.object.span() != nodes.kind(at).span() || access.optional {
+            return None;
+        }
+        let mut selection = None;
+        if !guard.is_some_and(|(_, test, _, _)| test == access.span) {
+            let mut child = access.span;
+            let mut statement = None;
+            for ancestor in nodes.ancestors(parent) {
+                match ancestor.kind() {
+                    AstKind::ParenthesizedExpression(_)
+                    | AstKind::TSNonNullExpression(_)
+                    | AstKind::BinaryExpression(_) => {}
+                    AstKind::LogicalExpression(logical) if logical.left.span() == child => {}
+                    AstKind::ReturnStatement(_) | AstKind::ExpressionStatement(_) => {
+                        statement = Some(ancestor.kind().span());
+                        break;
+                    }
+                    _ => return None,
+                }
+                child = ancestor.kind().span();
+            }
+            let statement = statement?;
+            if let Some((whole, _, returned, tag)) = guard {
+                if statement == returned {
+                    selection = Some((tag, true));
+                } else if body.statements.iter().any(|s| s.span() == statement) {
+                    if statement.start >= whole.end {
+                        selection = Some((tag, false));
+                    } else if statement.end > whole.start {
+                        return None;
+                    }
+                } else {
+                    return None;
+                }
+            } else if !body.statements.iter().any(|s| s.span() == statement) {
+                return None;
+            }
+        }
+        let variants: Vec<_> = group
+            .variants
+            .iter()
+            .filter(|v| selection.is_none_or(|(tag, equal)| (group.tag(v) == Some(tag)) == equal))
+            .collect();
+        if variants.is_empty()
+            || variants
+                .iter()
+                .any(|v| !v.fields.contains_key(access.property.name.as_str()))
+        {
+            return None;
+        }
+        sites.push((
+            access.property.span.start,
+            variants.iter().map(|v| v.owner).collect(),
+        ));
+    }
+    Some(sites)
+}
+
+fn collect_inline_union_sites(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module) {
+    use oxc_ast::ast::{ObjectPropertyKind, PropertyKey};
+    let scope = semantic.scoping();
+    let nodes = semantic.nodes();
+    if !nodes
+        .program()
+        .body
+        .iter()
+        .any(|s| s.is_module_declaration())
+    {
+        return;
+    }
+    let mut groups = BTreeMap::new();
+    for node in nodes.iter() {
+        if let AstKind::TSTypeAliasDeclaration(alias) = node.kind() {
+            if let Some(symbol) = alias.id.symbol_id.get() {
+                if scope.symbol_declarations(symbol).count() == 1 {
+                    if let Some(group) = inline_union_definition(alias) {
+                        let peers: Vec<_> = group.variants.iter().map(|v| v.owner).collect();
+                        for owner in &peers {
+                            module.inline_union_peers.insert(*owner, peers.clone());
+                        }
+                        groups.insert(symbol, group);
+                    }
+                }
+            }
+        }
+    }
+    if groups.is_empty() {
+        return;
+    }
+    for symbol in scope.symbol_ids() {
+        if let Some(sites) = inline_parameter_sites(semantic, symbol, &groups) {
+            module.proven_union_sites.extend(sites);
+        }
+    }
+    for node in nodes.iter() {
+        if let AstKind::ObjectExpression(object) = node.kind() {
+            if let Some(owner) = inline_literal_owner(semantic, node.id(), object, &groups) {
+                for property in &object.properties {
+                    if let ObjectPropertyKind::ObjectProperty(p) = property {
+                        if let PropertyKey::StaticIdentifier(key) = &p.key {
+                            module
+                                .proven_union_sites
+                                .insert(key.span.start, vec![owner]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Collect declarations, member types, value types and typed member uses of one module.
 fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors: Injectors) {
     use oxc_ast::ast::{
@@ -2563,6 +2981,7 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             _ => {}
         }
     }
+    collect_inline_union_sites(semantic, module);
     // Enum member symbols are lexically bound within the enum's body. Join those exact
     // bindings to the qualified member symbol; an unrelated X or a member of another enum
     // must not be joined simply because its spelling matches.
@@ -3158,12 +3577,31 @@ enum Use<'a> {
     /// A member of a union: one of these declarations (which ones depends on narrowing or
     /// discrimination, not modelled), and none of any other type.
     Among(Vec<(&'a str, SymbolId)>),
+    /// Each constituent is a proven reference target, not a guess about which was narrowed.
+    UnionMembers(Vec<(&'a str, SymbolId)>),
     /// A member of a package type (installed, not indexed): not a workspace member.
     Package,
     Unknown,
 }
 
 fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &Entry) -> Use<'a> {
+    if let Some(owners) = modules[file].proven_union_sites.get(&entry.span.start) {
+        let complete = owners.iter().all(|owner| {
+            modules[file]
+                .declared_members
+                .contains(&(*owner, entry.name))
+        });
+        if complete {
+            match owners.as_slice() {
+                [owner] => return Use::Member(file, *owner),
+                many if !many.is_empty() => {
+                    return Use::UnionMembers(many.iter().map(|owner| (file, *owner)).collect())
+                }
+                _ => {}
+            }
+        }
+        return Use::Unknown;
+    }
     let name = intern_name(entry.name);
     if let Ty::EnumQualifier(qualifier) = &entry.object {
         return match evaluate(modules, file, qualifier, 0) {
@@ -3303,7 +3741,7 @@ fn shorthand<'a>(
         Some(entry) => match entry_use(modules, file, entry) {
             Use::Fresh | Use::Untyped => Shorthand::Nothing,
             Use::Member(f, s) => Shorthand::Member((f, Binding::Local(s), entry.name)),
-            Use::Package | Use::Unknown | Use::Among(_) => Shorthand::Refuse,
+            Use::Package | Use::Unknown | Use::Among(_) | Use::UnionMembers(_) => Shorthand::Refuse,
         },
         None => Shorthand::Refuse,
     }
@@ -3315,6 +3753,30 @@ fn position(source: &str, offset: usize) -> (usize, usize) {
     let line = starts.partition_point(|start| *start <= offset);
     let column = source[starts[line - 1]..offset].encode_utf16().count() + 1;
     (line, column)
+}
+
+/// For a common property declared directly in an inline union alias, the oracle's declaration
+/// and read queries join the sibling declarations. A contextual literal key, in contrast,
+/// selects only its proven variant. Named interfaces do not get this transitive grouping.
+fn inline_origin_family<'a>(
+    modules: &'a BTreeMap<String, Module>,
+    key: (&'a str, Binding, u32),
+) -> BTreeSet<(&'a str, Binding, u32)> {
+    if let Binding::Local(owner) = key.1 {
+        let module = &modules[key.0];
+        if let Some(peers) = module.inline_union_peers.get(&owner) {
+            if peers
+                .iter()
+                .all(|p| module.declared_members.contains(&(*p, key.2)))
+            {
+                return peers
+                    .iter()
+                    .map(|p| (key.0, Binding::Local(*p), key.2))
+                    .collect();
+            }
+        }
+    }
+    BTreeSet::from([key])
 }
 
 /// References of the member at `offset` in `file`, when exactly one member is there.
@@ -3336,10 +3798,15 @@ fn member_references<'a>(
     };
     let inside = |span: Span| (span.start as usize..span.end as usize).contains(&offset);
     let mut selected = BTreeSet::new();
+    let mut union_selected = None;
     for (binding, hits) in &modules[file].occurrences {
         if hits.iter().any(|h| inside(h.span)) {
             if let Some(k) = key(file, *binding) {
-                selected.insert(k);
+                let family = inline_origin_family(modules, k);
+                selected.extend(family.iter().copied());
+                if family.len() > 1 {
+                    union_selected = Some(family);
+                }
             }
         }
     }
@@ -3367,7 +3834,30 @@ fn member_references<'a>(
         }
         match entry_use(modules, file, entry) {
             Use::Member(f, s) => {
-                selected.insert((f, Binding::Local(s), entry.name));
+                let key = (f, Binding::Local(s), entry.name);
+                let family = if !entry.key
+                    && modules[file]
+                        .proven_union_sites
+                        .contains_key(&entry.span.start)
+                {
+                    inline_origin_family(modules, key)
+                } else {
+                    BTreeSet::from([key])
+                };
+                selected.extend(family.iter().copied());
+                if family.len() > 1 {
+                    union_selected = Some(family);
+                }
+            }
+            Use::UnionMembers(owners) => {
+                let family: BTreeSet<_> = owners
+                    .into_iter()
+                    .flat_map(|(f, s)| {
+                        inline_origin_family(modules, (f, Binding::Local(s), entry.name))
+                    })
+                    .collect();
+                selected.extend(family.iter().copied());
+                union_selected = Some(family);
             }
             // A key of a literal typed `any`, or one its fully listed contextual type lacks
             // (an excess property): a fresh property only that key names.
@@ -3380,6 +3870,17 @@ fn member_references<'a>(
             let (line, column) = position(&modules[file].source, entry.span.start as usize);
             return Ok(BTreeMap::from([((file, line, column), true)]));
         }
+    }
+    if union_selected.as_ref() == Some(&selected) {
+        let mut refs = BTreeMap::new();
+        for wanted in selected {
+            for (position, write) in member_refs(modules, wanted)? {
+                refs.entry(position)
+                    .and_modify(|w| *w |= write)
+                    .or_insert(write);
+            }
+        }
+        return Ok(refs);
     }
     let mut selected = selected.into_iter();
     let wanted = selected
@@ -3533,6 +4034,17 @@ fn member_refs<'a>(
                         .or_insert(entry.write);
                 }
                 Use::Member(..) | Use::Package | Use::Fresh => {}
+                Use::UnionMembers(owners) => {
+                    if let Binding::Local(owner) = wanted.1 {
+                        if owners.contains(&(wanted.0, owner)) {
+                            let (line, column) =
+                                position(&module.source, entry.span.start as usize);
+                            refs.entry((name.as_str(), line, column))
+                                .and_modify(|w| *w |= entry.write)
+                                .or_insert(entry.write);
+                        }
+                    }
+                }
                 Use::Among(among) => {
                     let Binding::Local(owner) = wanted.1 else {
                         continue;
