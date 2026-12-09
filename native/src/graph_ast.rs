@@ -1009,6 +1009,31 @@ mod tests {
         assert_eq!(nodes[1]["label"], "./x");
         assert_eq!(nodes[4]["source_location"], 2);
     }
+    /// `to` is a restricted keyword (JLS 3.9), a valid identifier outside module declarations.
+    /// The historical Lezer oracle tokenizes it as the `exports … to` keyword and drops the
+    /// parameter (4 nodes). The native extractor keeps the legal declaration (5 nodes): this is
+    /// a functional correction of the oracle, not strict parity, and must not be reverted.
+    #[test]
+    fn java_restricted_keyword_parameter_is_declared() {
+        let source = "class Ranges { long duration(long from, long to) { return to - from; } }";
+        let result = extract("Ranges.java", source).unwrap();
+        let nodes = result["nodes"].as_array().unwrap();
+        let labels: Vec<_> = nodes
+            .iter()
+            .map(|n| n["label"].as_str().unwrap_or(""))
+            .collect();
+        assert_eq!(nodes.len(), 5, "{labels:?}");
+        assert!(
+            labels.contains(&"from") && labels.contains(&"to"),
+            "{labels:?}"
+        );
+        let to = nodes.iter().find(|n| n["label"] == "to").unwrap();
+        assert!(result["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["target"] == to["id"] && e["relation"] == "declares"));
+    }
     #[test]
     fn typescript_import_type_preserves_declared_symbols_without_inventing_calls() {
         let source = "export interface S { readonly value?: { rows: import('./items').Item[]; done: boolean }; }";
