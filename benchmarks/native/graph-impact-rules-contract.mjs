@@ -11,6 +11,7 @@
  *
  * Usage: node benchmarks/native/graph-impact-rules-contract.mjs <mana-launcher> [--json]
  */
+import {impactResult} from "./graph-impact-result.mjs";
 import assert from "node:assert/strict";
 import {spawnSync,execFileSync} from "node:child_process";
 import fs from "node:fs";
@@ -32,7 +33,7 @@ const ask=(engine,f,l,c)=>{
   const r=engine==="native"
     ?spawnSync(launcher,["graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_HOME:path.join(work,"n"),MANA_EXPERIMENTAL_GRAPH_IMPACT:"1",MANA_EXPERIMENTAL_GRAPH_AST:"0"}})
     :spawnSync(process.execPath,[cli,"graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_HOME:path.join(work,"o")}});
-  return r.status?"REFUSED":r.stdout.replace(/"backend":"[^"]*","scope":"[^"]*"/,"").trim();
+  return impactResult(engine,r)??"REFUSED";
 };
 const positions=[];
 for(const f of fs.readdirSync(path.join(root,"src")).sort()){
@@ -41,11 +42,15 @@ for(const f of fs.readdirSync(path.join(root,"src")).sort()){
   visit(src);
 }
 // Answers the native side must give (each was a refusal or a divergence before its rule).
-const required=new Set(["src/e.ts:3:3","src/ca.ts:1:36","src/da.ts:1:22","src/da.ts:2:22","src/i.ts:4:26","src/m.ts:1:22","src/q.ts:5:30","src/un.ts:1:22","src/rr.ts:1:33","src/u.ts:2:26","src/either.ts:1:27","src/either.ts:4:26","src/either.ts:7:12","src/either.ts:7:29","src/either.ts:10:19","src/keyof.ts:1:26","src/keyof.ts:2:26","src/keyof.ts:3:30","src/keyof.ts:4:31","src/keyof.ts:7:65","src/keyof.ts:7:80","src/spread.ts:1:26","src/spread.ts:2:19","src/spread.ts:4:30","src/spread.ts:5:17","src/spread.ts:6:24","src/spread.ts:7:28","src/spread.ts:8:25","src/spread.ts:9:44"]);
+const required=new Set(["src/e.ts:3:3","src/ca.ts:1:36","src/da.ts:1:22","src/da.ts:2:22","src/i.ts:4:26","src/m.ts:1:22","src/q.ts:5:37","src/q.ts:5:47","src/un.ts:1:22","src/rr.ts:1:33","src/u.ts:2:26","src/either.ts:1:27","src/either.ts:4:26","src/either.ts:7:12","src/either.ts:7:29","src/either.ts:10:19","src/keyof.ts:1:26","src/keyof.ts:2:26","src/keyof.ts:3:30","src/keyof.ts:4:31","src/keyof.ts:7:65","src/keyof.ts:7:80","src/spread.ts:1:26","src/spread.ts:2:19","src/spread.ts:4:30","src/spread.ts:5:17","src/spread.ts:6:24","src/spread.ts:7:28","src/spread.ts:8:25","src/spread.ts:9:44"]);
+// Required positions must exist and must actually exercise an oracle answer. The previous
+// q.ts:5:30 pointed at whitespace before the two literal keys (columns 37 and 47).
+const available=new Set(positions.map(([f,l,c])=>`${f}:${l}:${c}`));
+for(const key of required)assert.ok(available.has(key),`required position not sampled: ${key}`);
 let identical=0,refused=0,oracleRefused=0;const divergent=[],missing=[];
 for(const [f,l,c,id] of positions){
   const o=ask("oracle",f,l,c),n=ask("native",f,l,c);
-  if(o==="REFUSED"){oracleRefused++;if(n!=="REFUSED")divergent.push([f,l,c,id,"native answered, oracle refused"]);continue;}
+  if(o==="REFUSED"){oracleRefused++;if(required.has(`${f}:${l}:${c}`))missing.push(`${f}:${l}:${c} ${id}: oracle refused`);if(n!=="REFUSED")divergent.push([f,l,c,id,"native answered, oracle refused"]);continue;}
   if(n==="REFUSED"){refused++;if(required.has(`${f}:${l}:${c}`))missing.push(`${f}:${l}:${c} ${id}`);continue;}
   if(n===o)identical++;else divergent.push([f,l,c,id,n.slice(0,200),o.slice(0,200)]);
 }

@@ -9,6 +9,7 @@
  *
  * Usage: node benchmarks/native/graph-impact-parity.mjs <mana-launcher> <git-corpus> [samples] [--accuracy-only]
  */
+import {impactResult} from "./graph-impact-result.mjs";
 import {fileURLToPath} from "node:url";
 import ts from "typescript";
 import fs from "node:fs";import os from "node:os";import path from "node:path";import {execFileSync,spawnSync} from "node:child_process";
@@ -22,12 +23,11 @@ for(const f of files){const src=ts.createSourceFile(f,fs.readFileSync(path.join(
  const visit=n=>{if(ts.isIdentifier(n)){const lc=src.getLineAndCharacterOfPosition(n.getStart());pos.push([f,lc.line+1,lc.character+1,ts.isPropertyAccessExpression(n.parent)&&n.parent.name===n?"member":(ts.isMethodDeclaration(n.parent)||ts.isPropertyDeclaration(n.parent))?"decl":"id"]);}ts.forEachChild(n,visit);};visit(src);}
 const sample=[];const members=pos.filter(p=>p[3]!=="id"),ids=pos.filter(p=>p[3]==="id");
 while(sample.length<limit){const pool=r()<0.6?members:ids;sample.push(pool[Math.floor(r()*pool.length)]);}
-const strip=s=>s.replace(/"backend":"[^"]*","scope":"[^"]*"/,"").replace(/^Error: .*/,"ERROR");
 const stats={same:0,nativeRefused:0,oracleRefused:0,bothRefused:0,different:0};const diffs=[];const refusedList=[];
 for(const [f,l,c,k] of sample){
  const a=spawnSync(launcher,["graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_EXPERIMENTAL_GRAPH_IMPACT:"1",MANA_EXPERIMENTAL_GRAPH_AST:"0",MANA_HOME:path.join(work,"native")}});
- const b=spawnSync("node",[path.join(repo,"dist","cli","index.js"),"graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_HOME:path.join(work,"oracle")}});
- const x=a.status?"ERROR":strip(a.stdout.trim()),y=b.status?"ERROR":strip(b.stdout.trim());
+ const b=spawnSync(process.execPath,[path.join(repo,"dist","cli","index.js"),"graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_HOME:path.join(work,"oracle")}});
+ const x=impactResult("native",a)??"ERROR",y=impactResult("oracle",b)??"ERROR";
  if(x===y)stats[a.status?"bothRefused":"same"]++;else if(a.status){stats.nativeRefused++;refusedList.push([f,l,c,k,a.stderr.trim()]);}else if(b.status){stats.oracleRefused++;refusedList.push(["ORACLE",f,l,c,k,b.stderr.trim().slice(0,300)]);}else{stats.different++;diffs.push([f,l,c,k,x.slice(0,300),y.slice(0,300)]);}
 }
 // Correctness and coverage are separate verdicts. A native refusal where the oracle answers is a

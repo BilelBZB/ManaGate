@@ -12,6 +12,7 @@
  *
  * Usage: node benchmarks/native/graph-impact-scope-contract.mjs <mana-launcher> [--json]
  */
+import {impactResult} from "./graph-impact-result.mjs";
 import assert from "node:assert/strict";
 import {spawnSync,execFileSync} from "node:child_process";
 import fs from "node:fs";
@@ -76,7 +77,7 @@ const ask=(engine,[f,l,c],home)=>{
   const r=engine==="native"
     ?spawnSync(launcher,["graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_HOME:home,MANA_EXPERIMENTAL_GRAPH_IMPACT:"1",MANA_EXPERIMENTAL_GRAPH_AST:"0"}})
     :spawnSync(process.execPath,[cli,"graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_HOME:home}});
-  return r.status?"REFUSED":r.stdout.replace(/"backend":"[^"]*","scope":"[^"]*"/,"").trim();
+  return impactResult(engine,r)??"REFUSED";
 };
 const runs=[];
 for(const installed of [false,true]){
@@ -94,7 +95,7 @@ for(const [i,p] of positions.entries()){
   const [bare,installed]=[runs[0][i],runs[1][i]];
   assert.equal(installed.oracle,bare.oracle,`${p.join(":")}: the oracle must not see installed packages`);
   for(const run of [bare,installed]){
-    if(run.native==="REFUSED"){refused++;continue;}
+    if(run.native==="REFUSED"){assert.equal(run.oracle,"REFUSED",`${p.join(":")}: native refused an oracle answer`);refused++;continue;}
     assert.equal(run.native,run.oracle,`${p.join(":")}: native differs from the oracle`);
     answered++;
   }
