@@ -3255,16 +3255,7 @@ mod tests {
         .map(|(file, source)| {
             (
                 file.into(),
-                parse(
-                    file,
-                    source.into(),
-                    &Packages {
-                        root: PathBuf::new(),
-                        enabled: false,
-                        base_urls: Vec::new(),
-                    },
-                )
-                .unwrap(),
+                parse(file, source.into(), &Packages { enabled: false }).unwrap(),
             )
         })
         .collect();
