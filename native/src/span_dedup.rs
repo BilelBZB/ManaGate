@@ -224,153 +224,135 @@ fn pointer(span: &[&str], label: &str, delta: f64, note: &str) -> String {
     )
 }
 
-type Index<'a> = HashMap<&'a str, Vec<(usize, usize)>>;
-
-fn index_lines<'a>(lines: &[Option<&'a str>], block: usize, index: &mut Index<'a>) {
-    for (position, line) in lines.iter().enumerate() {
-        let Some(line) = line else { continue };
-        let keyed = num_and_key(line);
-        if is_trivial(keyed.content) {
-            continue;
-        }
-        let bucket = index.entry(keyed.key).or_default();
-        if bucket.len() < MAX_ANCHOR_CANDIDATES {
-            bucket.push((block, position));
-        }
-    }
+/// A retained source line normalized once for all comparisons in this run.
+struct Line<'a> {
+    raw: &'a str,
+    keyed: Keyed<'a>,
 }
 
-struct Match {
-    source: usize,
-    length: usize,
+#[derive(Clone, Copy)]
+struct Anchor {
     block: usize,
-    delta: f64,
+    line: usize,
 }
 
-/// Longest run starting at `start` found in a single earlier block, allowing one uniform shift.
-fn longest_match(
-    current: &[&str],
-    start: usize,
-    index: &Index<'_>,
-    corpus: &[Vec<Option<&str>>],
-) -> Option<Match> {
-    let candidates = index.get(num_and_key(current[start]).key)?;
-    let mut best = Match {
-        source: 0,
-        length: 0,
-        block: 0,
-        delta: 0.0,
-    };
-    for &(block, position) in candidates {
-        let lines = &corpus[block];
-        let mut length = 0;
-        let mut delta: Option<f64> = None;
-        while start + length < current.len() && position + length < lines.len() {
-            let Some(earlier) = lines[position + length] else {
-                break;
-            };
-            let later = current[start + length];
-            let (a, b) = (num_and_key(later), num_and_key(earlier));
-            if a.key != b.key {
-                break;
-            }
-            match (a.number, b.number) {
-                (Some(x), Some(y)) => {
-                    let shift = x - y;
-                    match delta {
-                        None => delta = Some(shift),
-                        Some(d) if d != shift => break,
-                        _ => {}
-                    }
+struct Evidence<'a> {
+    blocks: Vec<Vec<Option<Line<'a>>>>,
+    anchors: HashMap<&'a str, Vec<Anchor>>,
+}
+
+impl<'a> Evidence<'a> {
+    fn append(&mut self, retained: Vec<Option<Line<'a>>>) {
+        let block = self.blocks.len();
+        for (line, entry) in retained.iter().enumerate() {
+            if let Some(entry) = entry.as_ref().filter(|entry| !is_trivial(entry.keyed.content)) {
+                let anchors = self.anchors.entry(entry.keyed.key).or_default();
+                if anchors.len() < MAX_ANCHOR_CANDIDATES {
+                    anchors.push(Anchor { block, line });
                 }
-                _ if later != earlier => break,
-                _ => {}
             }
-            length += 1;
         }
-        if length > best.length {
-            best = Match {
-                source: position,
-                length,
-                block,
-                delta: delta.unwrap_or(0.0),
-            };
-        }
+        self.blocks.push(retained);
     }
-    (best.length > 0).then_some(best)
+
+    fn best(&self, remaining: &[&Line<'a>]) -> Option<(Anchor, usize, f64)> {
+        let mut best = None;
+        for anchor in self.anchors.get(remaining.first()?.keyed.key)? {
+            let prior = &self.blocks[anchor.block][anchor.line..];
+            let mut delta = None;
+            let mut matched = 0;
+            for (current, older) in remaining.iter().zip(prior) {
+                let Some(older) = older else { break };
+                let (now, before) = (&current.keyed, &older.keyed);
+                if now.key != before.key {
+                    break;
+                }
+                if let (Some(a), Some(b)) = (now.number, before.number) {
+                    let distance = a - b;
+                    if *delta.get_or_insert(distance) != distance {
+                        break;
+                    }
+                } else if current.raw != older.raw {
+                    break;
+                }
+                matched += 1;
+            }
+            if matched > 0 && best.is_none_or(|(_, length, _)| matched > length) {
+                best = Some((*anchor, matched, delta.unwrap_or_default()));
+            }
+        }
+        best
+    }
 }
 
-/// Rewrite later verbatim spans as pointers. Never loses a line.
+/// Fold only against previously retained verbatim evidence.
 pub fn dedup_blocks(blocks: &[SpanBlock], options: &Options<'_>) -> Deduped {
-    let mut stats = SpanStats::default();
-    let mut folds = Vec::new();
-    let split: Vec<Vec<&str>> = blocks
-        .iter()
-        .map(|b| b.text.split('\n').collect())
-        .collect();
-    let mut corpus: Vec<Vec<Option<&str>>> = Vec::new();
-    let mut index: Index<'_> = HashMap::new();
-    let mut rewritten = Vec::with_capacity(blocks.len());
-    for (position, block) in blocks.iter().enumerate() {
-        let lines = &split[position];
+    let mut evidence = Evidence {
+        blocks: Vec::with_capacity(blocks.len()),
+        anchors: HashMap::new(),
+    };
+    let mut report = Deduped {
+        blocks: Vec::with_capacity(blocks.len()),
+        stats: SpanStats::default(),
+        folds: Vec::new(),
+    };
+    for block in blocks {
+        let mut retained: Vec<_> = block.text.split('\n').map(|raw| {
+            Some(Line { raw, keyed: num_and_key(raw) })
+        }).collect();
+
         if block.protected {
-            let verbatim: Vec<Option<&str>> = lines.iter().map(|l| Some(*l)).collect();
-            index_lines(&verbatim, corpus.len(), &mut index);
-            corpus.push(verbatim);
-            rewritten.push(block.text.clone());
+            report.blocks.push(block.text.clone());
+            evidence.append(retained);
             continue;
         }
-        let mut kept: Vec<String> = Vec::new();
-        let mut verbatim: Vec<Option<&str>> = Vec::new();
-        let mut i = 0;
-        while i < lines.len() {
-            if let Some(m) = longest_match(lines, i, &index, &corpus) {
-                if m.length >= options.min_lines {
-                    let span = &lines[i..i + m.length];
-                    let span_text = span.join("\n");
-                    let note = match options.describe_span {
-                        Some(describe) => describe(span, m.delta),
-                        None => Some(String::new()),
-                    };
-                    if let Some(note) = note {
-                        let marker = pointer(span, &blocks[m.block].label, m.delta, &note);
-                        let span_chars = span_text.chars().count();
-                        if span_chars >= options.min_chars
-                            && utf16_len(&marker) < utf16_len(&span_text)
-                        {
-                            stats.spans_folded += 1;
-                            stats.lines_removed += m.length;
-                            stats.chars_removed +=
-                                span_chars.saturating_sub(marker.chars().count());
-                            folds.push(Fold {
-                                block: m.block,
-                                source: m.source,
-                                marker: kept.len(),
-                                length: m.length,
-                                delta: m.delta,
-                            });
-                            kept.push(marker);
-                            verbatim.extend(std::iter::repeat_n(None, m.length));
-                            i += m.length;
-                            continue;
+        let mut logical_lines = Vec::new();
+        let mut hidden = Vec::new();
+        {
+            let lines: Vec<_> = retained.iter().filter_map(Option::as_ref).collect();
+            let mut position = 0;
+            while position < lines.len() {
+                let candidate = evidence.best(&lines[position..]).filter(|(_, len, _)| *len >= options.min_lines);
+                if let Some((source, len, delta)) = candidate {
+                    let end = position + len;
+                    let span: Vec<_> = lines[position..end].iter().map(|line| line.raw).collect();
+                    let code_points = span.iter().map(|line| line.chars().count()).sum::<usize>() + len - 1;
+                    if code_points >= options.min_chars {
+                        let description = match options.describe_span {
+                            Some(describe) => describe(&span, delta),
+                            None => Some(String::new()),
+                        };
+                        if let Some(description) = description {
+                            let saved_units = span.iter().map(|line| utf16_len(line)).sum::<usize>() + len - 1;
+                            let marker = pointer(&span, &blocks[source.block].label, delta, &description);
+                            if utf16_len(&marker) < saved_units {
+                                report.stats.spans_folded += 1;
+                                report.stats.lines_removed += len;
+                                report.stats.chars_removed += code_points.saturating_sub(marker.chars().count());
+                                report.folds.push(Fold {
+                                    block: source.block, source: source.line, marker: logical_lines.len(), length: len, delta,
+                                });
+                                logical_lines.push(marker);
+                                hidden.push(position..end);
+                                position = end;
+                                continue;
+                            }
                         }
                     }
                 }
+                logical_lines.push(lines[position].raw.to_owned());
+                position += 1;
             }
-            kept.push(lines[i].to_owned());
-            verbatim.push(Some(lines[i]));
-            i += 1;
         }
-        index_lines(&verbatim, corpus.len(), &mut index);
-        corpus.push(verbatim);
-        rewritten.push(kept.join("\n"));
+        for range in hidden {
+            retained[range].iter_mut().for_each(|entry| *entry = None);
+        }
+        evidence.append(retained);
+        report.blocks.push(logical_lines.join("\n"));
     }
-    Deduped {
-        blocks: rewritten,
-        stats,
-        folds,
-    }
+    report
 }
+
 
 #[cfg(test)]
 mod tests {

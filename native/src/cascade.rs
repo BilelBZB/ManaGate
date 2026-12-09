@@ -1,7 +1,7 @@
-//! Adapted from SQZ cascade_compressor at 68cccfb. Age is supplied by the caller.
-//! No preview implies that another model still knows the underlying evidence.
+//! Age-based evidence previews with a reference back to the full retained result.
 use regex::Regex;
 use serde::Deserialize;
+use std::fmt::Write as _;
 use std::sync::LazyLock;
 const SIGNATURES: [&str; 13] = [
     "pub fn ",
@@ -32,37 +32,33 @@ pub fn preview(
     if age < 10 || stream == "stderr" {
         return raw.to_owned();
     }
-    let lines = raw.lines().collect::<Vec<_>>();
-    let signatures = lines
+    let lines: Vec<_> = raw
+        .lines()
+        .map(|line| {
+            let declaration = SIGNATURES.iter().any(|prefix| line.trim_start().starts_with(prefix));
+            (line, declaration)
+        })
+        .collect();
+    let total = lines.len();
+    let declarations = lines
         .iter()
-        .filter(|l| SIGNATURES.iter().any(|s| l.trim_start().starts_with(s)))
+        .filter(|(_, declaration)| *declaration)
         .count();
-    let mut selected = Vec::new();
-    for (i, line) in lines.iter().enumerate() {
-        let signature = SIGNATURES.iter().any(|s| line.trim_start().starts_with(s));
-        let include = DIAGNOSTIC.is_match(line)
-            || age < 20 && (signature || signatures == 0 && (i < 3 || i + 3 >= lines.len()));
-        if include {
-            selected.push(format!("{} {line}", i + 1));
+    let mut excerpts = String::new();
+    for (index, (line, declaration)) in lines.into_iter().enumerate() {
+        let edge = index < 3 || index >= total.saturating_sub(3);
+        let recent_context = age < 20 && (declaration || declarations == 0 && edge);
+        if recent_context || DIAGNOSTIC.is_match(line) {
+            write!(excerpts, "\n{} {line}", index + 1).expect("writing to a String");
         }
     }
-    let mut result = format!(
-        "{} lines; {} signatures; mana recall {id} {stream}",
-        lines.len(),
-        signatures
-    );
-    if age >= 30 && selected.is_empty() {
-        result = format!("mana recall {id} {stream}");
-    }
-    if !selected.is_empty() {
-        result.push('\n');
-        result.push_str(&selected.join("\n"));
-    }
-    if count(&result) < count(raw) {
-        result
+    let recall = format!("mana recall {id} {stream}");
+    let preview = if age >= 30 && excerpts.is_empty() {
+        recall
     } else {
-        raw.to_owned()
-    }
+        format!("{total} lines; {declarations} signatures; {recall}{excerpts}")
+    };
+    if count(&preview) < count(raw) { preview } else { raw.to_owned() }
 }
 
 #[derive(Deserialize)]

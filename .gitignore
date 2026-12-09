@@ -2,6 +2,7 @@ node_modules/
 dist/
 .tmp-dist/
 .tmp-test/
+.tmp-test-*/
 /coverage/
 *.log
 .env

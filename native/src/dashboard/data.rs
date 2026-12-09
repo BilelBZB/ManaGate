@@ -157,20 +157,13 @@ impl Snapshot {
                     .push(format!("Retrieval totals unavailable · {e}")),
             }
         }
-        let source = env::var_os("MANA_BENCH_REPORT");
-        let report = if let Some(file) = source {
-            bytes(Path::new(&file), 1024 * 1024)
-        } else {
-            Ok(
-                include_bytes!("../../../benchmarks/reports/adaptive-sol-abe-2026-12-03.json")
-                    .to_vec(),
-            )
-        };
-        match report.and_then(|data| provider_rows(&data)) {
-            Ok(rows) => s.provider = rows,
-            Err(e) => s
-                .notices
-                .push(format!("Benchmark report unavailable · {e}")),
+        if let Some(file) = env::var_os("MANA_BENCH_REPORT") {
+            match bytes(Path::new(&file), 1024 * 1024).and_then(|data| provider_rows(&data)) {
+                Ok(rows) => s.provider = rows,
+                Err(e) => s
+                    .notices
+                    .push(format!("Benchmark report unavailable · {e}")),
+            }
         }
         s
     }
