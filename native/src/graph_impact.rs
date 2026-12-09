@@ -1041,6 +1041,8 @@ enum Ty {
     NoLibArraySpread,
     /// Computed access retains the key's type for exact `keyof` lookup.
     Index(Box<Ty>, Box<Ty>),
+    /// Computed access with a key declared exactly `number`.
+    NumberIndex(Box<Ty>),
     /// Keys of the operand, rather than the operand's object type.
     KeyOf(Box<Ty>),
     /// Result of calling a value of the inner (function) type.
@@ -1542,6 +1544,21 @@ fn expression_ty(
                 if n.value >= 0.0 && n.value.fract() == 0.0 && n.value <= u32::MAX as f64 =>
             {
                 Ty::TupleAt(Box::new(again(&m.object)), n.value as usize)
+            }
+            // A key whose declared type is exactly `number` (an immutable parameter annotated
+            // `number`): no literal type can select a tuple element through it.
+            Expression::Identifier(key)
+                if symbol(key).is_some_and(|k| {
+                    let scope = semantic.scoping();
+                    scope.symbol_declarations(k).count() == 1
+                        && !scope.symbol_is_mutated(k)
+                        && matches!(semantic.nodes().kind(scope.symbol_declaration(k)),
+                            AstKind::FormalParameter(p) if p.initializer.is_none() && !p.optional
+                                && matches!(p.type_annotation.as_ref().map(|a| &a.type_annotation),
+                                    Some(oxc_ast::ast::TSType::TSNumberKeyword(_))))
+                }) =>
+            {
+                Ty::NumberIndex(Box::new(again(&m.object)))
             }
             _ => Ty::Index(Box::new(again(&m.object)), Box::new(again(&m.expression))),
         },
@@ -4613,7 +4630,7 @@ fn ty_roots(module: &Module, t: &Ty, depth: usize, out: &mut Vec<SymbolId>) -> b
         | Ty::Instance(t)
         | Ty::NsType(t, _)
         | Ty::EnumQualifier(t) => ty_roots(module, t, depth + 1, out),
-        Ty::KeyOf(t) => ty_roots(module, t, depth + 1, out),
+        Ty::KeyOf(t) | Ty::NumberIndex(t) => ty_roots(module, t, depth + 1, out),
         Ty::Either(a, b) | Ty::Index(a, b) => {
             ty_roots(module, a, depth + 1, out) && ty_roots(module, b, depth + 1, out)
         }
@@ -4946,6 +4963,12 @@ fn evaluate<'a>(
             }
             again(file, &Ty::Elem(t.clone()))
         }
+        // Under noLib, a tuple has no numeric index signature (it would come from the absent
+        // `Array`): a `number` key reads `any`. Otherwise a numeric key reads an element.
+        Ty::NumberIndex(t) => match again(file, t) {
+            Value::Tuple(..) if !modules.values().any(|m| m.array_globals) => Value::Any,
+            _ => again(file, &Ty::Elem(t.clone())),
+        },
         Ty::Elem(t) => match again(file, t) {
             Value::Any | Value::Prim => Value::Any,
             // `o[k]` on a type with one index signature (and no base): its value type.
