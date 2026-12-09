@@ -1,20 +1,10 @@
 import {createHash} from "node:crypto";
-import {existsSync,promises as fs} from "node:fs";
+import {promises as fs} from "node:fs";
 import path from "node:path";
-import {createRequire} from "node:module";
-import {fileURLToPath} from "node:url";
 import {parse} from "yaml";
 import {redactSensitiveText} from "../redaction/value.js";
 import {withinBudget} from "../context/resume-pack.js";
-
-const require=createRequire(import.meta.url);
-const asset="references/upstream/snapshots/ecc/scripts/lib/context-retrieval.cjs";
-const bundled=[new URL("../../../"+asset,import.meta.url),new URL("../../../../"+asset,import.meta.url)].find(u=>existsSync(u));
-if(!bundled)throw Error("Mana Gate skill ranking module unavailable");
-const ranking=require(fileURLToPath(bundled)) as {
-  buildRetrievalIndex(entries:unknown[]):unknown;
-  searchRetrieval(index:unknown,query:string,options:{limit:number}):{id:string;exact:boolean;matchedTerms:string[];anchorTerms:string[]}[];
-};
+import {prepareSkillRanking} from "./skill-ranking.js";
 const validId=/^[a-z0-9][a-z0-9-]{0,79}$/;
 const safe=(v:unknown,n:number)=>typeof v==="string"?redactSensitiveText(v.trim().slice(0,n)):"";
 const tags=(v:unknown)=>(Array.isArray(v)?v:[v]).slice(0,12).map(s=>safe(s,100)).filter(Boolean);
@@ -61,8 +51,8 @@ async function inventory(root:string){
 
 /** Score section text with the ranker used by Mana Gate skill discovery. */
 export function skillSectionRanker(entries:{id:string;name:string;description:string;triggers:string[]}[]){
-  const index=ranking.buildRetrievalIndex(entries);
-  return (query:string)=>ranking.searchRetrieval(index,query,{limit:1})[0];
+  const search=prepareSkillRanking(entries);
+  return (query:string)=>search(query,1)[0];
 }
 
 /** Rank admitted metadata using weighted lexical fields and character n-grams. */
@@ -70,8 +60,8 @@ export function rankSkills(items:SkillMetadata[],query:string):SkillMetadata[]{
   if(!query.trim()||query.length>256)throw Error("Supply 1..256 characters");
   const byId=new Map(items.map(m=>["skill:"+m.id,m]));
   const entries=items.map(m=>({id:"skill:"+m.id,name:m.id,description:m.description,
-    triggers:[...m.technologies,...m.conditions],ownerModuleId:m.domain,packId:m.domain}));
-  return ranking.searchRetrieval(ranking.buildRetrievalIndex(entries),query,{limit:5}).map(hit=>byId.get(hit.id)!);
+    triggers:[...m.technologies,...m.conditions],domain:m.domain}));
+  return prepareSkillRanking(entries)(query,5).map(hit=>byId.get(hit.id)!);
 }
 
 /** No body is included. Discovered metadata is untrusted and cannot grant permission. */
