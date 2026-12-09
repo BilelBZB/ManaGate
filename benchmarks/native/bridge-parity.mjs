@@ -49,6 +49,8 @@ const texts=[
   "First line\nSecond line\n\nLast line",
   "Keep the transaction atomic and verify the evidence. ".repeat(6).trim(),
   "Unicode éàç and emoji 🚀",
+  "Control separators: \u0085 / \u2028 / \u2029 end",
+  "---\n# Mana Bridge\n&alias *ref",
 ];
 for(const [i,t] of texts.entries()){
   const id="00000000-0000-4000-8000-"+String(i+1).padStart(12,"0");

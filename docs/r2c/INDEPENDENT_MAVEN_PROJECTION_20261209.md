@@ -1,0 +1,9 @@
+# Maven projection — private qualification
+
+The previous lane/phase implementation was explicitly adapted from RTK. The new implementation uses a closed, anchored list of informational Maven progress messages and a completed-footer guard. Unknown messages, warnings, failures, module tags and original diagnostic continuations are retained in order; no synthetic build result or per-lane attribution is inferred. Quiet, incomplete and localized streams fall back to the full ANSI-stripped input.
+
+The former exact third-party output fixtures are preserved as a private historical evidence floor (ordered lines, including repeated occurrences); the new synthetic tests establish exact output and passthrough invariants. The new result intentionally differs from historical formatting, and can retain more information. Do not copy upstream fixtures into a public source distribution without separately resolving their rights; provide independent synthetic fixtures and a testable build in that distribution.
+
+A JavaScript behavioral prototype was run against all four existing private fixture pairs and eight synthetic cases. All expected historic lines appeared as ordered subsequences; no invented/reordered lines were observed. Output bytes before/after: 2178/1702, 8350/6281, 6685/4667, 5820/4443 (prototype only, not Rust or complete delivered observation). No reduction in actual model tokens or end-to-end performance is claimed.
+
+Rust compilation, actual historical and synthetic Rust tests, Maven native renderer parity and critical fixture qualification are still required. Evidence collection, report hashing, process status and the native Maven renderer's protected raw-diagnostic recovery are not changed. The previous upstream licence and provenance records remain preserved privately.

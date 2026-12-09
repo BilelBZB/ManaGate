@@ -1,29 +1,12 @@
-// Adapted from Headroom adaptive_sizer.py, fd5e1f5. See references/upstream/notices/headroom.
-//! Novelty-bounded previews (R6, lot L3) — port of `src/core/context/novelty.ts`.
-//!
-//! `keep_novel_lines` decides how many leading lines of a bounded preview carry new information:
-//! 64-bit SimHash of lowercase 4-grams (MD5 votes) clusters near-duplicate lines, a bigram
-//! coverage curve gives a knee, a diversity floor protects varied output, and a deflate-ratio
-//! check widens the cut by 20 % when the kept prefix compresses very differently from the whole.
-//!
-//! JavaScript details reproduced: `toLowerCase` (Rust's full Unicode lowercase, final sigma
-//! included), code points for `Array.from`, ECMAScript `trim` and `\s`, the CJK ranges of the
-//! original regex, UTF-8 for `createHash().update(string)` and `Buffer.from`, and UTF-16 units for
-//! `slice`. A surrogate pair cut by the preview limit becomes U+FFFD, which is exactly how Node
-//! encodes the remaining lone surrogate in UTF-8; [`novelty_preview`] then drops it, as the
-//! delivery does with `.replace(/[\uD800-\uDBFF]$/, "")`.
-//!
-//! **Known divergence (measured by `benchmarks/native/novelty-parity.mjs`):** the compressed
-//! length comes from `flate2`/miniz_oxide at level 1, while Node uses its bundled zlib. Both emit
-//! the zlib wrapper, but their level-1 match finders differ, so the two ratios differ slightly.
-//! The keep count can only diverge when `|ratio(full) - ratio(subset)|` lies within that
-//! difference of the 0.15 threshold; the contract reports how often that happens.
+//! Recoverable bounded previews: a redundant suffix may be omitted only if each
+//! of its lines occurs verbatim in the retained prefix. Never normalize evidence.
+//! The complete observation remains available through the existing raw reference.
+//! Earlier preview implementations and their provenance remain in private history.
 
-use crate::js_json::is_js_space;
 use std::collections::HashSet;
 use std::io::Write as _;
 
-/// MD5 (RFC 1321). Used here only as a non-security 4-gram digest, as in the original.
+/// Legacy RFC 1321 compatibility helper. Not used by the preview policy.
 pub fn md5(input: &[u8]) -> [u8; 16] {
     const S: [u32; 64] = [
         7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5,
@@ -74,200 +57,56 @@ pub fn md5(input: &[u8]) -> [u8; 16] {
     out
 }
 
-fn fingerprint(text: &str) -> u64 {
-    let chars: Vec<char> = text.to_lowercase().chars().collect();
-    let mut votes = [0i32; 64];
-    let mut gram = String::new();
-    for i in 0..chars.len().saturating_sub(3).max(1) {
-        gram.clear();
-        gram.extend(&chars[i.min(chars.len())..(i + 4).min(chars.len())]);
-        let bytes = md5(gram.as_bytes());
-        for (b, vote) in votes.iter_mut().enumerate() {
-            *vote += if bytes[b >> 3] & (1 << (b % 8)) != 0 {
-                1
-            } else {
-                -1
-            };
-        }
-    }
-    votes
-        .iter()
-        .enumerate()
-        .filter(|(_, v)| **v > 0)
-        .fold(0u64, |fp, (b, _)| fp | (1u64 << b))
-}
-
-fn near(a: u64, b: u64) -> bool {
-    (a ^ b).count_ones() <= 3
-}
-
-fn cjk(c: char) -> bool {
-    matches!(c as u32, 0x3040..=0x30ff | 0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xac00..=0xd7af | 0xf900..=0xfaff)
-}
-
-fn coverage(lines: &[String]) -> Vec<usize> {
-    let mut seen: HashSet<(String, String)> = HashSet::new();
-    lines
-        .iter()
-        .map(|line| {
-            let lower = line.to_lowercase();
-            let trimmed = crate::js_json::js_trim(&lower);
-            let mut words: Vec<String> = if trimmed.is_empty() {
-                vec![String::new()]
-            } else {
-                trimmed
-                    .split(is_js_space)
-                    .filter(|w| !w.is_empty())
-                    .map(str::to_owned)
-                    .collect()
-            };
-            let word = words[0].clone();
-            if words.len() == 1 && word.chars().any(cjk) {
-                words = word.chars().map(String::from).collect();
-            }
-            if words.len() <= 1 {
-                seen.insert((word.clone(), String::new()));
-            }
-            for pair in words.windows(2) {
-                seen.insert((pair[0].clone(), pair[1].clone()));
-            }
-            seen.len()
-        })
-        .collect()
-}
-
-fn knee(curve: &[usize]) -> Option<usize> {
-    let n = curve.len();
-    let min = curve[0] as f64;
-    let range = curve[n - 1] as f64 - min;
-    if range == 0.0 {
-        return Some(1);
-    }
-    let (mut index, mut best) = (0usize, -1.0f64);
-    for (i, v) in curve.iter().enumerate() {
-        let d = (*v as f64 - min) / range - i as f64 / (n - 1) as f64;
-        if d > best {
-            best = d;
-            index = i;
-        }
-    }
-    (best >= 0.05).then_some(index + 1)
-}
-
-/// `deflateSync(bytes, {level: 1}).length / bytes.length`, 1 for empty input.
-fn ratio(bytes: &[u8]) -> f64 {
-    if bytes.is_empty() {
-        return 1.0;
-    }
-    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::new(1));
-    let compressed = encoder
-        .write_all(bytes)
-        .and_then(|_| encoder.finish())
-        .map_or(bytes.len() + 11, |v| v.len());
-    compressed as f64 / bytes.len() as f64
-}
-
-/// Decision trace of one call, for the parity contract.
+/// Legacy trace fields are retained for JSON protocol compatibility.
+/// No compression-ratio check is performed by this policy.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Trace {
-    /// Lines kept.
     pub keep: usize,
-    /// Keep count before the deflate check (`None` when the check did not run).
     pub before_deflate: Option<usize>,
-    /// `|ratio(full) - ratio(subset)|` with this implementation's compressor.
     pub gap: Option<f64>,
 }
 
-/// `keepNovelLines` with its decision trace.
 pub fn keep_novel_lines_traced(lines: &[String]) -> Trace {
-    let n = lines.len();
-    let done = |keep| Trace {
-        keep,
-        before_deflate: None,
-        gap: None,
+    let keep = if lines.len() <= 8 {
+        lines.len()
+    } else {
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut end = 3;
+        for (index, line) in lines.iter().enumerate() {
+            if seen.insert(line.as_str()) {
+                end = end.max(index + 1);
+            }
+        }
+        end
     };
-    if n <= 8 {
-        return done(n);
-    }
-    let mut clusters: Vec<u64> = Vec::new();
-    let mut exact: HashSet<String> = HashSet::new();
-    for line in lines {
-        let lower = line.to_lowercase();
-        if !exact.insert(lower.clone()) {
-            continue;
-        }
-        let fp = fingerprint(&lower);
-        if !clusters.iter().any(|rep| near(*rep, fp)) {
-            clusters.push(fp);
-        }
-    }
-    if clusters.len() <= 3 {
-        return done(3);
-    }
-    let diversity = clusters.len() as f64 / n as f64;
-    let floor = 3usize.max((n as f64 * (0.3 + 0.7 * diversity)).floor() as usize);
-    let mut k = 3usize
-        .max(knee(&coverage(lines)).unwrap_or(floor))
-        .max(if diversity > 0.7 { floor } else { 0 });
-    if k >= n {
-        return done(n);
-    }
-    let full = lines.join("\n");
-    if full.len() >= 200 {
-        let before = k;
-        let gap = (ratio(full.as_bytes()) - ratio(lines[..k].join("\n").as_bytes())).abs();
-        if gap > 0.15 {
-            k = n.min((k as f64 * 1.2).floor() as usize);
-        }
-        return Trace {
-            keep: k,
-            before_deflate: Some(before),
-            gap: Some(gap),
-        };
-    }
-    done(k)
+    Trace { keep, before_deflate: None, gap: None }
 }
 
-/// `keepNovelLines`: number of leading lines worth keeping in a bounded preview.
 pub fn keep_novel_lines(lines: &[String]) -> usize {
     keep_novel_lines_traced(lines).keep
 }
 
-/// `text.slice(0, max)` in UTF-16 units; a cut surrogate pair leaves U+FFFD and `true`.
-fn slice16(text: &str, max: usize) -> (String, bool) {
-    let mut out = String::new();
-    let mut units = 0;
-    for c in text.chars() {
-        let w = c.len_utf16();
-        if units + w > max {
-            if units < max {
-                out.push('\u{fffd}');
-                return (out, true);
-            }
+/// Return only complete Unicode scalars within the UTF-16 bound.
+/// The flag reports whether a surrogate pair would have been split.
+pub fn preview_lines(text: &str, max_chars: usize) -> (Vec<String>, bool) {
+    let mut units = 0usize;
+    let mut end = 0usize;
+    let mut cut = false;
+    for (offset, ch) in text.char_indices() {
+        let width = ch.len_utf16();
+        if width > max_chars.saturating_sub(units) {
+            cut = units < max_chars;
             break;
         }
-        units += w;
-        out.push(c);
+        units += width;
+        end = offset + ch.len_utf8();
     }
-    (out, false)
+    (text[..end].split('\n').map(str::to_owned).collect(), cut)
 }
 
-/// Lines of the preview of `text` bounded to `max_chars` UTF-16 units, and whether the bound cut
-/// a surrogate pair (then the last line ends with a synthetic U+FFFD).
-pub fn preview_lines(text: &str, max_chars: usize) -> (Vec<String>, bool) {
-    let (sample, cut) = slice16(text, max_chars);
-    (sample.split('\n').map(str::to_owned).collect(), cut)
-}
-
-/// `noveltyPreview(text, max).replace(/[\uD800-\uDBFF]$/, "")`, as the delivery uses it.
 pub fn novelty_preview(text: &str, max_chars: usize) -> String {
-    let (lines, cut) = preview_lines(text, max_chars);
-    let keep = keep_novel_lines(&lines);
-    let mut out = lines[..keep].join("\n");
-    if cut && keep == lines.len() {
-        out.pop();
-    }
-    out
+    let (lines, _) = preview_lines(text, max_chars);
+    lines[..keep_novel_lines(&lines)].join("\n")
 }
 
 /// `mana internal novelty`: one JSON request per line.
@@ -333,32 +172,59 @@ pub fn run_internal() -> Result<(), Box<dyn std::error::Error>> {
 mod tests {
     use super::*;
 
-    fn hex(b: [u8; 16]) -> String {
-        b.iter().map(|x| format!("{x:02x}")).collect()
-    }
-
     #[test]
-    fn md5_rfc1321_vectors() {
+    fn legacy_rfc1321_vectors() {
+        let hex = |b: [u8; 16]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
         assert_eq!(hex(md5(b"")), "d41d8cd98f00b204e9800998ecf8427e");
         assert_eq!(hex(md5(b"abc")), "900150983cd24fb0d6963f7d28e17f72");
-        assert_eq!(
-            hex(md5(b"message digest")),
-            "f96b697d7cb7938d525a2f31aaf161d0"
-        );
-        assert_eq!(
-            hex(md5(
-                b"12345678901234567890123456789012345678901234567890123456789012345678901234567890"
-            )),
-            "57edf4a22be3c955ac49da2e2107b67a"
-        );
+        assert_eq!(hex(md5(b"message digest")), "f96b697d7cb7938d525a2f31aaf161d0");
+        assert_eq!(hex(md5(b"12345678901234567890123456789012345678901234567890123456789012345678901234567890")), "57edf4a22be3c955ac49da2e2107b67a");
     }
 
     #[test]
-    fn short_and_repetitive_inputs() {
-        let few: Vec<String> = (0..5).map(|i| format!("l{i}")).collect();
-        assert_eq!(keep_novel_lines(&few), 5);
-        let same: Vec<String> = (0..40).map(|_| "same line".to_owned()).collect();
-        assert_eq!(keep_novel_lines(&same), 3);
-        assert_eq!(slice16("a😀b", 2), ("a\u{fffd}".to_owned(), true));
+    fn retains_first_occurrence_of_each_exact_line() {
+        assert_eq!(keep_novel_lines(&[]), 0);
+        assert_eq!(keep_novel_lines(&vec!["same".into(); 8]), 8);
+        assert_eq!(keep_novel_lines(&vec!["same".into(); 40]), 3);
+        let mut lines = vec!["same".into(); 40];
+        lines.push("ERROR: new diagnostic".into());
+        assert_eq!(keep_novel_lines(&lines), 41);
+        let lines: Vec<String> = (0..100).map(|i| format!("module {i}")).collect();
+        assert_eq!(keep_novel_lines(&lines), lines.len());
+        let mut lines = vec!["x".into(); 20];
+        lines.extend(["X".into(), "x ".into(), "".into()]);
+        assert_eq!(keep_novel_lines(&lines), 23);
+    }
+
+    #[test]
+    fn never_splits_a_unicode_scalar() {
+        assert_eq!(novelty_preview("a😀b", 0), "");
+        assert_eq!(novelty_preview("a😀b", 2), "a");
+        assert_eq!(novelty_preview("a😀b", 3), "a😀");
+        assert_eq!(preview_lines("a😀b", 2), (vec!["a".into()], true));
+        assert_eq!(novelty_preview("日本語\n😀", 5), "日本語\n");
+    }
+
+    #[test]
+    fn generated_prefix_covers_every_distinct_line() {
+        let words = ["a", "A", "a ", "", "😀", "日本語", "ERROR: module 1", "ERROR: module 2", "\t", "résumé"];
+        let mut state = 31u32;
+        let mut next = || { state = state.wrapping_mul(1664525).wrapping_add(1013904223); state };
+        for _ in 0..5000 {
+            let count = (next() % 200) as usize;
+            let lines: Vec<String> = (0..count).map(|_| words[next() as usize % words.len()].into()).collect();
+            let k = keep_novel_lines(&lines);
+            assert!(k >= lines.len().min(3) && k <= lines.len());
+            assert_eq!(lines[..k].iter().collect::<HashSet<_>>(), lines.iter().collect::<HashSet<_>>());
+            if lines.len() > 8 && k > 3 { assert!(!lines[..k-1].contains(&lines[k-1])); }
+            let bound = (next() % 640) as usize;
+            let text = lines.join("\n");
+            let (bounded, _) = preview_lines(&text, bound);
+            let preview = novelty_preview(&text, bound);
+            assert!(text.starts_with(&preview));
+            assert!(preview.encode_utf16().count() <= bound);
+            let kept = preview.split('\n').collect::<HashSet<_>>();
+            assert_eq!(kept, bounded.iter().map(String::as_str).collect::<HashSet<_>>());
+        }
     }
 }

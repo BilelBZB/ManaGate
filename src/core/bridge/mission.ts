@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { parse as parseYaml } from "yaml";
+import { markdownMetadata } from "./markdown-metadata.js";
 import { z } from "zod";
 import { redactSensitiveText } from "../redaction/value.js";
 import { countTokens } from "../metrics/tokenizer.js";
@@ -62,7 +63,7 @@ export function missionHash(d:MissionDocument) {
 export function serializeMission(d:MissionDocument, format:"json"|"md") {
   if(format==="json") return JSON.stringify(d,null,2)+"\n";
   const {spec:fields,...metadata}=d;
-  const sections=["---",stringifyYaml(metadata).trimEnd(),"---","# Mana Bridge"];
+  const sections=["---",markdownMetadata(metadata),"---","# Mana Bridge"];
   for(const [key,title] of headings) {
     const value=fields[key];
     const lines=Array.isArray(value) ? value.map(item=>"- "+item.replace(/\n/g,"\n  "))

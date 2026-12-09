@@ -1,0 +1,5 @@
+# Bridge Markdown emission — private qualification
+
+Replace the previous adapted YAML scalar/flow folding code with JSON object notation inside the existing YAML front matter (a YAML 1.2 subset). Both TypeScript and Rust emit the same JSON format with explicit escaping of YAML-sensitive control and line-separator characters. The existing Markdown headings and legacy YAML/fenced import paths are retained. The canonical mission digest is not based on YAML presentation. The textual output/receipts of a fresh Markdown export may differ from historical bytes; this is intentional and must be qualified across runtimes. Historical provenance and notices are not erased.
+
+The new isolated TypeScript metadata helper passed ES2023 compilation and 1,014 synthetic JSON round trips and delimiter checks, also parsed by PyYAML as an independent check. This does not substitute for the repository's yaml or yaml-rust2 tests. Added tests cover real project parsers, mission hashes, legacy imports and native parity; these require the full dependency environment and Rust compilation. Do not mark the release qualified until the actual suites pass.
