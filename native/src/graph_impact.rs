@@ -210,6 +210,9 @@ struct Module {
     flow_any: BTreeSet<u32>,
     /// Static members: `(owner, name)`.
     static_members: std::collections::HashSet<(SymbolId, u32)>,
+    /// Enums with a computed (non-constant) member: their members keep their identity as
+    /// properties of the enum object, but a qualified type `E.X` is not modelled.
+    computed_enums: std::collections::HashSet<SymbolId>,
 }
 
 impl Module {
@@ -346,6 +349,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         unresolved_sites: Vec::new(),
         flow_any: BTreeSet::new(),
         static_members: Default::default(),
+        computed_enums: Default::default(),
     };
     let mut index_query_sites = Vec::new();
     for node in semantic.nodes().iter() {
@@ -797,6 +801,46 @@ fn namespace_sites(
             AstKind::TSQualifiedName(qualified) if qualified.left.span() == span => {
                 (qualified.right.name.to_string(), qualified.right.span)
             }
+            // `x: typeof ns`, or `type T = typeof ns` used only as `x: T`: an immutable
+            // parameter of the namespace object type whose uses are complete namespace reads.
+            AstKind::TSTypeQuery(query)
+                if query.expr_name.span() == span
+                    && query.type_arguments.is_none()
+                    && matches!(
+                        nodes.parent_kind(parent),
+                        AstKind::TSTypeAnnotation(_) | AstKind::TSTypeAliasDeclaration(_)
+                    ) =>
+            {
+                if let Some(param) = typed_namespace_parameter(semantic, parent) {
+                    sites.extend(namespace_value_sites(semantic, param, absent_imports, 1)?);
+                    continue;
+                }
+                let AstKind::TSTypeAliasDeclaration(alias) = nodes.parent_kind(parent) else {
+                    return None;
+                };
+                if alias.type_parameters.is_some()
+                    || alias.declare
+                    || alias.type_annotation.span() != query.span
+                {
+                    return None;
+                }
+                let alias_symbol = alias.id.symbol_id.get()?;
+                if semantic.scoping().symbol_declarations(alias_symbol).count() != 1 {
+                    return None;
+                }
+                for use_ in semantic.scoping().get_resolved_references(alias_symbol) {
+                    let reference = nodes.parent_id(use_.node_id());
+                    let AstKind::TSTypeReference(r) = nodes.kind(reference) else {
+                        return None;
+                    };
+                    if r.type_arguments.is_some() {
+                        return None;
+                    }
+                    let param = typed_namespace_parameter(semantic, reference)?;
+                    sites.extend(namespace_value_sites(semantic, param, absent_imports, 1)?);
+                }
+                continue;
+            }
             AstKind::TSTypeQuery(query) if query.expr_name.span() == span => {
                 // The oracle cannot resolve a bare package import. `Missing.Type<typeof ns>`
                 // is consequently the error type, not a namespace type that could expose more
@@ -829,6 +873,20 @@ fn namespace_sites(
                 }
                 continue;
             }
+            // `const alias = ns`: the alias is the same namespace object; all its uses must
+            // themselves be complete namespace reads.
+            AstKind::VariableDeclarator(v)
+                if v.init.as_ref().is_some_and(|i| i.span() == span)
+                    && v.type_annotation.is_none()
+                    && matches!(nodes.parent_kind(parent), AstKind::VariableDeclaration(d) if d.kind.is_const()) =>
+            {
+                let oxc_ast::ast::BindingPattern::BindingIdentifier(id) = &v.id else {
+                    return None;
+                };
+                let alias = id.symbol_id.get()?;
+                sites.extend(namespace_value_sites(semantic, alias, absent_imports, 1)?);
+                continue;
+            }
             _ => return None,
         };
         sites.push((
@@ -838,6 +896,105 @@ fn namespace_sites(
                 write: false,
             },
         ));
+    }
+    Some(sites)
+}
+
+/// The parameter whose annotation is exactly this type node: `(x: <type>)`, an immutable,
+/// required, plain identifier parameter without default.
+fn typed_namespace_parameter(
+    semantic: &oxc_semantic::Semantic<'_>,
+    ty: oxc_semantic::NodeId,
+) -> Option<SymbolId> {
+    let nodes = semantic.nodes();
+    let annotation = nodes.parent_id(ty);
+    let AstKind::TSTypeAnnotation(a) = nodes.kind(annotation) else {
+        return None;
+    };
+    if a.type_annotation.span() != nodes.kind(ty).span() {
+        return None;
+    }
+    let AstKind::FormalParameter(p) = nodes.parent_kind(annotation) else {
+        return None;
+    };
+    if p.initializer.is_some() || p.optional || p.accessibility.is_some() || p.readonly {
+        return None;
+    }
+    let oxc_ast::ast::BindingPattern::BindingIdentifier(id) = &p.pattern else {
+        return None;
+    };
+    let symbol = id.symbol_id.get()?;
+    let scope = semantic.scoping();
+    (scope.symbol_declarations(symbol).count() == 1 && !scope.symbol_is_mutated(symbol))
+        .then_some(symbol)
+}
+
+/// Uses of a value bound to a namespace object (an alias or a parameter): every use must be a
+/// direct, read-only `value.name` access, recorded as a namespace site; anything else refuses.
+fn namespace_value_sites(
+    semantic: &oxc_semantic::Semantic<'_>,
+    symbol: SymbolId,
+    absent_imports: &BTreeSet<SymbolId>,
+    depth: usize,
+) -> Option<Vec<(String, Hit)>> {
+    let scope = semantic.scoping();
+    if depth > 4
+        || scope.symbol_declarations(symbol).count() != 1
+        || scope.symbol_is_mutated(symbol)
+    {
+        return None;
+    }
+    let nodes = semantic.nodes();
+    let mut sites = Vec::new();
+    for reference in scope.get_resolved_references(symbol) {
+        let at = reference.node_id();
+        let span = nodes.kind(at).span();
+        let parent = nodes.parent_id(at);
+        match nodes.kind(parent) {
+            AstKind::StaticMemberExpression(access) if access.object.span() == span => {
+                let accessed = access.span;
+                if nodes
+                    .ancestors(parent)
+                    .any(|ancestor| match ancestor.kind() {
+                        AstKind::AssignmentExpression(assign) => {
+                            let left = assign.left.span();
+                            left.start <= accessed.start && accessed.end <= left.end
+                        }
+                        AstKind::UpdateExpression(update) => {
+                            let target = update.argument.span();
+                            target.start <= accessed.start && accessed.end <= target.end
+                        }
+                        AstKind::ForInStatement(_) | AstKind::ForOfStatement(_) => true,
+                        _ => false,
+                    })
+                {
+                    return None;
+                }
+                sites.push((
+                    access.property.name.to_string(),
+                    Hit {
+                        span: access.property.span,
+                        write: false,
+                    },
+                ));
+            }
+            AstKind::VariableDeclarator(v)
+                if v.init.as_ref().is_some_and(|i| i.span() == span)
+                    && v.type_annotation.is_none()
+                    && matches!(nodes.parent_kind(parent), AstKind::VariableDeclaration(d) if d.kind.is_const()) =>
+            {
+                let oxc_ast::ast::BindingPattern::BindingIdentifier(id) = &v.id else {
+                    return None;
+                };
+                sites.extend(namespace_value_sites(
+                    semantic,
+                    id.symbol_id.get()?,
+                    absent_imports,
+                    depth + 1,
+                )?);
+            }
+            _ => return None,
+        }
     }
     Some(sites)
 }
@@ -3716,13 +3873,20 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                     }
                     supported
                 });
+                // A computed member (`X = f()`) does not change member identity: `E.X` still
+                // names that member of the enum object. Only a regular, non-ambient, non-const
+                // enum is admitted; its qualified type names stay unmodelled (see entry_use).
+                let computed = !supported && !declaration.r#const && !declaration.declare;
                 if module.declared_types.contains(&owner)
                     || scope.symbol_declarations(owner).count() != 1
-                    || !supported
+                    || !(supported || computed)
                 {
                     module.enums.remove(&owner);
                     module.opaque_bases.insert(owner);
                     continue;
+                }
+                if computed {
+                    module.computed_enums.insert(owner);
                 }
                 module.declared_types.insert(owner);
                 module.enums.insert(owner);
@@ -4551,6 +4715,7 @@ fn evaluate<'a>(
         Ty::EnumQualifier(t) => again(file, t),
         Ty::NsType(base, name) => match again(file, base) {
             Value::Any => Value::Any,
+            Value::Owner(f, s) if modules[f].computed_enums.contains(&s) => Value::Unknown,
             Value::Owner(f, s) if modules[f].enums.contains(&s) => {
                 if modules[f].declared_members.contains(&(s, intern(name))) {
                     Value::Prim
@@ -5002,6 +5167,7 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
     }
     if let Ty::EnumQualifier(qualifier) = &entry.object {
         return match evaluate(modules, file, qualifier, 0) {
+            Value::Owner(f, s) if modules[f].computed_enums.contains(&s) => Use::Unknown,
             Value::Owner(f, s) if modules[f].enums.contains(&s) => {
                 match declared(modules, f, s, &name, 0) {
                     Declared::At(f, s) => Use::Member(f, s),
