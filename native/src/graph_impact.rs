@@ -185,6 +185,19 @@ struct Module {
     /// Type references naming no declaration (`Partial<T>`, `Record<…>` under `noLib`): the
     /// oracle groups them by name.
     unresolved_types: Vec<(String, Span)>,
+    /// Error symbols for qualified type references in the captured, module-only universe.
+    error_qualified_types: Vec<(Vec<String>, Span)>,
+    error_qualified_safe: bool,
+    /// Closed, non-generic interfaces with required, primitive property signatures.
+    primitive_records: BTreeMap<SymbolId, BTreeMap<u32, u8>>,
+    /// A single string index signature, without any named member or other signature.
+    pure_string_indexes: BTreeSet<SymbolId>,
+    /// Single-use annotated parameters cannot have been narrowed by an earlier read.
+    single_use_parameters: BTreeSet<SymbolId>,
+    /// Unexported const literal tables with only type-query and direct read accesses.
+    readonly_tables: BTreeSet<SymbolId>,
+    /// Unsupported tuple forms can share synthetic property symbols with supported tuples.
+    opaque_tuple_shapes: bool,
     /// Class declarations (usable as values).
     classes: std::collections::HashSet<SymbolId>,
     /// Enums whose members are all literal-valued: the enum object is a declared type whose
@@ -316,6 +329,13 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         node_absent: false,
         undefined_refs: Vec::new(),
         unresolved_types: Vec::new(),
+        error_qualified_types: Vec::new(),
+        error_qualified_safe: false,
+        primitive_records: BTreeMap::new(),
+        pure_string_indexes: BTreeSet::new(),
+        single_use_parameters: BTreeSet::new(),
+        readonly_tables: BTreeSet::new(),
+        opaque_tuple_shapes: false,
         classes: Default::default(),
         enums: Default::default(),
         unresolved_sites: Vec::new(),
@@ -491,6 +511,11 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         }
     }
     module.node_absent = packages.absent(file, "node:fs");
+    collect_error_qualified_types(
+        &semantic,
+        &mut module,
+        packages.enabled && record.has_module_syntax && !file.ends_with(".d.ts"),
+    );
     // Injection is typed only when TypeScript can see the package declaring it.
     let injector = |source: &str, name: &str| {
         module.links.iter().find_map(|l| match l.binding {
@@ -622,6 +647,74 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
     }
     module.source = source;
     Ok(module)
+}
+
+/// Collect the compiler's error symbols for qualified type names, not runtime property names.
+/// No ambient declarations, script globals or unmodelled qualified contexts may contribute.
+fn collect_error_qualified_types(
+    semantic: &oxc_semantic::Semantic<'_>,
+    module: &mut Module,
+    enabled: bool,
+) {
+    use oxc_ast::ast::TSTypeName;
+    fn parts<'a>(
+        name: &'a TSTypeName<'a>,
+        out: &mut Vec<(&'a str, Span)>,
+    ) -> Option<&'a oxc_ast::ast::IdentifierReference<'a>> {
+        match name {
+            TSTypeName::IdentifierReference(id) => {
+                out.push((id.name.as_str(), id.span));
+                Some(id)
+            }
+            TSTypeName::QualifiedName(q) => {
+                let root = parts(&q.left, out)?;
+                out.push((q.right.name.as_str(), q.right.span));
+                Some(root)
+            }
+            _ => None,
+        }
+    }
+    module.error_qualified_safe = enabled;
+    let scope = semantic.scoping();
+    let nodes = semantic.nodes();
+    for node in nodes.iter() {
+        match node.kind() {
+            AstKind::TSGlobalDeclaration(_) | AstKind::TSNamespaceDeclaration(_) => {
+                module.error_qualified_safe = false
+            }
+            AstKind::TSQualifiedName(q) => {
+                let mut names = Vec::new();
+                let Some(root) = parts(&q.left, &mut names) else {
+                    continue;
+                };
+                let binding = root
+                    .reference_id
+                    .get()
+                    .and_then(|r| scope.get_reference(r).symbol_id());
+                if binding.is_some_and(|s| !module.absent_imports.contains(&s)) {
+                    continue;
+                }
+                // Only the outermost qualification is responsible for emitting the prefix chain.
+                if matches!(nodes.parent_kind(node.id()), AstKind::TSQualifiedName(_)) {
+                    continue;
+                }
+                if !matches!(nodes.parent_kind(node.id()), AstKind::TSTypeReference(r) if r.type_name.span() == q.span)
+                {
+                    module.error_qualified_safe = false;
+                    continue;
+                }
+                names.push((q.right.name.as_str(), q.right.span));
+                let mut prefix = Vec::new();
+                for (i, (name, span)) in names.into_iter().enumerate() {
+                    prefix.push(name.to_owned());
+                    if i != 0 || binding.is_none() {
+                        module.error_qualified_types.push((prefix.clone(), span));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Collect exact uses of one namespace import, with Oxc lexical identity rather than spelling.
@@ -2267,6 +2360,68 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
     };
     let scope = semantic.scoping();
     let nodes = semantic.nodes();
+    for symbol in scope.symbol_ids() {
+        let at = scope.symbol_declaration(symbol);
+        if scope.symbol_declarations(symbol).count() != 1 || scope.symbol_is_mutated(symbol) {
+            continue;
+        }
+        match nodes.kind(at) {
+            AstKind::FormalParameter(p)
+                if p.type_annotation.is_some()
+                    && !p.optional
+                    && p.initializer.is_none()
+                    && matches!(&p.pattern, BindingPattern::BindingIdentifier(id) if id.symbol_id.get() == Some(symbol))
+                    && scope.get_resolved_references(symbol).count() == 1 =>
+            {
+                module.single_use_parameters.insert(symbol);
+            }
+            AstKind::VariableDeclarator(v)
+                if scope.symbol_flags(symbol).is_const_variable()
+                    && v.type_annotation.is_none()
+                    && matches!(&v.id, BindingPattern::BindingIdentifier(id) if id.symbol_id.get() == Some(symbol))
+                    && matches!(v.init.as_ref(), Some(Expression::ObjectExpression(_))) =>
+            {
+                let declaration = nodes.parent_id(at);
+                if !matches!(nodes.parent_kind(declaration), AstKind::Program(_)) {
+                    continue;
+                }
+                let safe = scope.get_resolved_references(symbol).all(|r| {
+                    let id = r.node_id();
+                    let span = nodes.kind(id).span();
+                    match nodes.parent_kind(id) {
+                        AstKind::TSTypeQuery(query) => query.expr_name.span() == span,
+                        AstKind::ComputedMemberExpression(access) if access.object.span() == span => {
+                            // Accept only a direct read of a property of the selected value.
+                            matches!(nodes.parent_kind(nodes.parent_id(id)), AstKind::StaticMemberExpression(member) if member.object.span() == access.span)
+                                && !nodes.ancestors(id).any(|n| matches!(n.kind(), AstKind::AssignmentExpression(_) | AstKind::UpdateExpression(_) | AstKind::ForInStatement(_) | AstKind::ForOfStatement(_)))
+                        }
+                        _ => false,
+                    }
+                });
+                if safe {
+                    module.readonly_tables.insert(symbol);
+                }
+            }
+            _ => {}
+        }
+    }
+    for node in nodes.iter() {
+        use oxc_ast::ast::{TSType, TSTypeOperatorOperator};
+        match node.kind() {
+            AstKind::TSTupleType(tuple) => {
+                if tuple.element_types.iter().any(|e| {
+                    e.as_ts_type()
+                        .is_none_or(|t| matches!(t, TSType::TSNamedTupleMember(_)))
+                }) {
+                    module.opaque_tuple_shapes = true;
+                }
+            }
+            AstKind::TSTypeOperator(op) if op.operator == TSTypeOperatorOperator::Readonly => {
+                module.opaque_tuple_shapes = true
+            }
+            _ => {}
+        }
+    }
     // Each type literal is an anonymous declared type: a synthetic owner past the module's
     // symbols, so its property signatures have references like interface members.
     TYPE_LITERALS.with(|t| {
@@ -2813,6 +2968,35 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                 let Some(owner) = interface.id.symbol_id.get() else {
                     continue;
                 };
+                if scope.symbol_declarations(owner).count() == 1
+                    && interface.extends.is_empty()
+                    && interface.type_parameters.is_none()
+                    && !interface.declare
+                {
+                    use oxc_ast::ast::TSType;
+                    let mut fields = BTreeMap::new();
+                    let complete = interface.body.body.iter().all(|signature| {
+                        let TSSignature::TSPropertySignature(p) = signature else {
+                            return false;
+                        };
+                        if p.computed || p.optional {
+                            return false;
+                        }
+                        let Some((name, _)) = identifier_key(&p.key) else {
+                            return false;
+                        };
+                        let kind = match p.type_annotation.as_ref().map(|t| &t.type_annotation) {
+                            Some(TSType::TSStringKeyword(_)) => 1,
+                            Some(TSType::TSNumberKeyword(_)) => 2,
+                            Some(TSType::TSBooleanKeyword(_)) => 3,
+                            _ => return false,
+                        };
+                        fields.insert(intern(&name), kind).is_none()
+                    });
+                    if complete && !fields.is_empty() {
+                        module.primitive_records.insert(owner, fields);
+                    }
+                }
                 for base in &interface.extends {
                     module
                         .reference_heritage
@@ -2860,6 +3044,16 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                 else {
                     continue;
                 };
+                if let [TSSignature::TSIndexSignature(index)] = literal.members.as_slice() {
+                    if !index.r#static
+                        && matches!(
+                            index.parameter.type_annotation.type_annotation,
+                            oxc_ast::ast::TSType::TSStringKeyword(_)
+                        )
+                    {
+                        module.pure_string_indexes.insert(owner);
+                    }
+                }
                 let indexes = literal
                     .members
                     .iter()
@@ -3881,9 +4075,108 @@ enum Use<'a> {
     Among(Vec<(&'a str, SymbolId)>),
     /// Each constituent is a proven reference target, not a guess about which was narrowed.
     UnionMembers(Vec<(&'a str, SymbolId)>),
+    TupleLength(usize),
     /// A member of a package type (installed, not indexed): not a workspace member.
     Package,
     Unknown,
+}
+
+/// A closed literal table read through a single-use `keyof typeof table` parameter.
+/// Every possible value is a known required primitive record; no narrowed key or dynamic
+/// property shape is inferred. This is a union access, not an equality of its declarations.
+fn finite_table_members<'a>(
+    modules: &'a BTreeMap<String, Module>,
+    file: &'a str,
+    entry: &Entry,
+) -> Option<Vec<(&'a str, SymbolId)>> {
+    if entry.key {
+        return None;
+    }
+    let Ty::Index(object, key) = &entry.object else {
+        return None;
+    };
+    let (Ty::Var(table), Ty::Var(parameter)) = (object.as_ref(), key.as_ref()) else {
+        return None;
+    };
+    let module = &modules[file];
+    if !module.single_use_parameters.contains(parameter) || !module.readonly_tables.contains(table)
+    {
+        return None;
+    }
+    let Value::Owner(f, s) = evaluate(modules, file, object, 0) else {
+        return None;
+    };
+    let m = &modules[f];
+    if key_owner(modules, file, key, 0) != Some((f, s))
+        || !m.spread_sources.contains(&s)
+        || m.opaque_bases.contains(&s)
+        || m.extends.contains_key(&s)
+    {
+        return None;
+    }
+    let mut owners = BTreeSet::new();
+    for (_, name) in m.declared_members.iter().filter(|(owner, _)| *owner == s) {
+        let value = m.fields.get(&(s, intern_name(*name)))?;
+        let Value::Owner(g, u) = evaluate(modules, f, value, 0) else {
+            return None;
+        };
+        if !modules[g]
+            .primitive_records
+            .get(&u)?
+            .contains_key(&entry.name)
+        {
+            return None;
+        }
+        owners.insert((g, u));
+    }
+    if owners.len() < 2 {
+        return None;
+    }
+    Some(owners.into_iter().collect())
+}
+
+/// Prove that a simple intersection cannot collapse to an incompatible discriminant type.
+fn compatible_record_intersection(
+    modules: &BTreeMap<String, Module>,
+    owners: &[(&str, SymbolId)],
+) -> bool {
+    let mut fields = BTreeMap::new();
+    for (f, s) in owners {
+        let Some(record) = modules[*f].primitive_records.get(s) else {
+            return false;
+        };
+        for (name, kind) in record {
+            if fields
+                .insert(*name, *kind)
+                .is_some_and(|prev| prev != *kind)
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Whether a deferred receiver could have a more specific identity after a guard.
+fn may_narrow(modules: &BTreeMap<String, Module>, file: &str, entry: &Entry) -> bool {
+    let m = &modules[file];
+    if m.narrowing {
+        return true;
+    }
+    let mut roots = m.narrowed_roots.clone();
+    for (callee, args) in &m.guard_calls {
+        if modules
+            .values()
+            .any(|module| module.guards.contains(callee))
+        {
+            match args {
+                Some(args) => roots.extend(args.iter().copied()),
+                None => return true,
+            }
+        }
+    }
+    let mut seen = Vec::new();
+    !ty_roots(m, &entry.object, 0, &mut seen) || seen.iter().any(|s| roots.contains(s))
 }
 
 fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &Entry) -> Use<'a> {
@@ -3897,7 +4190,7 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
             match owners.as_slice() {
                 [owner] => return Use::Member(file, *owner),
                 many if !many.is_empty() => {
-                    return Use::UnionMembers(many.iter().map(|owner| (file, *owner)).collect())
+                    return Use::UnionMembers(many.iter().map(|owner| (file, *owner)).collect());
                 }
                 _ => {}
             }
@@ -3905,6 +4198,11 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
         return Use::Unknown;
     }
     let name = intern_name(entry.name);
+    if let Some(owners) = finite_table_members(modules, file, entry) {
+        if !may_narrow(modules, file, entry) {
+            return Use::UnionMembers(owners);
+        }
+    }
     if let Ty::EnumQualifier(qualifier) = &entry.object {
         return match evaluate(modules, file, qualifier, 0) {
             Value::Owner(f, s) if modules[f].enums.contains(&s) => {
@@ -3923,12 +4221,25 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
     match evaluate(modules, file, &entry.object, 0) {
         Value::Any => Use::Untyped,
         Value::Prim | Value::Fn(..) => Use::Untyped,
+        Value::Tuple(_, items)
+            if name == "length"
+                && !entry.key
+                && !may_narrow(modules, file, entry)
+                && !modules
+                    .values()
+                    .any(|m| m.array_globals || m.opaque_tuple_shapes) =>
+        {
+            Use::TupleLength(items.len())
+        }
         Value::Class(..) | Value::Tuple(..) => Use::Unknown,
         Value::Fresh => Use::Fresh,
         Value::Unknown => Use::Unknown,
         // `ns.name` names a module export, never a member of a declared type.
         Value::Namespace(_) => Use::Package,
         Value::Both(owners) => {
+            let compatible = !entry.key
+                && compatible_record_intersection(modules, &owners)
+                && !may_narrow(modules, file, entry);
             let mut among = Vec::new();
             for (f, s) in owners {
                 match declared(modules, f, s, &name, 0) {
@@ -3942,6 +4253,7 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
             match among.as_slice() {
                 [] => Use::Untyped,
                 [(f, s)] => Use::Member(f, *s),
+                _ if compatible => Use::UnionMembers(among),
                 _ => Use::Among(among),
             }
         }
@@ -3981,15 +4293,15 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
             Declared::Any => Use::Untyped,
             Declared::Absent => Use::Untyped,
             Declared::Missing => {
+                // A plain string index signature supplies a type, not a named symbol.
+                if modules[f].pure_string_indexes.contains(&s) && !entry.key {
+                    return Use::Untyped;
+                }
                 let package = modules[f].links.iter().any(|l| {
                     l.binding == Binding::Local(s)
                         && relative_target(modules, f, &l.source).is_none()
                 });
-                if package {
-                    Use::Package
-                } else {
-                    Use::Unknown
-                }
+                if package { Use::Package } else { Use::Unknown }
             }
         },
     }
@@ -4043,7 +4355,11 @@ fn shorthand<'a>(
         Some(entry) => match entry_use(modules, file, entry) {
             Use::Fresh | Use::Untyped => Shorthand::Nothing,
             Use::Member(f, s) => Shorthand::Member((f, Binding::Local(s), entry.name)),
-            Use::Package | Use::Unknown | Use::Among(_) | Use::UnionMembers(_) => Shorthand::Refuse,
+            Use::Package
+            | Use::Unknown
+            | Use::Among(_)
+            | Use::UnionMembers(_)
+            | Use::TupleLength(_) => Shorthand::Refuse,
         },
         None => Shorthand::Refuse,
     }
@@ -4113,6 +4429,7 @@ fn member_references<'a>(
         }
     }
     let mut own_key = None;
+    let mut tuple_length = None;
     for entry in modules[file].entries.iter().filter(|e| inside(e.span)) {
         if std::env::var_os("MANA_IMPACT_DEBUG").is_some() {
             eprintln!(
@@ -4165,10 +4482,44 @@ fn member_references<'a>(
             // A key of a literal typed `any`, or one its fully listed contextual type lacks
             // (an excess property): a fresh property only that key names.
             Use::Untyped if entry.key => own_key = Some(entry),
+            Use::TupleLength(arity) => tuple_length = Some(arity),
             _ => {}
         }
     }
     if selected.is_empty() {
+        if let Some(arity) = tuple_length {
+            let mut refs = BTreeMap::new();
+            for (name, module) in modules {
+                for entry in module.entries.iter().filter(|e| e.name == intern("length")) {
+                    match entry_use(modules, name, entry) {
+                        Use::TupleLength(n) if n == arity => {
+                            let (line, column) =
+                                position(&module.source, entry.span.start as usize);
+                            refs.entry((name.as_str(), line, column))
+                                .and_modify(|write| *write |= entry.write)
+                                .or_insert(entry.write);
+                        }
+                        Use::Unknown | Use::Among(_) => {
+                            return Err(invalid(
+                                "Member has uses whose type the native analysis cannot resolve",
+                            ));
+                        }
+                        Use::Untyped if !entry.key && may_narrow(modules, name, entry) => {
+                            return Err(invalid(
+                                "Member has uses whose type the native analysis cannot resolve",
+                            ));
+                        }
+                        _ => {}
+                    }
+                }
+                if module.unresolved_names.contains(&intern("length")) {
+                    return Err(invalid(
+                        "Member has uses whose type the native analysis cannot resolve",
+                    ));
+                }
+            }
+            return Ok(refs);
+        }
         if let Some(entry) = own_key {
             let (line, column) = position(&modules[file].source, entry.span.start as usize);
             return Ok(BTreeMap::from([((file, line, column), true)]));
@@ -4336,7 +4687,7 @@ fn member_refs<'a>(
                         .and_modify(|w| *w |= entry.write)
                         .or_insert(entry.write);
                 }
-                Use::Member(..) | Use::Package | Use::Fresh => {}
+                Use::Member(..) | Use::Package | Use::Fresh | Use::TupleLength(_) => {}
                 Use::UnionMembers(owners) => {
                     if let Binding::Local(owner) = wanted.1 {
                         if owners.contains(&(wanted.0, owner)) {
@@ -4707,7 +5058,25 @@ fn impact(
         .iter()
         .find(|(_, span)| (span.start as usize..span.end as usize).contains(&offset))
         .map(|(name, _)| name.clone());
-    let refs = if let Some(type_name) = unresolved_type.filter(|_| selected.is_empty()) {
+    let qualified_error = modules[file]
+        .error_qualified_types
+        .iter()
+        .find(|(_, span)| contains(*span))
+        .map(|(name, _)| name);
+    let refs = if let Some(path) = qualified_error
+        .filter(|_| selected.is_empty() && modules.values().all(|m| m.error_qualified_safe))
+    {
+        let mut refs = BTreeMap::new();
+        for (name, module) in modules {
+            for (candidate, span) in &module.error_qualified_types {
+                if candidate == path {
+                    let (line, column) = position(&module.source, span.start as usize);
+                    refs.insert((name.as_str(), line, column), false);
+                }
+            }
+        }
+        refs
+    } else if let Some(type_name) = unresolved_type.filter(|_| selected.is_empty()) {
         let mut refs = BTreeMap::new();
         for (name, module) in modules {
             for (n, span) in &module.unresolved_types {
@@ -4966,11 +5335,15 @@ mod tests {
             2
         );
         assert_eq!(exported["tests"], serde_json::json!(["usage.test.ts"]));
-        assert!(exported["references"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|hit| hit["file"] == "usage.test.ts" && hit["line"] == 2 && hit["column"] == 17));
+        assert!(
+            exported["references"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|hit| hit["file"] == "usage.test.ts"
+                    && hit["line"] == 2
+                    && hit["column"] == 17)
+        );
         assert_eq!(
             json(impact(&modules, "first.ts", 2, 16).unwrap())["total"],
             2
