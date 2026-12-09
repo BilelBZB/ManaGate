@@ -314,6 +314,24 @@ fn parse_yaml(text: &str) -> R<JsValue> {
     yaml_to_js(&crate::metadata_yaml::read_single(text)?)
 }
 
+fn yaml_error(text: &str) -> R<String> {
+    match crate::metadata_yaml::read_single_checked(text) {
+        Err(crate::metadata_yaml::ReadError::AliasDisabled) => {
+            Some("ReferenceError: Alias resolution is disabled".into())
+        }
+        _ => None,
+    }
+}
+
+/// Exact envelope of the oracle's fenced transfer form, after CRLF/BOM normalization.
+/// A malformed envelope must not be confused with a YAML parse failure inside an envelope.
+fn fenced_yaml(source: &str) -> R<&str> {
+    let rest = source.strip_prefix("# Mana Bridge\n")?;
+    let rest = rest.trim_start_matches(js_json::is_js_space);
+    let rest = rest.strip_prefix("~~~yaml\n")?;
+    rest.strip_suffix("\n~~~")
+}
+
 const HEADINGS: [(&str, &str); 6] = [
     ("title", "Titre"),
     ("objective", "Objectif"),
@@ -394,19 +412,7 @@ pub fn decode_transfer(text: &str) -> R<JsValue> {
             return Some(doc);
         }
     }
-    let rest = source.strip_prefix("# Mana Bridge")?;
-    let rest = rest
-        .strip_prefix("\r\n")
-        .or_else(|| rest.strip_prefix('\n'))?;
-    let rest = rest.trim_start_matches(|c: char| js_json::is_js_space(c));
-    let rest = rest.strip_prefix("~~~yaml")?;
-    let rest = rest
-        .strip_prefix("\r\n")
-        .or_else(|| rest.strip_prefix('\n'))?;
-    let inner = rest.strip_suffix("~~~")?;
-    let inner = inner.strip_suffix('\n')?;
-    let inner = inner.strip_suffix('\r').unwrap_or(inner);
-    parse_yaml(inner)
+    parse_yaml(fenced_yaml(source)?)
 }
 
 fn spec_list(d: &JsValue, k: &str) -> Vec<JsValue> {
@@ -924,8 +930,10 @@ fn transfer_error(text: &str) -> R<String> {
     }
     if let Some(rest) = source.strip_prefix("---\n") {
         if let Some(end) = rest.find("\n---\n# Mana Bridge\n") {
-            // The YAML front matter is parsed first; its errors are not reproduced.
-            parse_yaml(&rest[..end])?;
+            // The YAML front matter is parsed first, before Markdown headings.
+            if parse_yaml(&rest[..end]).is_none() {
+                return yaml_error(&rest[..end]);
+            }
             let body = &rest[end + "\n---\n# Mana Bridge\n".len()..];
             let mut seen: Vec<&str> = Vec::new();
             let mut active: Option<&str> = None;
@@ -963,9 +971,8 @@ fn transfer_error(text: &str) -> R<String> {
             return None;
         }
     }
-    if source.starts_with("# Mana Bridge") {
-        // The fenced YAML form: parse errors are not reproduced.
-        return None;
+    if let Some(yaml) = fenced_yaml(source) {
+        return yaml_error(yaml);
     }
     Some("Error: Expected a JSON mission or the structured Mana Bridge Markdown template".into())
 }

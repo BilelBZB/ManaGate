@@ -703,26 +703,54 @@ pub fn read_local_checked(file: &str, max_bytes: u64) -> Result<String, Option<S
         ));
     }
     let mut bytes = Vec::new();
-    std::fs::File::open(file)
-        .and_then(|f| f.take(max_bytes + 1).read_to_end(&mut bytes))
-        .map_err(|_| None)?;
+    let input = std::fs::File::open(file).map_err(|e| node_fs_error(&e, "open", file))?;
+    input
+        .take(max_bytes + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| node_io_error(&e, "read", None))?;
     if bytes.len() as u64 > max_bytes {
         return Err(Some("Input exceeds the size limit".to_owned()));
     }
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// Node's message for a failed `fs.<syscall>(path)` when its errno has a fixed wording
-/// (`ENOENT: no such file or directory, stat '<path>'`); `None` for anything else.
+/// Node's message for a failed `fs.<syscall>(path)` when its errno has a fixed wording.
 pub fn node_fs_error(error: &std::io::Error, syscall: &str, path: &str) -> Option<String> {
+    node_io_error(error, syscall, Some(path))
+}
+
+/// The `read` syscall on an open handle does not carry a path in Node's error. Map only
+/// known errno values; in particular, EPERM and EACCES are not interchangeable.
+fn node_io_error(error: &std::io::Error, syscall: &str, path: Option<&str>) -> Option<String> {
+    #[cfg(unix)]
+    let (code, text) = {
+        use nix::libc;
+        match error.raw_os_error()? {
+            libc::ENOENT => ("ENOENT", "no such file or directory"),
+            libc::ENOTDIR => ("ENOTDIR", "not a directory"),
+            libc::EACCES => ("EACCES", "permission denied"),
+            libc::EPERM => ("EPERM", "operation not permitted"),
+            libc::ENAMETOOLONG => ("ENAMETOOLONG", "name too long"),
+            libc::ELOOP => ("ELOOP", "too many symbolic links encountered"),
+            libc::EISDIR => ("EISDIR", "illegal operation on a directory"),
+            libc::EMFILE => ("EMFILE", "too many open files"),
+            libc::ENFILE => ("ENFILE", "file table overflow"),
+            libc::EIO => ("EIO", "i/o error"),
+            libc::ENOMEM => ("ENOMEM", "not enough memory"),
+            libc::EBADF => ("EBADF", "bad file descriptor"),
+            _ => return None,
+        }
+    };
+    #[cfg(not(unix))]
     let (code, text) = match error.kind() {
         std::io::ErrorKind::NotFound => ("ENOENT", "no such file or directory"),
         std::io::ErrorKind::NotADirectory => ("ENOTDIR", "not a directory"),
-        std::io::ErrorKind::PermissionDenied if cfg!(unix) => ("EACCES", "permission denied"),
-        std::io::ErrorKind::InvalidFilename if cfg!(unix) => ("ENAMETOOLONG", "name too long"),
         _ => return None,
     };
-    Some(format!("{code}: {text}, {syscall} '{path}'"))
+    Some(match path {
+        Some(path) => format!("{code}: {text}, {syscall} '{path}'"),
+        None => format!("{code}: {text}, {syscall}"),
+    })
 }
 
 /// `mana codec decode <file>`: the original JSON text of a `mana.table.v1` encoding, written

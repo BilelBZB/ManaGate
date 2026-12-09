@@ -78,6 +78,11 @@ for(const [i,t] of texts.entries()){
     ["bridge","import",file("broken.json","{\"schema\":")],["bridge","import",file("plain.txt","hello")],
     ["bridge","import",file("heading.md","---\nversion: 1\n---\n# Mana Bridge\n## Unknown\n- x\n")],
     ["bridge","import",file("noheading.md","---\nversion: 1\n---\n# Mana Bridge\n- x\n")],
+    ["bridge","import",file("bad-fence.md","# Mana Bridge\n~~~yaml\na: 1")],
+    ["bridge","import",file("wrong-fence.md","# Mana Bridge\n~~~json\na: 1\n~~~")],
+    ["bridge","import",file("wrong-heading.md","# Mana Bridge extra\n~~~yaml\na: 1\n~~~")],
+    ["bridge","import",file("alias-fence.md","# Mana Bridge\n~~~yaml\na: &x 1\nb: *x\n~~~")],
+    ["bridge","import",file("alias-front.md","---\na: &x [1]\nb: [*x]\n---\n# Mana Bridge\n## Titre\n> T\n")],
     ["bridge","import",doc({schema:"other",spec:{title:"  ",objective:"",decisions:[1],acceptance:[],extra:1},events:[{kind:"nope",text:""}],zz:1})],
     ["bridge","import",doc({version:2})],
     ["bridge","import",doc({id,version:1})],
@@ -98,6 +103,12 @@ for(const [i,t] of texts.entries()){
     ["bridge","record",id,"0".repeat(64),file("ev4.json","{oops")],
     ["bridge","nope",id],
   ];
+  if(process.platform!=="win32"){
+    const loop=path.join(work,"symlink-loop");fs.symlinkSync("symlink-loop",loop);
+    refusals.push(["bridge","import",loop]);
+    refusals.push(["bridge","import",path.join(file("not-directory","x"),"child")]);
+    refusals.push(["bridge","import",path.join(work,"x".repeat(300))]);
+  }
   for(const args of refusals)compare(args);
 }
 console.log(JSON.stringify({format:"mana.bridge-parity.v1",platform:process.platform,cases,native,mismatches:0,work}));

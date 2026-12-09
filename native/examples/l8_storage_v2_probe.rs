@@ -2,7 +2,7 @@
 #[path = "../src/l8_os_lock.rs"]
 mod l8_os_lock;
 use l8_os_lock::with_os_lock;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};

@@ -66,6 +66,7 @@ fn node<I: Iterator<Item = char>>(
     parser: &mut Parser<I>,
     event: Event,
     depth: usize,
+    aliases: &mut usize,
 ) -> Option<Yaml> {
     if depth > MAX_NESTING {
         return None;
@@ -79,7 +80,7 @@ fn node<I: Iterator<Item = char>>(
                 if event == Event::SequenceEnd {
                     return Some(Yaml::Array(array));
                 }
-                array.push(node(parser, event, depth + 1)?);
+                array.push(node(parser, event, depth + 1, aliases)?);
             }
         }
         Event::MappingStart(_, tag) if tag.is_none() => {
@@ -89,35 +90,68 @@ fn node<I: Iterator<Item = char>>(
                 if event == Event::MappingEnd {
                     return Some(Yaml::Hash(map));
                 }
-                let key = node(parser, event, depth + 1)?;
+                let before_key = *aliases;
+                let key = node(parser, event, depth + 1, aliases)?;
+                // An alias in a key cannot participate in duplicate-key checks without resolving
+                // it. Keep this case unsupported instead of pretending its key is null.
+                if *aliases != before_key {
+                    return None;
+                }
                 let (event, _) = parser.next_token().ok()?;
-                let value = node(parser, event, depth + 1)?;
+                let value = node(parser, event, depth + 1, aliases)?;
                 if map.insert(key, value).is_some() {
                     return None;
                 }
             }
         }
-        // In particular, Event::Alias is never resolved or passed to a document loader.
+        // Consume the event to check the rest of the document. Never resolve an alias, and
+        // never return a value for a document containing one (see read_single_checked).
+        Event::Alias(_) => {
+            *aliases += 1;
+            Some(Yaml::Null)
+        }
         _ => None,
     }
 }
 
-pub(crate) fn read_single(source: &str) -> Option<Yaml> {
-    let mut parser = Parser::new_from_str(source);
-    if parser.next_token().ok()?.0 != Event::StreamStart {
-        return None;
-    }
-    match parser.next_token().ok()?.0 {
-        Event::StreamEnd => Some(Yaml::Null),
-        Event::DocumentStart => {
-            let (event, _) = parser.next_token().ok()?;
-            let document = node(&mut parser, event, 0)?;
-            (parser.next_token().ok()?.0 == Event::DocumentEnd
-                && parser.next_token().ok()?.0 == Event::StreamEnd)
-                .then_some(document)
+/// Distinguish the fixed YAML.parse maxAliasCount=0 refusal from other parser failures.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ReadError {
+    AliasDisabled,
+    Unsupported,
+}
+
+pub(crate) fn read_single_checked(source: &str) -> Result<Yaml, ReadError> {
+    let mut aliases = 0;
+    let result = (|| {
+        let mut parser = Parser::new_from_str(source);
+        if parser.next_token().ok()?.0 != Event::StreamStart {
+            return None;
         }
-        _ => None,
+        match parser.next_token().ok()?.0 {
+            Event::StreamEnd => Some(Yaml::Null),
+            Event::DocumentStart => {
+                let (event, _) = parser.next_token().ok()?;
+                let document = node(&mut parser, event, 0, &mut aliases)?;
+                (parser.next_token().ok()?.0 == Event::DocumentEnd
+                    && parser.next_token().ok()?.0 == Event::StreamEnd)
+                    .then_some(document)
+            }
+            _ => None,
+        }
+    })();
+    // Syntax/schema failures take precedence: do not classify a partial parse as a valid
+    // document with disabled aliases. The placeholder values cannot escape this function.
+    let document = result.ok_or(ReadError::Unsupported)?;
+    if aliases > 0 {
+        Err(ReadError::AliasDisabled)
+    } else {
+        Ok(document)
     }
+}
+
+pub(crate) fn read_single(source: &str) -> Option<Yaml> {
+    read_single_checked(source).ok()
 }
 
 pub(crate) fn real_number(raw: &str) -> Option<f64> {
