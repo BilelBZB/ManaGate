@@ -13,9 +13,12 @@ import { ResultStore } from "../src/core/storage/store.js";
  */
 async function createFakeMavenWrapper(workspace: string): Promise<string> {
   const wrapper = path.join(workspace, "mvnw");
+  // validate places TMPDIR inside the ESM repository on Unix. Dynamic imports work
+  // both in its extensionless wrapper and in the Windows .cjs fixture.
   const script = `#!/usr/bin/env node\n` +
-    `const fs = require("node:fs");\n` +
-    `const path = require("node:path");\n` +
+    `(async () => {\n` +
+    `const fs = await import("node:fs");\n` +
+    `const path = await import("node:path");\n` +
     `fs.appendFileSync(path.join(process.cwd(), "launches.txt"), "1");\n` +
     `fs.writeFileSync(path.join(process.cwd(), "seen-args.txt"), process.argv.slice(2).join(" "));\n` +
     `const reports = path.join(process.cwd(), "target", "surefire-reports");\n` +
@@ -24,7 +27,8 @@ async function createFakeMavenWrapper(workspace: string): Promise<string> {
       "`<testsuite name=\\\"com.example.EndToEndTest\\\" tests=\\\"2\\\" failures=\\\"0\\\" errors=\\\"0\\\" skipped=\\\"0\\\"><testcase classname=\\\"com.example.EndToEndTest\\\" name=\\\"one\\\"/><testcase classname=\\\"com.example.EndToEndTest\\\" name=\\\"two\\\"/></testsuite>`" + `);\n` +
     `for (let i = 0; i < 400; i++) console.log(\"[INFO] verbose build line \" + i);\n` +
     `console.log("[WARNING] sample"); console.log("[WARNING] sample");\n` +
-    `console.log(\"[INFO] BUILD SUCCESS\");\n`;
+    `console.log(\"[INFO] BUILD SUCCESS\");\n` +
+    `})().catch(error => { console.error(error); process.exitCode = 1; });\n`;
   if(process.platform==="win32") {
     await fs.writeFile(path.join(workspace,"fixture.cjs"),script);
     await fs.writeFile(wrapper+".cmd",`@"${process.execPath}" "%~dp0fixture.cjs" %*\r\n`);
