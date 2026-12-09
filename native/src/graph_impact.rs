@@ -163,6 +163,8 @@ struct Module {
     values: std::collections::HashMap<SymbolId, Ty>,
     /// Member uses resolved at query time.
     entries: Vec<Entry>,
+    /// A declaration that could supply a global array/iterator type under noLib.
+    array_globals: bool,
     /// Complete inline discriminated type aliases and the exact variants of proven uses.
     inline_union_peers: BTreeMap<SymbolId, Vec<SymbolId>>,
     proven_union_sites: BTreeMap<u32, Vec<SymbolId>>,
@@ -298,6 +300,12 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         aliases: Default::default(),
         values: Default::default(),
         entries: Vec::new(),
+        array_globals: scope.symbol_names().any(|name| {
+            matches!(
+                name,
+                "Array" | "ReadonlyArray" | "Iterable" | "Iterator" | "IterableIterator" | "Symbol"
+            )
+        }),
         inline_union_peers: BTreeMap::new(),
         proven_union_sites: BTreeMap::new(),
         fresh_owners: BTreeSet::new(),
@@ -735,6 +743,14 @@ enum Ty {
     Prop(Box<Ty>, String),
     /// Element of an array (or `any`) value.
     Elem(Box<Ty>),
+    /// A fixed, required tuple, not an ordinary Array (which needs the absent library).
+    Tuple(Vec<Ty>),
+    /// A positional read/destructuring element from a fixed tuple.
+    TupleAt(Box<Ty>, usize),
+    /// The remaining fixed tuple after destructuring.
+    TupleTail(Box<Ty>, usize),
+    /// A plain array literal spread in a destructured array under noLib.
+    NoLibArraySpread,
     /// Computed access retains the key's type for exact `keyof` lookup.
     Index(Box<Ty>, Box<Ty>),
     /// Keys of the operand, rather than the operand's object type.
@@ -774,6 +790,7 @@ enum Value<'a> {
     Unknown,
     Fresh,
     Fn(&'a str, Vec<Ty>, Ty),
+    Tuple(&'a str, Vec<Ty>),
     /// A class used as a value (its constructor).
     Class(&'a str, SymbolId),
     /// A union of declared types (primitives dropped): each constituent's own members. A
@@ -854,6 +871,22 @@ fn annotation_ty(scope: &oxc_semantic::Scoping, ty: &oxc_ast::ast::TSType<'_>) -
         // Arrays need the global `Array`, absent under `noLib`: elements, methods and iteration
         // are the error type.
         TSType::TSArrayType(_) => Ty::Any,
+        TSType::TSTupleType(tuple) => {
+            // Optional, variadic and named elements have different contextual and length
+            // semantics. Initially admit only the ordinary fixed required element list.
+            let elements = tuple
+                .element_types
+                .iter()
+                .map(|element| {
+                    let t = element.as_ts_type()?;
+                    if matches!(t, TSType::TSNamedTupleMember(_)) {
+                        return None;
+                    }
+                    Some(annotation_ty(scope, t))
+                })
+                .collect::<Option<Vec<_>>>();
+            elements.map_or(Ty::Unknown, Ty::Tuple)
+        }
         TSType::TSTypeOperatorType(op)
             if op.operator == oxc_ast::ast::TSTypeOperatorOperator::Keyof =>
         {
@@ -1192,6 +1225,11 @@ fn expression_ty(
                 Some(k) => Ty::Prop(Box::new(again(&m.object)), k.to_owned()),
                 None => Ty::Unknown,
             },
+            Expression::NumericLiteral(n)
+                if n.value >= 0.0 && n.value.fract() == 0.0 && n.value <= u32::MAX as f64 =>
+            {
+                Ty::TupleAt(Box::new(again(&m.object)), n.value as usize)
+            }
             _ => Ty::Index(Box::new(again(&m.object)), Box::new(again(&m.expression))),
         },
         Expression::CallExpression(c) => call(c),
@@ -1317,15 +1355,18 @@ fn bind_pattern(
         }
         BindingPattern::AssignmentPattern(a) => bind_pattern(module, &a.left, t, keys),
         BindingPattern::ArrayPattern(array) => {
-            for element in array.elements.iter().flatten() {
-                bind_pattern(module, element, Ty::Elem(Box::new(t.clone())), keys);
+            for (i, element) in array.elements.iter().enumerate() {
+                if let Some(element) = element {
+                    bind_pattern(module, element, Ty::TupleAt(Box::new(t.clone()), i), keys);
+                }
             }
-            // `[a, ...rest]`: an array (`any` without the standard library) when the source is;
-            // the rest of a tuple stays unknown.
             if let Some(rest) = &array.rest {
                 if let BindingPattern::BindingIdentifier(id) = &rest.argument {
                     if let Some(symbol) = id.symbol_id.get() {
-                        module.values.insert(symbol, Ty::Elem(Box::new(t.clone())));
+                        module.values.insert(
+                            symbol,
+                            Ty::TupleTail(Box::new(t.clone()), array.elements.len()),
+                        );
                     }
                 }
             }
@@ -2763,21 +2804,54 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                         else {
                             continue;
                         };
-                        let spread = literal.elements.iter().any(|e| {
-                            matches!(e, oxc_ast::ast::ArrayExpressionElement::SpreadElement(_))
-                        });
-                        for (i, element) in array.elements.iter().enumerate() {
-                            let Some(element) = element else { continue };
-                            let t = match literal.elements.get(i) {
-                                _ if spread => Ty::Unknown,
-                                Some(e) => match e.as_expression() {
-                                    Some(e) => ty(e, node.id()),
-                                    None => Ty::Unknown,
-                                },
-                                // Past the end: `undefined`.
-                                None => Ty::Prim,
+                        use oxc_ast::ast::ArrayExpressionElement;
+                        let spread = literal
+                            .elements
+                            .iter()
+                            .any(|e| matches!(e, ArrayExpressionElement::SpreadElement(_)));
+                        if !spread {
+                            let items: Vec<_> = literal
+                                .elements
+                                .iter()
+                                .map(|e| {
+                                    e.as_expression().map_or(Ty::Unknown, |e| ty(e, node.id()))
+                                })
+                                .collect();
+                            for (i, element) in array.elements.iter().enumerate() {
+                                if let Some(element) = element {
+                                    // Past the end: `undefined`.
+                                    let t = items.get(i).cloned().unwrap_or(Ty::Prim);
+                                    bind_pattern(module, element, t, &mut destructured);
+                                }
+                            }
+                            if let Some(rest) = &array.rest {
+                                if let BindingPattern::BindingIdentifier(id) = &rest.argument {
+                                    if let Some(symbol) = id.symbol_id.get() {
+                                        module.values.insert(
+                                            symbol,
+                                            Ty::Tuple(
+                                                items
+                                                    .into_iter()
+                                                    .skip(array.elements.len())
+                                                    .collect(),
+                                            ),
+                                        );
+                                    }
+                                }
+                            }
+                        } else {
+                            // A lone spread of an ordinary array literal has the absent Array
+                            // type, NOT a known tuple of its syntax children. Do not flatten
+                            // it to guess types. A spread of any other value is still unknown.
+                            let plain = matches!(literal.elements.as_slice(), [ArrayExpressionElement::SpreadElement(s)] if matches!(s.argument.without_parentheses(), Expression::ArrayExpression(_)));
+                            let t = if plain {
+                                Ty::NoLibArraySpread
+                            } else {
+                                Ty::Unknown
                             };
-                            bind_pattern(module, element, t, &mut destructured);
+                            for element in array.elements.iter().flatten() {
+                                bind_pattern(module, element, t.clone(), &mut destructured);
+                            }
                         }
                     }
                     pattern => {
@@ -3152,6 +3226,8 @@ fn ty_roots(module: &Module, t: &Ty, depth: usize, out: &mut Vec<SymbolId>) -> b
         }
         Ty::Prop(t, _)
         | Ty::Elem(t)
+        | Ty::TupleAt(t, _)
+        | Ty::TupleTail(t, _)
         | Ty::Apply(t)
         | Ty::Awaited(t)
         | Ty::Param(t, _)
@@ -3164,11 +3240,18 @@ fn ty_roots(module: &Module, t: &Ty, depth: usize, out: &mut Vec<SymbolId>) -> b
         Ty::Either(a, b) | Ty::Index(a, b) => {
             ty_roots(module, a, depth + 1, out) && ty_roots(module, b, depth + 1, out)
         }
-        Ty::Union(parts) | Ty::Inter(parts) => {
+        Ty::Union(parts) | Ty::Inter(parts) | Ty::Tuple(parts) => {
             parts.iter().all(|p| ty_roots(module, p, depth + 1, out))
         }
         // `this.x` (a class's own type) is narrowed only through the module-wide flag.
-        Ty::Sym(_) | Ty::Any | Ty::Global | Ty::Prim | Ty::Unknown | Ty::Fresh | Ty::Fn(..) => true,
+        Ty::Sym(_)
+        | Ty::Any
+        | Ty::Global
+        | Ty::Prim
+        | Ty::Unknown
+        | Ty::Fresh
+        | Ty::Fn(..)
+        | Ty::NoLibArraySpread => true,
     }
 }
 
@@ -3223,6 +3306,25 @@ fn evaluate<'a>(
         Ty::Unknown => Value::Unknown,
         Ty::Fresh => Value::Fresh,
         Ty::Fn(ps, r) => Value::Fn(file, ps.clone(), (**r).clone()),
+        Ty::Tuple(items) => Value::Tuple(file, items.clone()),
+        Ty::NoLibArraySpread => {
+            if modules.values().any(|m| m.array_globals) {
+                Value::Unknown
+            } else {
+                Value::Any
+            }
+        }
+        Ty::TupleAt(t, i) => match again(file, t) {
+            Value::Tuple(f, items) => items.get(*i).map_or(Value::Unknown, |item| again(f, item)),
+            _ => again(file, &Ty::Elem(t.clone())),
+        },
+        Ty::TupleTail(t, i) => match again(file, t) {
+            Value::Tuple(f, items) if *i <= items.len() => {
+                Value::Tuple(f, items.into_iter().skip(*i).collect())
+            }
+            Value::Any | Value::Prim => Value::Any,
+            _ => Value::Unknown,
+        },
         Ty::Sym(s) => {
             let Some((f, s)) = follow(modules, file, *s) else {
                 return Value::Unknown;
@@ -3375,7 +3477,7 @@ fn evaluate<'a>(
             Value::Prim | Value::Fn(..) => Value::Any,
             Value::Fresh => Value::Fresh,
             // Static members are not followed.
-            Value::Class(..) => Value::Unknown,
+            Value::Class(..) | Value::Tuple(..) => Value::Unknown,
             // A union's member type is followed only when every constituent declares it through
             // one declaration; otherwise the constituent types would have to be combined.
             Value::Owners(groups) => {
@@ -3621,7 +3723,7 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
     match evaluate(modules, file, &entry.object, 0) {
         Value::Any => Use::Untyped,
         Value::Prim | Value::Fn(..) => Use::Untyped,
-        Value::Class(..) => Use::Unknown,
+        Value::Class(..) | Value::Tuple(..) => Use::Unknown,
         Value::Fresh => Use::Fresh,
         Value::Unknown => Use::Unknown,
         // `ns.name` names a module export, never a member of a declared type.
@@ -3829,6 +3931,7 @@ fn member_references<'a>(
                     Value::Owners(_) => "owners",
                     Value::Both(_) => "both",
                     Value::Namespace(_) => "namespace",
+                    Value::Tuple(..) => "tuple",
                 }
             );
         }
