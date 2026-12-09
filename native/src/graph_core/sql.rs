@@ -1,100 +1,158 @@
-//! Conservative PostgreSQL declaration scanner. Port of src/core/graph/sql.ts at 770eca58.
-//! Adaptation of Graphify graphify/extractors/sql.py; upstream notices retained in the repository.
-use regex::Regex;
+//! Scan literal CREATE TABLE/VIEW declarations without executing or resolving SQL.
 use serde_json::{json, Value};
-use std::sync::LazyLock;
 
-const WS: &str = r"[\t\n\x0B\x0C\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]";
-static DECL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(r"^(?i-u:CREATE){WS}+(?:(?i-u:OR){WS}+(?i-u:REPLACE|ALTER){WS}+)?((?i-u:TABLE)|(?:(?i-u:MATERIALIZED){WS}+)?(?i-u:VIEW)){WS}+(?:(?i-u:IF){WS}+(?i-u:NOT){WS}+(?i-u:EXISTS){WS}+)?")).expect("SQL declaration")
-});
-static ATOM: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^(?:"(?:[^"]|"")+"|[a-zA-Z_][a-zA-Z_0-9$]*)"#).expect("SQL atom")
-});
-static DOLLAR: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\$(?:[a-zA-Z_][a-zA-Z_0-9]*)?\$").expect("SQL quote"));
-
-fn advance(text: &str, i: &mut usize, to: usize, line: &mut usize, offset: &mut usize) {
-    let chunk = &text[*i..to];
-    *line += chunk.bytes().filter(|b| *b == b'\n').count();
-    *offset += chunk.encode_utf16().count();
-    *i = to;
-}
-fn next(text: &str, i: usize) -> usize {
-    i + text[i..].chars().next().expect("valid offset").len_utf8()
-}
-fn is_word(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
+fn identifier_char(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || ch == '_' || ch == '$'
 }
 
-/// Literal table and view declarations; skips nested comments, strings and routine bodies.
-/// Coordinates match JavaScript: one-based line and zero-based UTF-16 offset.
-pub fn sql_objects(text: &str) -> Vec<Value> {
-    let mut found = Vec::new();
-    let (mut i, mut line, mut offset, mut comment) = (0, 1, 0, 0usize);
-    let mut quote = String::new();
-    while i < text.len() {
-        let ch = text.as_bytes()[i];
-        let mut to = next(text, i);
-        if comment > 0 {
-            if text[i..].starts_with("/*") {
-                comment += 1;
-                to = i + 2;
-            } else if text[i..].starts_with("*/") {
-                comment -= 1;
-                to = i + 2;
-            }
-        } else if !quote.is_empty() {
-            if text[i..].starts_with(quote.as_str()) {
-                to = i + quote.len();
-                if (quote == "'" || quote == "\"") && text[to..].starts_with(quote.as_str()) {
-                    to += quote.len();
-                } else {
-                    quote.clear();
-                }
-            } else if quote == "'" && ch == b'\\' && to < text.len() {
-                to = next(text, to);
-            }
-        } else if text[i..].starts_with("--") {
-            to = text[i..].find('\n').map(|j| i + j).unwrap_or(text.len());
-        } else if text[i..].starts_with("/*") {
-            comment = 1;
-            to = i + 2;
-        } else if ch == b'\'' || ch == b'"' {
-            quote = (ch as char).to_string();
-        } else if ch == b'$' {
-            if let Some(d) = DOLLAR.find(&text[i..]) {
-                quote = d.as_str().to_owned();
-                to = i + d.end();
-            }
-        } else if (ch == b'c' || ch == b'C') && (i == 0 || !is_word(text.as_bytes()[i - 1])) {
-            if let Some(prefix) = DECL.captures(&text[i..]) {
-                let pos = i + prefix.get(0).expect("prefix").end();
-                if let Some(first) = ATOM.find(&text[pos..]) {
-                    let mut end = pos + first.end();
-                    if text.as_bytes().get(end) == Some(&b'.') {
-                        if let Some(second) = ATOM.find(&text[end + 1..]) {
-                            end += 1 + second.end();
-                        }
-                    }
-                    let prefix_text = &text[i..pos];
-                    let kind = if prefix
-                        .get(1)
-                        .expect("kind")
-                        .as_str()
-                        .eq_ignore_ascii_case("TABLE")
-                    {
-                        "declares_table"
-                    } else {
-                        "declares_view"
-                    };
-                    found.push(json!({"label":&text[pos..end],"offset":offset+prefix_text.encode_utf16().count(),
-                        "line":line+prefix_text.bytes().filter(|b|*b==b'\n').count(),"relation":kind}));
-                    to = end;
-                }
+fn sql_space(ch: char) -> bool {
+    matches!(ch, '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' |
+        '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
+}
+
+fn keyword<'a>(input: &'a str, expected: &str) -> Option<&'a str> {
+    let (word, tail) = input.split_at_checked(expected.len())?;
+    if !word.eq_ignore_ascii_case(expected) || !tail.starts_with(sql_space) {
+        return None;
+    }
+    Some(tail.trim_start_matches(sql_space))
+}
+
+fn quoted_end(source: &str, fence: char, backslash: bool) -> Option<usize> {
+    let mut chars = source.char_indices().skip(1).peekable();
+    while let Some((pos, ch)) = chars.next() {
+        if backslash && ch == '\\' {
+            chars.next();
+        } else if ch == fence {
+            if chars.peek().is_some_and(|(_, next)| *next == fence) {
+                chars.next();
+            } else {
+                return Some(pos + ch.len_utf8());
             }
         }
-        advance(text, &mut i, to, &mut line, &mut offset);
+    }
+    None
+}
+
+fn identifier(input: &str) -> Option<usize> {
+    let first = input.chars().next()?;
+    if first == '"' {
+        return quoted_end(input, '"', false).filter(|end| *end > 2);
+    }
+    if !first.is_ascii_alphabetic() && first != '_' {
+        return None;
+    }
+    Some(input.find(|ch| !identifier_char(ch)).unwrap_or(input.len()))
+}
+
+fn declaration(input: &str) -> Option<(usize, &str, &'static str)> {
+    let mut rest = keyword(input, "CREATE")?;
+    if let Some(after_or) = keyword(rest, "OR") {
+        rest = keyword(after_or, "REPLACE").or_else(|| keyword(after_or, "ALTER"))?;
+    }
+    let kind = if let Some(after_table) = keyword(rest, "TABLE") {
+        rest = after_table;
+        "declares_table"
+    } else {
+        rest = keyword(keyword(rest, "MATERIALIZED").unwrap_or(rest), "VIEW")?;
+        "declares_view"
+    };
+    if let Some(after_if) = keyword(rest, "IF") {
+        rest = keyword(keyword(after_if, "NOT")?, "EXISTS")?;
+    }
+    let mut end = identifier(rest)?;
+    if let Some(tail) = rest[end..].strip_prefix('.') {
+        if let Some(second) = identifier(tail) {
+            end += 1 + second;
+        }
+    }
+    Some((input.len() - rest.len(), &rest[..end], kind))
+}
+
+fn comment_end(input: &str) -> usize {
+    let mut depth = 1;
+    let mut i = 2;
+    while i + 1 < input.len() {
+        match &input.as_bytes()[i..i + 2] {
+            b"/*" => { depth += 1; i += 2; }
+            b"*/" => {
+                depth -= 1;
+                i += 2;
+                if depth == 0 { return i; }
+            }
+            _ => i += 1,
+        }
+    }
+    input.len()
+}
+
+fn dollar_end(input: &str) -> Option<usize> {
+    let tail = input.as_bytes().get(1..)?;
+    let first = *tail.first()?;
+    let size = if first == b'$' {
+        2
+    } else if first.is_ascii_alphabetic() || first == b'_' {
+        let tag_end = tail.iter().position(|b| !b.is_ascii_alphanumeric() && *b != b'_')?;
+        if tail[tag_end] != b'$' { return None; }
+        tag_end + 2
+    } else {
+        return None;
+    };
+    Some(input[size..].find(&input[..size]).map_or(input.len(), |at| 2 * size + at))
+}
+
+/// Return literal declarations with a one-based line and zero-based UTF-16 offset.
+pub fn sql_objects(text: &str) -> Vec<Value> {
+    let mut found = Vec::new();
+    let (mut current, mut line, mut offset) = (0, 1, 0);
+    while current < text.len() {
+        let rest = &text[current..];
+        let first = rest.chars().next().expect("nonempty remaining SQL");
+        let opaque = if rest.starts_with("--") {
+            Some(rest.find('\n').unwrap_or(rest.len()))
+        } else if rest.starts_with("/*") {
+            Some(comment_end(rest))
+        } else if first == '\'' || first == '"' {
+            Some(quoted_end(rest, first, first == '\'').unwrap_or(rest.len()))
+        } else if first == '$' {
+            dollar_end(rest)
+        } else {
+            None
+        };
+        let consumed = if let Some(len) = opaque {
+            len
+        } else if first == 'c' || first == 'C' {
+            let at_boundary = !text[..current].chars().next_back().is_some_and(identifier_char);
+            if let Some((start, name, relation)) = at_boundary.then(|| declaration(rest)).flatten() {
+                let prefix = &rest[..start];
+                found.push(json!({"label": name, "line": line + prefix.bytes().filter(|b| *b == b'\n').count(),
+                    "offset": offset + prefix.encode_utf16().count(), "relation": relation}));
+                start + name.len()
+            } else {
+                first.len_utf8()
+            }
+        } else {
+            first.len_utf8()
+        };
+        let chunk = &rest[..consumed];
+        line += chunk.bytes().filter(|b| *b == b'\n').count();
+        offset += chunk.encode_utf16().count();
+        current += consumed;
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_declarations_outside_opaque_spans_are_indexed() {
+        let source = "-- 🧪\n/* /* nested */ CREATE TABLE falsehood */\nDO $tag$ CREATE TABLE ignored $tag$;\nCREATE OR REPLACE VIEW \"a\".b AS SELECT 'CREATE TABLE ghost';";
+        let result = sql_objects(source);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0]["label"], "\"a\".b");
+        assert_eq!(result[0]["line"], 4);
+        let at = source.find("\"a\".b").unwrap();
+        assert_eq!(result[0]["offset"], source[..at].encode_utf16().count());
+    }
 }

@@ -1,7 +1,5 @@
 //! R6/L7: graph operations over already extracted evidence. No filesystem or subprocess access.
 //! Port of src/core/graph/{validate,name-path,map,sql,java-resolve,spring}.ts, base 770eca58.
-//! Validation derives from Graphify graphify/validate.py (262459d), copyright 2026 Safi Shamsi
-//! and contributors; Apache-2.0 / MIT notices at references/upstream/snapshots/graphify/.
 //! The original TypeScript remains the differential oracle. Integrate only after qualification.
 use regex::Regex;
 use serde_json::{json, Map, Value};
@@ -48,73 +46,60 @@ fn safe_integer(v: &Value) -> bool {
         .is_some_and(|n| n.is_finite() && n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0)
 }
 
-/// The exact validation errors and ordering of validateExtraction; never reads source files.
+/// Validate graph structure and referential integrity in input order.
 pub fn validate_extraction(data: &Value) -> Vec<String> {
     let Some(raw) = data.as_object() else {
         return vec!["Extraction must be a JSON object".into()];
     };
-    let mut errors = Vec::new();
+    let mut violations = Vec::new();
     let mut ids = HashSet::new();
-    if let Some(nodes) = raw.get("nodes").and_then(Value::as_array) {
-        for (i, n) in nodes.iter().enumerate() {
-            if !n.is_object() {
-                errors.push(format!("Node {i} must be an object"));
-                continue;
-            }
-            for k in ["id", "label", "source_file"] {
-                if !nonblank(n.get(k)) {
-                    errors.push(format!("Node {i} invalid {k}"));
-                }
-            }
-            if nonblank(n.get("id")) {
-                let id = field(n, "id");
-                if !ids.insert(id) {
-                    errors.push(format!("Node {i} duplicate id {id}"));
-                }
-            }
-            if !matches!(
-                field(n, "file_type"),
-                "code" | "document" | "paper" | "image" | "rationale" | "concept"
-            ) {
-                errors.push(format!("Node {i} invalid file_type"));
+    let valid_kinds = ["code", "document", "paper", "image", "rationale", "concept"];
+    let valid_confidences = ["EXTRACTED", "INFERRED", "AMBIGUOUS", "RESOLVED", "UNRESOLVED"];
+
+    let nodes = raw.get("nodes").and_then(Value::as_array);
+    if nodes.is_none() {
+        violations.push("nodes must be an array".into());
+    }
+    for (index, node) in nodes.into_iter().flatten().enumerate() {
+        let Some(properties) = node.as_object() else {
+            violations.push(format!("Node {index} must be an object"));
+            continue;
+        };
+        violations.extend(["id", "label", "source_file"].into_iter()
+            .filter(|key| !nonblank(properties.get(*key)))
+            .map(|key| format!("Node {index} invalid {key}")));
+        if let Some(id) = properties.get("id").and_then(Value::as_str).filter(|id| !trim_js(id).is_empty()) {
+            if !ids.insert(id) {
+                violations.push(format!("Node {index} duplicate id {id}"));
             }
         }
-    } else {
-        errors.push("nodes must be an array".into());
-    }
-    let edges = if raw.contains_key("edges") {
-        raw.get("edges")
-    } else {
-        raw.get("links")
-    };
-    if let Some(edges) = edges.and_then(Value::as_array) {
-        for (i, e) in edges.iter().enumerate() {
-            if !e.is_object() {
-                errors.push(format!("Edge {i} must be an object"));
-                continue;
-            }
-            for k in ["source", "target"] {
-                if !nonblank(e.get(k)) || !ids.contains(field(e, k)) {
-                    errors.push(format!("Edge {i} invalid or unknown {k}"));
-                }
-            }
-            for k in ["relation", "source_file"] {
-                if !nonblank(e.get(k)) {
-                    errors.push(format!("Edge {i} invalid {k}"));
-                }
-            }
-            if !matches!(
-                field(e, "confidence"),
-                "EXTRACTED" | "INFERRED" | "AMBIGUOUS" | "RESOLVED" | "UNRESOLVED"
-            ) {
-                errors.push(format!("Edge {i} invalid confidence"));
-            }
+        if !valid_kinds.contains(&field(node, "file_type")) {
+            violations.push(format!("Node {index} invalid file_type"));
         }
-    } else {
-        errors.push("edges must be an array".into());
     }
-    errors
+
+    let edges = raw.get("edges").or_else(|| raw.get("links")).and_then(Value::as_array);
+    if edges.is_none() {
+        violations.push("edges must be an array".into());
+    }
+    for (index, edge) in edges.into_iter().flatten().enumerate() {
+        let Some(properties) = edge.as_object() else {
+            violations.push(format!("Edge {index} must be an object"));
+            continue;
+        };
+        violations.extend(["source", "target"].into_iter()
+            .filter(|endpoint| !ids.contains(field(edge, endpoint)))
+            .map(|endpoint| format!("Edge {index} invalid or unknown {endpoint}")));
+        violations.extend(["relation", "source_file"].into_iter()
+            .filter(|key| !nonblank(properties.get(*key)))
+            .map(|key| format!("Edge {index} invalid {key}")));
+        if !valid_confidences.contains(&field(edge, "confidence")) {
+            violations.push(format!("Edge {index} invalid confidence"));
+        }
+    }
+    violations
 }
+
 
 /// Accept NetworkX links, retain graph extensions, derive status from confidence.
 pub fn parse_graph(data: &Value) -> Result<Value, String> {
