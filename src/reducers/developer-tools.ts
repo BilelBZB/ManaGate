@@ -80,7 +80,8 @@ export async function reduceDeveloperTool(execution: CommandExecution, kind: str
     && !execution.args.some(arg => arg.startsWith("--porcelain=v2"));
   const entries = porcelain ? porcelainEntries(stdout) : undefined;
   const framed = (out: string, err: string) => [
-    "[" + kind + "] process_status=" + status + " exit_code=" + (execution.exitCode ?? "unknown") + " timed_out=" + execution.timedOut,
+    // PASS means exit code 0 without timeout, so both fields would only repeat it.
+    "[" + kind + "] process_status=" + status + (status === "PASS" ? "" : " exit_code=" + (execution.exitCode ?? "unknown") + " timed_out=" + execution.timedOut),
     out, err && "stderr:\n" + err, "result=" + execution.id,
   ].filter(Boolean).join("\n");
   const printable = porcelain ? JSON.stringify(stdout) : stdout;

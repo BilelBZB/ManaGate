@@ -231,9 +231,7 @@ pub fn run_with_deadline(
         })
         .and_then(|body| {
             let family = command.to_uppercase();
-            let packed = format!(
-                "[{family}] process_status=PASS exit_code=0 timed_out=false\n{body}\nresult={id}\n"
-            );
+            let packed = format!("[{family}] process_status=PASS\n{body}\nresult={id}\n");
             crate::trace::mark("bpe-start");
             let raw = count(&out);
             let sent = count(&packed);

@@ -1107,9 +1107,12 @@ pub fn reduce_developer_tool(
     };
     let exit_text = exit_code.map_or_else(|| "unknown".to_owned(), |c| c.to_string());
     let framed = |out: &str, err: &str| {
-        let mut parts = vec![format!(
-            "[{kind}] process_status={status} exit_code={exit_text} timed_out={timed_out}"
-        )];
+        // PASS means exit code 0 without timeout, so both fields would only repeat it.
+        let mut parts = vec![if pass {
+            format!("[{kind}] process_status=PASS")
+        } else {
+            format!("[{kind}] process_status={status} exit_code={exit_text} timed_out={timed_out}")
+        }];
         if !out.is_empty() {
             parts.push(out.to_owned());
         }

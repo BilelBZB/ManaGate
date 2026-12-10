@@ -56,12 +56,17 @@ pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Value, Box<dyn std::error::Erro
         "FAIL"
     };
     let frame = |body: &str| {
-        let mut lines = vec![format!(
-            "[{}] process_status={status} exit_code={} timed_out={}",
-            i.kind,
-            i.exit.map_or_else(|| "unknown".into(), |n| n.to_string()),
-            i.timed_out
-        )];
+        // PASS means exit code 0 without timeout, so both fields would only repeat it.
+        let mut lines = vec![if status == "PASS" {
+            format!("[{}] process_status=PASS", i.kind)
+        } else {
+            format!(
+                "[{}] process_status={status} exit_code={} timed_out={}",
+                i.kind,
+                i.exit.map_or_else(|| "unknown".into(), |n| n.to_string()),
+                i.timed_out
+            )
+        }];
         if !body.is_empty() {
             lines.push(body.into())
         }
