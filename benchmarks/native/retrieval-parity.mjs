@@ -134,6 +134,7 @@ for(let i=0;i<total;i++){
     ()=>["result","show",ref(),pick(["1-1","1-3","2-5","0-1","3-2","1-9999"])],
     ()=>["result","page",ref(),pick(["stdout","stderr"]),num(0,1,10,5000),num(4,64,8192)],
     ()=>["result","grep",ref(),word()],
+    ()=>["result","grep",ref(),word(),word(),...(r()<0.5?[word()]:[])],
     ()=>["result","around",ref(),word(),num(1,3,20,150)],
     ()=>["result","report",reported.length&&r()<0.8?pick(reported):ref(),num(0,1,2,5),num(0,10,100000)],
     ()=>["result","diagnostics",ref(),num(0,1,24,1000)],

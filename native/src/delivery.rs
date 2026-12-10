@@ -704,7 +704,7 @@ pub fn choose_delivery(
                 let raw_sha = js_string(anchor.get("raw"));
                 let mut parts = vec![format!("{lead} sha256_16={}", short_sha(&raw_sha)), listing];
                 parts.extend(inventory.relevant.iter().cloned());
-                parts.push(format!("lines: mana result grep {anchor_id} <pattern> | mana result around {anchor_id} <pattern> | full: mana result show {anchor_id}"));
+                parts.push(format!("lines: mana result grep {anchor_id} <pattern> [pattern...] | mana result around {anchor_id} <pattern> | full: mana result show {anchor_id}"));
                 let text = parts.join("\n");
                 let cost = tokens(&text);
                 let penalty = full_tokens.min(256.0) * if relevant { 0.65 } else { 0.20 };

@@ -138,13 +138,28 @@ function checkInventory(c,nat,ts){
     }
     if(JSON.stringify(got)===JSON.stringify(want))exactFiles++;else problems.push("content "+file);
   }
+  // Batched retrieval: up to 20 files per `result grep` call (any match, 1 000 matches per call).
+  // Exact when not cut; a cut is flagged by the marker and reported here, never hidden.
+  let batchCalls=0,batchTokens=0,batchExact=0,batchCut=0;
+  const fileList=[...truth.keys()];
+  for(let i=0;i<fileList.length;i+=20){
+    const group=fileList.slice(i,i+20);
+    const args=["grep",id,...group.map(f=>f+":")];
+    const a=recall("native",args),b=recall("typescript",args);
+    batchCalls++;batchTokens+=tokens(a);
+    if(a!==b)problems.push("batch parity "+i);
+    if(/\[MANA MATCHES TRUNCATED/.test(a)){batchCut++;continue;}
+    const got=a.replace(/\r/g,"").split("\n");
+    for(const f of group){const want=rawLines.filter(l=>l.startsWith(f+":"));
+      if(JSON.stringify(got.filter(l=>l.startsWith(f+":")))===JSON.stringify(want))batchExact++;else problems.push("batch content "+f);}
+  }
   const show=recall("native",["show",id]);
   const showLines=new Set(show.replace(/\r/g,"").split("\n"));
   const showComplete=rawLines.every(l=>showLines.has(l));
   if(!showComplete)problems.push("show incomplete");
   if(problems.length)mismatches.push({case:c.name,problems:problems.slice(0,10)});
   return {exactFiles,matches:rawLines.length,rawTokens:tokens(rawLines.join("\n")+"\n"),
-    contentRetrieval:{perFileGrep:{calls:grepCalls,tokens:grepTokens},show:{calls:1,tokens:tokens(show),complete:showComplete}}};
+    contentRetrieval:{perFileGrep:{calls:grepCalls,tokens:grepTokens},batchedGrep:{calls:batchCalls,tokens:batchTokens,exactFiles:batchExact,cutCalls:batchCut},show:{calls:1,tokens:tokens(show),complete:showComplete}}};
 }
 const rows=[],mismatches=[];
 let n=0;

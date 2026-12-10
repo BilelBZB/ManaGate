@@ -261,7 +261,7 @@ export async function chooseDelivery(
       }
       if(listing){
         text=[lead+" sha256_16="+shortSha(anchor.raw),listing,...inventory.relevant,
-          "lines: mana result grep "+anchor.id+" <pattern> | mana result around "+anchor.id+" <pattern> | full: mana result show "+anchor.id].join("\n");
+          "lines: mana result grep "+anchor.id+" <pattern> [pattern...] | mana result around "+anchor.id+" <pattern> | full: mana result show "+anchor.id].join("\n");
         cost=await countTokens(text);mode="reference";base=undefined;
         score=expectedCost(scope,mode,cost,Math.min(fullTokens,256)*(relevant?0.65:0.20));
       }

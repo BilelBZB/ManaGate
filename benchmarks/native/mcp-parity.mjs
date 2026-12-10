@@ -8,7 +8,8 @@
  * (supported and unknown protocol versions), ping, unknown methods, tools/list, and tools/call of
  * every tool: `mana_run` (git status/log/diff/branch, rg inside and outside the root, the wrapper,
  * refused commands: destructive, interactive, not allow-listed, outside the root, executable paths),
- * `mana_result_grep`/`mana_result_around` (last, IDs, prefixes, unknown, missing patterns),
+ * `mana_result_grep`/`mana_result_around` (last, IDs, prefixes, unknown, missing patterns, batched
+ *   `patterns` with misses, duplicates, more than 20 items and invalid shapes),
  * `mana_state`, unknown tools and invalid arguments (zod messages).
  *
  * `rg` runs with `--sort path` (single-threaded, ordered output): its default order varies by run.
@@ -76,7 +77,9 @@ const sequence=[
 for(let i=0;i<calls;i++){
   const k=r();
   if(k<0.4)sequence.push({method:"tools/call",params:{name:"mana_run",arguments:pick(runs)}});
-  else if(k<0.55)sequence.push({method:"tools/call",params:{name:"mana_result_grep",arguments:{resultId:pick(["last","LAST","ZZZZZZZZ","@1","@2"]),pattern:pick(["TODO","line","error","nothing"])}}});
+  else if(k<0.55)sequence.push({method:"tools/call",params:{name:"mana_result_grep",arguments:{resultId:pick(["last","LAST","ZZZZZZZZ","@1","@2"]),pattern:pick(["TODO","line","error","nothing"]),
+    // Batched literals (any match), including misses, duplicates and invalid shapes.
+    ...(r()<0.4?{patterns:pick([["line"],["error","nothing"],["TODO","line","error"],["nothing","absent"],["line","line"],Array.from({length:21},(_,i)=>"p"+i),[""],[3],"line"])}:{})}}});
   else if(k<0.7)sequence.push({method:"tools/call",params:{name:"mana_result_around",arguments:{resultId:pick(["last","@1","@3"]),pattern:pick(["TODO","line 3","absent"]),...(r()<0.5?{lines:pick([1,3,20,100])}:{})}}});
   else if(k<0.78)sequence.push({method:"tools/call",params:{name:"mana_state",arguments:{}}});
   else if(k<0.9)sequence.push({method:"tools/call",params:{name:pick(["mana_run","mana_result_grep","mana_result_around"]),arguments:pick([{},{command:3},{command:"git",args:"status"},{command:"git",args:["a",2]},{pattern:""},{pattern:"x",lines:0.5},{pattern:"x",lines:101},{pattern:7,resultId:1},{cwd:false,command:"git"}])}});

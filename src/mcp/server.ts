@@ -57,12 +57,13 @@ if(profile!=="developer")server.tool("mana_lookup","Find bounded project matches
 
 if(profile!=="context")server.tool(
   "mana_result_grep",
-  "Find literal matches in stored evidence.",
+  "Find literal matches in stored evidence; patterns adds literals (any match, one call).",
   {
     resultId: z.string().default("last"),
     pattern: z.string().min(1),
+    patterns: z.array(z.string().min(1)).max(20).optional(),
   },
-  async ({ resultId, pattern }) => textResult(await service.grep(resultId, pattern)),
+  async ({ resultId, pattern, patterns }) => textResult(await service.grep(resultId, [pattern, ...(patterns ?? [])])),
 );
 
 if(profile!=="context")server.tool(

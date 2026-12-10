@@ -349,8 +349,11 @@ async function main(): Promise<void> {
     }
 
     if (operation === "grep") {
-      if (!pattern) usage();
-      console.log(await grepResult(sessionId, resultId, pattern, 200, store, "cli"));
+      // `mana result grep <id> <pattern> [pattern...]`: any of the literals, one call.
+      const patterns = rest.slice(2);
+      if (!patterns.length || patterns.length > 20 || patterns.some((p) => !p)) usage();
+      const {grepLimit}=await import("../core/retrieval/read.js");
+      console.log(await grepResult(sessionId, resultId, patterns, grepLimit(patterns.length), store, "cli"));
       return;
     }
 

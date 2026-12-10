@@ -1,7 +1,7 @@
 import path from "node:path";
 import { promises as fs } from "node:fs";
 import { executeManaCommand } from "../core/execution/execute.js";
-import { aroundResult, grepResult } from "../core/retrieval/read.js";
+import { aroundResult, grepLimit, grepResult } from "../core/retrieval/read.js";
 import { classifyCommand, isAllowedViaMcp, isPathWithinRoot, isSafeMcpExecutablePath } from "../core/security/classifier.js";
 import { resolveSessionId } from "../core/state/session.js";
 import { SessionStateStore } from "../core/state/store.js";
@@ -88,10 +88,11 @@ export class ManaMcpService {
   }
 
   /** Retrieves exact matching lines from the current session's stored evidence. */
-  public async grep(resultId: string, pattern: string): Promise<ManaMcpTextResult> {
+  public async grep(resultId: string, pattern: string | readonly string[]): Promise<ManaMcpTextResult> {
     try {
       const sessionId = await this.sessionId();
-      return { text: await grepResult(sessionId, resultId, pattern, 200, this.store, "mcp") };
+      const patterns = typeof pattern === "string" ? [pattern] : pattern;
+      return { text: await grepResult(sessionId, resultId, patterns.length === 1 ? patterns[0]! : patterns, grepLimit(patterns.length), this.store, "mcp") };
     } catch (error) {
       return this.error(`MANA_RETRIEVAL_ERROR: ${error instanceof Error ? error.message : String(error)}`);
     }

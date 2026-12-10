@@ -9,7 +9,7 @@ Usage:
   mana context pack <token-budget> <result-id...>
   mana result show <id|last>
   mana result page <id|last> <stdout|stderr> [byte-offset] [byte-budget]
-  mana result grep <id|last> <pattern>
+  mana result grep <id|last> <pattern> [pattern...]  (any of up to 20 literals, one call)
   mana result around <id|last> <pattern> [lines]
   mana debug raw <id|last> [max-lines]
   mana stats | gain

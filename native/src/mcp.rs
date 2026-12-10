@@ -39,7 +39,7 @@ const SUPPORTED: [&str; 5] = [
 ];
 
 /// `tools/list` result of the `developer` profile, as the SDK serializes it.
-const TOOLS: &str = r#"[{"name":"mana_run","description":"Run an allowed finite command. For refused commands use the normal sandbox and approvals.","inputSchema":{"type":"object","properties":{"command":{"type":"string"},"args":{"type":"array","items":{"type":"string"},"default":[]},"cwd":{"type":"string"}},"required":["command"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"},"execution":{"taskSupport":"forbidden"}},{"name":"mana_result_grep","description":"Find literal matches in stored evidence.","inputSchema":{"type":"object","properties":{"resultId":{"type":"string","default":"last"},"pattern":{"type":"string","minLength":1}},"required":["pattern"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"},"execution":{"taskSupport":"forbidden"}},{"name":"mana_result_around","description":"Read lines around the first literal match.","inputSchema":{"type":"object","properties":{"resultId":{"type":"string","default":"last"},"pattern":{"type":"string","minLength":1},"lines":{"type":"integer","minimum":1,"maximum":100,"default":20}},"required":["pattern"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"},"execution":{"taskSupport":"forbidden"}},{"name":"mana_state","description":"Read session goal, build status and verified facts.","inputSchema":{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{}},"execution":{"taskSupport":"forbidden"}}]"#;
+const TOOLS: &str = r#"[{"name":"mana_run","description":"Run an allowed finite command. For refused commands use the normal sandbox and approvals.","inputSchema":{"type":"object","properties":{"command":{"type":"string"},"args":{"type":"array","items":{"type":"string"},"default":[]},"cwd":{"type":"string"}},"required":["command"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"},"execution":{"taskSupport":"forbidden"}},{"name":"mana_result_grep","description":"Find literal matches in stored evidence; patterns adds literals (any match, one call).","inputSchema":{"type":"object","properties":{"resultId":{"type":"string","default":"last"},"pattern":{"type":"string","minLength":1},"patterns":{"type":"array","items":{"type":"string","minLength":1},"maxItems":20}},"required":["pattern"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"},"execution":{"taskSupport":"forbidden"}},{"name":"mana_result_around","description":"Read lines around the first literal match.","inputSchema":{"type":"object","properties":{"resultId":{"type":"string","default":"last"},"pattern":{"type":"string","minLength":1},"lines":{"type":"integer","minimum":1,"maximum":100,"default":20}},"required":["pattern"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"},"execution":{"taskSupport":"forbidden"}},{"name":"mana_state","description":"Read session goal, build status and verified facts.","inputSchema":{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{}},"execution":{"taskSupport":"forbidden"}}]"#;
 
 /// Lookup schema matches the MCP SDK's Zod-generated shape and ordering.
 const LOOKUP: &str = r#"{"name":"mana_lookup","description":"Find bounded project matches with sources.","inputSchema":{"type":"object","properties":{"kind":{"type":"string","enum":["graph","skill","catalog","evidence"]},"query":{"type":"string","minLength":1,"maxLength":256},"resultId":{"type":"string","maxLength":128}},"required":["kind","query"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"},"execution":{"taskSupport":"forbidden"}}"#;
@@ -228,6 +228,28 @@ fn validate(tool: &str, args: &JsValue) -> Result<(), String> {
             expect_string(get("resultId"), "resultId", false, &mut issues);
             expect_string(get("pattern"), "pattern", true, &mut issues);
             min_one(get("pattern"), "pattern", &mut issues);
+            if tool == "mana_result_grep" {
+                match get("patterns") {
+                    None => {}
+                    Some(JsValue::Array(items)) => {
+                        for (i, x) in items.iter().enumerate() {
+                            let path = format!("patterns[{i}]");
+                            expect_string(Some(x), &path, true, &mut issues);
+                            min_one(Some(x), &path, &mut issues);
+                        }
+                        if items.len() > 20 {
+                            issues.push((
+                                "Array must contain at most 20 element(s)".into(),
+                                "patterns".into(),
+                            ));
+                        }
+                    }
+                    Some(x) => issues.push((
+                        format!("Expected array, received {}", type_name(x)),
+                        "patterns".into(),
+                    )),
+                }
+            }
             if tool == "mana_result_around" {
                 match get("lines") {
                     None => {}
@@ -422,7 +444,15 @@ impl Server {
             let store = Store::new(&self.home, &session);
             let resolved = store.resolve(&id)?;
             if name == "mana_result_grep" {
-                store.grep(&resolved, &pattern, 200, "mcp")
+                let mut patterns = vec![pattern.as_str()];
+                if let Some(JsValue::Array(more)) = args.get("patterns") {
+                    patterns.extend(more.iter().filter_map(|p| match p {
+                        JsValue::String(s) => Some(s.as_str()),
+                        _ => None,
+                    }));
+                }
+                let max = Store::grep_limit(patterns.len());
+                store.grep_many(&resolved, &patterns, max, "mcp")
             } else {
                 let lines = match args.get("lines") {
                     Some(JsValue::Number(n)) => *n,

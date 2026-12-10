@@ -287,8 +287,10 @@ jobs.push(() => measure("Mana Gate", { command: rust, args: ["mcp"], env: { ...b
   ids: (text) => ({ result: /^result=([A-Z0-9]+)/m.exec(text)?.[1] ?? /\bresult=([A-Z0-9]+)/.exec(text)?.[1] }),
   refs: (text) => [...text.matchAll(/(?:\bunchanged=|same as result )([A-Z0-9]{8})\b/g)].map((m) => m[1]),
   retrieve: (missing, resultId) => missing.map((pattern) => ({ name: "mana_result_grep", args: { resultId: resultId ?? "last", pattern } })),
-  // One grep per file (at most 200 matches shown per call, flagged when cut).
-  retrieveContent: (files, resultId) => files.map((file) => ({ name: "mana_result_grep", args: { resultId: resultId ?? "last", pattern: file + ":" } })),
+  // Batched grep: up to 20 files per call (`patterns`, any match; 200 matches per pattern, at
+  // most 1 000 per call, flagged when cut).
+  retrieveContent: (files, resultId) => Array.from({ length: Math.ceil(files.length / 20) }, (_, i) => files.slice(i * 20, i * 20 + 20))
+    .map(([first, ...more]) => ({ name: "mana_result_grep", args: { resultId: resultId ?? "last", pattern: first + ":", ...(more.length ? { patterns: more.map((f) => f + ":") } : {}) } })),
 }));
 
 if (contextMode) {

@@ -813,13 +813,39 @@ impl Store {
         Ok(text)
     }
 
+    /// Match limit of one grep call: 200 per pattern, at most 1 000 (`grepLimit`).
+    pub fn grep_limit(patterns: usize) -> usize {
+        (200 * patterns.max(1)).min(1000)
+    }
+
     /// `grepResult`.
     pub fn grep(&self, id: &str, pattern: &str, max: usize, source: &str) -> Fallible<String> {
+        self.grep_many(id, &[pattern], max, source)
+    }
+
+    /// `grepResult` with several literal patterns: lines matching any of them, once each, in
+    /// stored order, with their exact text. Callers pass [`grep_limit`] as `max`. Patterns that
+    /// match nothing are named on a last line, so a miss is never silent.
+    pub fn grep_many(
+        &self,
+        id: &str,
+        patterns: &[&str],
+        max: usize,
+        source: &str,
+    ) -> Fallible<String> {
         let raw = self.combined(id)?;
         let mut ranges = Vec::new();
         let mut matches = Vec::new();
+        let mut hit = vec![false; patterns.len()];
         for (i, line) in split_lines(&raw).into_iter().enumerate() {
-            if !line.contains(pattern) {
+            let mut any = false;
+            for (k, p) in patterns.iter().enumerate() {
+                if line.contains(p) {
+                    hit[k] = true;
+                    any = true;
+                }
+            }
+            if !any {
                 continue;
             }
             if ranges.len() < max {
@@ -835,6 +861,17 @@ impl Store {
                 shown.len(),
                 matches.len()
             ));
+        }
+        if patterns.len() > 1 {
+            let missed: Vec<&str> = patterns
+                .iter()
+                .zip(&hit)
+                .filter(|(_, h)| !**h)
+                .map(|(p, _)| *p)
+                .collect();
+            if !missed.is_empty() {
+                text.push_str(&format!("\n[MANA NO MATCH | {}]", missed.join(" | ")));
+            }
         }
         let selection = Selection::Raw {
             stream: "combined".into(),
@@ -2017,10 +2054,13 @@ fn result_command(store: &Store, rest: &[String]) -> Fallible<Option<String>> {
         }
         "grep" => {
             let id = store.resolve(requested)?;
-            let Some(p) = pattern.filter(|p| !p.is_empty()) else {
+            // `mana result grep <id> <pattern> [pattern...]`: any of the literals, one call.
+            let patterns: Vec<&str> = rest.iter().skip(2).map(String::as_str).collect();
+            if patterns.is_empty() || patterns.len() > 20 || patterns.iter().any(|p| p.is_empty()) {
                 return usage();
-            };
-            Ok(line(store.grep(&id, p, 200, "cli")?))
+            }
+            let max = Store::grep_limit(patterns.len());
+            Ok(line(store.grep_many(&id, &patterns, max, "cli")?))
         }
         "around" => {
             let id = store.resolve(requested)?;

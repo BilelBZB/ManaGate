@@ -36,25 +36,40 @@ export async function boundedRaw(
 }
 
 /** Returns up to `maxMatches` lines containing an exact literal pattern. */
+/** Match limit of one grep call: 200 per pattern, at most 1 000 (native `Store::grep_limit`). */
+export function grepLimit(patterns: number): number {
+  return Math.min(200 * Math.max(patterns, 1), 1000);
+}
+
+/**
+ * Lines of the stored evidence that contain the literal pattern, or any of several patterns
+ * (each line once, in stored order, exact text). With several patterns, those that match
+ * nothing are named on a last line, so a miss is never silent.
+ */
 export async function grepResult(
   sessionId: string,
   requestedId: string,
-  pattern: string,
+  pattern: string | readonly string[],
   maxMatches = 200,
   store = new ResultStore(),
   source: "cli" | "mcp" | "internal" = "internal",
 ): Promise<string> {
   const resultId = await store.resolveResultId(sessionId, requestedId);
   const raw = await readCombined(sessionId, resultId, store);
+  const patterns = typeof pattern === "string" ? [pattern] : [...pattern];
+  const hit = patterns.map(() => false);
   const ranges:Range[]=[];
   const matches = raw.split(/\r?\n/).filter((line,i) => {
-    if(!line.includes(pattern))return false;
+    let any=false;
+    patterns.forEach((p,k)=>{if(line.includes(p)){hit[k]=true;any=true;}});
+    if(!any)return false;
     if(ranges.length<maxMatches)ranges.push([i,i+1]);
     return true;
   });
   const shown = matches.slice(0, maxMatches);
   const suffix = matches.length > shown.length ? `\n[MANA MATCHES TRUNCATED | shown=${shown.length} | total=${matches.length}]` : "";
-  const text = shown.join("\n") + suffix;
+  const missed = patterns.length > 1 ? patterns.filter((_, k) => !hit[k]) : [];
+  const text = shown.join("\n") + suffix + (missed.length ? `\n[MANA NO MATCH | ${missed.join(" | ")}]` : "");
   await store.recordRetrieval(sessionId, resultId, "grep", source, text,undefined,{kind:"raw",stream:"combined",ranges,text:raw});
   return text;
 }
