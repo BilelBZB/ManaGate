@@ -153,15 +153,25 @@ fn contains(args: &[String], value: &str) -> bool {
 pub fn classify(executable: &str, args: &[String]) -> SecurityClass {
     let base = basename(executable).to_lowercase();
     let rendered = format!("{base} {}", args.join(" "));
-    if DESTRUCTIVE.iter().any(|r| r.is_match(&rendered)) || delete_without_where(&rendered) {
+    // Every destructive pattern needs its ASCII keyword contiguously (case-insensitive): without
+    // one, no pattern can match and none is compiled, which spares ordinary commands the regex
+    // compilation on each launch (about 2 ms). Same verdicts by construction.
+    let lower = rendered.to_ascii_lowercase();
+    let keyword = ["rm", "push", "destroy", "delete", "drop", "truncate"]
+        .iter()
+        .any(|k| lower.contains(k));
+    if keyword
+        && (DESTRUCTIVE.iter().any(|r| r.is_match(&rendered)) || delete_without_where(&rendered))
+    {
         return SecurityClass::Destructive;
     }
     if ["vim", "vi", "nano", "less", "more", "top", "htop", "watch"].contains(&base.as_str()) {
         return SecurityClass::Interactive;
     }
     let tail_follow = base == "tail" && contains(args, "-f");
-    let docker_follow =
-        DOCKER_LOGS.is_match(&rendered) && args.iter().any(|a| a == "-f" || a == "--follow");
+    let docker_follow = args.iter().any(|a| a == "-f" || a == "--follow")
+        && lower.contains("docker")
+        && DOCKER_LOGS.is_match(&rendered);
     let streaming_arg = args.iter().any(|a| a == "--watch" || a == "--follow");
     let streaming_pattern = [
         "spring-boot:run",
@@ -378,4 +388,59 @@ pub fn run_internal() -> Result<(), Box<dyn std::error::Error>> {
         out.flush()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod prefilter_tests {
+    use super::*;
+
+    /// The keyword prefilter never changes a verdict: compare with the regexes alone.
+    #[test]
+    fn keyword_prefilter_keeps_every_verdict() {
+        let samples = [
+            "rm -rf build",
+            "RM -Rf /tmp/x",
+            "git push --force",
+            "git push origin main --force-with-lease",
+            "git push origin main",
+            "terraform destroy",
+            "kubectl delete pod x",
+            "psql -c DROP TABLE users",
+            "psql -c 'delete from t'",
+            "psql -c 'DELETE FROM t WHERE id=1'",
+            "truncate -s 0 f",
+            "TRUNCATE",
+            "git status",
+            "ls -la",
+            "npm test",
+            "mvn -B test",
+            "docker logs -f api",
+            "docker compose logs --follow web",
+            "docker ps",
+            "echo format",
+            "grep -r term .",
+            "drop",
+            "firmware --pushover",
+            "git push\u{a0}--force",
+        ];
+        for line in samples {
+            let mut words = line.split(' ');
+            let exe = words.next().unwrap();
+            let args: Vec<String> = words.map(str::to_owned).collect();
+            let base = basename(exe).to_lowercase();
+            let rendered = format!("{base} {}", args.join(" "));
+            let regex_destructive = DESTRUCTIVE.iter().any(|r| r.is_match(&rendered))
+                || delete_without_where(&rendered);
+            assert_eq!(
+                classify(exe, &args) == SecurityClass::Destructive,
+                regex_destructive,
+                "{line}"
+            );
+            let regex_docker = DOCKER_LOGS.is_match(&rendered)
+                && args.iter().any(|a| a == "-f" || a == "--follow");
+            if regex_docker {
+                assert_eq!(classify(exe, &args), SecurityClass::Streaming, "{line}");
+            }
+        }
+    }
 }

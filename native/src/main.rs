@@ -140,6 +140,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             return mana_core::renderer::run(op);
         }
     }
+    trace::mark("pre-package");
     let package = std::env::current_exe()?;
     #[cfg(unix)]
     let package = package.canonicalize()?;
@@ -161,6 +162,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("{usage}");
         std::process::exit(2);
     }
+    trace::mark("pre-run");
     // `mana run -- <command…>`: native when the route is ported, otherwise delegated before it runs.
     if let Some([op, rest @ ..]) = text.as_deref() {
         if op == "run" {

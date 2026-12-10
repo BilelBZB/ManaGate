@@ -675,6 +675,7 @@ pub fn run_command_from(
 ) -> Result<Execution, RunError> {
     let started_clock = Instant::now();
     let (id, paths) = allocate(home, session).map_err(RunError::BeforeSpawn)?;
+    crate::trace::mark("allocate");
     let security = security::classify(&command.executable, &command.args);
     let started_at = runtime::iso(runtime::now_ms());
     // `canStream`: CLI in minimal mode (`mana reduce`) opens the logs read-write ("wx+") so a
@@ -783,6 +784,7 @@ pub fn run_command_from(
             exit_parts(&status.expect("exited"))
         }
     };
+    crate::trace::mark("process-drained");
     drop(out_file);
     drop(err_file);
     let execution = Execution {
@@ -821,6 +823,7 @@ pub fn run_command_from(
             RunError::After(e)
         });
     }
+    crate::trace::mark("metadata");
     // Best effort: the Git index fingerprint for reuse advice (never fails the run).
     if let Some(index) = crate::git_index::fingerprint(Path::new(&execution.cwd)) {
         let record = JsValue::Object(vec![
@@ -832,6 +835,7 @@ pub fn run_command_from(
             &record,
         );
     }
+    crate::trace::mark("git-index");
     prune_if_due_best_effort(home);
     Ok(execution)
 }
@@ -1141,6 +1145,7 @@ pub fn reduce_execution(
     let read = |p: &str| fs::read(p).map(|b| String::from_utf8_lossy(&b).into_owned());
     let stdout = read(&execution.paths.stdout)?;
     let stderr = read(&execution.paths.stderr)?;
+    crate::trace::mark("read-logs");
     let s = |v: &str| JsValue::String(v.to_owned());
     let mut result = match reducer {
         Reducer::Maven => {
@@ -1268,6 +1273,7 @@ pub fn reduce_execution(
         "unknown"
     };
     let reducer_ms = (reducer_started.elapsed().as_secs_f64() * 1000.0 * 10.0).round() / 10.0;
+    crate::trace::mark("reducer");
     if let JsValue::Object(members) = &mut result {
         members.extend([
             ("observationVersion".into(), JsValue::Number(2.0)),
@@ -1420,7 +1426,9 @@ pub fn run_cli(command: ParsedCommand, flags: RunFlags) -> CliOutcome {
             None => CliOutcome::Delegate,
         };
     }
+    crate::trace::mark("run-cli");
     let security = security::classify(&command.executable, &command.args);
+    crate::trace::mark("classify");
     if flags.reduce && security == SecurityClass::Normal {
         // A recognised route in `native` mode has nothing to reduce: stream it in memory.
         let filters = std::env::var("MANA_FILTERS").ok();
@@ -1447,12 +1455,14 @@ pub fn run_cli(command: ParsedCommand, flags: RunFlags) -> CliOutcome {
     } else {
         native_reducer(&command)
     };
+    crate::trace::mark("reducer-route");
     if !passthrough && kind.is_none() {
         return CliOutcome::Delegate;
     }
     let Some(home) = mana_home() else {
         return CliOutcome::Delegate;
     };
+    crate::trace::mark("dispatch");
     let session = match session::resolve_session_id(
         Path::new(&command.cwd),
         Path::new(&home),
@@ -1463,6 +1473,7 @@ pub fn run_cli(command: ParsedCommand, flags: RunFlags) -> CliOutcome {
         Ok(s) => s,
         Err(_) => return CliOutcome::Delegate,
     };
+    crate::trace::mark("session");
     if security == SecurityClass::Destructive {
         eprintln!("[MANA WARNING] destructive command: CLI execution is explicit and remains the user's responsibility.");
     }
@@ -1501,6 +1512,7 @@ pub fn run_cli(command: ParsedCommand, flags: RunFlags) -> CliOutcome {
     let Ok(plan) = shim_plan(&prepared) else {
         return CliOutcome::Delegate;
     };
+    crate::trace::mark("shim-plan");
     let execution = match run_command(&prepared, &session, &home, plan.as_ref()) {
         Ok(e) => e,
         Err(RunError::BeforeSpawn(_)) => return CliOutcome::Delegate,
@@ -1540,6 +1552,7 @@ pub fn run_cli(command: ParsedCommand, flags: RunFlags) -> CliOutcome {
         before.as_ref(),
         flags.observe,
     );
+    crate::trace::mark("deliver");
     if flags.observe {
         // `observedStreams`: the redacted logs, as captured; an observation that cannot be
         // recorded is reported as unpublished (the streams are still printed).

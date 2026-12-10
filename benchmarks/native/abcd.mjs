@@ -254,6 +254,23 @@ else {
       if (v.failures.length) { failing++; failures.push(`${name}: ${v.failures.slice(0, 2).join("; ")}`); }
     }
     report.fixtures[key] = { preserved, expected, failingFixtures: failing, rawTokens, deliveredTokens, reducerMs: Math.round(reducerMs), failures: failures.slice(0, 20) };
+    if (key === "C") {
+      // C's reducerMs is measured by the TypeScript harness around `mana internal <op>` (or the
+      // Maven worker): at least one native process launch per fixture, while B reduces inside
+      // the same Node process. The empty-launch median says how much of it is launch cost; the
+      // engine's own time is in launch-phases.mjs (phase `reducer`).
+      const launches = [];
+      for (let i = 0; i < 10; i++) {
+        const t = process.hrtime.bigint();
+        spawnSync(rust, ["--version"], { windowsHide: true });
+        launches.push(Number(process.hrtime.bigint() - t) / 1e6);
+      }
+      launches.sort((a, b) => a - b);
+      const fixturesRun = fs.readdirSync(fixtures).filter((n) => fs.existsSync(path.join(fixtures, n, "critical.yaml"))).length;
+      Object.assign(report.fixtures.C, { fixturesRun, nativeLaunchesAtLeast: fixturesRun,
+        emptyLaunchMedianMs: Math.round(launches[5] * 10) / 10,
+        note: "reducerMs includes at least one native process launch per fixture (B is in-process)" });
+    }
   }
   // E: the captured output delivered through ctx_execute (`cat` of the same raw text), judged by
   // the same critical.yaml checks on what Context Mode returns.
