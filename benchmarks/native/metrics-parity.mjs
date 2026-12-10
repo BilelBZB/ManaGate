@@ -3,7 +3,7 @@
  * natively (native/src/metrics_cli.rs) against `summarizeTrials` and `transcriptMetrics`
  * (src/core/metrics) through the TypeScript CLI.
  *
- * Trials: matched groups over arms A–F with repeats, paired savings and accepted-task costs (fewer
+ * Trials: matched groups over arms A–G with repeats, paired savings and accepted-task costs (fewer
  * and more than three pairs), unknown keys stripped, and rejected inputs (schema violations,
  * duplicates, token subsets, blank lines). Rollouts: Codex exec streams (`turn.completed`,
  * `item.completed` command executions with categories, failures, repeats and output tokens, MCP
@@ -45,7 +45,7 @@ function trials(){
   const revs=[rev(),rev()],lines=[];
   const seen=new Set();
   for(let i=0;i<4+int(30);i++){
-    const arm=r()<0.35?"A":pick(["B","C","D","E","F"]),repeat=1+int(5);
+    const arm=r()<0.35?"A":pick(["B","C","D","E","F","G"]),repeat=1+int(5);
     const input=int(5)?1000+int(90000):0,output=int(5)?100+int(9000):0;
     const t={task:pick(["t1","t2"]),revision:pick(revs),gate:"g",model:pick(["m","m2"]),effort:"high",arm,repeat,success:r()<0.8,
       regressions:r()<0.9?0:1,criticalLost:r()<0.95?0:1,input,cached:r()<0.5?null:int(Math.min(900,input+1)),output,

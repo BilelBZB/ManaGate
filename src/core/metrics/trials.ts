@@ -6,7 +6,7 @@ const trial = z.object({
   gate: z.string().min(1),
   model: z.string().min(1),
   effort: z.string().min(1),
-  arm: z.enum(["A", "B", "C", "D", "E", "F"]),
+  arm: z.enum(["A", "B", "C", "D", "E", "F", "G"]), // G: Context Mode (docs/r2c/BENCH_AGENT_R3.md)
   repeat: z.number().int().positive(),
   success: z.boolean(),
   regressions: nonnegative,
@@ -48,7 +48,7 @@ export function summarizeTrials(input: unknown[]) {
   }
   return [...groups].map(([key, rows]) => ({
     group: JSON.parse(key),
-    arms: ["A", "B", "C", "D", "E", "F"].map((arm) => {
+    arms: ["A", "B", "C", "D", "E", "F", "G"].map((arm) => {
       const current = [...rows.values()].filter((r) => r.arm === arm);
       const pairs = current.filter((r) => rows.has("A-" + r.repeat));
       const savings = pairs.flatMap((r) => {

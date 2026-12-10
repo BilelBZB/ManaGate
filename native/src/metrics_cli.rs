@@ -36,7 +36,8 @@ fn opt(x: Option<f64>) -> JsValue {
 // ---------------------------------------------------------------------------------------------
 // Trials
 
-const ARMS: [&str; 6] = ["A", "B", "C", "D", "E", "F"];
+/// A–F: docs/reprise/BENCHMARK_AF.md; G: Context Mode (docs/r2c/BENCH_AGENT_R3.md).
+const ARMS: [&str; 7] = ["A", "B", "C", "D", "E", "F", "G"];
 
 #[derive(Clone)]
 struct Trial {
