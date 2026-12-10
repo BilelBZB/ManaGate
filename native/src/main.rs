@@ -277,6 +277,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             trace::flush();
             std::process::exit(code);
         }
+        if let Some(code) = mana_core::self_install::run_cli(args) {
+            trace::path("self-native");
+            trace::flush();
+            std::process::exit(code);
+        }
     }
     // Session metrics and state: `stats`, `gain`, `session`, `state`, `state goal`.
     if let Some(args) = text.as_deref() {

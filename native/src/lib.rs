@@ -57,6 +57,7 @@ pub mod reuse;
 pub mod runtime;
 pub mod search;
 pub mod security;
+pub mod self_install;
 pub mod session;
 pub mod session_state;
 pub mod signals;
