@@ -96,13 +96,18 @@ const available=new Set(positions.map(([f,l,c])=>`${f}:${l}:${c}`));
 for(const key of required)assert.ok(available.has(key),`required position not sampled: ${key}`);
 const batch=process.argv.includes("--batch-diagnostic")?await (await import("./graph-impact-batch-diagnostic.mjs")).batchImpact(launcher,root,work,positions):null;
 let identical=0,refused=0,oracleRefused=0;const divergent=[],missing=[],gaps=[];
+// Optional per-position record (MANA_IMPACT_DUMP=<file.jsonl>) for differential comparisons
+// between candidates; it does not change any assertion.
+const dump=process.env.MANA_IMPACT_DUMP?[]:null;
 for(const [i,[f,l,c,id]] of positions.entries()){
   const o=batch?(batch.answers[i].oracle??"REFUSED"):ask("oracle",f,l,c),n=batch?(batch.answers[i].native??"REFUSED"):ask("native",f,l,c);
+  dump?.push(JSON.stringify({key:`${f}:${l}:${c}`,id,oracle:o,native:n}));
   if(o==="REFUSED"){oracleRefused++;if(required.has(`${f}:${l}:${c}`))missing.push(`${f}:${l}:${c} ${id}: oracle refused`);if(n!=="REFUSED")divergent.push([f,l,c,id,"native answered, oracle refused"]);continue;}
   if(n==="REFUSED"){refused++;gaps.push([f,l,c,id]);if(required.has(`${f}:${l}:${c}`))missing.push(`${f}:${l}:${c} ${id}`);continue;}
   if(n===o)identical++;else divergent.push([f,l,c,id,n.slice(0,200),o.slice(0,200)]);
 }
 if(reference!==undefined){assert.equal(positions.length,617,"reference position count");assert.equal(positions.length-oracleRefused,584,"reference oracle answer count");}
+if(dump)fs.writeFileSync(process.env.MANA_IMPACT_DUMP,dump.join("\n")+"\n");
 if(!process.env.MANA_KEEP_BENCH_EVIDENCE)fs.rmSync(work,{recursive:true,force:true});
 const report={format:"mana.graph-impact-rules.v1",platform:process.platform,positions:positions.length,oracleAnswered:positions.length-oracleRefused,identical,nativeRefused:refused,divergent:divergent.length,requiredMissing:missing.length,required:required.size,...(batch?batch.receipt:{}),...(reference!==undefined?{referenceTree}:{} )};
 console.log(JSON.stringify(report));
