@@ -732,8 +732,55 @@ pub fn choose_delivery(
             } else {
                 None
             };
-            let listed = listing.is_some() || digest.is_some();
+            // A large output without diagnostics (same size rule): every distinct line shape
+            // once, digits normalized, with counts, so one odd line among thousands of routine
+            // ones stays visible (a preview would show only the beginning). Search listings
+            // keep their inventory; Maven and Liquibase their reducers.
+            let shaped = if !critical
+                && listing.is_none()
+                && !matches!(kind.as_str(), "MAVEN" | "LIQUIBASE" | "SEARCH")
+                && choice.base.is_none()
+                && !truthy(integrity.and_then(|i| i.get("structured")))
+                && raw_tokens > (8.0 * budget).max(8192.0)
+            {
+                let raw_sha = js_string(anchor.get("raw"));
+                let more = format!("more: mana recall {anchor_id} --lines <stream> <start> <count> | mana result grep {anchor_id} <pattern> [pattern...]");
+                // A unified diff gets the structured digest (per file and hunk); any other output
+                // the shape digest.
+                let diff = if kind == "GIT" && stderr_text()?.is_empty() {
+                    crate::critical_digest::diff_digest(&stdout_text()?).map(|body| {
+                        format!("{lead} sha256_16={}\n{body}\n{more}", short_sha(&raw_sha))
+                    })
+                } else {
+                    None
+                };
+                let text = match diff {
+                    Some(text) => Some(text),
+                    None => crate::critical_digest::shape_digest(&stdout_text()?, &stderr_text()?)
+                        .map(|(body, distinct)| {
+                            format!(
+                                "{lead} sha256_16={}\ndistinct_shapes={distinct} (each distinct line once, digits normalized; repeats counted)\n{body}\n{more}",
+                                short_sha(&raw_sha)
+                            )
+                        }),
+                };
+                text.filter(|text| tokens(text) <= 4.0 * budget)
+            } else {
+                None
+            };
+            let listed = listing.is_some() || digest.is_some() || shaped.is_some();
             let critical = critical && !listed;
+            if let Some(text) = shaped {
+                let cost = tokens(&text);
+                let penalty = full_tokens.min(256.0) * if relevant { 0.65 } else { 0.20 };
+                choice = Choice {
+                    score: expected_cost(scope, "reference", cost, penalty, false),
+                    text,
+                    mode: "reference",
+                    base: None,
+                    cost,
+                };
+            }
             if let Some(text) = digest {
                 let cost = tokens(&text);
                 choice = Choice {

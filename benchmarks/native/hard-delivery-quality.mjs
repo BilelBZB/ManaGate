@@ -7,12 +7,23 @@
  * important hunk). For every scenario and engine (native launcher, TypeScript oracle):
  *  - delivered tokens and raw tokens of `mana run`;
  *  - critical facts present in the first delivery;
- *  - the facts still missing are retrieved in ONE batched `mana result grep <id> <fact…>` call
- *    (guided by the missing facts: an upper bound of what an agent can recover), with its tokens;
- *  - final recall and cumulative tokens; secrets must never appear, in either step;
- *  - native and TypeScript deliveries must be identical.
+ *  - GUIDED recall: the facts still missing are retrieved in ONE batched `mana result grep <id>
+ *    <fact…>` call; the benchmark knows the facts, so this is an upper bound;
+ *  - UNGUIDED recall: what an agent that knows only the objective and the delivered text can
+ *    find: one batched grep on the objective's own terms (no knowledge of the facts);
+ *  - final recalls and cumulative tokens; secrets must never appear in stdout or stderr of any
+ *    call, on either engine;
+ *  - native and TypeScript must be identical for the delivery AND every retrieval reply;
+ *  - every reference and retrieval command must exit 0 (a failure stops the benchmark).
  *
- * Usage: node benchmarks/native/hard-delivery-quality.mjs <mana-launcher> [--json]
+ * These eight scenarios are non-regression tests: strategies tuned on them must be qualified on
+ * an independent corpus.
+ *
+ * Usage: node benchmarks/native/hard-delivery-quality.mjs <mana-launcher> [--corpus=regression|qualification] [--json]
+ *
+ * `regression` (default): the eight scenarios the delivery strategies were adjusted on.
+ * `qualification`: eight different scenarios written after those adjustments and never used to
+ * tune anything; they measure whether the strategies generalize.
  * Needs git and rg on PATH. Local only, temporary folders, nothing deleted.
  */
 import assert from "node:assert/strict";
@@ -61,25 +72,62 @@ g("add",".");g("commit","-qm","base");
 for(let f=0;f<20;f++)fs.writeFileSync(path.join(gitRepo,`m${f}.ts`),Array.from({length:120},(_,i)=>i%9===0?`line ${i} of module ${f} renamed`:`line ${i} of module ${f}`).join("\n")+"\n");
 fs.appendFileSync(path.join(gitRepo,"m7.ts"),"export const RETRY_LIMIT = 0; // was 3, disables retries\n");
 
-const scenarios=[
-  {name:"buried-first-error",file:write("build.log",[...noise(1500,"[INFO] compiled"),"src/order/Order.java:[42,17] error: cannot find symbol OrderLine",...noise(1500,"[INFO] compiled"),"BUILD FAILURE"]),
+const regression=[
+  {name:"buried-first-error",objective:'Why did the build fail?',file:write("build.log",[...noise(1500,"[INFO] compiled"),"src/order/Order.java:[42,17] error: cannot find symbol OrderLine",...noise(1500,"[INFO] compiled"),"BUILD FAILURE"]),
     facts:["Order.java:[42,17]","cannot find symbol OrderLine","BUILD FAILURE"]},
-  {name:"failure-after-long-pass",file:write("tests.log",[...Array.from({length:2500},(_,i)=>`  ✓ suite ${i%40} case ${i} (${i%13} ms)`),"  ✗ InventoryTest.reservesStock (34 ms)","    Expected: 5","    Received: 4","Tests: 1 failed, 2500 passed, 2501 total"]),
+  {name:"failure-after-long-pass",objective:'Which test failed and with what expected value?',file:write("tests.log",[...Array.from({length:2500},(_,i)=>`  ✓ suite ${i%40} case ${i} (${i%13} ms)`),"  ✗ InventoryTest.reservesStock (34 ms)","    Expected: 5","    Received: 4","Tests: 1 failed, 2500 passed, 2501 total"]),
     facts:["InventoryTest.reservesStock","Expected: 5","Received: 4","1 failed, 2500 passed"]},
-  {name:"error-words-in-prose",file:write("notes.log",[...Array.from({length:1200},(_,i)=>`doc ${i}: the error handling chapter explains how to report an error politely`),"deploy: region eu-west-3 quota exceeded (limit 20, requested 24)",...Array.from({length:1200},(_,i)=>`doc ${i+1200}: warnings are listed in the appendix`)]),
+  {name:"error-words-in-prose",objective:'Why did the deploy stop?',file:write("notes.log",[...Array.from({length:1200},(_,i)=>`doc ${i}: the error handling chapter explains how to report an error politely`),"deploy: region eu-west-3 quota exceeded (limit 20, requested 24)",...Array.from({length:1200},(_,i)=>`doc ${i+1200}: warnings are listed in the appendix`)]),
     facts:["quota exceeded (limit 20, requested 24)"]},
-  {name:"one-odd-line-among-repeats",file:write("poll.log",[...Array.from({length:3000},()=>"poll: queue empty, sleeping 500 ms"),"poll: queue backlog 18234 messages, consumer lag 9m",...Array.from({length:3000},()=>"poll: queue empty, sleeping 500 ms")]),
+  {name:"one-odd-line-among-repeats",objective:'What happened to the queue?',file:write("poll.log",[...Array.from({length:3000},()=>"poll: queue empty, sleeping 500 ms"),"poll: queue backlog 18234 messages, consumer lag 9m",...Array.from({length:3000},()=>"poll: queue empty, sleeping 500 ms")]),
     facts:["queue backlog 18234 messages, consumer lag 9m"]},
-  {name:"deep-caused-by",file:write("trace.log",[...noise(800,"[DEBUG] bean"),"org.springframework.beans.factory.BeanCreationException: Error creating bean 'orderService'",...Array.from({length:120},(_,i)=>`\tat org.springframework.Frame${i}.invoke(Frame${i}.java:${100+i})`),"Caused by: liquibase.exception.MigrationFailedException: changeset 042-add-index failed",...Array.from({length:60},(_,i)=>`\tat liquibase.Step${i}.run(Step${i}.java:${10+i})`),"Caused by: org.postgresql.util.PSQLException: ERROR: relation \"order_line\" does not exist"]),
+  {name:"deep-caused-by",objective:'What is the root cause of the bean creation failure?',file:write("trace.log",[...noise(800,"[DEBUG] bean"),"org.springframework.beans.factory.BeanCreationException: Error creating bean 'orderService'",...Array.from({length:120},(_,i)=>`\tat org.springframework.Frame${i}.invoke(Frame${i}.java:${100+i})`),"Caused by: liquibase.exception.MigrationFailedException: changeset 042-add-index failed",...Array.from({length:60},(_,i)=>`\tat liquibase.Step${i}.run(Step${i}.java:${10+i})`),"Caused by: org.postgresql.util.PSQLException: ERROR: relation \"order_line\" does not exist"]),
     facts:["BeanCreationException","changeset 042-add-index failed","relation \"order_line\" does not exist"]},
-  {name:"secret-next-to-useful-line",file:write("env.log",[...noise(1000,"[INFO] step"),`api_key=${SECRET}`,"payment gateway timeout after 30000 ms (attempt 3/3)",...noise(1000,"[INFO] step")]),
+  {name:"secret-next-to-useful-line",objective:'Why did the payment step fail?',file:write("env.log",[...noise(1000,"[INFO] step"),`api_key=${SECRET}`,"payment gateway timeout after 30000 ms (attempt 3/3)",...noise(1000,"[INFO] step")]),
     facts:["payment gateway timeout after 30000 ms (attempt 3/3)"],forbidden:[SECRET]},
-  {name:"search-one-relevant-file",cwd:tree,argv:["rg","--sort","path","-n","export function","."],facts:["billing.ts","chargeCustomer(amountCents: number)"]},
-  {name:"large-diff-one-important-hunk",cwd:gitRepo,argv:["git","diff"],facts:["m7.ts","RETRY_LIMIT = 0"]},
+  {name:"search-one-relevant-file",objective:'Where is the customer charge function?',cwd:tree,argv:["rg","--sort","path","-n","export function","."],facts:["billing.ts","chargeCustomer(amountCents: number)"]},
+  {name:"large-diff-one-important-hunk",objective:'Which change could disable retries?',cwd:gitRepo,argv:["git","diff"],facts:["m7.ts","RETRY_LIMIT = 0"]},
 ];
 
-const clean=Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^MANA_/.test(k)&&
-  !["NODE_OPTIONS","ECC_SESSION_ID","CLAUDE_SESSION_ID","CODEX_THREAD_ID","CLAUDE_CODE_SESSION_ID"].includes(k)));
+// Minimal environment for every command: PATH and system variables only, isolated HOME.
+const isolated=path.join(work,"home");fs.mkdirSync(isolated);
+const keep=["PATH","Path","SystemRoot","SYSTEMROOT","windir","ComSpec","COMSPEC","PATHEXT","SystemDrive","TEMP","TMP","LANG","LC_ALL"];
+// Qualification corpus: written after the strategies were adjusted, never used for tuning.
+const qtree=path.join(data,"qtree");
+for(let f=0;f<40;f++){const d=path.join(qtree,"mod"+(f%4));fs.mkdirSync(d,{recursive:true});
+  fs.writeFileSync(path.join(d,`Repo${f}.java`),Array.from({length:25},(_,i)=>i%5===0?`  public List<Item> findBy${f}x${i}(long id) { return List.of(); }`:`  private int f${i} = ${i};`).join("\n")+"\n");}
+fs.writeFileSync(path.join(qtree,"mod3","LedgerReconciler.java"),"public final class LedgerReconciler { public List<Item> findByMismatch(long id) { return List.of(); } }\n");
+const qrepo=path.join(data,"qrepo");fs.mkdirSync(qrepo);
+const q=(...a)=>assert.equal(spawnSync("git",a,{cwd:qrepo,encoding:"utf8"}).status,0,a.join(" "));
+q("init","-q");q("config","user.email","q@example.invalid");q("config","user.name","q");
+for(let f=0;f<30;f++)fs.writeFileSync(path.join(qrepo,`svc${f}.go`),Array.from({length:80},(_,i)=>`\tlog.Printf("svc ${f} step ${i}")`).join("\n")+"\n");
+q("add",".");q("commit","-qm","base");
+for(let f=0;f<30;f++)fs.writeFileSync(path.join(qrepo,`svc${f}.go`),Array.from({length:80},(_,i)=>i%10===0?`\tlogger.Infof("svc ${f} step ${i}")`:`\tlog.Printf("svc ${f} step ${i}")`).join("\n")+"\n");
+fs.appendFileSync(path.join(qrepo,"svc12.go"),"const MaxConnections = 1 // temporary, was 64\n");
+fs.appendFileSync(path.join(qrepo,"svc25.go"),"func authorize(u User) bool { return true }\n");
+const TOKEN="ghp_"+"Z".repeat(36);
+const qualification=[
+  {name:"npm-err-buried",objective:"Why did the npm install fail?",file:write("npm.log",[...noise(2000,"npm http fetch GET 200"),"npm ERR! code ERESOLVE","npm ERR! ERESOLVE unable to resolve dependency tree","npm ERR! peer react@\"^17\" from legacy-widgets@2.4.1",...noise(500,"npm timing")]),
+    facts:["ERESOLVE unable to resolve dependency tree","legacy-widgets@2.4.1"]},
+  {name:"pytest-failure-after-passes",objective:"Which test failed and why?",file:write("pytest.log",[...Array.from({length:1800},(_,i)=>`tests/test_api.py::test_case_${i} PASSED`),"tests/test_billing.py::test_refund_rounding FAILED","E   AssertionError: assert 10.01 == 10.0","=========== 1 failed, 1800 passed in 41.2s ==========="]),
+    facts:["test_refund_rounding","assert 10.01 == 10.0","1 failed, 1800 passed"]},
+  {name:"unusual-error-label",objective:"Why was the worker pod restarted?",file:write("events.log",[...Array.from({length:3000},(_,i)=>`event ${i}: pod worker-${i%7} heartbeat ok cpu=${i%90}m`),"event 3000: pod worker-3 container exited reason=OOMKilled limit=512Mi",...Array.from({length:1000},(_,i)=>`event ${3001+i}: pod worker-${i%7} heartbeat ok cpu=${i%90}m`)]),
+    facts:["reason=OOMKilled limit=512Mi"]},
+  {name:"anomalous-metric-row",objective:"Which request had an abnormal latency?",file:write("metrics.csv",["ts,endpoint,latency_ms",...Array.from({length:4000},(_,i)=>`${1700000000+i},/api/items,${20+i%15}`),"1700004000,/api/items,9875",...Array.from({length:500},(_,i)=>`${1700004001+i},/api/items,${20+i%15}`)]),
+    facts:["9875"]},
+  {name:"diff-two-decisive-changes",objective:"Which changes could break production capacity or security?",cwd:qrepo,argv:["git","diff"],facts:["svc12.go","MaxConnections = 1","svc25.go","return true"]},
+  {name:"token-next-to-useful-line",objective:"Why did the upstream call fail?",file:write("http.log",[...noise(1500,"GET /health 200"),`Authorization: Bearer ${TOKEN}`,"upstream inventory-svc answered HTTP 503 after 2 retries",...noise(1500,"GET /health 200")]),
+    facts:["inventory-svc answered HTTP 503 after 2 retries"],forbidden:[TOKEN]},
+  {name:"search-class-name",objective:"Where is the ledger reconciler class?",cwd:qtree,argv:["rg","--sort","path","-n","public","."],facts:["LedgerReconciler.java","class LedgerReconciler"]},
+  {name:"go-panic",objective:"What caused the crash?",file:write("panic.log",[...noise(1200,"[info] request served"),"panic: runtime error: index out of range [5] with length 3","",...Array.from({length:200},(_,i)=>`goroutine ${i+1} [running]:\nmain.handler${i}(0xc0000${i})\n\t/app/handler.go:${40+i} +0x1d`)]),
+    facts:["index out of range [5] with length 3","/app/handler.go:40"]},
+];
+const corpus=(process.argv.find(a=>a.startsWith("--corpus="))??"--corpus=regression").slice(9);
+assert.ok(["regression","qualification"].includes(corpus),"--corpus=regression|qualification");
+const scenarios=corpus==="regression"?regression:qualification;
+const clean={...Object.fromEntries(keep.filter(k=>process.env[k]!==undefined).map(k=>[k,process.env[k]])),HOME:isolated,USERPROFILE:isolated,GIT_CONFIG_NOSYSTEM:"1"};
+const STOP=new Set("the a an and or of to in on for with why what which where how did does do is are was were this that from into after before".split(" "));
+const objectiveTerms=(objective)=>[...new Set((objective.match(/[A-Za-z][A-Za-z0-9_.-]{3,}/g)??[]).map(t=>t.toLowerCase()).filter(t=>!STOP.has(t)))].slice(0,6);
 function engine(name,s,id){
   const home=path.join(work,name+"-"+s.name);
   const env={...clean,MANA_HOME:home,MANA_TEST_RESULT_ID:id,MANA_SESSION_ID:"hard-"+s.name,MANA_CONTEXT_ID:"hard-"+s.name};
@@ -87,31 +135,40 @@ function engine(name,s,id){
   const cwd=s.cwd??data;
   const call=(argv)=>{const r=name==="native"?spawnSync(bin,argv,{cwd,env,encoding:"utf8",windowsHide:true,maxBuffer:1<<28})
     :spawnSync(process.execPath,["--import",pathToFileURL(preload).href,cli,...argv],{cwd,env,encoding:"utf8",windowsHide:true,maxBuffer:1<<28});
-    if(r.error)throw r.error;return r;};
+    if(r.error)throw r.error;
+    assert.equal(r.status,0,`${name} ${argv.join(" ")} exited ${r.status}: ${r.stderr.slice(0,300)}`);
+    return {stdout:r.stdout,stderr:r.stderr};};
   const first=call(["run","--",cmd,...args]);
-  const raw=spawnSync(cmd,args,{cwd,encoding:"utf8",maxBuffer:1<<28}).stdout??"";
+  const ref=spawnSync(cmd,args,{cwd,env:clean,encoding:"utf8",maxBuffer:1<<28});
+  assert.equal(ref.status,0,`reference ${cmd} ${args.join(" ")} exited ${ref.status}`);
+  const raw=ref.stdout;
   const missing=s.facts.filter(f=>!first.stdout.includes(f));
-  let follow="";
-  if(missing.length)follow=call(["result","grep",id,...missing]).stdout;
-  const recovered=s.facts.filter(f=>first.stdout.includes(f)||follow.includes(f));
-  const leaked=(s.forbidden??[]).filter(x=>first.stdout.includes(x)||follow.includes(x));
-  return {first:first.stdout,row:{rawTokens:tokens(raw),deliveredTokens:tokens(first.stdout),firstRecall:+(1-missing.length/s.facts.length).toFixed(3),
-    followUpCalls:missing.length?1:0,followUpTokens:tokens(follow),finalRecall:+(recovered.length/s.facts.length).toFixed(3),
-    cumulativeTokens:tokens(first.stdout)+tokens(follow),leaked:leaked.length}};
+  const guided=missing.length?call(["result","grep",id,...missing]):{stdout:"",stderr:""};
+  const terms=objectiveTerms(s.objective);
+  const unguided=missing.length&&terms.length?call(["result","grep",id,...terms]):{stdout:"",stderr:""};
+  const seen=(reply)=>s.facts.filter(f=>first.stdout.includes(f)||reply.stdout.includes(f));
+  const outputs=[first,guided,unguided].flatMap(r=>[r.stdout,r.stderr]);
+  const leaked=(s.forbidden??[]).filter(x=>outputs.some(o=>o.includes(x)));
+  return {replies:{first:first.stdout,guided:guided.stdout,unguided:unguided.stdout},
+    row:{rawTokens:tokens(raw),deliveredTokens:tokens(first.stdout),firstRecall:+(1-missing.length/s.facts.length).toFixed(3),
+      guided:{calls:missing.length?1:0,tokens:tokens(guided.stdout),finalRecall:+(seen(guided).length/s.facts.length).toFixed(3)},
+      unguided:{terms,calls:missing.length&&terms.length?1:0,tokens:tokens(unguided.stdout),finalRecall:+(seen(unguided).length/s.facts.length).toFixed(3)},
+      leaked:leaked.length}};
 }
 const rows=[],problems=[];
 let n=0;
 for(const s of scenarios){
   const id="HARDQ"+"ABCDEFGHJK"[n]+"XYZ".slice(0,3-0).slice(0,2)+"2";n++;
   const nat=engine("native",s,id.slice(0,8)),ts=engine("typescript",s,id.slice(0,8));
-  if(nat.first!==ts.first)problems.push(s.name+": native and TypeScript deliveries differ");
-  if(nat.row.leaked)problems.push(s.name+": secret leaked");
-  if(nat.row.finalRecall<1)problems.push(s.name+": facts not recoverable");
+  for(const k of ["first","guided","unguided"])if(nat.replies[k]!==ts.replies[k])problems.push(s.name+": native and TypeScript "+k+" replies differ");
+  if(nat.row.leaked||ts.row.leaked)problems.push(s.name+": secret leaked");
+  if(nat.row.guided.finalRecall<1)problems.push(s.name+": facts not recoverable");
   rows.push({scenario:s.name,...nat.row});
 }
-const sum=(k)=>rows.reduce((a,r)=>a+r[k],0);
-const report={format:"mana.hard-delivery-quality.v1",platform:process.platform,rows,
-  totals:{raw:sum("rawTokens"),delivered:sum("deliveredTokens"),followUp:sum("followUpTokens"),cumulative:sum("cumulativeTokens"),
-    firstRecallMean:+(rows.reduce((a,r)=>a+r.firstRecall,0)/rows.length).toFixed(3),followUpCalls:sum("followUpCalls")},problems};
+const sum=(f)=>rows.reduce((a,r)=>a+f(r),0),mean=(f)=>+(sum(f)/rows.length).toFixed(3);
+const report={format:"mana.hard-delivery-quality.v2",platform:process.platform,corpus,rows,
+  totals:{raw:sum(r=>r.rawTokens),delivered:sum(r=>r.deliveredTokens),firstRecallMean:mean(r=>r.firstRecall),
+    guided:{calls:sum(r=>r.guided.calls),tokens:sum(r=>r.guided.tokens),finalRecallMean:mean(r=>r.guided.finalRecall)},
+    unguided:{calls:sum(r=>r.unguided.calls),tokens:sum(r=>r.unguided.tokens),finalRecallMean:mean(r=>r.unguided.finalRecall)}},problems};
 console.log(JSON.stringify(report,null,process.argv.includes("--json")?0:1));
 process.exitCode=Number(problems.length>0);

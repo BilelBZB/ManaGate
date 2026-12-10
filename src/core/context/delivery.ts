@@ -288,7 +288,28 @@ export async function chooseDelivery(
         if(await countTokens(candidate)<=4*budget)digest=candidate;
       }
       if(digest){text=digest;cost=await countTokens(text);mode="diagnostics";base=undefined;score=expectedCost(scope,mode,cost,0);}
-      const critical = !listing && !digest && (result.integrity?.structured || result.integrity?.uncertain ||
+      // A large output without diagnostics (same size rule): every distinct line shape once,
+      // digits normalized, with counts, so one odd line among thousands of routine ones stays
+      // visible (a preview would show only the beginning). Search listings keep their inventory;
+      // Maven and Liquibase their reducers.
+      let shaped:string|undefined;
+      if(!wouldBeCritical && !listing && !["MAVEN","LIQUIBASE","SEARCH"].includes(result.kind) && !base &&
+        !result.integrity?.structured && result.rawTokenEstimate > Math.max(8*budget,8192)){
+        const {shapeDigest,diffDigest}=await import("./critical-digest.js");
+        const out=await fs.readFile(paths.stdout,"utf8"),err=await fs.readFile(paths.stderr,"utf8");
+        const more="\nmore: mana recall "+anchor.id+" --lines <stream> <start> <count> | mana result grep "+anchor.id+" <pattern> [pattern...]";
+        // A unified diff gets the structured digest (per file and hunk); any other output the shape digest.
+        const diff=result.kind==="GIT"&&!err?diffDigest(out):undefined;
+        let candidate:string|undefined;
+        if(diff!==undefined)candidate=lead+" sha256_16="+shortSha(anchor.raw)+"\n"+diff+more;
+        else{const folded=shapeDigest(out,err);
+          if(folded)candidate=lead+" sha256_16="+shortSha(anchor.raw)+"\ndistinct_shapes="+folded.distinct+
+            " (each distinct line once, digits normalized; repeats counted)\n"+folded.text+more;}
+        if(candidate!==undefined&&await countTokens(candidate)<=4*budget)shaped=candidate;
+      }
+      if(shaped){text=shaped;cost=await countTokens(text);mode="reference";base=undefined;
+        score=expectedCost(scope,mode,cost,Math.min(fullTokens,256)*(relevant?0.65:0.20));}
+      const critical = !listing && !digest && !shaped && (result.integrity?.structured || result.integrity?.uncertain ||
         inventory.total > 0 ||
         (result.status !== "PASS" && !clientStatusUnknown) ||
         !!result.diagnostics?.length);
@@ -314,7 +335,7 @@ export async function chooseDelivery(
         if(!execution.timedOut && !execution.signal && execution.exitCode!==null && result.kind==="MAVEN" && result.text.includes("structured_reports=none_fresh") && diagnosticLines.size){
           await offer([lead,result.integrity?.facts,"structured_reports=none_fresh",...result.text.split("\n").filter(s=>/^(reports_|suites_partial=|diagnostics_total=)/.test(s)),...diagnosticLines].filter(Boolean).join("\n"),"diagnostics");
         }
-      } else if(!minimal && !listing && !digest) {
+      } else if(!minimal && !listing && !digest && !shaped) {
         if (
           result.kind !== "MAVEN" &&
           result.kind !== "LIQUIBASE" &&
