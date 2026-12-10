@@ -36,6 +36,19 @@ export function localEnvironment(root, work, release = false) {
       }
     }
     env.CARGO_ENCODED_RUSTFLAGS = prior.join("\x1f");
+    // C and C++ dependencies (tree-sitter grammars, SQLite…) embed __FILE__ in assertions: the
+    // rustc remapping does not reach them. -ffile-prefix-map is understood by gcc, clang and zig cc.
+    // The cc crate splits these variables on whitespace, so a root containing a space cannot be
+    // remapped this way: it is reported, and the release privacy check must then fail visibly.
+    const cflags = [];
+    for (const [source, replacement] of roots) {
+      if (!source) continue;
+      for (const spelling of new Set([path.resolve(source), path.resolve(source).replaceAll("\\", "/")])) {
+        if (/\s/.test(spelling)) { console.error("warning: cannot remap a C source root containing a space: " + spelling); continue; }
+        cflags.push("-ffile-prefix-map=" + spelling + "=" + replacement);
+      }
+    }
+    for (const name of ["CFLAGS", "CXXFLAGS"]) env[name] = [env[name], ...cflags].filter(Boolean).join(" ");
   }
   return env;
 }

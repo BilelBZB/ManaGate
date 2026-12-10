@@ -12,7 +12,7 @@ export async function verifyPackagePrivacy(root, executable) {
     await assert.rejects(fs.lstat(path.join(root, name)), {code: "ENOENT"});
   }
   const bytes = await fs.readFile(executable);
-  for (const prefix of [os.homedir(), process.env.USERPROFILE, process.cwd(), process.env.CARGO_HOME].filter(Boolean)) {
+  for (const prefix of [os.homedir(), process.env.USERPROFILE, process.cwd(), process.env.CARGO_HOME, process.env.RUSTUP_HOME].filter(Boolean)) {
     for (const normalized of [path.resolve(prefix), path.resolve(prefix).replaceAll("\\", "/")]) {
       for (const encoding of ["utf8", "utf16le"]) {
         assert.ok(!bytes.includes(Buffer.from(normalized, encoding)), "Native executable embeds a build-host path");
