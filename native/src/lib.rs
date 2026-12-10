@@ -6,6 +6,7 @@ pub mod catalog;
 pub mod checkpoint;
 pub mod codec;
 pub mod collate;
+pub mod console_text;
 pub mod coverage;
 pub mod delivery;
 pub mod dev_tools;

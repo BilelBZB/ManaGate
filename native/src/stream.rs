@@ -297,7 +297,52 @@ pub fn copy(mut input: impl Read, target: impl Write) -> io::Result<()> {
 /// Redact a stream decoded as text, as the TypeScript `StreamingRedactor` does for `mana run`
 /// evidence (`StringDecoder("utf8")`): invalid UTF-8 is written as U+FFFD, sequences split across
 /// reads are joined first. Unlike [`copy`], the original bytes of invalid sequences are not kept.
-pub fn copy_text(mut input: impl Read, mut target: impl Write) -> io::Result<()> {
+pub fn copy_text(input: impl Read, target: impl Write) -> io::Result<()> {
+    match crate::console_text::active_code_page() {
+        Some(cp) => copy_text_code_page(input, target, cp),
+        None => copy_text_utf8(input, target),
+    }
+}
+
+/// [`copy_text`] when a console code page is active ([`crate::console_text`]): each complete
+/// line is kept as is when it is valid UTF-8 and decoded with `cp` otherwise, then redacted by
+/// the same state machine. Lines never split a UTF-8 sequence (`\n` is ASCII), so valid UTF-8
+/// output is written exactly as by [`copy_text_utf8`].
+pub fn copy_text_code_page(
+    mut input: impl Read,
+    mut target: impl Write,
+    cp: u32,
+) -> io::Result<()> {
+    let mut chunk = [0; 16384];
+    let mut line: Vec<u8> = Vec::new();
+    let mut pending = String::new();
+    let mut state = State::Text;
+    let result = (|| {
+        loop {
+            let n = input.read(&mut chunk)?;
+            if n == 0 {
+                break;
+            }
+            let mut rest = &chunk[..n];
+            while let Some(end) = rest.iter().position(|b| *b == b'\n') {
+                line.extend_from_slice(&rest[..=end]);
+                pending.push_str(&crate::console_text::decode_line(&line, cp));
+                line.clear();
+                rest = &rest[end + 1..];
+            }
+            line.extend_from_slice(rest);
+            drain(&mut pending, &mut state, false, &mut target)?;
+        }
+        if !line.is_empty() {
+            pending.push_str(&crate::console_text::decode_line(&line, cp));
+        }
+        drain(&mut pending, &mut state, true, &mut target)?;
+        target.flush()
+    })();
+    result.map_err(|error| io::Error::new(error.kind(), "output redaction failed"))
+}
+
+fn copy_text_utf8(mut input: impl Read, mut target: impl Write) -> io::Result<()> {
     let mut chunk = [0; 16384];
     let mut fragment = Vec::with_capacity(chunk.len() + 4);
     let mut pending = String::new();
@@ -550,8 +595,35 @@ mod pem_tests {
 
 #[cfg(test)]
 mod text_tests {
+    use super::{copy_text_code_page, copy_text_utf8};
     /// `mana run` evidence: invalid bytes become U+FFFD exactly as Node's `StringDecoder` writes
     /// them, including sequences split across reads and an incomplete tail.
+    #[test]
+    fn code_page_lines_are_decoded_utf8_kept_and_still_redacted() {
+        let mut out = Vec::new();
+        let mut input = b"Acc\x8as refus\x82.\r\n".to_vec();
+        input.extend_from_slice("d\u{e9}j\u{e0} UTF-8\n".as_bytes());
+        input.extend_from_slice(b"token=ghp_0123456789abcdefghijklmnopqrstuvwxyzAB\n");
+        input.extend_from_slice(b"no newline \x82");
+        copy_text_code_page(&input[..], &mut out, 850).unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(
+            text.starts_with("Acc\u{e8}s refus\u{e9}.\r\nd\u{e9}j\u{e0} UTF-8\n"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("ghp_0123456789"),
+            "redaction still applies: {text}"
+        );
+        assert!(text.ends_with("no newline \u{e9}"), "{text}");
+        // Valid UTF-8 output is byte-identical to the UTF-8 path.
+        let utf8 = "ligne \u{e9}\npas de fin \u{2713}".as_bytes();
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        copy_text_code_page(utf8, &mut a, 850).unwrap();
+        copy_text_utf8(utf8, &mut b).unwrap();
+        assert_eq!(a, b);
+    }
+
     #[test]
     fn invalid_utf8_like_string_decoder() {
         struct Trickle<'a>(&'a [u8]);
