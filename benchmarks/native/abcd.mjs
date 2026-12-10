@@ -1,12 +1,18 @@
 #!/usr/bin/env node
 // Mana Gate R6 final benchmark, arms A/B/C/D (docs/r2c/MIGRATION_RUST_ONLY.md, "Banc A/B/C/D").
 // A: native tools without Mana Gate. B: hybrid Mana Gate (mana-hybrid-reference, TypeScript CLI).
-// C: Rust Mana Gate (one executable). D: third-party tools (RTK) where the comparison makes sense.
+// C: Rust Mana Gate (one executable). D: RTK. E: Context Mode (MCP server, ctx_execute), each only
+// on the perimeters where the comparison makes sense: live command delivery and captured-fixture
+// retention (E), live commands (D). Neither has a Graph.
 // Local only: no provider call, no network. Every arm gets its own fresh MANA_HOME.
 //
 // node benchmarks/native/abcd.mjs --rust=<mana[.exe]> [--hybrid=<checkout with dist/cli/index.js>]
 //   [--rtk=<rtk[.exe]>] [--corpus=<git repository>] [--runs=10] [--impact=<file:line:col>]
 //   [--package=<extracted native package dir>] [--out=<report.json>]
+//   [--context-mode=<unpacked context-mode package dir> --context-node=<node >= its engines.node>]
+// Context Mode runs with CONTEXT_MODE_DATA_DIR, HOME and USERPROFILE inside the scratch directory
+// (nothing written to the user profile), through the `shell` language only (its `powershell`
+// language passes -ExecutionPolicy Bypass, which the local rules forbid).
 // Token counts use o200k_base (gpt-tokenizer) on what each arm prints: local delivered tokens,
 // not provider savings. CPU and peak memory come from one extra wrapped run per scenario
 // (Linux: getrusage of the child through python3; Windows: polled PeakWorkingSet64 and
@@ -24,9 +30,13 @@ const arg = (name, fallback) => {
 };
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../..");
 const runs = Number(arg("runs", "10"));
-const rust = arg("rust");
-const hybrid = arg("hybrid");
-const rtk = arg("rtk");
+// Absolute paths: the fixture harness and the scenarios run from other directories.
+const absolute = (p) => (p ? path.resolve(p) : p);
+const rust = absolute(arg("rust"));
+const hybrid = absolute(arg("hybrid"));
+const rtk = absolute(arg("rtk"));
+const contextMode = arg("context-mode");
+const contextNode = arg("context-node", process.execPath);
 if (!rust) throw new Error("--rust=<mana binary> is required");
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "mana-abcd-"));
 const tokens = (text) => encode(text).length;
@@ -116,15 +126,74 @@ function scenario(name, commandFor, { warmup = 1 } = {}) {
   return out;
 }
 
+// Context Mode: one MCP server for the whole run, like an agent session. Latency is per tool call
+// (the server is warm); CPU and peak memory are the server process totals at the end.
+async function contextModeSession() {
+  const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+  const { StdioClientTransport } = await import("@modelcontextprotocol/sdk/client/stdio.js");
+  const data = path.join(work, "context-mode");
+  fs.mkdirSync(data, { recursive: true });
+  const transport = new StdioClientTransport({
+    command: contextNode, args: [path.join(path.resolve(contextMode), "cli.mjs")], cwd: repo, stderr: "ignore",
+    env: { ...process.env, CONTEXT_MODE_DATA_DIR: data, HOME: data, USERPROFILE: data, NO_COLOR: "1" },
+  });
+  const client = new Client({ name: "mana-abcd", version: "1" });
+  await client.connect(transport);
+  const tools = (await client.listTools()).tools.map((t) => t.name);
+  if (!tools.includes("ctx_execute")) throw new Error("context-mode: ctx_execute not listed (" + tools.join(",") + ")");
+  const call = async (code) => {
+    const started = process.hrtime.bigint();
+    const r = await client.callTool({ name: "ctx_execute", arguments: { language: "shell", code } });
+    const ms = Number(process.hrtime.bigint() - started) / 1e6;
+    const text = (r.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
+    return { ms, text, isError: !!r.isError };
+  };
+  const usage = () => {
+    const pid = transport.pid;
+    if (!pid) return { cpuSeconds: null, peakMiB: null };
+    try {
+      if (process.platform === "linux") {
+        const status = fs.readFileSync(`/proc/${pid}/status`, "utf8");
+        const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1].split(" ");
+        const hz = 100;
+        return { cpuSeconds: Number(((Number(stat[11]) + Number(stat[12])) / hz).toFixed(3)),
+          peakMiB: Number((Number(/VmHWM:\s+(\d+)/.exec(status)[1]) / 1024).toFixed(1)) };
+      }
+      if (process.platform === "win32") {
+        const r = spawnSync("powershell.exe", ["-NoProfile", "-Command",
+          `$p=Get-Process -Id ${pid};@{cpu=$p.TotalProcessorTime.TotalSeconds;rss=$p.PeakWorkingSet64/1MB}|ConvertTo-Json -Compress`],
+          { encoding: "utf8", windowsHide: true });
+        const j = JSON.parse(r.stdout.trim());
+        return { cpuSeconds: Number(j.cpu.toFixed(3)), peakMiB: Number(j.rss.toFixed(1)) };
+      }
+    } catch {}
+    return { cpuSeconds: null, peakMiB: null };
+  };
+  return { call, usage, close: () => client.close(), tools };
+}
+const ctx = contextMode ? await contextModeSession() : null;
+const shellQuote = (a) => /^[A-Za-z0-9_./:=@%+-]+$/.test(a) ? a : "'" + a.replace(/'/g, "'\\''") + "'";
+
 const live = [["git status", "git", ["status"]], ["git log", "git", ["log", "-n", "30", "--stat"]],
   ["git diff", "git", ["diff", "HEAD~1"]], ["git ls-files", "git", ["ls-files"]]];
 const report = { format: "mana.abcd.v1", platform: process.platform, arch: process.arch, runs, corpus: repo,
   arms: Object.fromEntries(Object.entries(arms).map(([k, a]) => [k, a.label])), live: [], graph: [], fixtures: {}, sizes: {} };
 
 for (const [name, cmd, args] of live) {
-  report.live.push(scenario(name, (key, arm) => key === "A" ? [cmd, args] : arm.mana ? arm.mana(["run", "--", cmd, ...args])
-    : arm.rtk ? [rtk, [cmd, ...args]] : null));
+  const row = scenario(name, (key, arm) => key === "A" ? [cmd, args] : arm.mana ? arm.mana(["run", "--", cmd, ...args])
+    : arm.rtk ? [rtk, [cmd, ...args]] : null);
+  if (ctx) {
+    const code = [cmd, ...args].map(shellQuote).join(" ");
+    await ctx.call(code);
+    const samples = [];
+    let last;
+    for (let i = 0; i < runs; i++) { last = await ctx.call(code); samples.push(last.ms); }
+    row.arms.E = { p50ms: pct(samples, 50), p95ms: pct(samples, 95), status: last.isError ? 1 : 0,
+      outputBytes: Buffer.byteLength(last.text), outputTokens: tokens(last.text), cpuSeconds: null, peakMiB: null };
+  }
+  report.live.push(row);
 }
+if (ctx) report.arms.E = "Context Mode";
 
 // Graph: cold index (fresh home each run), warm index, map, search and an optional impact.
 for (const key of Object.keys(arms).filter((k) => arms[k].mana)) {
@@ -186,12 +255,42 @@ else {
     }
     report.fixtures[key] = { preserved, expected, failingFixtures: failing, rawTokens, deliveredTokens, reducerMs: Math.round(reducerMs), failures: failures.slice(0, 20) };
   }
+  // E: the captured output delivered through ctx_execute (`cat` of the same raw text), judged by
+  // the same critical.yaml checks on what Context Mode returns.
+  if (ctx) {
+    let preserved = 0, expected = 0, failing = 0, rawTokens = 0, deliveredTokens = 0, callMs = 0;
+    const failures = [];
+    const scratch = path.join(work, "context-mode-fixtures");
+    fs.mkdirSync(scratch, { recursive: true });
+    for (const name of fs.readdirSync(fixtures).sort()) {
+      const dir = path.join(fixtures, name);
+      if (!fs.existsSync(path.join(dir, "critical.yaml"))) continue;
+      const critical = YAML.parse(fs.readFileSync(path.join(dir, "critical.yaml"), "utf8")) ?? {};
+      const raw = ["raw.stdout", "raw.stderr"].map((f) => fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), "utf8") : "").join("\n");
+      const file = path.join(scratch, name + ".txt");
+      fs.writeFileSync(file, raw);
+      const r = await ctx.call("cat " + shellQuote(file.replace(/\\/g, "/")));
+      callMs += r.ms;
+      rawTokens += tokens(raw);
+      deliveredTokens += tokens(r.text);
+      const v = own.validateFixture(r.text, r.text, critical);
+      const total = (critical.must_include ?? []).length + (critical.must_match ?? []).length;
+      expected += total;
+      preserved += Math.round((v.recall ?? 0) * total);
+      if (v.failures.length) { failing++; failures.push(`${name}: ${v.failures.slice(0, 2).join("; ")}`); }
+    }
+    report.fixtures.E = { preserved, expected, failingFixtures: failing, rawTokens, deliveredTokens, callMs: Math.round(callMs), failures: failures.slice(0, 20) };
+  }
+}
+if (ctx) {
+  report.contextMode = { tools: ctx.tools, server: ctx.usage(), package: path.resolve(contextMode) };
+  await ctx.close();
 }
 
 const size = (p) => { try { const s = fs.statSync(p); if (!s.isDirectory()) return s.size; return fs.readdirSync(p).reduce((t, e) => t + size(path.join(p, e)), 0); } catch { return null; } };
 report.sizes = { rustBinary: size(rust), nativePackage: arg("package") ? size(arg("package")) : null,
   hybridDist: hybrid ? size(path.join(hybrid, "dist")) : null, hybridNodeModules: hybrid ? size(path.join(hybrid, "node_modules")) : null,
-  rtkBinary: rtk ? size(rtk) : null };
+  rtkBinary: rtk ? size(rtk) : null, contextModePackage: contextMode ? size(contextMode) : null };
 
 const out = arg("out");
 if (out) fs.writeFileSync(out, JSON.stringify(report, null, 2));
