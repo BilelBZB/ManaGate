@@ -3974,6 +3974,14 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                 // `[{…}].map(…)`, `({…}).x`: a member access receiver has no contextual type.
                 AstKind::StaticMemberExpression(m) if m.object.span() == span => break Ty::Fresh,
                 AstKind::ComputedMemberExpression(m) if m.object.span() == span => break Ty::Fresh,
+                // `{…} as const` gives the literal no contextual type: its members are its own
+                // (readonly) declarations, like any fresh literal.
+                AstKind::TSAsExpression(a)
+                    if matches!(&a.type_annotation, oxc_ast::ast::TSType::TSTypeReference(r)
+                        if matches!(&r.type_name, oxc_ast::ast::TSTypeName::IdentifierReference(n) if n.name == "const")) =>
+                {
+                    break Ty::Fresh;
+                }
                 AstKind::TSAsExpression(a) => break annotation_ty(scope, &a.type_annotation),
                 AstKind::TSSatisfiesExpression(a) => {
                     break annotation_ty(scope, &a.type_annotation);
@@ -4047,6 +4055,20 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             }
         }
     });
+    // A fresh literal's key: an identifier, or a quoted name (`"a-b": v`, the same property as
+    // an identifier of that spelling); its hit spans the text inside the quotes, like `o["a-b"]`.
+    let literal_key = |p: &oxc_ast::ast::ObjectProperty<'_>| {
+        if p.computed {
+            return None;
+        }
+        identifier_key(&p.key).or_else(|| match &p.key {
+            PropertyKey::StringLiteral(k) => Some((
+                k.value.as_str()?.to_string(),
+                Span::new(k.span.start + 1, k.span.end.saturating_sub(1)),
+            )),
+            _ => None,
+        })
+    };
     for (owner, object, at) in &minted {
         module.fresh_owners.insert(*owner);
         module.declared_types.insert(*owner);
@@ -4057,9 +4079,9 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
         for property in &object.properties {
             match property {
                 ObjectPropertyKind::ObjectProperty(p) => {
-                    if let Some((name, _)) = identifier_key(&p.key).filter(|_| {
-                        !p.computed && !p.method && p.kind == oxc_ast::ast::PropertyKind::Init
-                    }) {
+                    if let Some((name, _)) = literal_key(p)
+                        .filter(|_| !p.method && p.kind == oxc_ast::ast::PropertyKind::Init)
+                    {
                         let key = intern(&name);
                         if name == "__proto__" || !names.insert(key) {
                             complete = false;
@@ -4110,7 +4132,7 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                 module.opaque_bases.insert(*owner);
                 continue;
             };
-            let Some((name, span)) = identifier_key(&p.key).filter(|_| !p.computed) else {
+            let Some((name, span)) = literal_key(p) else {
                 module.opaque_bases.insert(*owner);
                 continue;
             };
