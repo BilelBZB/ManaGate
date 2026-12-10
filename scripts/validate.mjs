@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import {createHash} from "node:crypto";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {createRequire} from "node:module";
@@ -26,8 +27,12 @@ const groups={
 //  --samples=2..50   benchmark only;
 //  --debug-only      full or processes only (debug build, release-only steps listed as skipped);
 //  --keep-going      record a failed step and run the remaining steps; the receipt stays failed;
-//  --reuse=<runId>   skip check steps that passed in that receipt for the same HEAD on a clean
-//                    tree (builds, compilations and packages always run again).
+//  --reuse=<runId>   skip check steps that passed in that receipt when everything they depend on
+//                    is identical: HEAD on clean trees, platform and architecture (a Linux receipt
+//                    never stands in for Windows), Node, rustc and cargo, the lockfiles, the
+//                    binaries the step ran against, its normalized command line, and the receipt's
+//                    own integrity (report.sha256 and the step log digest). Builds, compilations
+//                    and packages always run again.
 const keepGoing=options.includes("--keep-going");
 const reuseFrom=options.find(o=>o.startsWith("--reuse="))?.slice(8);
 const rest=options.filter(o=>o!=="--keep-going"&&!o.startsWith("--reuse="));
@@ -46,6 +51,10 @@ const lock=path.join(scratch,"active.lock");
 fs.writeFileSync(lock,JSON.stringify({pid:process.pid,runId,head}),{flag:"wx"});
 const output=path.join(home,runId),work=path.join(scratch,runId);
 const free=p=>{const s=fs.statfsSync(p);return s.bsize*s.bavail;};
+const sha=(data)=>createHash("sha256").update(data).digest("hex");
+const shaFile=(file)=>{const h=createHash("sha256"),fd=fs.openSync(file,"r"),buf=Buffer.alloc(1<<20);
+  try{for(let n;(n=fs.readSync(fd,buf,0,buf.length,null))>0;)h.update(buf.subarray(0,n));}finally{fs.closeSync(fd);}return h.digest("hex");};
+const tool=(cmd,args)=>{const r=spawn.sync(cmd,args,{encoding:"utf8",windowsHide:true});return r.status===0?r.stdout.trim():null;};
 try {
   fs.mkdirSync(output);fs.mkdirSync(work);
   const env=localEnvironment(root,work,profile === "release");
@@ -53,30 +62,58 @@ try {
   const selected=debugOnly&&profile==="full"?["sources","typescript","unit","fixtures","rust-tests"]:groups[profile];
   const report={profile:debugOnly?profile+"-debug-only":profile,skipped:debugOnly?groups.full.filter(step=>!selected.includes(step)):[],runId,head,dirty:dirty(),os:process.platform,arch:process.arch,node:process.version,
     root:path.resolve(root),scratch:work,cargoTarget:env.CARGO_TARGET_DIR,freeBefore:free(root),steps:[],status:"running",
-    keepGoing,reuseFrom:reuseFrom??null,failures:[]};
+    keepGoing,reuseFrom:reuseFrom??null,failures:[],
+    // What a check depends on besides the sources: compared field by field by --reuse.
+    fingerprint:{os:process.platform,arch:process.arch,node:process.version,rustc:tool("rustc",["-vV"]),cargo:tool("cargo",["-V"]),
+      locks:Object.fromEntries(["package-lock.json","native/Cargo.lock"].map(f=>[f,fs.existsSync(f)?shaFile(f):null]))}};
   // Reusable checks: steps that passed in the named receipt, for the same HEAD, on a clean tree,
   // in both runs. Builds and packages are never reused: later steps need their outputs.
   const neverReused=new Set(["typecheck","typescript","token-index","test-compile","test-tokenizer","native-policy","rust-version","rust-build","packlist","package","native-package","l8-storage-v2-probe","alternate-build","resource-sampler"]);
   const reusable=new Map();
   if(reuseFrom){
-    const previous=JSON.parse(fs.readFileSync(path.join(home,reuseFrom,"report.json"),"utf8"));
+    const dir=path.join(home,reuseFrom),text=fs.readFileSync(path.join(dir,"report.json"),"utf8");
+    if(!fs.existsSync(path.join(dir,"report.sha256"))||fs.readFileSync(path.join(dir,"report.sha256"),"utf8").trim()!==sha(text))
+      throw Error("--reuse: the receipt digest does not match its report");
+    const previous=JSON.parse(text);
     if(previous.head!==head||previous.dirty||report.dirty)throw Error("--reuse needs a receipt of the same HEAD and clean trees on both runs");
-    for(const step of previous.steps??[])if(step.exit===0&&!step.reused&&!neverReused.has(step.label))reusable.set(step.label,step);
+    const differs=Object.keys(report.fingerprint).filter(k=>JSON.stringify(previous.fingerprint?.[k])!==JSON.stringify(report.fingerprint[k]));
+    if(differs.length)throw Error("--reuse: the receipt was made with a different "+differs.join(", ")+" (platform, toolchain or dependencies)");
+    for(const step of previous.steps??[])if(step.exit===0&&!step.reused&&!neverReused.has(step.label)&&step.logSha256&&step.command)reusable.set(step.label,step);
   }
-  const save=()=>fs.writeFileSync(path.join(output,"report.json"),JSON.stringify(report,null,2)+"\n");
+  // Binaries a step runs against, by digest (cached on size and mtime).
+  const digests=new Map();
+  const binaries=()=>Object.fromEntries([["bin",bin],["lab",lab]].map(([k,f])=>{
+    if(!fs.existsSync(f))return [k,null];
+    const st=fs.statSync(f),key=f+"|"+st.size+"|"+st.mtimeMs;
+    if(!digests.has(key))digests.set(key,shaFile(f));
+    return [k,digests.get(key)];
+  }));
+  // Command line without the run-specific folders, so two runs of the same check compare equal.
+  const normalized=(cmd,args)=>[cmd===process.execPath?"node":cmd,...args].map(a=>String(a).split(output).join("<output>").split(work).join("<work>"));
+  // The receipt and its digest are written together; --reuse refuses a receipt whose digest or
+  // step logs no longer match.
+  const save=()=>{const text=JSON.stringify(report,null,2)+"\n";fs.writeFileSync(path.join(output,"report.json"),text);
+    fs.writeFileSync(path.join(output,"report.sha256"),sha(text)+"\n");};
   console.log("Local report",output);save();
   function run(label,cmd,args,file=label+".log"){
     const prior=reusable.get(label);
+    const command=normalized(cmd,args),against=binaries();
     if(prior){
-      fs.copyFileSync(path.join(home,reuseFrom,prior.file),path.join(output,file));
-      report.steps.push({label,file,exit:0,signal:null,ms:0,reused:reuseFrom,originalMs:prior.ms});save();
-      console.log("REUSED",label,"from",reuseFrom);
-      return;
+      const log=path.join(home,reuseFrom,prior.file);
+      const same=JSON.stringify(prior.command)===JSON.stringify(command)&&JSON.stringify(prior.binaries)===JSON.stringify(against)&&
+        fs.existsSync(log)&&shaFile(log)===prior.logSha256;
+      if(same){
+        fs.copyFileSync(log,path.join(output,file));
+        report.steps.push({label,file,exit:0,signal:null,ms:0,reused:reuseFrom,originalMs:prior.ms,command,binaries:against,logSha256:prior.logSha256});save();
+        console.log("REUSED",label,"from",reuseFrom);
+        return;
+      }
+      console.log("RERUN",label,"(command, binaries or log differ from",reuseFrom+")");
     }
     const logfile=path.join(output,file),fd=fs.openSync(logfile,"w"),start=performance.now();
     let r;
     try{r=spawn.sync(cmd,args,{cwd:root,env,stdio:["ignore",fd,file.endsWith(".json")?"inherit":fd],windowsHide:true});}finally{fs.closeSync(fd);}
-    const step={label,file,exit:r.status,signal:r.signal,ms:Math.round(performance.now()-start)};
+    const step={label,file,exit:r.status,signal:r.signal,ms:Math.round(performance.now()-start),command,binaries:against,logSha256:shaFile(logfile)};
     report.steps.push(step);save();
     if(r.error||r.status!==0){
       const size=fs.statSync(logfile).size,tail=Buffer.alloc(Math.min(size,3800)),input=fs.openSync(logfile,"r");
