@@ -623,6 +623,7 @@ pub fn choose_delivery(
             let mut missing: Vec<String> = Vec::new();
             let mut diagnostic_lines: Vec<String> = Vec::new();
             let mut first_framework_frame: Option<String> = None;
+            let mut stderr_signals = 0usize;
             let inventory: Signals = scan_signals(
                 &stdout_text()?,
                 &stderr_text()?,
@@ -630,6 +631,9 @@ pub fn choose_delivery(
                 0,
                 24,
                 |line, stream, n| {
+                    if stream == "stderr" {
+                        stderr_signals += 1;
+                    }
                     if !needed_supplement(line, &kind, goal) {
                         let key = normalize(line);
                         if key.starts_with("at ") && first_framework_frame.is_none() {
@@ -663,6 +667,44 @@ pub fn choose_delivery(
                 || inventory.total > 0
                 || (status != "PASS" && !client_unknown)
                 || has_diagnostics;
+            // A large search listing (raw output over 4x the budget and over 4 096 tokens, exit 0,
+            // nothing on stderr): every file and matching line number, the matched text left in
+            // the evidence (`mana result grep|around|show`). It replaces both a raw delivery
+            // (matched source lines that merely contain "error" are data, not diagnostics) and a
+            // preview, which would drop files silently. Smaller listings keep the usual choice.
+            let listing = if kind == "SEARCH"
+                && status == "PASS"
+                && stderr_signals == 0
+                && choice.base.is_none()
+                && !truthy(integrity.and_then(|i| i.get("structured")))
+                && raw_tokens > (4.0 * budget).max(4096.0)
+            {
+                crate::search_inventory::search_inventory(&stdout_text()?).and_then(|inv| {
+                    [inv.detailed, inv.counts]
+                        .into_iter()
+                        .find(|text| tokens(text) <= 3.0 * budget)
+                })
+            } else {
+                None
+            };
+            let listed = listing.is_some();
+            let critical = critical && !listed;
+            if let Some(listing) = listing {
+                let raw_sha = js_string(anchor.get("raw"));
+                let mut parts = vec![format!("{lead} sha256={raw_sha}"), listing];
+                parts.extend(inventory.relevant.iter().cloned());
+                parts.push(format!("lines: mana result grep {anchor_id} <pattern> | mana result around {anchor_id} <pattern> | full: mana result show {anchor_id}"));
+                let text = parts.join("\n");
+                let cost = tokens(&text);
+                let penalty = full_tokens.min(256.0) * if relevant { 0.65 } else { 0.20 };
+                choice = Choice {
+                    score: expected_cost(scope, "reference", cost, penalty, false),
+                    text,
+                    mode: "reference",
+                    base: None,
+                    cost,
+                };
+            }
             let mut fold_source = choice.text.clone();
             if critical {
                 if !missing.is_empty() && choice.mode != "raw" {
@@ -709,7 +751,7 @@ pub fn choose_delivery(
                     parts.extend(diagnostic_lines.iter().filter(|l| !l.is_empty()).cloned());
                     offer(&mut choice, parts.join("\n"), "diagnostics", None, false);
                 }
-            } else if !minimal {
+            } else if !minimal && !listed {
                 if kind != "MAVEN"
                     && kind != "LIQUIBASE"
                     && size(&paths.stdout).map_err(io)? <= 2 * 1024 * 1024

@@ -8,6 +8,7 @@ import { excerpt } from "./excerpt.js";
 import { tableCandidates } from "./codec.js";
 import { noveltyPreview } from "./novelty.js";
 import { scanSignals } from "./signals.js";
+import { searchInventory } from "./search-inventory.js";
 import {foldDeliveredSpans, type SpanContract} from "./span-contract.js";
 
 import {preservesIntegrity} from "../coverage/integrity.js";
@@ -221,7 +222,9 @@ export async function chooseDelivery(
       const missing:string[]=[];
       const diagnosticLines=new Set<string>();
       let firstFrameworkFrame:string|undefined;
+      let stderrSignals=0;
       const inventory = await timed("signals",()=>scanSignals(paths, goal,0,24,(line,stream,n)=>{
+        if(stream==="stderr")stderrSignals++;
         if(!neededSupplement(line,result.kind,goal)){
           if(/^at /.test(normalize(line)))firstFrameworkFrame??=normalize(line);
           return;
@@ -235,10 +238,27 @@ export async function chooseDelivery(
       // A client may supply a completed text result without a numeric exit code.
       // Its reference keeps UNKNOWN explicit and both redacted streams remain retrievable.
       const clientStatusUnknown=result.status==="UNKNOWN" && execution.captureOrigin==="client" && execution.exitCode===null && !execution.timedOut && !execution.signal;
-      const critical = result.integrity?.structured || result.integrity?.uncertain ||
+      // A large search listing (raw output over 4x the budget and over 4 096 tokens, exit 0,
+      // nothing on stderr): every file and matching line number, the matched text left in the
+      // evidence (`mana result grep|around|show`). It replaces both a raw delivery (matched source
+      // lines that merely contain "error" are data, not diagnostics) and a preview, which would
+      // drop files silently. Smaller listings keep the usual choice.
+      let listing:string|undefined;
+      if(result.kind==="SEARCH" && result.status==="PASS" && stderrSignals===0 && !base && !result.integrity?.structured &&
+        result.rawTokenEstimate > Math.max(4*budget,4096)){
+        const inv=searchInventory(await fs.readFile(paths.stdout,"utf8"));
+        if(inv)for(const candidate of [inv.detailed,inv.counts])if(await countTokens(candidate)<=3*budget){listing=candidate;break;}
+      }
+      if(listing){
+        text=[lead+" sha256="+anchor.raw,listing,...inventory.relevant,
+          "lines: mana result grep "+anchor.id+" <pattern> | mana result around "+anchor.id+" <pattern> | full: mana result show "+anchor.id].join("\n");
+        cost=await countTokens(text);mode="reference";base=undefined;
+        score=expectedCost(scope,mode,cost,Math.min(fullTokens,256)*(relevant?0.65:0.20));
+      }
+      const critical = !listing && (result.integrity?.structured || result.integrity?.uncertain ||
         inventory.total > 0 ||
         (result.status !== "PASS" && !clientStatusUnknown) ||
-        !!result.diagnostics?.length;
+        !!result.diagnostics?.length);
       // Never replace a first failure with a preview. Include missing critical samples and a cursor when needed.
       // `foldSource` is the canonical text a span pointer may shorten: the reducer output plus any
       // critical line added below, never one of the alternative representations offered after it.
@@ -261,7 +281,7 @@ export async function chooseDelivery(
         if(!execution.timedOut && !execution.signal && execution.exitCode!==null && result.kind==="MAVEN" && result.text.includes("structured_reports=none_fresh") && diagnosticLines.size){
           await offer([lead,result.integrity?.facts,"structured_reports=none_fresh",...result.text.split("\n").filter(s=>/^(reports_|suites_partial=|diagnostics_total=)/.test(s)),...diagnosticLines].filter(Boolean).join("\n"),"diagnostics");
         }
-      } else if(!minimal) {
+      } else if(!minimal && !listing) {
         if (
           result.kind !== "MAVEN" &&
           result.kind !== "LIQUIBASE" &&

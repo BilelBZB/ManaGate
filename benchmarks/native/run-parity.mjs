@@ -117,7 +117,8 @@ function devFile(r,kind){
   const p=path.join(data,"d"+(fileNo++)+".txt");const n=Math.floor(r()*30);let lines;
   if(kind==="tsc")lines=Array.from({length:n},()=>["src/a.ts(12,5): error TS2304: Cannot find name 'x'.","src/b.ts:3:9 - error TS7006: Parameter 'y' implicitly has an 'any' type.","error TS5083: Cannot read file.","plain line"][Math.floor(r()*4)]);
   else if(kind==="psql"){const m=1+Math.floor(r()*6);lines=[" id | name ","----+------",...Array.from({length:m},(_,i)=>"  "+i+" | n"+i+" "),"("+m+" rows)"];}
-  else if(kind==="rg")lines=Array.from({length:n+20},(_,i)=>["src/a.ts","lib/b.js"][i%7?0:1]+":"+(i+1)+":"+["const x","error here","plain"][Math.floor(r()*3)]);
+  // A quarter of the listings exceed the delivery budget, so the search inventory is exercised.
+  else if(kind==="rg")lines=Array.from({length:n+20+(r()<0.25?400:0)},(_,i)=>["src/a.ts","lib/b.js"][i%7?0:1]+":"+(i+1)+":"+["const x","error here","plain"][Math.floor(r()*3)]);
   else lines=Array.from({length:n*4},()=>["added 1 package","same","same","make: *** [all] Error 2","gcc -c x.c","warning: unused","Entering directory '/x'","ok"][Math.floor(r()*8)]);
   fs.writeFileSync(p,lines.join("\n")+"\n");return p;
 }

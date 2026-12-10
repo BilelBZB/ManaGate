@@ -59,6 +59,7 @@ pub mod retrieval;
 pub mod reuse;
 pub mod runtime;
 pub mod search;
+pub mod search_inventory;
 pub mod security;
 pub mod self_install;
 pub mod session;
