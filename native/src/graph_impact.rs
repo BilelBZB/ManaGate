@@ -177,6 +177,10 @@ struct Module {
     /// Type literals only reachable through one parameter of an anonymous callback: the span of
     /// that function, outside which no use can have their type (`confined_literals`).
     confined_literals: BTreeMap<SymbolId, Span>,
+    /// Type literals only used as the element type of a local array annotation with an empty or
+    /// absent initializer: without a global `Array` (noLib) no value of theirs is reachable, so
+    /// their members are referenced only inside the annotation (checked at query time).
+    nolib_array_literals: BTreeMap<SymbolId, Span>,
     /// Anonymous object literal owners whose explicit members can be enumerated.
     fresh_owners: BTreeSet<SymbolId>,
     /// Plain, non-spreading object literals, with a complete list of own data properties.
@@ -347,6 +351,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         }),
         inline_union_peers: BTreeMap::new(),
         confined_literals: BTreeMap::new(),
+        nolib_array_literals: BTreeMap::new(),
         proven_union_sites: BTreeMap::new(),
         fresh_owners: BTreeSet::new(),
         spread_sources: BTreeSet::new(),
@@ -3663,11 +3668,163 @@ fn inline_parameter_sites(
 /// of a property access. Values of the literal's type are then only that parameter: the callback
 /// has no name, so no project call can type an object literal with it, and the parameter never
 /// flows anywhere whole (not returned, passed, spread, aliased or named in `typeof`). A member of
-/// such a literal can only be referenced inside the function.
+/// such a literal can only be referenced inside the function. Local variables typed by a
+/// literal are confined the same way (see the first loop).
 fn collect_confined_literals(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module) {
-    use oxc_ast::ast::{BindingPattern, TSType};
+    use oxc_ast::ast::{BindingPattern, Expression, TSType};
     let scope = semantic.scoping();
     let nodes = semantic.nodes();
+    let literal_starts = |t: &TSType<'_>| -> Vec<u32> {
+        let direct = |t: &TSType<'_>| match t {
+            TSType::TSTypeLiteral(l) => Some(l.span.start),
+            _ => None,
+        };
+        match t {
+            TSType::TSTypeLiteral(l) => vec![l.span.start],
+            TSType::TSIntersectionType(i) => i.types.iter().filter_map(direct).collect(),
+            TSType::TSUnionType(u) => u.types.iter().filter_map(direct).collect(),
+            _ => Vec::new(),
+        }
+    };
+    let only_accessed = |symbol: oxc_semantic::SymbolId| {
+        scope.get_resolved_references(symbol).all(|reference| {
+            let at = reference.node_id();
+            matches!(
+                nodes.kind(nodes.parent_id(at)),
+                AstKind::StaticMemberExpression(m) if m.object.span() == nodes.kind(at).span()
+            )
+        })
+    };
+    // The same confinement for a local variable whose type is the literal, by annotation or by
+    // an `as` assertion of its initializer: not exported, never reassigned, only ever accessed
+    // by property. Its scope is its block for `let`/`const`, its function for `var` (the module
+    // at top level); object literals contextually typed by the assertion are inside it.
+    for node in nodes.iter() {
+        let AstKind::VariableDeclarator(variable) = node.kind() else {
+            continue;
+        };
+        let BindingPattern::BindingIdentifier(id) = &variable.id else {
+            continue;
+        };
+        let Some(symbol) = id.symbol_id.get() else {
+            continue;
+        };
+        if scope.symbol_is_mutated(symbol)
+            || nodes
+                .ancestors(node.id())
+                .any(|n| matches!(n.kind(), AstKind::ExportNamedDeclaration(_)))
+        {
+            continue;
+        }
+        let accessed = only_accessed(symbol);
+        // `const xs: { … }[] = []`: the literal is only an array element type.
+        if let Some(annotation) = variable.type_annotation.as_ref() {
+            if let TSType::TSArrayType(array) = &annotation.type_annotation {
+                let empty = match variable.init.as_ref().map(|e| e.without_parentheses()) {
+                    None => true,
+                    Some(Expression::ArrayExpression(a)) => a.elements.is_empty(),
+                    _ => false,
+                };
+                // `typeof xs` is admitted only as the whole annotation of another constant that
+                // is itself an empty array never reassigned nor named in a type: no array
+                // literal is then ever contextually typed by the element literal.
+                let empty_array_const = |declarator: &oxc_ast::ast::VariableDeclarator<'_>| {
+                    let BindingPattern::BindingIdentifier(other) = &declarator.id else {
+                        return false;
+                    };
+                    let Some(other) = other.symbol_id.get() else {
+                        return false;
+                    };
+                    matches!(
+                        declarator.init.as_ref().map(|e| e.without_parentheses()),
+                        None | Some(Expression::ArrayExpression(_))
+                    ) && declarator.init.as_ref().is_none_or(|e| {
+                        matches!(e.without_parentheses(), Expression::ArrayExpression(a) if a.elements.is_empty())
+                    }) && !scope.symbol_is_mutated(other)
+                        && !scope.get_resolved_references(other).any(|r| {
+                            nodes
+                                .ancestors(r.node_id())
+                                .any(|n| matches!(n.kind(), AstKind::TSTypeQuery(_)))
+                        })
+                };
+                let named_in_type = scope.get_resolved_references(symbol).any(|r| {
+                    let Some(query) = nodes
+                        .ancestors(r.node_id())
+                        .find(|n| matches!(n.kind(), AstKind::TSTypeQuery(_)))
+                    else {
+                        return false;
+                    };
+                    let whole_annotation = match nodes.parent_kind(query.id()) {
+                        AstKind::TSTypeAnnotation(a) => {
+                            a.type_annotation.span() == query.kind().span()
+                        }
+                        _ => false,
+                    };
+                    let declarator =
+                        nodes
+                            .ancestors(query.id())
+                            .nth(1)
+                            .and_then(|n| match n.kind() {
+                                AstKind::VariableDeclarator(d) => Some(d),
+                                _ => None,
+                            });
+                    !(whole_annotation && declarator.is_some_and(empty_array_const))
+                });
+                if empty && !named_in_type {
+                    for start in literal_starts(&array.element_type) {
+                        if let Some(owner) =
+                            TYPE_LITERALS.with(|ids| ids.borrow().get(&start).copied())
+                        {
+                            module.nolib_array_literals.insert(owner, annotation.span);
+                        }
+                    }
+                }
+            }
+        }
+        let mut starts = variable
+            .type_annotation
+            .as_ref()
+            .map(|a| literal_starts(&a.type_annotation))
+            .unwrap_or_default();
+        if variable.type_annotation.is_none() {
+            if let Some(Expression::TSAsExpression(cast)) =
+                variable.init.as_ref().map(|e| e.without_parentheses())
+            {
+                starts = literal_starts(&cast.type_annotation);
+            }
+        }
+        if starts.is_empty() || !accessed {
+            continue;
+        }
+        // `let`/`const` live in their block (or loop head), `var` in its function.
+        let block_scoped = matches!(
+            nodes.parent_kind(node.id()),
+            AstKind::VariableDeclaration(d) if !matches!(d.kind, oxc_ast::ast::VariableDeclarationKind::Var)
+        );
+        let span = nodes
+            .ancestors(node.id())
+            .skip(1)
+            .find(|n| match n.kind() {
+                AstKind::ArrowFunctionExpression(_)
+                | AstKind::Function(_)
+                | AstKind::Program(_) => true,
+                AstKind::BlockStatement(_)
+                | AstKind::FunctionBody(_)
+                | AstKind::StaticBlock(_)
+                | AstKind::SwitchStatement(_)
+                | AstKind::ForStatement(_)
+                | AstKind::ForInStatement(_)
+                | AstKind::ForOfStatement(_) => block_scoped,
+                _ => false,
+            })
+            .map(|n| n.kind().span());
+        let Some(span) = span else { continue };
+        for start in starts {
+            if let Some(owner) = TYPE_LITERALS.with(|ids| ids.borrow().get(&start).copied()) {
+                module.confined_literals.insert(owner, span);
+            }
+        }
+    }
     for node in nodes.iter() {
         let AstKind::FormalParameter(p) = node.kind() else {
             continue;
@@ -6446,7 +6603,14 @@ fn member_refs_in<'a>(
     // A confined type literal: only uses inside its callback can have its type.
     let confined = match wanted.1 {
         Binding::Local(owner) if family.len() <= 1 => {
-            modules[wanted.0].confined_literals.get(&owner).copied()
+            let module = &modules[wanted.0];
+            module.confined_literals.get(&owner).copied().or_else(|| {
+                module
+                    .nolib_array_literals
+                    .get(&owner)
+                    .copied()
+                    .filter(|_| !modules.values().any(|m| m.array_globals))
+            })
         }
         _ => None,
     };
