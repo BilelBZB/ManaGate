@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { promises as fs } from "node:fs";
+import { promises as fs, statSync } from "node:fs";
+import path from "node:path";
 import type { CommandExecution, ManaResult } from "../../domain/types.js";
 import { countTokens } from "../metrics/tokenizer.js";
 import type { ResultStore } from "../storage/store.js";
@@ -9,6 +10,15 @@ import { tableCandidates } from "./codec.js";
 import { noveltyPreview } from "./novelty.js";
 import { scanSignals } from "./signals.js";
 import { searchInventory } from "./search-inventory.js";
+
+/**
+ * Displayed digest of the raw evidence: the first 16 hex characters of its SHA-256, for the reader
+ * only. The full digest stays in the anchor, the metadata and every integrity check; this prefix
+ * is never an identifier, a cache key or a proof (`result=<id>` names the result).
+ */
+export function shortSha(full: string): string {
+  return full.slice(0, 16);
+}
 import {foldDeliveredSpans, type SpanContract} from "./span-contract.js";
 
 import {preservesIntegrity} from "../coverage/integrity.js";
@@ -212,7 +222,7 @@ export async function chooseDelivery(
         .catch(() => false));
     if (!minimal && equal && available && result.status==="PASS" && !result.diagnostics?.length && !(await scanSignals(paths,"",0,1)).total) {
       await offer(
-        lead + " unchanged=" + equal.id + " sha256=" + anchor.raw,
+        lead + " unchanged=" + equal.id + " sha256_16=" + shortSha(anchor.raw),
         "unchanged",
         equal.id,
       );
@@ -246,11 +256,11 @@ export async function chooseDelivery(
       let listing:string|undefined;
       if(result.kind==="SEARCH" && result.status==="PASS" && stderrSignals===0 && !base && !result.integrity?.structured &&
         result.rawTokenEstimate > Math.max(4*budget,4096)){
-        const inv=searchInventory(await fs.readFile(paths.stdout,"utf8"));
+        const inv=searchInventory(await fs.readFile(paths.stdout,"utf8"),file=>{try{return statSync(path.resolve(execution.cwd,file)).isFile();}catch{return false;}});
         if(inv)for(const candidate of [inv.detailed,inv.counts])if(await countTokens(candidate)<=3*budget){listing=candidate;break;}
       }
       if(listing){
-        text=[lead+" sha256="+anchor.raw,listing,...inventory.relevant,
+        text=[lead+" sha256_16="+shortSha(anchor.raw),listing,...inventory.relevant,
           "lines: mana result grep "+anchor.id+" <pattern> | mana result around "+anchor.id+" <pattern> | full: mana result show "+anchor.id].join("\n");
         cost=await countTokens(text);mode="reference";base=undefined;
         score=expectedCost(scope,mode,cost,Math.min(fullTokens,256)*(relevant?0.65:0.20));
@@ -297,7 +307,7 @@ export async function chooseDelivery(
             Math.min(640, budget),
           ).replace(/[\uD800-\uDBFF]$/, "");
           const compact = [
-            lead + " sha256=" + anchor.raw,
+            lead + " sha256_16=" + shortSha(anchor.raw),
             prefix,
             ...inventory.relevant,
             "full: mana result show " +
@@ -309,7 +319,7 @@ export async function chooseDelivery(
           await offer(compact, "reference");
           if(!inventory.relevant.length && result.status==="PASS"){
             const packed=await timed("pack",()=>packObservations([result],budget,{},goal));
-            if(packed.metrics.referenced.length)await offer(lead+" sha256="+anchor.raw+"\n"+packed.text,"pack");
+            if(packed.metrics.referenced.length)await offer(lead+" sha256_16="+shortSha(anchor.raw)+"\n"+packed.text,"pack");
           }
         }
       }

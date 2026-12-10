@@ -14,25 +14,31 @@ export interface SearchInventory {
   counts: string;
 }
 
-/** Parse `file:line:text` records with the same unambiguous split as the native `explore::search`. */
-export function searchInventory(stdout: string): SearchInventory | undefined {
+/**
+ * Parse `file:line:text` records. The separator is the first `:<digits>:` whose left part is an
+ * existing file (`isFile`); this keeps a listing whose matched text itself contains `x.rs:3:` and a
+ * file name that contains `:<digits>:`. A record with no such split makes the whole listing
+ * ineligible (no inventory).
+ */
+export function searchInventory(stdout: string, isFile: (file: string) => boolean): SearchInventory | undefined {
   const body = stdout.endsWith("\n") ? stdout.slice(0, -1) : stdout;
   if (!body) return undefined;
   const files = new Map<string, string[]>();
+  const known = new Map<string, boolean>();
+  const exists = (file: string) => { let v = known.get(file); if (v === undefined) { v = isFile(file); known.set(file, v); } return v; };
   let matches = 0;
   for (const raw of body.split("\n")) {
     const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
-    const positions: [string, string][] = [];
-    for (let i = line.indexOf(":"); i >= 0; i = line.indexOf(":", i + 1)) {
+    let split: [string, string] | undefined;
+    for (let i = line.indexOf(":"); i >= 0 && !split; i = line.indexOf(":", i + 1)) {
       const rest = line.slice(i + 1);
       const end = rest.indexOf(":");
       if (end < 0) continue;
       const n = rest.slice(0, end);
-      if (n && /^[0-9]+$/.test(n)) positions.push([line.slice(0, i), n]);
+      if (i > 0 && n && /^[0-9]+$/.test(n) && exists(line.slice(0, i))) split = [line.slice(0, i), n];
     }
-    const only = positions.length === 1 ? positions[0] : undefined;
-    if (!only || !only[0]) return undefined;
-    const [file, n] = only;
+    if (!split) return undefined;
+    const [file, n] = split;
     const lines = files.get(file);
     if (lines) lines.push(n);
     else files.set(file, [n]);

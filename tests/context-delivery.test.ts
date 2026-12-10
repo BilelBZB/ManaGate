@@ -100,7 +100,10 @@ test("context chooses references and span pointers, BM25 and repeated recall con
       changed = await run(raw.replace("build 230", "build unusual"));
     assert.ok(first.delivery?.mode==="reference" || first.delivery?.mode==="pack");
     assert.ok(first.text.includes("mana result show "+first.resultId));
-    assert.ok(first.text.includes(first.delivery.rawSha256));
+    // The reader sees a 16-character prefix; the full SHA-256 stays in the delivery record.
+    assert.match(first.delivery.rawSha256, /^[0-9a-f]{64}$/);
+    assert.ok(first.text.includes("sha256_16=" + first.delivery.rawSha256.slice(0, 16)));
+    assert.ok(!first.text.includes(first.delivery.rawSha256));
     assert.equal(next.delivery?.mode, "unchanged");
     // A byte delta is no longer delivered (D7): it survives only as an explicit recall format.
     assert.notEqual(changed.delivery?.mode, "delta");

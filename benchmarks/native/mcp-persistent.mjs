@@ -14,6 +14,9 @@
 // `[↑nL same as result <id>…]`) is scored on its text plus the content of those results, and
 // only if they were delivered earlier in the same session.
 //
+// Content follow-up (rg): the matched lines themselves, retrieved file by file with the same
+// tools, with their recall and cumulative tokens; recovering the text costs about the raw size.
+//
 // Follow-up retrieval: when the first call misses facts, the benchmark retrieves them with the
 // server's own search tool (Mana Gate `mana_result_grep`, Context Mode `ctx_search`), guided by
 // the missing facts, and reports the cumulative calls, tokens and time to reach the final recall.
@@ -103,7 +106,9 @@ const scenarios = [
   { name: "git log --oneline", command: "git", args: ["log", "--oneline", "--no-decorate"],
     facts: lines(git("log", "--format=%h")) },
   { name: "rg pub fn", command: "rg", args: ["-n", "pub fn", "native/src"],
-    facts: [...new Set(lines(exec("rg", ["-l", "pub fn", "native/src"], repo)).map((f) => f.replace(/\\/g, "/")))] },
+    facts: [...new Set(lines(exec("rg", ["-l", "pub fn", "native/src"], repo)).map((f) => f.replace(/\\/g, "/")))],
+    // The matched lines themselves, for an agent that needs the text and not only the files.
+    content: lines(exec("rg", ["-n", "pub fn", "native/src"], repo)).map((l) => l.replace(/\\/g, "/")) },
 ];
 for (const s of scenarios) {
   s.facts = [...new Set(s.facts.filter(Boolean))];
@@ -235,7 +240,22 @@ async function measure(label, transportSpec, spec) {
       }
       recovered = [...seen];
     }
-    rows.push({ scenario: s.name, facts: s.facts.length,
+    // Content follow-up: the matched lines, retrieved file by file with the server's own tool.
+    let content;
+    if (s.content) {
+      const files = s.facts;
+      const seen = new Set(found(first.text, s.content));
+      let calls = 0, toks = 0, ms = 0;
+      for (const request of spec.retrieveContent(files, firstIds.result)) {
+        const r = await call(request.name, request.args);
+        calls++; toks += tokens(r.text); ms += r.ms;
+        for (const f of found(r.text, s.content)) seen.add(f);
+      }
+      content = { lines: s.content.length, firstCallRecall: Number((found(first.text, s.content).length / s.content.length).toFixed(4)),
+        calls, tokens: toks, ms: round(ms), finalRecall: Number((seen.size / s.content.length).toFixed(4)),
+        cumulativeTokens: tokens(first.text) + toks };
+    }
+    rows.push({ scenario: s.name, facts: s.facts.length, ...(content ? { content } : {}),
       first: { ms: round(first.ms), deliveredTokens: tokens(first.text), recall: Number(recall(first.text, s.facts).toFixed(4)) },
       repeat: { p50ms: pct(warm, 50), p95ms: pct(warm, 95), deliveredTokens: tokens(last.text),
         repliesWithReferences: referenced, unresolvedReferences: unresolved,
@@ -267,6 +287,8 @@ jobs.push(() => measure("Mana Gate", { command: rust, args: ["mcp"], env: { ...b
   ids: (text) => ({ result: /^result=([A-Z0-9]+)/m.exec(text)?.[1] ?? /\bresult=([A-Z0-9]+)/.exec(text)?.[1] }),
   refs: (text) => [...text.matchAll(/(?:\bunchanged=|same as result )([A-Z0-9]{8})\b/g)].map((m) => m[1]),
   retrieve: (missing, resultId) => missing.map((pattern) => ({ name: "mana_result_grep", args: { resultId: resultId ?? "last", pattern } })),
+  // One grep per file (at most 200 matches shown per call, flagged when cut).
+  retrieveContent: (files, resultId) => files.map((file) => ({ name: "mana_result_grep", args: { resultId: resultId ?? "last", pattern: file + ":" } })),
 }));
 
 if (contextMode) {
@@ -281,6 +303,7 @@ if (contextMode) {
       run: (s) => ({ language: "shell", code: [s.command, ...s.args].map(quote).join(" ") }),
       ids: () => ({}), refs: () => [],
       retrieve: (missing) => batches(missing, 10).map((queries) => ({ name: "ctx_search", args: { queries, scope: "session" } })),
+      retrieveContent: (files) => batches(files, 10).map((queries) => ({ name: "ctx_search", args: { queries, scope: "session" } })),
     }));
   report.contextMode = { package: path.resolve(contextMode), agent: contextAgent };
 }

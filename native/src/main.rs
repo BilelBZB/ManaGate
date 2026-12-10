@@ -48,6 +48,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     let text: Option<Vec<String>> = args.iter().map(|s| s.to_str().map(str::to_owned)).collect();
     if let Some([internal, op, rest @ ..]) = text.as_deref() {
+        if internal == "internal" && op == "token-count" && rest.is_empty() {
+            return mana_core::indexed::run_token_count();
+        }
         if internal == "internal" && op == "signals" && rest.is_empty() {
             return mana_core::signals::run_internal();
         }

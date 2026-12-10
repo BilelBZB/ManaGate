@@ -402,6 +402,13 @@ fn object(members: Vec<(&str, Option<JsValue>)>) -> JsValue {
     )
 }
 
+/// Displayed digest of the raw evidence: the first 16 hex characters of its SHA-256, for the
+/// reader only. The full digest stays in the anchor, the metadata and every integrity check;
+/// this prefix is never an identifier, a cache key or a proof (`result=<id>` names the result).
+pub(crate) fn short_sha(full: &str) -> &str {
+    full.get(..16).unwrap_or(full)
+}
+
 fn tokens(text: &str) -> f64 {
     crate::tokens(text) as f64
 }
@@ -609,8 +616,8 @@ pub fn choose_delivery(
         if unchanged {
             let equal_id = js_string(equal.and_then(|e| e.get("id")));
             let marker = format!(
-                "{lead} unchanged={equal_id} sha256={}",
-                js_string(anchor.get("raw"))
+                "{lead} unchanged={equal_id} sha256_16={}",
+                short_sha(&js_string(anchor.get("raw")))
             );
             offer(&mut choice, marker, "unchanged", Some(equal_id), false);
         } else {
@@ -679,7 +686,11 @@ pub fn choose_delivery(
                 && !truthy(integrity.and_then(|i| i.get("structured")))
                 && raw_tokens > (4.0 * budget).max(4096.0)
             {
-                crate::search_inventory::search_inventory(&stdout_text()?).and_then(|inv| {
+                let cwd = Path::new(string(execution.get("cwd")).unwrap_or(""));
+                crate::search_inventory::search_inventory(&stdout_text()?, |file| {
+                    cwd.join(file).is_file()
+                })
+                .and_then(|inv| {
                     [inv.detailed, inv.counts]
                         .into_iter()
                         .find(|text| tokens(text) <= 3.0 * budget)
@@ -691,7 +702,7 @@ pub fn choose_delivery(
             let critical = critical && !listed;
             if let Some(listing) = listing {
                 let raw_sha = js_string(anchor.get("raw"));
-                let mut parts = vec![format!("{lead} sha256={raw_sha}"), listing];
+                let mut parts = vec![format!("{lead} sha256_16={}", short_sha(&raw_sha)), listing];
                 parts.extend(inventory.relevant.iter().cloned());
                 parts.push(format!("lines: mana result grep {anchor_id} <pattern> | mana result around {anchor_id} <pattern> | full: mana result show {anchor_id}"));
                 let text = parts.join("\n");
@@ -772,7 +783,8 @@ pub fn choose_delivery(
                     let m = 640f64.min(budget) as usize;
                     let prefix = crate::novelty::novelty_preview(&excerpt(&result_text, m), m);
                     let raw_sha = js_string(anchor.get("raw"));
-                    let mut parts = vec![format!("{lead} sha256={raw_sha}"), prefix];
+                    let mut parts =
+                        vec![format!("{lead} sha256_16={}", short_sha(&raw_sha)), prefix];
                     parts.extend(inventory.relevant.iter().cloned());
                     parts.push(format!("full: mana result show {anchor_id} | raw: mana result page {anchor_id} stdout"));
                     offer(&mut choice, parts.join("\n"), "reference", None, false);
@@ -787,7 +799,11 @@ pub fn choose_delivery(
                         {
                             offer(
                                 &mut choice,
-                                format!("{lead} sha256={raw_sha}\n{}", packed.text),
+                                format!(
+                                    "{lead} sha256_16={}\n{}",
+                                    short_sha(&raw_sha),
+                                    packed.text
+                                ),
                                 "pack",
                                 None,
                                 false,

@@ -295,6 +295,20 @@ fn count_split(
     Some(total)
 }
 
+/// `mana internal token-count`: one JSON string per stdin line, one count per stdout line, with
+/// the shipped counter ([`crate::tokens`]). Used by `benchmarks/native/token-unicode-parity.mjs`
+/// to compare the binary itself with gpt-tokenizer.
+pub fn run_token_count() -> Result<(), Box<dyn std::error::Error>> {
+    use std::io::{BufRead, Write};
+    let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+    for line in std::io::stdin().lock().lines() {
+        let text: String = serde_json::from_str(&line?)?;
+        writeln!(out, "{}", crate::tokens(&text))?;
+    }
+    out.flush()?;
+    Ok(())
+}
+
 #[cfg(all(test, feature = "prebuilt"))]
 mod unicode_tests {
     use super::count_unicode;

@@ -12,6 +12,9 @@
  *  - rg error on stderr (missing path, exit 2) → no inventory;
  *  - medium listing (over budget, under 4x and 4 096 tokens) → the usual choice, no inventory;
  *  - small listing → delivered as is.
+ * Inventory cases also check rg's totals, each file's line numbers (or counts), exact retrieval
+ * of every matched line with `mana result grep` (native = TypeScript) and `mana result show`, and
+ * report the calls and tokens an agent needs to get the matched text back.
  * Needs `rg` on PATH (reported NOT EXECUTED otherwise). Local only, temporary folders, nothing deleted.
  */
 import assert from "node:assert/strict";
@@ -20,6 +23,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
+import {encode} from "gpt-tokenizer/encoding/o200k_base";
 
 const launcher=path.resolve(process.argv[2]??"");
 assert.ok(fs.existsSync(launcher),"Expected a native launcher");
@@ -52,6 +56,8 @@ for(let f=0;f<60;f++){
     i%7===0?`// handles IllegalStateException for café ${i}`:`let value_${i} = compute(${i});`);
   fs.writeFileSync(path.join(dir,`file_${f}.rs`),lines.join("\n")+"\n");
 }
+// Matched text that itself looks like `file:line:` must not make the listing ambiguous.
+fs.writeFileSync(path.join(tree,"mod0","quoted.rs"),Array.from({length:12},(_,i)=>`pub fn quoted_${i}() -> &'static str { "src/a.rs:${i+3}:x" }`).join("\n")+"\n");
 const huge=path.join(work,"huge");fs.mkdirSync(huge);
 for(let f=0;f<40;f++)fs.writeFileSync(path.join(huge,`h${f}.txt`),Array.from({length:250},(_,i)=>`needle ${i}`).join("\n")+"\n");
 
@@ -76,6 +82,70 @@ function snapshot(home,id){
     out[rel]=text;}};
   walk(home);return out;
 }
+const tokens=(t)=>encode(t,{disallowedSpecial:new Set()}).length;
+/**
+ * Inventory content against rg itself, then exact retrieval of every matched line:
+ * - header `matches=M files=F` equals rg's totals;
+ * - detailed form: each file's line numbers equal rg's, in order; counts form: each file's count;
+ * - `mana result grep <id> "<file>:"` returns exactly that file's matched lines (native and
+ *   TypeScript, same text), and `mana result show <id>` contains every matched line;
+ * - cost for an agent that needs the matched text: one grep per file, or one show.
+ */
+function checkInventory(c,nat,ts){
+  const truth=new Map();const rawLines=[];
+  const rg=spawnSync("rg",c.argv.slice(1),{cwd:c.cwd,encoding:"utf8",windowsHide:true,maxBuffer:1<<28});
+  for(const line of rg.stdout.split("\n").filter(Boolean).map(l=>l.replace(/\r$/,""))){
+    const m=/^(.*?):(\d+):/.exec(line);rawLines.push(line);
+    if(!truth.has(m[1]))truth.set(m[1],[]);truth.get(m[1]).push(m[2]);
+  }
+  const out=nat.stdout.replace(/\r/g,"");
+  const problems=[];
+  const header=/^matches=(\d+) files=(\d+)$/m.exec(out);
+  if(!header||Number(header[1])!==rawLines.length||Number(header[2])!==truth.size)problems.push("header");
+  const listed=new Map(out.split("\n").map(l=>/^(.*) ((?:\d+,)*\d+|\(\d+\))$/.exec(l)).filter(Boolean).map(m=>[m[1],m[2]]));
+  for(const [file,lines] of truth){
+    const got=listed.get(file);
+    if(got===undefined){problems.push("missing "+file);continue;}
+    if(got.startsWith("(")?got!=="("+lines.length+")":got!==lines.join(","))problems.push("lines "+file);
+  }
+  const id=/\bresult=([A-Z0-9]{8})\b/.exec(out)?.[1];
+  const recall=(engine,args)=>{
+    const full=args[0]==="recall"?args:["result",...args];
+    const r=engine==="native"?spawnSync(bin,full,{cwd:c.cwd,env:nat.env,encoding:"utf8",windowsHide:true,maxBuffer:1<<28})
+      :spawnSync(process.execPath,[cli,...full],{cwd:c.cwd,env:ts.env,encoding:"utf8",windowsHide:true,maxBuffer:1<<28});
+    return r.stdout??"";
+  };
+  // Per file: one `result grep`; it shows at most 200 matches and says so
+  // (`[MANA MATCHES TRUNCATED | shown=200 | total=n]`), then `recall --lines stdout` (200 lines
+  // per call) fetches the rest of that file's contiguous records.
+  let grepCalls=0,grepTokens=0,exactFiles=0;
+  for(const [file] of truth){
+    const pattern=file+":";
+    const want=rawLines.filter(l=>l.startsWith(pattern));
+    const a=recall("native",["grep",id,pattern]),b=recall("typescript",["grep",id,pattern]);
+    grepCalls++;grepTokens+=tokens(a);
+    if(a!==b)problems.push("grep parity "+file);
+    const got=a.replace(/\r/g,"").split("\n").filter(l=>l.startsWith(pattern));
+    const cut=/\[MANA MATCHES TRUNCATED \| shown=(\d+) \| total=(\d+)\]/.exec(a);
+    if(cut&&(Number(cut[1])!==got.length||Number(cut[2])!==want.length))problems.push("grep marker "+file);
+    let start=rawLines.indexOf(want[0])+1+got.length;
+    while(cut&&got.length<want.length){
+      const count=Math.min(200,want.length-got.length);
+      const r=recall("native",["recall",id,"--lines","stdout",String(start),String(count)]);
+      grepCalls++;grepTokens+=tokens(r);
+      let text="";try{text=JSON.parse(r).text;}catch{problems.push("recall "+file);break;}
+      got.push(...text.replace(/\r/g,"").split("\n").filter(Boolean));start+=count;
+    }
+    if(JSON.stringify(got)===JSON.stringify(want))exactFiles++;else problems.push("content "+file);
+  }
+  const show=recall("native",["show",id]);
+  const showLines=new Set(show.replace(/\r/g,"").split("\n"));
+  const showComplete=rawLines.every(l=>showLines.has(l));
+  if(!showComplete)problems.push("show incomplete");
+  if(problems.length)mismatches.push({case:c.name,problems:problems.slice(0,10)});
+  return {exactFiles,matches:rawLines.length,rawTokens:tokens(rawLines.join("\n")+"\n"),
+    contentRetrieval:{perFileGrep:{calls:grepCalls,tokens:grepTokens},show:{calls:1,tokens:tokens(show),complete:showComplete}}};
+}
 const rows=[],mismatches=[];
 let n=0;
 for(const c of cases){
@@ -86,7 +156,7 @@ for(const c of cases){
     const r=engine==="native"?spawnSync(bin,["run","--",...c.argv],{cwd:c.cwd,env,windowsHide:true,encoding:"utf8"})
       :spawnSync(process.execPath,["--import",pathToFileURL(preload).href,cli,"run","--",...c.argv],{cwd:c.cwd,env,windowsHide:true,encoding:"utf8"});
     if(r.error)throw r.error;
-    return {status:r.status,stdout:r.stdout,stderr:r.stderr,files:snapshot(home,id)};
+    return {status:r.status,stdout:r.stdout,stderr:r.stderr,files:snapshot(home,id),env};
   };
   const nat=runOne("native"),ts=runOne("typescript");
   const same=nat.status===ts.status&&nat.stdout===ts.stdout&&nat.stderr===ts.stderr&&JSON.stringify(nat.files)===JSON.stringify(ts.files);
@@ -98,7 +168,9 @@ for(const c of cases){
   const out=nat.stdout.replace(/\\/g,"/");
   const kind=/^matches=\d+ files=\d+$/m.test(out)?(/^\S.* \(\d+\)$/m.test(out)?"counts":"detailed"):"none";
   const everyFile=listed.every(f=>out.includes(f));
-  rows.push({case:c.name,exit:nat.status,inventory:kind,expected:c.expect,files:listed.length,everyFile,deliveredChars:nat.stdout.length});
+  const row={case:c.name,exit:nat.status,inventory:kind,expected:c.expect,files:listed.length,everyFile,deliveredTokens:tokens(nat.stdout)};
+  if(kind!=="none")Object.assign(row,checkInventory(c,nat,ts));
+  rows.push(row);
   if(kind!==c.expect)mismatches.push({case:c.name,inventory:kind,expected:c.expect});
   if(c.expect!=="none"&&!everyFile)mismatches.push({case:c.name,missingFiles:true});
 }
