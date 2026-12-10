@@ -67,6 +67,7 @@ pub mod stats;
 pub mod stream;
 pub mod trace;
 pub mod v8_json;
+pub mod value;
 pub mod win_shim;
 pub mod zod;
 pub mod zod_schema;

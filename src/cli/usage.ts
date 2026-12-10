@@ -15,6 +15,7 @@ Usage:
   mana stats | gain
   mana repeats  (advisory; native CLI)
   mana reuse -- <command> [args...]  (advisory; native CLI)
+  mana value [--days <n>] [--here]  (measured and estimated value across sessions; native CLI)
   mana activate <codex|gemini> --minimal [--mcp]
   mana activate <codex|claude> --adoption
   mana adoption report [--verify]
