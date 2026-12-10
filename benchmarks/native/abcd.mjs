@@ -9,7 +9,8 @@
 // node benchmarks/native/abcd.mjs --rust=<mana[.exe]> [--hybrid=<checkout with dist/cli/index.js>]
 //   [--rtk=<rtk[.exe]>] [--corpus=<git repository>] [--runs=10] [--impact=<file:line:col>]
 //   [--package=<extracted native package dir>] [--out=<report.json>]
-//   [--context-mode=<unpacked context-mode package dir> --context-node=<node >= its engines.node>]
+//   [--context-mode=<unpacked context-mode package dir> --context-node=<node >= its engines.node>
+//    --context-agent=<codex|claude-code|…> (default codex)]
 // Context Mode runs with CONTEXT_MODE_DATA_DIR, HOME and USERPROFILE inside the scratch directory
 // (nothing written to the user profile), through the `shell` language only (its `powershell`
 // language passes -ExecutionPolicy Bypass, which the local rules forbid).
@@ -37,6 +38,7 @@ const hybrid = absolute(arg("hybrid"));
 const rtk = absolute(arg("rtk"));
 const contextMode = arg("context-mode");
 const contextNode = arg("context-node", process.execPath);
+const contextAgent = arg("context-agent", "codex");
 if (!rust) throw new Error("--rust=<mana binary> is required");
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "mana-abcd-"));
 const tokens = (text) => encode(text).length;
@@ -134,7 +136,10 @@ async function contextModeSession() {
   const data = path.join(work, "context-mode");
   fs.mkdirSync(data, { recursive: true });
   const transport = new StdioClientTransport({
-    command: contextNode, args: [path.join(path.resolve(contextMode), "cli.mjs")], cwd: repo, stderr: "ignore",
+    // Started as Context Mode registers itself in an agent's MCP configuration:
+    // `node server.mjs --agent <agent>` (without it every call answers "Project source --agent
+    // is missing").
+    command: contextNode, args: [path.join(path.resolve(contextMode), "server.mjs"), "--agent", contextAgent], cwd: repo, stderr: "ignore",
     env: { ...process.env, CONTEXT_MODE_DATA_DIR: data, HOME: data, USERPROFILE: data, NO_COLOR: "1" },
   });
   const client = new Client({ name: "mana-abcd", version: "1" });
@@ -146,7 +151,9 @@ async function contextModeSession() {
     const r = await client.callTool({ name: "ctx_execute", arguments: { language: "shell", code } });
     const ms = Number(process.hrtime.bigint() - started) / 1e6;
     const text = (r.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
-    return { ms, text, isError: !!r.isError };
+    // A tool error is not a delivery: stop rather than score an error message as a result.
+    if (r.isError) throw new Error("context-mode ctx_execute error: " + text.slice(0, 300));
+    return { ms, text, isError: false };
   };
   const usage = () => {
     const pid = transport.pid;
@@ -300,7 +307,7 @@ else {
   }
 }
 if (ctx) {
-  report.contextMode = { tools: ctx.tools, server: ctx.usage(), package: path.resolve(contextMode) };
+  report.contextMode = { tools: ctx.tools, server: ctx.usage(), package: path.resolve(contextMode), agent: contextAgent };
   await ctx.close();
 }
 
