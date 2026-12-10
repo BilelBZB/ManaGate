@@ -26,12 +26,12 @@ Format : premier appel en ms, puis appels suivants en p50 / p95 (ms), avec les t
 | git diff (289) | 14–16 ms ; 7,4–8,9 / 8,6–12,7 ; 311 t, puis 63–65 t (référence) | 10–13 ms ; 10 / 12 ; 289 t |
 | git show --stat (230) | 9–10 ms ; 6,7–6,8 / 8–10 ; 252 t, puis 66 t (référence) | 8–9 ms ; 7–8 / 8–10 ; 230 t |
 | git log --oneline (881) | 10–11 ms ; 9–12 / 11–16 ; 904 t, puis environ 170 t | 9 ms ; 8–9 / 10–11 ; 881 t |
-| rg pub fn (10 889) | 22–29 ms ; 28–31 / 35 ; 9 977 t (rappel 100 %) | 26–29 ms ; 20–21 / 27–32 ; 1 154 t (rappel 12–14 %) |
+| rg pub fn (10 912) | 21 ms ; 21 / 23 ; **1 566 t (rappel 100 %)** avec l'inventaire (`0e9ffcb`) ; 9 954–10 066 t auparavant | 20–30 ms ; 18–21 / 23–32 ; 1 154–1 188 t (rappel 12–18 %) |
 
 ## Lecture
 
 - **Démarrage et mémoire :** Mana Gate démarre 6 à 40 fois plus vite et occupe 6 fois moins de mémoire. Les appels suivants ont des latences comparables, à 1 à 4 ms près.
 - **Appels répétés :** quand une sortie n'a pas changé depuis l'appel précédent, Mana Gate renvoie une référence (`unchanged=<id>`) au lieu du contenu, soit environ 65 tokens au lieu de 289 pour `git diff`. Context Mode renvoie à chaque fois la sortie entière.
-- **Petites sorties :** Mana Gate ajoute un en-tête d'environ 20 tokens sans rien réduire. Context Mode rend la sortie brute. C'est une piste pour dépasser Context Mode sur plus de commandes.
-- **Grosse recherche :** Context Mode indexe la sortie et n'en rend qu'un résumé (1 154 tokens, 12 à 14 % des fichiers trouvés ; le reste est accessible par sa recherche). Mana Gate rend tout (environ 10 000 tokens). Regrouper les résultats par fichier côté Mana Gate est une piste mesurable avec ce banc.
+- **Grosse recherche :** Context Mode indexe la sortie et n'en rend qu'un résumé (12 à 18 % des fichiers). Retrouver le reste avec `ctx_search` lui coûte 7 à 8 appels, soit 26 000 à 35 000 tokens au total. Mana Gate rend désormais un inventaire : tous les fichiers et numéros de ligne en 1 566 tokens, en un seul appel, le texte des lignes restant récupérable (`mana result grep|around|show`).
+- **Petites sorties :** depuis `98fde14`, l'en-tête PASS n'a plus les champs redondants. Surcoût sur `git status` : 15 tokens au lieu de 22.
 - **Avant la correction du tokenizer,** le serveur Mana Gate montait à 83 Mio et son premier `git diff` prenait 70 à 90 ms, à cause d'un fichier modifié contenant des accents. Voir `PERFORMANCE_LANCEMENT.md`.

@@ -133,3 +133,15 @@ Les 34 autres refus du corpus élargi proviennent de fixtures négatives voulues
 Graph, rejoué sur ce HEAD : 1 685/1 728 sur le corpus étendu, 43 refus, 0 divergent, 345/345 obligations ; corpus historique 584/584 ; graines Mana Gate 11 et 42 à 69 et 58, graine Angular 7 à 60, 0 divergent.
 
 La qualification Windows de ces lots est regroupée dans `PROMPT_CODEX_QUALIF_CONSOLIDEE.md`.
+
+## Lots du 10 décembre, fin de soirée
+
+| Lot | Commit | Statut |
+|---|---|---|
+| Tokenizer : comptage exact des textes non ASCII sans l'encodeur complet (60 ms et 60 Mio de moins par exécution accentuée) | `8ebe341` | Développé, testé (61 994 textes, 0 écart avec gpt-tokenizer). Non qualifié sous Windows |
+| Banc MCP persistant renforcé (références vérifiées, coût des appels complémentaires, ressources enfants, environnement isolé) | `75343ea` | Développé, mesuré sous Linux |
+| En-têtes PASS sans champs redondants | `98fde14` | Développé, testé, parité |
+| Inventaire des grosses recherches (tous les fichiers et numéros de ligne, texte récupérable) | `0e9ffcb` | Développé, testé (`search-inventory-parity`, `run-parity` 64 scénarios), mesuré (rg : 10 066 → 1 566 tokens, rappel 100 %) |
+| Bras G (Context Mode) dans `mana benchmark` ; préparation du benchmark de qualité agent R3 | `c8d496a` | Développé, parité testée. Campagne non lancée (budget à autoriser) |
+
+La qualification Windows de l'ensemble est décrite dans `PROMPT_CODEX_QUALIF_CONSOLIDEE.md` (candidat `c8d496a`).
