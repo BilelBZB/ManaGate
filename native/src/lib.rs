@@ -49,6 +49,7 @@ pub mod ranking;
 pub mod raw_delta;
 pub mod registry;
 pub mod renderer;
+pub mod repeats;
 mod reservation;
 pub mod retention;
 pub mod retrieval;

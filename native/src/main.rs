@@ -260,6 +260,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(code);
         }
     }
+    // Advisory repetition report over the session's own receipts (R5, native only).
+    if let Some(args) = text.as_deref() {
+        if let Some(code) = mana_core::repeats::run_cli(args) {
+            trace::path("repeats-native");
+            trace::flush();
+            std::process::exit(code);
+        }
+    }
     // Session metrics and state: `stats`, `gain`, `session`, `state`, `state goal`.
     if let Some(args) = text.as_deref() {
         if let Some(code) = mana_core::stats::run_cli(args) {

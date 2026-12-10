@@ -13,6 +13,7 @@ Usage:
   mana result around <id|last> <pattern> [lines]
   mana debug raw <id|last> [max-lines]
   mana stats | gain
+  mana repeats  (advisory; native CLI)
   mana activate <codex|gemini> --minimal [--mcp]
   mana activate <codex|claude> --adoption
   mana adoption report [--verify]
