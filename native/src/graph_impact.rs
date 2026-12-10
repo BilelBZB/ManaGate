@@ -23,7 +23,7 @@ fn invalid(message: impl std::fmt::Display) -> io::Error {
     io::Error::other(message.to_string())
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Binding {
     Local(SymbolId),
     Reexport(u32),
@@ -3273,6 +3273,11 @@ enum InlineField {
     Boolean,
     Tag(String),
     Array(Box<InlineField>),
+    /// Any other annotation (a type reference, a union, a nested literal…): the field exists,
+    /// which is all the reference family needs, but no literal value is proven to match it, so
+    /// a literal giving it a value never selects its variant (a refusal, never a wrong variant:
+    /// the required distinct tag already excludes every other variant).
+    Other,
 }
 
 impl InlineField {
@@ -3284,16 +3289,16 @@ impl InlineField {
             TSType::TSBooleanKeyword(_) => Self::Boolean,
             TSType::TSLiteralType(l) => match &l.literal {
                 TSLiteral::StringLiteral(s) => Self::Tag(s.value.as_str()?.to_owned()),
-                _ => return None,
+                _ => Self::Other,
             },
             TSType::TSArrayType(a) => {
                 let element = Self::annotation(&a.element_type)?;
-                if matches!(element, Self::Array(_)) {
-                    return None;
+                if matches!(element, Self::Array(_) | Self::Other) {
+                    return Some(Self::Other);
                 }
                 Self::Array(Box::new(element))
             }
-            _ => return None,
+            _ => Self::Other,
         })
     }
 
@@ -5837,6 +5842,16 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
                 // generic alias), the union property's root symbol is that declaration, whatever
                 // narrowing selects.
                 [(f, s)] if entry.key || all == 1 || declaring == all => Use::Member(f, *s),
+                // An access (not a literal key) on constituents of one inline union alias whose
+                // every variant declares the property: TypeScript's union property exists and its
+                // root symbols are all the variant declarations, so the reference family is the
+                // whole alias whatever narrowing selected (the selection only removes variants).
+                _ if !entry.key
+                    && declaring == all
+                    && complete_inline_family(modules, &among, entry.name) =>
+                {
+                    Use::UnionMembers(among)
+                }
                 _ => Use::Among(among),
             }
         }
@@ -5951,6 +5966,26 @@ fn inline_origin_family<'a>(
         }
     }
     BTreeSet::from([key])
+}
+
+/// Whether `owners` are variants of one inline union alias (same module) every variant of
+/// which declares `name`.
+fn complete_inline_family(
+    modules: &BTreeMap<String, Module>,
+    owners: &[(&str, SymbolId)],
+    name: u32,
+) -> bool {
+    let Some(&(file, first)) = owners.first() else {
+        return false;
+    };
+    let module = &modules[file];
+    let Some(peers) = module.inline_union_peers.get(&first) else {
+        return false;
+    };
+    owners.iter().all(|(f, s)| *f == file && peers.contains(s))
+        && peers
+            .iter()
+            .all(|p| module.declared_members.contains(&(*p, name)))
 }
 
 /// References of the member at `offset` in `file`, when exactly one member is there.
@@ -6083,8 +6118,8 @@ fn member_references<'a>(
     }
     if union_selected.as_ref() == Some(&selected) {
         let mut refs = BTreeMap::new();
-        for wanted in selected {
-            for (position, write) in member_refs(modules, wanted)? {
+        for &wanted in &selected {
+            for (position, write) in member_refs_in(modules, wanted, Some(&selected))? {
                 refs.entry(position)
                     .and_modify(|w| *w |= write)
                     .or_insert(write);
@@ -6201,6 +6236,15 @@ fn member_refs<'a>(
     modules: &'a BTreeMap<String, Module>,
     wanted: (&'a str, Binding, u32),
 ) -> io::Result<BTreeMap<(&'a str, usize, usize), bool>> {
+    member_refs_in(modules, wanted, None)
+}
+
+/// `member_refs`, as one member of a union family search whose whole set is `union`.
+fn member_refs_in<'a>(
+    modules: &'a BTreeMap<String, Module>,
+    wanted: (&'a str, Binding, u32),
+    union: Option<&BTreeSet<(&'a str, Binding, u32)>>,
+) -> io::Result<BTreeMap<(&'a str, usize, usize), bool>> {
     let family = match wanted.1 {
         Binding::Local(owner) => related_member_family(modules, (wanted.0, owner), wanted.2)
             .ok_or_else(|| {
@@ -6298,6 +6342,27 @@ fn member_refs<'a>(
                     let Binding::Local(_) = wanted.1 else {
                         continue;
                     };
+                    // A literal key on a complete inline union names exactly one variant, which
+                    // one is not proven here; when the search covers every variant it names a
+                    // family member whichever it is (from the key itself the oracle keeps only
+                    // its variant, so this never applies to a single-variant search).
+                    if entry.key
+                        && complete_inline_family(modules, &among, wanted.2)
+                        && union.is_some_and(|u| {
+                            among
+                                .iter()
+                                .all(|&(f, s)| u.contains(&(f, Binding::Local(s), wanted.2)))
+                        })
+                    {
+                        if among.iter().any(|&(f, s)| in_family(f, s)) {
+                            let (line, column) =
+                                position(&module.source, entry.span.start as usize);
+                            refs.entry((name.as_str(), line, column))
+                                .and_modify(|w| *w |= entry.write)
+                                .or_insert(entry.write);
+                        }
+                        continue;
+                    }
                     let hit = among.iter().any(|&(f, s)| in_family(f, s));
                     if hit && debug {
                         let o = entry.span.start as usize;
