@@ -94,7 +94,9 @@ pub fn tokens(text: &str) -> usize {
 pub(crate) fn plain_tokens(text: &str) -> usize {
     #[cfg(feature = "prebuilt")]
     {
-        indexed::count(text).unwrap_or_else(|| bpe_openai::o200k_base().count(text))
+        indexed::count(text)
+            .or_else(|| indexed::count_unicode(text))
+            .unwrap_or_else(|| bpe_openai::o200k_base().count(text))
     }
     #[cfg(not(feature = "prebuilt"))]
     {

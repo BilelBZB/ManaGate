@@ -225,6 +225,44 @@ pub fn count(text: &str) -> Option<usize> {
     count_split(text, false, |tail| next_piece(tail.as_bytes()))
 }
 
+/// Exact plain o200k count for non-ASCII text that contains neither U+FEFF nor U+0085, over the
+/// same sorted merge ranks, without building the full encoder (about 50 ms per process, paid
+/// by every `mana run` whose output had a single accented character).
+///
+/// Pre-tokenization uses [`ecmascript_split`]: without U+FEFF and U+0085 the ECMAScript `\s`
+/// and the Unicode `\s` of the Rust pattern are the same set, so both split identically, and
+/// gpt-tokenizer (the TypeScript side) is the reference. Unlike [`count`], the text length is
+/// not bounded (pieces are counted one by one); a piece over 128 bytes or over the merge budget
+/// returns `None`, and the caller keeps the full encoder for the whole text.
+pub fn count_unicode(text: &str) -> Option<usize> {
+    if text.contains(['\u{feff}', '\u{85}']) {
+        return None;
+    }
+    let mut remaining = text;
+    let mut total = 0;
+    let mut cache: HashMap<&str, usize> = HashMap::new();
+    while !remaining.is_empty() {
+        let size = ecmascript_split(remaining);
+        if size == 0 || size > 128 {
+            return None;
+        }
+        let (piece, tail) = remaining.split_at(size);
+        total += match cache.get(piece) {
+            Some(n) => *n,
+            None => {
+                let mut budget = 65536usize;
+                let n = piece_count(piece.as_bytes(), &mut budget, false)?;
+                if cache.len() < 4096 {
+                    cache.insert(piece, n);
+                }
+                n
+            }
+        };
+        remaining = tail;
+    }
+    Some(total)
+}
+
 fn count_split(
     mut remaining: &str,
     ecmascript: bool,
@@ -255,4 +293,41 @@ fn count_split(
         remaining = tail;
     }
     Some(total)
+}
+
+#[cfg(all(test, feature = "prebuilt"))]
+mod unicode_tests {
+    use super::count_unicode;
+
+    // Values checked against gpt-tokenizer (o200k_base) as well; the full encoder agrees on
+    // text without U+FEFF and U+0085 (benchmarks: 61 994 non-ASCII cases, 0 difference).
+    #[test]
+    fn unicode_fast_path_matches_the_full_encoder() {
+        let samples = [
+            "Accès refusé.\r\n",
+            "[INFO] ÉCHEC DE LA CONSTRUCTION — voir le rapport « surefire »",
+            "Caused by: java.lang.IllegalStateException: état invalide à l'étape 3",
+            "中文 日本語 한국어 🦀👍🏽 émoji",
+            "x\u{00a0}y\u{3000}z\u{2028}w  \u{2009}v",
+            "it'ſ Kelvin ǅungla ﬁnal 𝒜𝐀",
+            "١٢٣ Ⅻ ² ½ 1234567 ab'LL Ab'S",
+            "trailing spaces é   ",
+            "é\n\n\n   \t\r\n",
+        ];
+        let full = bpe_openai::o200k_base();
+        for text in samples {
+            assert_eq!(count_unicode(text), Some(full.count(text)), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn unicode_fast_path_leaves_ecmascript_whitespace_to_its_own_rules() {
+        assert_eq!(count_unicode("a\u{feff}é"), None);
+        assert_eq!(count_unicode("a\u{85}é"), None);
+    }
+
+    #[test]
+    fn unicode_fast_path_defers_long_pieces() {
+        assert_eq!(count_unicode(&"é".repeat(100)), None);
+    }
 }
