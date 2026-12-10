@@ -19,6 +19,13 @@ pub fn lookup(
     reference: Option<&str>,
 ) -> Result<String, String> {
     if kind == "evidence" {
+        // Advisory extensions under the same tool and schema: `repeats:` and `reuse: <command>`.
+        if reference.is_none_or(str::is_empty) {
+            if let Some(text) = crate::reuse::lookup(query, root, &store.home, &store.session) {
+                store.record(Some(""), "evidence", "mcp", Some(&text), None)?;
+                return Ok(text);
+            }
+        }
         let v = match reference.filter(|s| !s.is_empty()) {
             None => search::find_evidence(store, query, "mcp"),
             Some(id) => {

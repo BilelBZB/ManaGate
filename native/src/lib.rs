@@ -53,6 +53,7 @@ pub mod repeats;
 mod reservation;
 pub mod retention;
 pub mod retrieval;
+pub mod reuse;
 pub mod runtime;
 pub mod search;
 pub mod security;

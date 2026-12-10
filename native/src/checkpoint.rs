@@ -155,7 +155,7 @@ fn is_result_id(s: &str) -> bool {
 
 /// `Date.parse` restricted to the instants Mana writes (`toISOString` and second precision `Z`).
 /// Anything else is a coercion this module does not model.
-fn iso_instant(text: &str) -> Option<f64> {
+pub(crate) fn iso_instant(text: &str) -> Option<f64> {
     let b = text.as_bytes();
     let shape = |len: usize| {
         b.len() == len
