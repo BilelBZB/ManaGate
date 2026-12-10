@@ -1106,6 +1106,9 @@ enum Ty {
     Either(Box<Ty>, Box<Ty>),
     /// What a callback passed as argument `arg` to a function value must return.
     CallbackReturn(Box<Ty>, usize),
+    /// An object literal with spread elements: `any` when one spread operand is `any`
+    /// (`getSpreadType`), otherwise the literal's own type (second field).
+    Spread(Vec<Ty>, Box<Ty>),
 }
 
 /// A [`Ty`] evaluated across modules.
@@ -1261,7 +1264,13 @@ fn annotation_ty(scope: &oxc_semantic::Scoping, ty: &oxc_ast::ast::TSType<'_>) -
         },
         // `unknown` has no members until narrowed (narrowing is guarded separately).
         TSType::TSAnyKeyword(_) | TSType::TSUnknownKeyword(_) => Ty::Any,
-        // `T["key"]`: the type of member `key` of `T`.
+        // `T["key"]`: the type of member `key` of `T`. Any index of `any` (an unresolved
+        // global such as `Parameters<…>` under noLib) is `any`.
+        TSType::TSIndexedAccessType(access)
+            if matches!(annotation_ty(scope, &access.object_type), Ty::Any) =>
+        {
+            Ty::Any
+        }
         TSType::TSIndexedAccessType(access) => match &access.index_type {
             TSType::TSLiteralType(literal) => match &literal.literal {
                 oxc_ast::ast::TSLiteral::StringLiteral(key) => match key.value.as_str() {
@@ -1689,9 +1698,24 @@ fn expression_ty(
             f.generator,
             function_ty(scope, &f.params, f.return_type.as_deref()),
         ),
-        Expression::ObjectExpression(o) => FRESH
-            .with(|f| f.borrow().get(&o.span.start).copied())
-            .map_or(Ty::Unknown, Ty::Sym),
+        Expression::ObjectExpression(o) => {
+            let own = FRESH
+                .with(|f| f.borrow().get(&o.span.start).copied())
+                .map_or(Ty::Unknown, Ty::Sym);
+            let spreads: Vec<Ty> = o
+                .properties
+                .iter()
+                .filter_map(|p| match p {
+                    oxc_ast::ast::ObjectPropertyKind::SpreadProperty(s) => Some(again(&s.argument)),
+                    _ => None,
+                })
+                .collect();
+            if spreads.is_empty() {
+                own
+            } else {
+                Ty::Spread(spreads, Box::new(own))
+            }
+        }
         _ => Ty::Unknown,
     }
 }
@@ -4615,6 +4639,23 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                             }
                             _ => None,
                         }?;
+                        // `{ key: (p) => … }` or `{ key(p) { … } }` in a contextually typed object
+                        // literal: the parameter of that property's function type.
+                        if let AstKind::ObjectProperty(property) = nodes.parent_kind(function.id())
+                        {
+                            let (key, _) = static_key(&property.key).filter(|_| {
+                                !property.computed
+                                    && property.value.span() == function.kind().span()
+                            })?;
+                            let object = nodes.parent_id(nodes.parent_id(function.id()));
+                            if !matches!(nodes.kind(object), AstKind::ObjectExpression(_)) {
+                                return None;
+                            }
+                            return Some(Ty::Param(
+                                Box::new(Ty::Prop(Box::new(contextual(object)), key)),
+                                index,
+                            ));
+                        }
                         let AstKind::CallExpression(call) = nodes.parent_kind(function.id()) else {
                             return None;
                         };
@@ -5261,6 +5302,10 @@ fn ty_roots(module: &Module, t: &Ty, depth: usize, out: &mut Vec<SymbolId>) -> b
         Ty::Union(parts) | Ty::Inter(parts) | Ty::Tuple(parts) => {
             parts.iter().all(|p| ty_roots(module, p, depth + 1, out))
         }
+        Ty::Spread(parts, own) => {
+            parts.iter().all(|p| ty_roots(module, p, depth + 1, out))
+                && ty_roots(module, own, depth + 1, out)
+        }
         // `this.x` (a class's own type) is narrowed only through the module-wide flag.
         Ty::Sym(_)
         | Ty::Any
@@ -5320,6 +5365,17 @@ fn evaluate<'a>(
     match ty {
         // Without the standard library, every global value is the error type.
         Ty::Any | Ty::Global => Value::Any,
+        // TypeScript's spread of an `any` operand is `any`, whatever else the literal holds.
+        Ty::Spread(operands, own) => {
+            if operands
+                .iter()
+                .any(|t| matches!(again(file, t), Value::Any))
+            {
+                Value::Any
+            } else {
+                again(file, own)
+            }
+        }
         Ty::Prim | Ty::KeyOf(_) => Value::Prim,
         Ty::Unknown => Value::Unknown,
         Ty::Fresh => Value::Fresh,
