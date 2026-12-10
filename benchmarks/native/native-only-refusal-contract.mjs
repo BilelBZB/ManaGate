@@ -38,9 +38,9 @@ const refused=(label,r)=>{
   assert.equal(r.stdout,"",label+": stdout must be empty");
   const lines=clean(r.stderr).split("\n");
   // TypeScript's own error texts are reproduced where known: `Error:` and V8's `SyntaxError:` on
-  // one line, or zod's multi-line `ZodError:` dump. Never the input itself.
-  if(!lines[0].startsWith("ZodError: "))assert.equal(lines.length,1,label+": one stderr line");
-  assert.match(lines[0],/^(Error|SyntaxError|ZodError): /,label+": error line");
+  // one line (schema errors included: `Error: Invalid input: …`). Never the input itself.
+  assert.equal(lines.length,1,label+": one stderr line");
+  assert.match(lines[0],/^(Error|SyntaxError): /,label+": error line");
   noLeak(label,r);
 };
 const cases=[];

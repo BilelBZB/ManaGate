@@ -438,7 +438,15 @@ async function main(): Promise<void> {
   usage();
 }
 
+/** A schema error is a usage error: one readable line (path and message of each issue) instead of
+ * zod's JSON dump and stack. The native CLI prints the same line (`native/src/zod.rs`). */
+function zodLine(error: unknown): string | null {
+  if (!(error instanceof Error) || error.name !== "ZodError") return null;
+  const issues = (error as Error & {issues?: {path?: (string|number)[]; message?: string}[]}).issues ?? [];
+  return "Error: Invalid input: " + issues.map(i => (i.path?.length ? i.path.join(".") + ": " : "") + (i.message ?? "")).join("; ");
+}
+
 main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.stack ?? error.message : String(error));
+  console.error(zodLine(error) ?? (error instanceof Error ? error.stack ?? error.message : String(error)));
   process.exitCode = 1;
 });

@@ -1,7 +1,7 @@
 //! zod v3 (3.25) issue objects, key for key, for the schemas whose errors the native paths reproduce.
 //!
-//! The TypeScript CLI prints a failed `schema.parse` as `ZodError: ` followed by
-//! `JSON.stringify(issues, null, 2)` (then stack frames, which parity contracts ignore).
+//! The issues stay exact (`zod-mission-parity` compares them); the CLI prints them as one line,
+//! [`error_text`], like the TypeScript top-level `catch`, instead of zod's JSON dump.
 
 use crate::js_json::{self, JsValue};
 
@@ -139,12 +139,35 @@ pub fn unrecognized(keys: &[&str], at: &[Seg<'_>]) -> JsValue {
     ])
 }
 
-/// The text the CLI prints for a `ZodError` with these issues.
+/// The line the CLI prints for a `ZodError` with these issues (same text as the TypeScript
+/// top-level `catch`, `src/cli/index.ts`): `Error: Invalid input: ` then, for each issue, its
+/// path joined by `.` and its message, separated by `; `. One line instead of zod's JSON dump.
 pub fn error_text(issues: &[JsValue]) -> String {
-    format!(
-        "ZodError: {}",
-        js_json::stringify(&JsValue::Array(issues.to_vec()), "  ")
-    )
+    let parts: Vec<String> = issues
+        .iter()
+        .map(|issue| {
+            let at: Vec<String> = match issue.get("path") {
+                Some(JsValue::Array(segments)) => segments
+                    .iter()
+                    .map(|segment| match segment {
+                        JsValue::String(text) => text.clone(),
+                        other => js_json::stringify(other, ""),
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            let message = match issue.get("message") {
+                Some(JsValue::String(text)) => text.clone(),
+                _ => String::new(),
+            };
+            if at.is_empty() {
+                message
+            } else {
+                format!("{}: {message}", at.join("."))
+            }
+        })
+        .collect();
+    format!("Error: Invalid input: {}", parts.join("; "))
 }
 
 /// `z.number().int().nonnegative()`.
