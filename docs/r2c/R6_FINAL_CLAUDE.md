@@ -117,3 +117,17 @@ Non modifié. V1 reste le défaut, V2 est un lot séparé sur copies uniquement,
 - Pas de build Rust 1.100.1 ni release, pas de Windows, pas d'Angular sur ce poste.
 - Le réglage GitHub Actions n'est pas lisible depuis ce poste (proxy). Le rapport Codex du 9 décembre le donne désactivé, et l'arbre ne contient aucun `.github`.
 - R6 n'est **pas** terminé : 15 refus synthétiques et 10 refus réels restent des lacunes de parité. La qualification Windows complète et le benchmark A/B/C/D sont à faire sur un candidat figé.
+
+## Suite de la nuit du 9 au 10 décembre (après la recette Windows de 29c2900)
+
+| Commit | Objet |
+|---|---|
+| `aef3505` | Graph : gardes fléchées, cibles d'alias vers un global absent (preuve invalidée si le projet le déclare), `break`/`continue`, expression itérée de `for…of`, arguments d'appels non prédicatifs, alias de condition limité aux tests qui l'utilisent ; **bug préexistant corrigé** : toute déclaration ambiante est une écriture |
+| `c245fc1` | Release : remappage des chemins des dépendances C (`-ffile-prefix-map`) — un release Linux exposait 6 chemins `~/.cargo/registry/…/tree-sitter` ; lanceur A/B/C/D `benchmarks/native/abcd.mjs` |
+| `413f52b` | Dumps par position et `benchmarks/native/graph-impact-diff.mjs` (non-régression différentielle) |
+
+Non-régression position par position (Linux, mêmes positions, oracle `src/` identique à 6c03b21) : candidat contre 6c03b21 et contre 29c2900, **0 réponse exacte perdue, 0 nouveau refus, 0 divergence** ; 83 (resp. 8) positions gagnées, dont 9 (resp. 4) divergences préexistantes de la référence devenues exactes. Corpus historique : 584/584 pour les trois.
+
+Corpus élargi : 1 432/1 470, 38 refus, 0 divergence, 287 obligations. Code réel Mana : 8 refus (contre 10), 0 divergence.
+
+Benchmark de développement Linux (pas le benchmark release) : `git status` p50 9 ms (Rust) contre 189 ms (TypeScript), index Graph froid 40 ms contre 350 ms, mémoire maximale 18 Mio contre 120 Mio ; conservation des faits critiques 94/94 pour B et C, 3 807 tokens délivrés contre 44 579 bruts.
