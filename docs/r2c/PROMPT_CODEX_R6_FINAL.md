@@ -7,7 +7,7 @@ CANDIDAT
 - Dépôt BilelBZB/ManaGate, branche claude/r6-final, SHA <SHA donné dans le message de clôture> (vérifie la tête distante ; s'il diffère, arrête-toi et signale-le).
 - Base : gpt/r6-dev 6c03b21 (déjà qualifiée partiellement en debug sous 19ff59d, reçus conservés).
 - Lire d'abord : AGENTS.md, docs/r2c/R6_FINAL_CLAUDE.md, docs/r2c/R6_WINDOWS_FOLLOWUP_19ff59d.md, docs/r2c/R6_GRAPH_INDEX_BATCH_DIAGNOSTIC.md, ton rapport R6_QUALIF_WINDOWS_19ff59d.md.
-- Seul le code Graph impact (native/src/graph_impact.rs), un test graph_ast, les fixtures impact-rules et le contrat graph-impact-rules-contract ont changé depuis 6c03b21. Les correctifs ChatGPT de f7f7fd2 (Maven MCP, shims, métadonnées, Zod, paquet) sont inclus et n'ont jamais été testés sous Windows.
+- Depuis 29c2900 (qualifié en debug Windows, commit local ab81aa3) n'ont changé que : native/src/graph_impact.rs, les fixtures impact-rules, graph-impact-rules-contract.mjs (option MANA_IMPACT_DUMP), les nouveaux outils benchmarks/native/graph-impact-diff.mjs et abcd.mjs, scripts/local-validation-env.mjs (remappage C du release) et package-privacy.mjs (RUSTUP_HOME). Les correctifs Windows de f7f7fd2 sont inchangés et déjà confirmés sur 29c2900.
 
 RÈGLES IMPÉRATIVES
 - Pas de merge dans main, pas de push forcé, pas de reset --hard, pas de git clean, aucune suppression.
@@ -37,7 +37,7 @@ RÈGLES IMPÉRATIVES
 - Graph strict réel, 150 tirages, REFUSED=40 : Angular a7a19c5 graines 11, 7, 99 ; Mana d0f22f8 (arbre ec6df5a) graines 11, 42, 99, 5. Utilise --batch-diagnostic pour les sept tirages (le mode historique a pris près de deux heures), puis le mode CLI ordinaire sur UNE graine Mana (11) comme recoupement. Attendu Mana Linux : 69/56/63/62 identiques, 0/2/2/2 refus supplémentaires, 0 divergence.
 - Java : graph-ast-parity et graph-corpora. L'écart « paramètre to » (Lezer le perd, le natif le garde) est une correction de l'oracle documentée dans R6_FINAL_CLAUDE.md §B : classe-le à part, ne le compte ni comme régression ni comme PASS de parité.
 
-3. CORRECTIONS WINDOWS DE f7f7fd2 (jamais testées sous Windows)
+3. CORRECTIONS WINDOWS DE f7f7fd2 — DÉJÀ QUALIFIÉES SUR 29c2900, NE PAS RELANCER (code inchangé) ; seulement sur le binaire release de l'étape 5, un passage unique de maven-real (CLI et MCP) et win-shim-parity :
 - Maven réel hors ligne, CLI et MCP (mvn.cmd, Java 21, Maven 3.9.9 ; mvnd seulement s'il est installé) : succès, échec Surefire, échec Failsafe ; codes de sortie, preuves, rappel, empreintes des rapports. Le MCP doit lancer mvn.cmd via le plan de shim sans ENOENT, sans shell générique ni double exécution.
 - win-shim-parity complet : rapporte les 7 cas exacts de 19ff59d et leur statut actuel (corrigé / persistant), avec le premier écart exact s'il en reste.
 - mcp-parity (155 requêtes) et hook-replace-parity (18 cas) : vérifier que les 14 écarts de métadonnées et l'échec Hook Replace étaient bien des faux écarts d'échappement ; sinon, cas minimal.
@@ -60,7 +60,7 @@ RÈGLES IMPÉRATIVES
 Ne le lance que si TOUTES ces conditions sont vraies, sinon écris « benchmark non lancé » avec la condition manquante :
 - étapes 1 à 5 vertes (aucune divergence, aucun contrat FAIL hors NON EXÉCUTÉ justifié par une permission) ;
 - binaire release qualifié ;
-- Bilel a explicitement accepté, par écrit, les refus Graph restants comme refus justifiés pour la clôture (15 synthétiques et 10 réels, listés dans R6_FINAL_CLAUDE.md).
+- Bilel a explicitement accepté, par écrit, les refus Graph restants comme refus justifiés pour la clôture (15 synthétiques d'origine et 6 réels, listés dans R6_FINAL_CLAUDE.md).
 Bras : A outils natifs sans Mana Gate ; B hybride au tag mana-hybrid-reference (987de557) ; C candidat Rust release ; D RTK 0.49.0 et Context Mode, uniquement sur les périmètres réellement comparables.
 Mesurer : latences p50/p95, CPU, mémoire (RSS), taille du paquet, indexation Graph froide et incrémentale, tokens délivrés, rappels de contexte, conservation des informations critiques. Ne pas confondre économies locales de tokens et économies fournisseur (aucune campagne fournisseur sans budget explicite).
 
