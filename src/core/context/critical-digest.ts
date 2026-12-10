@@ -16,7 +16,11 @@
  * retrievable by line number.
  */
 export const CONTEXT = 3;
-const FRAMES = 5, FRAME_SCAN = 20, FOLD_MIN = 20, EXTREMES = 6;
+const FRAMES = 5, FRAME_SCAN = 20, FOLD_MIN = 20, EXTREMES = 6, FIELD_LINES = 3;
+/** Header line stating what numeric extremes compare. */
+export const NUMBERS_NOTE = "numbers: signed decimals with exponent and unit are compared; digits inside identifiers, paths, versions, addresses, dates and times are not";
+/** A line in diagnostic form: a severity prefix or `error:`, `Exception:`, `failure:` (optionally `error[E0382]:`). */
+const DIAGNOSTIC = /^[ \t]*\[?(?:error|fatal|critical|severe|warn|warning)\]?(?:[ \t:]|$)|\b(?:error|exception|failure)(?:\[[A-Za-z0-9]+\])?:/i;
 const COORDINATE = /[A-Za-z0-9_./\\-]+\.[A-Za-z]{1,5}[:(][0-9]+/;
 const FRAME = /^[ \t]*(?:at[ \t]|goroutine[ \t][0-9]|Caused by:|File "|[0-9]+:[ \t]+0x)|\.(?:java|kt|scala|go|py|ts|tsx|js|mjs|cjs|rs|cs|rb|php|c|cc|cpp|h|swift)[:(][0-9]+|\+0x[0-9a-f]+$/;
 
@@ -41,39 +45,81 @@ function shape(line: string): string {
 function numbers(line: string): string[] {
   return line.match(/[0-9]+/g) ?? [];
 }
-function numericCmp(a: string, b: string): number {
-  const x = a.replace(/^0+/, ""), y = b.replace(/^0+/, "");
-  return x.length !== y.length ? x.length - y.length : x < y ? -1 : x > y ? 1 : 0;
+const isDigit = (c: string | undefined) => c !== undefined && c >= "0" && c <= "9";
+const isAlpha = (c: string | undefined) => c !== undefined && ((c >= "a" && c <= "z") || (c >= "A" && c <= "Z"));
+
+/**
+ * Numeric values of a line (twin of `values`): a signed decimal with optional exponent and unit,
+ * standing alone. Digits inside identifiers, paths, versions, addresses, dates and times are
+ * not values. Each value: [text, number, unit].
+ */
+function values(line: string): [string, number, string][] {
+  const out: [string, number, string][] = [];
+  const left = (i: number) => i === 0 || " \t=,([{\"'".includes(line[i - 1]!);
+  let i = 0;
+  while (i < line.length) {
+    const signed = line[i] === "-" && isDigit(line[i + 1]);
+    if (!(isDigit(line[i]) || signed) || !left(i)) { i++; continue; }
+    const start = i;
+    if (signed) i++;
+    while (isDigit(line[i])) i++;
+    if (line[i] === "." && isDigit(line[i + 1])) { i++; while (isDigit(line[i])) i++; }
+    if (line[i] === "e" || line[i] === "E") {
+      let j = i + 1;
+      if (line[j] === "+" || line[j] === "-") j++;
+      if (isDigit(line[j])) { while (isDigit(line[j])) j++; i = j; }
+    }
+    const end = i;
+    if (".:-/".includes(line[i] ?? "x") && line[i] !== undefined && isDigit(line[i + 1])) {
+      while (i < line.length && (isDigit(line[i]) || ".:-/".includes(line[i]!))) i++;
+      continue;
+    }
+    const unitStart = i;
+    while (i < line.length && i - unitStart < 3 && (isAlpha(line[i]) || line[i] === "%")) i++;
+    if (i === line.length || " \t,;)]}\"'".includes(line[i]!)) {
+      const n = Number(line.slice(start, end));
+      if (Number.isFinite(n)) out.push([line.slice(start, i), n, line.slice(unitStart, i)]);
+    } else {
+      while (i < line.length && line[i] !== " " && line[i] !== "\t") i++;
+    }
+  }
+  return out;
 }
 
 /** One entry per distinct shape among `picked` lines (one-based), in first-occurrence order. */
 function shapes(lines: readonly string[], picked: Iterable<number>): string[] {
-  const groups = new Map<string, {first: number; count: number; last: number; extremes: [string, number, string, number][]}>();
+  type Slot = [string, number, number, string, number, number, string];
+  const groups = new Map<string, {first: number; count: number; last: number; extremes: Slot[]}>();
   for (const k of picked) {
-    const line = lines[k - 1]!, key = shape(line), values = numbers(line), g = groups.get(key);
+    const line = lines[k - 1]!, key = shape(line), found = values(line), g = groups.get(key);
     if (g) {
       g.count++; g.last = k;
       g.extremes.forEach((slot, i) => {
-        const v = values[i];
-        if (v === undefined) return;
-        if (numericCmp(v, slot[0]) < 0) { slot[0] = v; slot[1] = k; }
-        if (numericCmp(v, slot[2]) > 0) { slot[2] = v; slot[3] = k; }
+        const v = found[i];
+        if (!v) return;
+        if (v[1] < slot[1]) { slot[0] = v[0]; slot[1] = v[1]; slot[2] = k; }
+        if (v[1] > slot[4]) { slot[3] = v[0]; slot[4] = v[1]; slot[5] = k; }
       });
-    } else groups.set(key, {first: k, count: 1, last: k, extremes: values.map(v => [v, k, v, k] as [string, number, string, number])});
+    } else groups.set(key, {first: k, count: 1, last: k, extremes: found.map(([t, n, u]) => [t, n, k, t, n, k, u] as Slot)});
   }
   const out: string[] = [];
   for (const g of groups.values()) {
     const line = lines[g.first - 1]!;
     if (g.count === 1) { out.push(`${g.first}: ${line}`); continue; }
     out.push(`${g.first}: ${line} [x${g.count} same shape, last at ${g.last}]`);
-    g.extremes.map((e, i) => [e, i] as const).filter(([e]) => e[0] !== e[2]).slice(0, EXTREMES)
-      .forEach(([[min, atMin, max, atMax], i]) => out.push(`  value ${i + 1}: min ${min} at ${atMin}, max ${max} at ${atMax}`));
+    const differing = g.extremes.map((e, i) => [e, i] as const).filter(([e]) => e[1] !== e[4]);
+    differing.slice(0, EXTREMES).forEach(([[min, , atMin, max, , atMax, unit], field], shown) => {
+      out.push(`  value ${field + 1}${unit ? ` (${unit})` : ""}: min ${min} at ${atMin}, max ${max} at ${atMax}`);
+      // The original lines of the extremes, for the first fields.
+      if (shown < FIELD_LINES) for (const at of [atMin, atMax]) if (at !== g.first) out.push(`    ${at}: ${lines[at - 1]}`);
+    });
+    if (differing.length > EXTREMES) out.push(`  [${differing.length - EXTREMES} more numeric fields differ, not shown]`);
   }
   return out;
 }
 
 /** Render one stream: kept ranges, then the other lines by shape. */
-function render(stream: string, lines: readonly string[], keep: boolean[], out: string[]): number {
+function render(stream: string, lines: readonly string[], keep: boolean[], limits: readonly string[], out: string[]): number {
   const n = lines.length;
   let kept = 0, k = 1;
   while (k <= n) {
@@ -95,6 +141,7 @@ function render(stream: string, lines: readonly string[], keep: boolean[], out: 
     const distinct = listed.filter(l => !l.startsWith("  ")).length;
     out.push(`@@ ${stream} other lines by shape (${others.length} lines, ${distinct} shapes)`, ...listed);
   }
+  if (limits.length) out.push(`@@ ${stream} limits`, ...limits);
   return kept;
 }
 
@@ -113,21 +160,37 @@ export function criticalDigest(stdout: string, stderr: string, critical: readonl
     const at = [...new Set(critical.filter(([s, line]) => s === stream && line >= 1 && line <= n).map(([, line]) => line))].sort((a, b) => a - b);
     const counts = new Map<string, number>();
     for (const k of at) { const key = shape(lines[k - 1]!); counts.set(key, (counts.get(key) ?? 0) + 1); }
-    const firstOf = new Set<string>();
+    // Last occurrence of each repeated shape, for recurring diagnostics.
+    const lastOf = new Map<string, number>();
+    for (const k of at) lastOf.set(shape(lines[k - 1]!), k);
+    const firstOf = new Map<string, number>();
+    const limits: string[] = [];
     for (const k of at) {
       const line = lines[k - 1]!, key = shape(line);
       if (counts.get(key)! >= FOLD_MIN && !COORDINATE.test(line) && !FRAME.test(line)) {
-        // Only the first ordinary occurrence of a shape stays in place.
-        if (!firstOf.has(key)) { firstOf.add(key); mark(k, k); }
+        if (!firstOf.has(key)) firstOf.set(key, k);
+        const first = firstOf.get(key)!, last = lastOf.get(key)!;
+        if (DIAGNOSTIC.test(line)) {
+          // A recurring diagnostic: first and last occurrences stay in place with their context.
+          if (k === first || k === last) mark(Math.max(k - CONTEXT, 0), k + CONTEXT);
+          if (k === first) limits.push(`recurring diagnostic x${counts.get(key)}: first at ${first} and last at ${last} kept in place, the others counted below`);
+        } else if (k === first) {
+          // An ordinary occurrence (a reported word in prose): first one in place.
+          mark(k, k);
+          limits.push(`repeated reported line x${counts.get(key)} without diagnostic form: first at ${first} kept in place, the others counted below`);
+        }
         continue;
       }
       mark(Math.max(k - CONTEXT, 0), k + CONTEXT);
       let frames = 0;
       for (let j = k + 1; j <= Math.min(k + FRAME_SCAN, n); j++) {
-        if (FRAME.test(lines[j - 1]!)) { mark(j, j); if (++frames === FRAMES) break; }
+        if (FRAME.test(lines[j - 1]!)) {
+          if (frames === FRAMES) { limits.push(`causal chain after line ${k} truncated: ${FRAMES} frames kept, more from line ${j}`); break; }
+          mark(j, j); frames++;
+        }
       }
     }
-    kept += render(stream, lines, keep, out);
+    kept += render(stream, lines, keep, limits, out);
   }
   return {text: out.join("\n"), kept};
 }
@@ -207,10 +270,11 @@ export function diffDigest(stdout: string): string | undefined {
   const total = (k: "hunks" | "added" | "removed") => files.reduce((a, x) => a + x[k], 0);
   const out = [`files=${files.length} hunks=${total("hunks")} added=${total("added")} removed=${total("removed")}`,
     ...files.map(x => `${x.name} hunks=${x.hunks} +${x.added} -${x.removed}`),
-    "changes (each distinct change once; only identical edits folded):"];
+    "changes (each distinct change once; folded edits keep every number unchanged and list their files; an edit that changes a value is shown alone):"];
   for (const c of changes.values()) {
     const name = files[c.file]!.name;
-    out.push(c.count === 1 ? `${name} ${c.hunk}` : `${name} ${c.hunk} [x${c.count} same edit in ${c.files.length} files]`, ...c.text);
+    const names = c.files.slice(0, 8).map(f => files[f]!.name).join(", "), more = c.files.length - 8;
+    out.push(c.count === 1 ? `${name} ${c.hunk}` : `${name} ${c.hunk} [x${c.count} same edit in ${c.files.length} files: ${names}${more > 0 ? `, +${more} more` : ""}]`, ...c.text);
   }
   return out.join("\n");
 }

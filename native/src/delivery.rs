@@ -724,9 +724,10 @@ pub fn choose_delivery(
                     + crate::signals::readline_lines(&stderr_text()?).len();
                 let raw_sha = js_string(anchor.get("raw"));
                 let text = format!(
-                    "{lead} sha256_16={}\ncritical_lines={}; kept {kept} of {total} lines (critical lines with 3 lines of context, first and last 3 lines of each stream)\n{body}\nmore: mana recall {anchor_id} --lines <stream> <start> <count> | mana result grep {anchor_id} <pattern> [pattern...]",
+                    "{lead} sha256_16={}\ncritical_lines={}; kept {kept} of {total} lines (critical lines with 3 lines of context and their next frames, first and last 3 lines of each stream; other lines by shape)\n{}\n{body}\nmore: mana recall {anchor_id} --lines <stream> <start> <count> | mana result grep {anchor_id} <pattern> [pattern...]",
                     short_sha(&raw_sha),
-                    critical_at.len()
+                    critical_at.len(),
+                    crate::critical_digest::NUMBERS_NOTE
                 );
                 (tokens(&text) <= 4.0 * budget).then_some(text)
             } else {
@@ -741,8 +742,12 @@ pub fn choose_delivery(
                 && !matches!(kind.as_str(), "MAVEN" | "LIQUIBASE" | "SEARCH")
                 && choice.base.is_none()
                 && !truthy(integrity.and_then(|i| i.get("structured")))
-                && raw_tokens > (8.0 * budget).max(8192.0)
+                && (raw_tokens > (8.0 * budget).max(8192.0)
+                    || (kind == "GIT" && raw_tokens > 2.0 * budget))
             {
+                // A diff gets its structured digest from 2x the budget (a preview would drop
+                // later files); other outputs only past 8x the budget and 8 192 tokens.
+                let large = raw_tokens > (8.0 * budget).max(8192.0);
                 let raw_sha = js_string(anchor.get("raw"));
                 let more = format!("more: mana recall {anchor_id} --lines <stream> <start> <count> | mana result grep {anchor_id} <pattern> [pattern...]");
                 // A unified diff gets the structured digest (per file and hunk); any other output
@@ -756,13 +761,18 @@ pub fn choose_delivery(
                 };
                 let text = match diff {
                     Some(text) => Some(text),
-                    None => crate::critical_digest::shape_digest(&stdout_text()?, &stderr_text()?)
-                        .map(|(body, distinct)| {
-                            format!(
-                                "{lead} sha256_16={}\ndistinct_shapes={distinct} (each distinct line once, digits normalized; repeats counted)\n{body}\n{more}",
-                                short_sha(&raw_sha)
-                            )
-                        }),
+                    None if large => {
+                        crate::critical_digest::shape_digest(&stdout_text()?, &stderr_text()?).map(
+                            |(body, distinct)| {
+                                format!(
+                                    "{lead} sha256_16={}\ndistinct_shapes={distinct} (each distinct line once, digits normalized; repeats counted)\n{}\n{body}\n{more}",
+                                    short_sha(&raw_sha),
+                                    crate::critical_digest::NUMBERS_NOTE
+                                )
+                            },
+                        )
+                    }
+                    None => None,
                 };
                 text.filter(|text| tokens(text) <= 4.0 * budget)
             } else {

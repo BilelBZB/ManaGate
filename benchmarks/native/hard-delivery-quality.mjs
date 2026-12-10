@@ -184,8 +184,8 @@ function engine(name,s,id){
   const leaked=(s.forbidden??[]).filter(x=>outputs.some(o=>o.includes(x)));
   return {replies:{first:first.stdout,guided:guided.stdout,unguided:unguided.stdout},
     row:{rawTokens:tokens(raw),deliveredTokens:tokens(first.stdout),firstRecall:+(1-missing.length/s.facts.length).toFixed(3),
-      guided:{calls:missing.length?1:0,tokens:tokens(guided.stdout),finalRecall:+(seen(guided).length/s.facts.length).toFixed(3)},
-      unguided:{terms,partial,calls:partial&&terms.length?1:0,tokens:tokens(unguided.stdout),finalRecall:+(seen(unguided).length/s.facts.length).toFixed(3)},
+      guided:{calls:missing.length?1:0,tokens:tokens(guided.stdout),cumulativeTokens:tokens(first.stdout)+tokens(guided.stdout),finalRecall:+(seen(guided).length/s.facts.length).toFixed(3)},
+      unguided:{terms,partial,calls:partial&&terms.length?1:0,tokens:tokens(unguided.stdout),cumulativeTokens:tokens(first.stdout)+tokens(unguided.stdout),finalRecall:+(seen(unguided).length/s.facts.length).toFixed(3)},
       leaked:leaked.length}};
 }
 const rows=[],problems=[];
@@ -201,7 +201,7 @@ for(const s of scenarios){
 const sum=(f)=>rows.reduce((a,r)=>a+f(r),0),mean=(f)=>+(sum(f)/rows.length).toFixed(3);
 const report={format:"mana.hard-delivery-quality.v2",platform:process.platform,corpus,rows,
   totals:{raw:sum(r=>r.rawTokens),delivered:sum(r=>r.deliveredTokens),firstRecallMean:mean(r=>r.firstRecall),
-    guided:{calls:sum(r=>r.guided.calls),tokens:sum(r=>r.guided.tokens),finalRecallMean:mean(r=>r.guided.finalRecall)},
-    unguided:{calls:sum(r=>r.unguided.calls),tokens:sum(r=>r.unguided.tokens),finalRecallMean:mean(r=>r.unguided.finalRecall)}},problems};
+    guided:{calls:sum(r=>r.guided.calls),tokens:sum(r=>r.guided.tokens),cumulativeTokens:sum(r=>r.guided.cumulativeTokens),finalRecallMean:mean(r=>r.guided.finalRecall)},
+    unguided:{calls:sum(r=>r.unguided.calls),tokens:sum(r=>r.unguided.tokens),cumulativeTokens:sum(r=>r.unguided.cumulativeTokens),finalRecallMean:mean(r=>r.unguided.finalRecall)}},problems};
 console.log(JSON.stringify(report,null,process.argv.includes("--json")?0:1));
 process.exitCode=Number(problems.length>0);

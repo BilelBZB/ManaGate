@@ -29,6 +29,12 @@ const EXTREMES: usize = 6;
 static COORDINATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"[A-Za-z0-9_./\\-]+\.[A-Za-z]{1,5}[:(][0-9]+").expect("static pattern")
 });
+/// A line in diagnostic form: a severity prefix (`ERROR`, `[WARN]`, `fatal:`) or `error:`,
+/// `Exception:`, `failure:` (optionally `error[E0382]:`).
+static DIAGNOSTIC: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i-u)^[ \t]*\[?(?:error|fatal|critical|severe|warn|warning)\]?(?:[ \t:]|$)|\b(?:error|exception|failure)(?:\[[A-Za-z0-9]+\])?:")
+        .expect("static pattern")
+});
 /// A stack frame or causal line (Java, Go, Python, Node, Rust, .NET…).
 static FRAME: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^[ \t]*(?:at[ \t]|goroutine[ \t][0-9]|Caused by:|File "|[0-9]+:[ \t]+0x)|\.(?:java|kt|scala|go|py|ts|tsx|js|mjs|cjs|rs|cs|rb|php|c|cc|cpp|h|swift)[:(][0-9]+|\+0x[0-9a-f]+$"#)
@@ -53,7 +59,7 @@ fn shape(line: &str) -> String {
     out
 }
 
-/// Runs of ASCII digits, in order.
+/// Runs of ASCII digits, in order (used to compare an edit's numbers in diffs).
 fn numbers(line: &str) -> Vec<&str> {
     let bytes = line.as_bytes();
     let mut out = Vec::new();
@@ -72,19 +78,100 @@ fn numbers(line: &str) -> Vec<&str> {
     out
 }
 
-/// Numeric order of two digit runs, without overflow.
-fn numeric_cmp(a: &str, b: &str) -> std::cmp::Ordering {
-    let a = a.trim_start_matches('0');
-    let b = b.trim_start_matches('0');
-    a.len().cmp(&b.len()).then_with(|| a.cmp(b))
+/// Numeric values of a line: a signed decimal with optional exponent and unit (`-12.5`, `3e4`,
+/// `20ms`, `45%`), standing alone (after the start, a space, `=`, `,`, `(`, `[`, `{` or a
+/// quote, and followed by the end, a space or one of `,;)]}` and quotes). Digits inside
+/// identifiers, paths, versions, addresses, dates and times (`worker-3`, `/cart/5001`,
+/// `v0.3.2`, `10.0.3.77`, `00:42:00`) are not values. Each value: (text, number, unit).
+fn values(line: &str) -> Vec<(String, f64, String)> {
+    let b = line.as_bytes();
+    let left = |i: usize| {
+        i == 0
+            || matches!(
+                b[i - 1],
+                b' ' | b'\t' | b'=' | b',' | b'(' | b'[' | b'{' | b'"' | b'\''
+            )
+    };
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let signed = b[i] == b'-' && b.get(i + 1).is_some_and(u8::is_ascii_digit);
+        if !(b[i].is_ascii_digit() || signed) || !left(i) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        if signed {
+            i += 1;
+        }
+        while i < b.len() && b[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i + 1 < b.len() && b[i] == b'.' && b[i + 1].is_ascii_digit() {
+            i += 1;
+            while i < b.len() && b[i].is_ascii_digit() {
+                i += 1;
+            }
+        }
+        if i < b.len() && matches!(b[i], b'e' | b'E') {
+            let mut j = i + 1;
+            if j < b.len() && matches!(b[j], b'+' | b'-') {
+                j += 1;
+            }
+            if j < b.len() && b[j].is_ascii_digit() {
+                while j < b.len() && b[j].is_ascii_digit() {
+                    j += 1;
+                }
+                i = j;
+            }
+        }
+        let end = i;
+        // A compound such as a version, an address, a date or a time: not a value.
+        if i + 1 < b.len() && matches!(b[i], b'.' | b':' | b'-' | b'/') && b[i + 1].is_ascii_digit()
+        {
+            while i < b.len()
+                && (b[i].is_ascii_digit() || matches!(b[i], b'.' | b':' | b'-' | b'/'))
+            {
+                i += 1;
+            }
+            continue;
+        }
+        let unit_start = i;
+        while i < b.len() && i - unit_start < 3 && (b[i].is_ascii_alphabetic() || b[i] == b'%') {
+            i += 1;
+        }
+        let right = i == b.len()
+            || matches!(
+                b[i],
+                b' ' | b'\t' | b',' | b';' | b')' | b']' | b'}' | b'"' | b'\''
+            );
+        if right {
+            if let Ok(n) = line[start..end].parse::<f64>() {
+                if n.is_finite() {
+                    out.push((line[start..i].to_owned(), n, line[unit_start..i].to_owned()));
+                }
+            }
+        } else {
+            // Part of an identifier: skip the rest of the word.
+            while i < b.len() && !matches!(b[i], b' ' | b'\t') {
+                i += 1;
+            }
+        }
+    }
+    out
 }
+
+/// Header line stating what numeric extremes compare.
+pub const NUMBERS_NOTE: &str = "numbers: signed decimals with exponent and unit are compared; digits inside identifiers, paths, versions, addresses, dates and times are not";
+/// Extreme fields shown per shape, and those of them shown with their original lines.
+const FIELD_LINES: usize = 3;
 
 struct Group {
     first: usize,
     count: usize,
     last: usize,
-    /// Per numeric field: (min value, its line, max value, its line).
-    extremes: Vec<(String, usize, String, usize)>,
+    /// Per numeric value field: (min text, min, its line, max text, max, its line, unit).
+    extremes: Vec<(String, f64, usize, String, f64, usize, String)>,
 }
 
 /// One entry per distinct shape among `picked` lines (one-based), in first-occurrence order.
@@ -94,26 +181,28 @@ fn shapes(lines: &[&str], picked: impl Iterator<Item = usize>) -> Vec<String> {
     for k in picked {
         let line = lines[k - 1];
         let key = shape(line);
-        let values = numbers(line);
+        let found = values(line);
         match groups.get_mut(&key) {
             Some(g) => {
                 g.count += 1;
                 g.last = k;
-                for (slot, v) in g.extremes.iter_mut().zip(values) {
-                    if numeric_cmp(v, &slot.0).is_lt() {
-                        slot.0 = v.to_owned();
-                        slot.1 = k;
+                for (slot, (text, n, _)) in g.extremes.iter_mut().zip(found) {
+                    if n < slot.1 {
+                        slot.0 = text.clone();
+                        slot.1 = n;
+                        slot.2 = k;
                     }
-                    if numeric_cmp(v, &slot.2).is_gt() {
-                        slot.2 = v.to_owned();
-                        slot.3 = k;
+                    if n > slot.4 {
+                        slot.3 = text;
+                        slot.4 = n;
+                        slot.5 = k;
                     }
                 }
             }
             None => {
-                let extremes = values
-                    .iter()
-                    .map(|v| ((*v).to_owned(), k, (*v).to_owned(), k))
+                let extremes = found
+                    .into_iter()
+                    .map(|(text, n, unit)| (text.clone(), n, k, text, n, k, unit))
                     .collect();
                 groups.insert(
                     key.clone(),
@@ -140,16 +229,37 @@ fn shapes(lines: &[&str], picked: impl Iterator<Item = usize>) -> Vec<String> {
             "{}: {line} [x{} same shape, last at {}]",
             g.first, g.count, g.last
         ));
-        for (field, (min, at_min, max, at_max)) in g
+        let differing: Vec<(usize, &(String, f64, usize, String, f64, usize, String))> = g
             .extremes
             .iter()
             .enumerate()
-            .filter(|(_, e)| e.0 != e.2)
-            .take(EXTREMES)
+            .filter(|(_, e)| e.1 != e.4)
+            .collect();
+        for (shown, (field, (min, _, at_min, max, _, at_max, unit))) in
+            differing.iter().take(EXTREMES).enumerate()
         {
+            let unit = if unit.is_empty() {
+                String::new()
+            } else {
+                format!(" ({unit})")
+            };
             out.push(format!(
-                "  value {}: min {min} at {at_min}, max {max} at {at_max}",
+                "  value {}{unit}: min {min} at {at_min}, max {max} at {at_max}",
                 field + 1
+            ));
+            // The original lines of the extremes, for the first fields.
+            if shown < FIELD_LINES {
+                for at in [*at_min, *at_max] {
+                    if at != g.first {
+                        out.push(format!("    {at}: {}", lines[at - 1]));
+                    }
+                }
+            }
+        }
+        if differing.len() > EXTREMES {
+            out.push(format!(
+                "  [{} more numeric fields differ, not shown]",
+                differing.len() - EXTREMES
             ));
         }
     }
@@ -157,7 +267,13 @@ fn shapes(lines: &[&str], picked: impl Iterator<Item = usize>) -> Vec<String> {
 }
 
 /// Render one stream: kept ranges, then the other lines by shape.
-fn render(stream: &str, lines: &[&str], keep: &[bool], out: &mut Vec<String>) -> (usize, usize) {
+fn render(
+    stream: &str,
+    lines: &[&str],
+    keep: &[bool],
+    limits: &[String],
+    out: &mut Vec<String>,
+) -> (usize, usize) {
     let n = lines.len();
     let mut kept = 0;
     let mut k = 1;
@@ -188,6 +304,10 @@ fn render(stream: &str, lines: &[&str], keep: &[bool], out: &mut Vec<String>) ->
             others.len()
         ));
         out.extend(listed);
+    }
+    if !limits.is_empty() {
+        out.push(format!("@@ {stream} limits"));
+        out.extend(limits.iter().cloned());
     }
     (kept, distinct)
 }
@@ -222,32 +342,60 @@ pub fn critical_digest(stdout: &str, stderr: &str, critical: &[(&str, usize)]) -
         for &k in &at {
             *counts.entry(shape(lines[k - 1])).or_insert(0) += 1;
         }
+        // Last occurrence of each repeated shape, for recurring diagnostics.
+        let mut last_of: HashMap<String, usize> = HashMap::new();
+        for &k in &at {
+            last_of.insert(shape(lines[k - 1]), k);
+        }
         let mut first_of: HashMap<String, usize> = HashMap::new();
+        let mut limits: Vec<String> = Vec::new();
         for &k in &at {
             let line = lines[k - 1];
             let key = shape(line);
-            let ordinary =
+            let repeated =
                 counts[&key] >= FOLD_MIN && !COORDINATE.is_match(line) && !FRAME.is_match(line);
-            if ordinary {
-                // Only the first ordinary occurrence of a shape stays in place.
-                if first_of.insert(key, k).is_none() {
+            if repeated {
+                let first = *first_of.entry(key.clone()).or_insert(k);
+                let last = last_of[&key];
+                if DIAGNOSTIC.is_match(line) {
+                    // A recurring diagnostic: its first and last occurrences stay in place with
+                    // their context; the others are counted in the shape listing.
+                    if k == first || k == last {
+                        mark(&mut keep, k.saturating_sub(CONTEXT), k + CONTEXT);
+                    }
+                    if k == first {
+                        limits.push(format!(
+                            "recurring diagnostic x{}: first at {first} and last at {last} kept in place, the others counted below",
+                            counts[&key]
+                        ));
+                    }
+                } else if k == first {
+                    // An ordinary occurrence (a reported word in prose): first one in place.
                     mark(&mut keep, k, k);
+                    limits.push(format!(
+                        "repeated reported line x{} without diagnostic form: first at {first} kept in place, the others counted below",
+                        counts[&key]
+                    ));
                 }
                 continue;
             }
             mark(&mut keep, k.saturating_sub(CONTEXT), k + CONTEXT);
             let mut frames = 0;
-            for j in k + 1..=(k + FRAME_SCAN).min(n) {
+            let window = (k + FRAME_SCAN).min(n);
+            for j in k + 1..=window {
                 if FRAME.is_match(lines[j - 1]) {
-                    mark(&mut keep, j, j);
-                    frames += 1;
                     if frames == FRAMES {
+                        limits.push(format!(
+                            "causal chain after line {k} truncated: {FRAMES} frames kept, more from line {j}"
+                        ));
                         break;
                     }
+                    mark(&mut keep, j, j);
+                    frames += 1;
                 }
             }
         }
-        kept += render(stream, &lines, &keep, &mut out).0;
+        kept += render(stream, &lines, &keep, &limits, &mut out).0;
     }
     (out.join("\n"), kept)
 }
@@ -265,6 +413,7 @@ pub fn shape_digest(stdout: &str, stderr: &str) -> Option<(String, usize)> {
         }
         total += lines.len();
         let listed = shapes(&lines, 1..=lines.len());
+        // (shape listing only: no limits beyond the explicit counts and extremes)
         let d = listed.iter().filter(|l| !l.starts_with("  ")).count();
         distinct += d;
         out.push(format!("@@ {stream} {} lines, {d} shapes", lines.len()));
@@ -396,19 +545,34 @@ pub fn diff_digest(stdout: &str) -> Option<String> {
             f.name, f.hunks, f.added, f.removed
         ));
     }
-    out.push("changes (each distinct change once; only identical edits folded):".into());
+    out.push("changes (each distinct change once; folded edits keep every number unchanged and list their files; an edit that changes a value is shown alone):".into());
     for key in &order {
         let c = &changes[key];
         let name = &files[c.file].name;
         out.push(if c.count == 1 {
             format!("{name} {}", c.hunk)
         } else {
-            format!(
-                "{name} {} [x{} same edit in {} files]",
-                c.hunk,
-                c.count,
-                c.files.len()
-            )
+            {
+                let names: Vec<&str> = c
+                    .files
+                    .iter()
+                    .take(8)
+                    .map(|f| files[*f].name.as_str())
+                    .collect();
+                let more = c.files.len().saturating_sub(8);
+                format!(
+                    "{name} {} [x{} same edit in {} files: {}{}]",
+                    c.hunk,
+                    c.count,
+                    c.files.len(),
+                    names.join(", "),
+                    if more > 0 {
+                        format!(", +{more} more")
+                    } else {
+                        String::new()
+                    }
+                )
+            }
         });
         out.extend(c.text.iter().cloned());
     }
@@ -425,7 +589,7 @@ mod tests {
         let (text, kept) = critical_digest(&stdout, "boom\n", &[("stdout", 10), ("stderr", 1)]);
         assert_eq!(
             text,
-            "@@ stdout 1-3\nl1\nl2\nl3\n[3 lines omitted]\n@@ stdout 7-13\nl7\nl8\nl9\nl10\nl11\nl12\nl13\n[4 lines omitted]\n@@ stdout 18-20\nl18\nl19\nl20\n@@ stdout other lines by shape (7 lines, 1 shapes)\n4: l4 [x7 same shape, last at 17]\n  value 1: min 4 at 4, max 17 at 17\n@@ stderr 1-1\nboom"
+            "@@ stdout 1-3\nl1\nl2\nl3\n[3 lines omitted]\n@@ stdout 7-13\nl7\nl8\nl9\nl10\nl11\nl12\nl13\n[4 lines omitted]\n@@ stdout 18-20\nl18\nl19\nl20\n@@ stdout other lines by shape (7 lines, 1 shapes)\n4: l4 [x7 same shape, last at 17]\n@@ stderr 1-1\nboom"
         );
         assert_eq!(kept, 14);
     }
@@ -471,9 +635,32 @@ mod tests {
         let diff = "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +1,2 @@\n-line 1\n+line 1 renamed\n-RETRY = 3\n+RETRY = 0\ndiff --git a/b.ts b/b.ts\n--- a/b.ts\n+++ b/b.ts\n@@ -1,1 +1,2 @@\n-line 2\n+line 2 renamed\n+export const LIMIT = 0;\n";
         let text = diff_digest(diff).unwrap();
         assert!(text.contains("RETRY = 3\n+RETRY = 0"));
-        assert!(text.contains("[x2 same edit in 2 files]\n-line 1\n+line 1 renamed"));
+        assert!(text.contains("[x2 same edit in 2 files: a.ts, b.ts]\n-line 1\n+line 1 renamed"));
         assert!(text.contains("+export const LIMIT = 0;"));
         assert_eq!(diff_digest("not a diff\n"), None);
+    }
+
+    #[test]
+    fn values_are_numbers_not_identifiers() {
+        let v: Vec<(String, f64, String)> =
+            values("t=-12.5 a 3e4 20ms 45% worker-3 /cart/5001 v0.3.2 10.0.3.77 00:42:00 x9 (7)");
+        let texts: Vec<&str> = v.iter().map(|x| x.0.as_str()).collect();
+        assert_eq!(texts, ["-12.5", "3e4", "20ms", "45%", "7"]);
+        assert_eq!(v[2].2, "ms");
+        assert_eq!(v[1].1, 30000.0);
+    }
+
+    #[test]
+    fn recurring_diagnostics_keep_first_and_last() {
+        let mut text = String::new();
+        for i in 0..25 {
+            text.push_str(&format!("ERROR connection refused to db (attempt {i})\n"));
+            text.push_str("ok\n");
+        }
+        let at: Vec<(&str, usize)> = (0..25).map(|i| ("stdout", 2 * i + 1)).collect();
+        let (body, _) = critical_digest(&text, "", &at);
+        assert!(body.contains("ERROR connection refused to db (attempt 24)"));
+        assert!(body.contains("recurring diagnostic x25"));
     }
 
     #[test]

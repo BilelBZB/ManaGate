@@ -282,8 +282,9 @@ export async function chooseDelivery(
         const out=await fs.readFile(paths.stdout,"utf8"),err=await fs.readFile(paths.stderr,"utf8");
         const {text:body,kept}=criticalDigest(out,err,criticalAt);
         const total=readlineLines(out).length+readlineLines(err).length;
+        const {NUMBERS_NOTE}=await import("./critical-digest.js");
         const candidate=lead+" sha256_16="+shortSha(anchor.raw)+"\ncritical_lines="+criticalAt.length+"; kept "+kept+" of "+total+
-          " lines (critical lines with 3 lines of context, first and last 3 lines of each stream)\n"+body+
+          " lines (critical lines with 3 lines of context and their next frames, first and last 3 lines of each stream; other lines by shape)\n"+NUMBERS_NOTE+"\n"+body+
           "\nmore: mana recall "+anchor.id+" --lines <stream> <start> <count> | mana result grep "+anchor.id+" <pattern> [pattern...]";
         if(await countTokens(candidate)<=4*budget)digest=candidate;
       }
@@ -294,17 +295,20 @@ export async function chooseDelivery(
       // Maven and Liquibase their reducers.
       let shaped:string|undefined;
       if(!wouldBeCritical && !listing && !["MAVEN","LIQUIBASE","SEARCH"].includes(result.kind) && !base &&
-        !result.integrity?.structured && result.rawTokenEstimate > Math.max(8*budget,8192)){
-        const {shapeDigest,diffDigest}=await import("./critical-digest.js");
+        !result.integrity?.structured && (result.rawTokenEstimate > Math.max(8*budget,8192) || (result.kind==="GIT" && result.rawTokenEstimate > 2*budget))){
+        // A diff gets its structured digest from 2x the budget (a preview would drop later files);
+        // other outputs only past 8x the budget and 8 192 tokens.
+        const large=result.rawTokenEstimate > Math.max(8*budget,8192);
+        const {shapeDigest,diffDigest,NUMBERS_NOTE}=await import("./critical-digest.js");
         const out=await fs.readFile(paths.stdout,"utf8"),err=await fs.readFile(paths.stderr,"utf8");
         const more="\nmore: mana recall "+anchor.id+" --lines <stream> <start> <count> | mana result grep "+anchor.id+" <pattern> [pattern...]";
         // A unified diff gets the structured digest (per file and hunk); any other output the shape digest.
         const diff=result.kind==="GIT"&&!err?diffDigest(out):undefined;
         let candidate:string|undefined;
         if(diff!==undefined)candidate=lead+" sha256_16="+shortSha(anchor.raw)+"\n"+diff+more;
-        else{const folded=shapeDigest(out,err);
+        else if(large){const folded=shapeDigest(out,err);
           if(folded)candidate=lead+" sha256_16="+shortSha(anchor.raw)+"\ndistinct_shapes="+folded.distinct+
-            " (each distinct line once, digits normalized; repeats counted)\n"+folded.text+more;}
+            " (each distinct line once, digits normalized; repeats counted)\n"+NUMBERS_NOTE+"\n"+folded.text+more;}
         if(candidate!==undefined&&await countTokens(candidate)<=4*budget)shaped=candidate;
       }
       if(shaped){text=shaped;cost=await countTokens(text);mode="reference";base=undefined;
