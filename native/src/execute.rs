@@ -821,6 +821,17 @@ pub fn run_command_from(
             RunError::After(e)
         });
     }
+    // Best effort: the Git index fingerprint for reuse advice (never fails the run).
+    if let Some(index) = crate::git_index::fingerprint(Path::new(&execution.cwd)) {
+        let record = JsValue::Object(vec![
+            ("format".into(), JsValue::String("mana.git-index.v1".into())),
+            ("index".into(), index.map_or(JsValue::Null, JsValue::String)),
+        ]);
+        let _ = write_json(
+            &node_join(&execution.paths.directory, &["git-index.json"]),
+            &record,
+        );
+    }
     prune_if_due_best_effort(home);
     Ok(execution)
 }

@@ -23,9 +23,6 @@ use std::time::UNIX_EPOCH;
 pub const MAX_AGE_MS: f64 = 30.0 * 60.0 * 1000.0;
 /// Files modified up to this long before the run's end still count as changed (coarse clocks).
 pub const TIMESTAMP_MARGIN_MS: f64 = 2000.0;
-/// A Git index written within this long after the run's end is the run's own stat refresh.
-/// Limit: staging a file less than a second after the run is not seen.
-pub const INDEX_REFRESH_MS: f64 = 1000.0;
 /// Bound on the directory entries visited when looking for changed files.
 pub const SCAN_LIMIT: usize = 50_000;
 /// Directories whose content is build output or dependencies, not inputs of a command.
@@ -100,8 +97,10 @@ pub fn dependency_files(executable: &str) -> &'static [&'static str] {
     }
 }
 
-/// Files under `root` modified strictly after `since_ms`: `(changed, truncated)`. Inside `.git`
-/// only `HEAD`, `index` and `refs/` are inputs; build and dependency directories are skipped.
+/// Files under `root` modified strictly after `since_ms`: `(changed, truncated)`. Of the Git
+/// directory (found upwards, linked worktrees included) `HEAD`, `packed-refs` and `refs/` count;
+/// the index is compared by content fingerprint in [`advise`], not here. Build and dependency
+/// directories are skipped.
 pub fn changed_since(root: &Path, since_ms: f64) -> (Vec<String>, bool) {
     let mut changed = Vec::new();
     let mut visited = 0usize;
@@ -113,26 +112,12 @@ pub fn changed_since(root: &Path, since_ms: f64) -> (Vec<String>, bool) {
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .is_some_and(|d| d.as_secs_f64() * 1000.0 > since_ms)
     };
-    let git = root.join(".git");
-    let head = git.join("HEAD");
-    if head.is_file() && newer(&head) {
-        changed.push(".git/HEAD".to_owned());
-    }
-    // Read-only Git commands (`status`, `diff`) refresh the index's stat cache while they run, so
-    // only a write clearly after the run (staging, commit, checkout) counts. `since_ms` already
-    // carries the coarse-clock margin; the index needs the opposite allowance.
-    let index = git.join("index");
-    let after_run = |p: &Path| {
-        std::fs::symlink_metadata(p)
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .is_some_and(|d| {
-                d.as_secs_f64() * 1000.0 > since_ms + TIMESTAMP_MARGIN_MS + INDEX_REFRESH_MS
-            })
-    };
-    if index.is_file() && after_run(&index) {
-        changed.push(".git/index".to_owned());
+    let git = crate::git_index::find_git_dir(root).unwrap_or_else(|| root.join(".git"));
+    for inside in ["HEAD", "packed-refs"] {
+        let p = git.join(inside);
+        if p.is_file() && newer(&p) {
+            changed.push(format!(".git/{inside}"));
+        }
     }
     if git.join("refs").is_dir() {
         stack.push(git.join("refs"));
@@ -162,8 +147,15 @@ pub fn changed_since(root: &Path, since_ms: f64) -> (Vec<String>, bool) {
                 }
                 stack.push(path);
             } else if newer(&path) {
-                let relative = path.strip_prefix(root).unwrap_or(&path);
-                changed.push(relative.to_string_lossy().replace('\\', "/"));
+                let shown = match path.strip_prefix(&git) {
+                    Ok(inside) => format!(".git/{}", inside.to_string_lossy()),
+                    Err(_) => path
+                        .strip_prefix(root)
+                        .unwrap_or(&path)
+                        .to_string_lossy()
+                        .into_owned(),
+                };
+                changed.push(shown.replace('\\', "/"));
             }
         }
     }
@@ -261,7 +253,7 @@ pub fn advise(
     }
     // Two seconds of margin: file systems with coarse timestamps (FAT: 2 s) could otherwise hide
     // a change made right after the run. The margin can only turn `reusable` into `stale`.
-    let (changed, truncated) = changed_since(cwd, finished - TIMESTAMP_MARGIN_MS);
+    let (mut changed, truncated) = changed_since(cwd, finished - TIMESTAMP_MARGIN_MS);
     let dependencies: Vec<&str> = dependency_files(executable)
         .iter()
         .copied()
@@ -271,6 +263,37 @@ pub fn advise(
                 .any(|c| c == d || c.ends_with(&format!("/{d}")))
         })
         .collect();
+    // The Git index: compared by content with the fingerprint recorded right after the run, so a
+    // staging, commit or checkout is seen even within the same millisecond and the run's own
+    // stat-cache refresh is not a change. Without a usable fingerprint (older receipt, index v4,
+    // failed write), any index write since the run started counts (never a false `reusable`).
+    if let Some(now) = crate::git_index::fingerprint(cwd) {
+        let recorded = std::fs::read(root.join("results").join(&id).join("git-index.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .and_then(|v| v.get("index").and_then(Value::as_str).map(str::to_owned));
+        let index_changed = match (recorded, now) {
+            (Some(before), Some(after)) => before != after,
+            _ => {
+                let started = meta
+                    .get("startedAt")
+                    .and_then(Value::as_str)
+                    .and_then(crate::checkpoint::iso_instant)
+                    .unwrap_or(finished);
+                crate::git_index::find_git_dir(cwd).is_some_and(|g| {
+                    std::fs::symlink_metadata(g.join("index"))
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                        .is_some_and(|d| d.as_secs_f64() * 1000.0 > started - TIMESTAMP_MARGIN_MS)
+                })
+            }
+        };
+        if index_changed {
+            changed.push(".git/index".to_owned());
+            changed.sort();
+        }
+    }
     if !changed.is_empty() {
         reasons.push(format!(
             "{} workspace file(s) changed after the run",
@@ -410,12 +433,12 @@ mod tests {
         // `before` is a minute ago: the index write is well after the run.
         let (changed, truncated) = changed_since(&dir, before);
         assert!(!truncated);
-        assert_eq!(changed, vec![".git/index".to_string(), "a.txt".to_string()]);
+        assert_eq!(
+            changed,
+            vec!["a.txt".to_string()],
+            "the index is compared by fingerprint, not here"
+        );
         let (none, _) = changed_since(&dir, before + 3_600_000.0);
         assert!(none.is_empty());
-        // An index refreshed by the run itself (just before its end) is not a change.
-        let end = before + 60_000.0 + TIMESTAMP_MARGIN_MS;
-        let (own, _) = changed_since(&dir, end);
-        assert!(!own.contains(&".git/index".to_string()));
     }
 }

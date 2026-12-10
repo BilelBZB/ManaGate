@@ -1,3 +1,4 @@
+import { gitIndexFingerprint } from "../storage/git-index.js";
 import path from "node:path";
 import {createRequire} from "node:module";
 import { execFile,spawn } from "node:child_process";
@@ -163,6 +164,9 @@ export async function runCommand(command: ParsedCommand, options: RunOptions): P
     if(storageDenied(error))throw new UnpublishedExecution(execution,error);
     throw error;
   }
+  // Best effort: the Git index fingerprint for reuse advice (never fails the run).
+  const fingerprint=gitIndexFingerprint(execution.cwd);
+  if(fingerprint)await store.writeJson(path.join(resultPaths.directory,"git-index.json"),fingerprint).catch(()=>undefined);
   // The command has run and its metadata is committed. Tidying the store is housekeeping from here
   // on: a failure is reported, never raised, so the caller cannot mistake it for unpublished
   // evidence and answer by running the command a second time.

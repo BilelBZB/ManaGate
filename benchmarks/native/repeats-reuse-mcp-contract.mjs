@@ -48,6 +48,18 @@ assert.equal(fresh.verdict,"reusable",JSON.stringify(fresh).slice(0,600));assert
 assert.equal(JSON.parse(text(answers[2])).verdict,"none");
 assert.equal(JSON.parse(text(answers[3])).verdict,"none");
 assert.doesNotThrow(()=>text(answers[4]));assert.ok(!/"verdict"/.test(text(answers[4])),"ordinary evidence search unchanged");
+// Staging right after a run, in the same second, is never missed (Git index fingerprint), while
+// the run's own stat refresh is not a change (just checked above: reusable).
+fs.writeFileSync(path.join(ws,"staged.txt"),"s\n");
+pause(2200);
+assert.equal(cli(["run","--","git","diff","--cached","--stat"]).status,0);
+assert.equal(JSON.parse(cli(["reuse","--","git","diff","--cached","--stat"]).stdout).verdict,"reusable");
+execFileSync("git",["-C",ws,"add","staged.txt"]);
+const sameSecond=JSON.parse(cli(["reuse","--","git","diff","--cached","--stat"]).stdout);
+assert.equal(sameSecond.verdict,"stale",JSON.stringify(sameSecond));
+assert.ok(sameSecond.changedFiles.includes(".git/index"),"staging seen through the index fingerprint");
+execFileSync("git",["-C",ws,"reset","--quiet","staged.txt"]);fs.rmSync(path.join(ws,"staged.txt"));
+pause(2200);
 assert.equal(cli(["run","--","git","fetch","--dry-run"]).status!==undefined,true);
 fs.appendFileSync(path.join(ws,"a.txt"),"two\n");
 ({answers}=mcp(["reuse: git status --short","reuse: git fetch --dry-run"]));
@@ -57,4 +69,4 @@ const volatile=JSON.parse(text(answers[1]));
 assert.equal(volatile.verdict,"stale");assert.ok(volatile.reasons.some(r=>/network/.test(r)));
 const c=JSON.parse(cli(["reuse","--","git","status","--short"]).stdout);
 assert.equal(c.verdict,"stale");assert.equal(c.resultId,stale.resultId);
-console.log(JSON.stringify({format:"mana.repeats-reuse-mcp.v1",platform:process.platform,schemaKinds:4,checks:14,result:"PASS"}));
+console.log(JSON.stringify({format:"mana.repeats-reuse-mcp.v1",platform:process.platform,schemaKinds:4,checks:18,result:"PASS"}));
