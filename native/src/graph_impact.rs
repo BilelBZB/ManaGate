@@ -220,6 +220,8 @@ struct Module {
     global_types: BTreeSet<String>,
     /// Static members: `(owner, name)`.
     static_members: std::collections::HashSet<(SymbolId, u32)>,
+    /// Object literals with no spread and only static or literal keys (no index signature).
+    index_free_literals: std::collections::HashSet<SymbolId>,
     /// Enums with a computed (non-constant) member: their members keep their identity as
     /// properties of the enum object, but a qualified type `E.X` is not modelled.
     computed_enums: std::collections::HashSet<SymbolId>,
@@ -364,6 +366,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         global_types: BTreeSet::new(),
         static_members: Default::default(),
         computed_enums: Default::default(),
+        index_free_literals: Default::default(),
     };
     let mut index_query_sites = Vec::new();
     for node in semantic.nodes().iter() {
@@ -4087,6 +4090,20 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                 module.spread_sources.insert(*owner);
             }
         }
+        // No spread and only static or literal keys: TypeScript gives this literal no index
+        // signature, even when a quoted key makes its member list opaque here.
+        if object.properties.iter().all(|property| match property {
+            ObjectPropertyKind::ObjectProperty(p) => {
+                !p.computed
+                    || matches!(
+                        p.key.as_expression(),
+                        Some(Expression::StringLiteral(_) | Expression::NumericLiteral(_))
+                    )
+            }
+            _ => false,
+        }) {
+            module.index_free_literals.insert(*owner);
+        }
         for property in &object.properties {
             let ObjectPropertyKind::ObjectProperty(p) = property else {
                 // A spread copies members of another type.
@@ -5407,7 +5424,22 @@ fn evaluate<'a>(
             },
         },
         Ty::Index(t, key) => {
-            if let Value::Owner(f, s) = again(file, t) {
+            let object = again(file, t);
+            // `o[k]` with an `any` key on a type without index signature reads `any` (implicit
+            // any: the oracle runs without noImplicitAny). Only a type whose members are all
+            // known (no base, no opaque base) qualifies; an index signature keeps its type.
+            if let Value::Owner(f, s) = object {
+                let m = &modules[f];
+                if matches!(again(file, key), Value::Any)
+                    && !m.fields.contains_key(&(s, INDEX.to_owned()))
+                    && (!m.opaque_bases.contains(&s) || m.index_free_literals.contains(&s))
+                    && !m.extends.contains_key(&s)
+                    && (m.declared_types.contains(&s) || m.fresh_owners.contains(&s))
+                {
+                    return Value::Any;
+                }
+            }
+            if let Value::Owner(f, s) = object {
                 let m = &modules[f];
                 // No inherited, computed, spread or index-signature keys: enumerate only
                 // fully known tables. Every field must resolve to the SAME declaration's
