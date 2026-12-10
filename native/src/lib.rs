@@ -29,6 +29,7 @@ pub mod integration;
 pub mod js_json;
 pub mod js_regex;
 pub mod l8_doctor_probe;
+pub mod learn;
 mod lifecycle;
 pub mod liquibase;
 pub mod local_skills;

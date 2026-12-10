@@ -16,6 +16,7 @@ Usage:
   mana repeats  (advisory; native CLI)
   mana reuse -- <command> [args...]  (advisory; native CLI)
   mana value [--days <n>] [--here]  (measured and estimated value across sessions; native CLI)
+  mana learn [--holdout <0.1-0.9>] [--min <n>]  (offline strategy evaluation, advisory; native CLI)
   mana self <status|verify <dir>|install <dir>|update <dir> --sha256 <hex>|rollback|cleanup|uninstall --yes> [--root <dir>]  (native CLI)
   mana activate <codex|gemini> --minimal [--mcp]
   mana activate <codex|claude> --adoption
