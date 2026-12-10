@@ -726,7 +726,8 @@ pub fn select_skill_sections(id: &str, body: &str, goal: &str) -> Option<JsValue
 }
 
 /// `compactSkillSelection(result)`: `mana.skill.v2`, whose `sha256_16` is the first 16 hex
-/// characters of the skill body's SHA-256, for the reader only. The full digest is printed by
+/// characters of the skill body's SHA-256, for the reader only; `fullCommand` omitted when it is
+/// `mana skills show <skill>`, outside abstention. The full digest is printed by
 /// `skills sections` and is the only one `skills show --section` accepts.
 pub fn compact_skill_selection(result: &JsValue) -> String {
     let field = |k: &str| result.get(k).cloned().unwrap_or(JsValue::Null);
@@ -739,8 +740,22 @@ pub fn compact_skill_selection(result: &JsValue) -> String {
         ("skill".into(), field("skill")),
         ("sha256_16".into(), short),
         ("mode".into(), field("mode")),
-        ("fullCommand".into(), field("fullCommand")),
     ];
+    // `fullCommand` is omitted when it is exactly `mana skills show <skill>`, except on
+    // abstention, where it stays as the explicit way to the full document.
+    let implied = match (
+        result.get("fullCommand"),
+        result.get("skill"),
+        result.get("mode"),
+    ) {
+        (Some(JsValue::String(c)), Some(JsValue::String(s)), Some(JsValue::String(m))) => {
+            *c == format!("mana skills show {s}") && m != "abstain"
+        }
+        _ => false,
+    };
+    if !implied {
+        identity.push(("fullCommand".into(), field("fullCommand")));
+    }
     let num = |v: JsValue| v;
     match result.get("mode") {
         Some(JsValue::String(m)) if m == "abstain" => {

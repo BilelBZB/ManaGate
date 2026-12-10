@@ -11,7 +11,9 @@ export function verifyEnvelope(text, expected) {
   assert.equal(format, "mana.skill.v2");
   assert.match(expected.sha256, /^[0-9a-f]{64}$/);
   assert.equal(sha256_16, expected.sha256.slice(0, 16));
-  const identity = {...rest, sha256: expected.sha256};
+  // An omitted fullCommand is `mana skills show <skill>`; abstention always carries it.
+  if (rest.mode === "abstain") assert.equal(typeof rest.fullCommand, "string");
+  const identity = {...rest, sha256: expected.sha256, fullCommand: rest.fullCommand ?? "mana skills show " + rest.skill};
   let offset = lf + 1;
   function read({lines: [start, end], bytes: length}) {
     assert.ok(Number.isSafeInteger(length) && length >= 0 && offset + length <= bytes.length);

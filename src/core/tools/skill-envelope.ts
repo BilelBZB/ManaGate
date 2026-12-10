@@ -9,10 +9,14 @@ type Selection = Awaited<ReturnType<typeof selectSkillSections>>;
  * body's SHA-256, for the reader only. The full digest is never replaced by it: `mana skills
  * sections <id>` prints the full SHA-256 first, and `mana skills show <id> --section <line>
  * <sha256>` accepts only the full digest (a prefix is refused).
+ *
+ * `fullCommand` is omitted when it is exactly `mana skills show <skill>` (the reader rebuilds it
+ * from `skill`), except on abstention, where it stays as the explicit way to the full document.
  */
 export function compactSkillSelection(result: Selection): string {
+  const implied = result.fullCommand === "mana skills show " + result.skill && result.mode !== "abstain";
   const identity = {format: "mana.skill.v2", skill: result.skill, sha256_16: result.sha256.slice(0, 16),
-    mode: result.mode, fullCommand: result.fullCommand};
+    mode: result.mode, ...(implied ? {} : {fullCommand: result.fullCommand})};
   if (result.mode === "abstain") return JSON.stringify(identity) + "\n";
   if (result.mode === "full") {
     return JSON.stringify({...identity, lines: [result.start, result.end]}) + "\n" + result.text;
