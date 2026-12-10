@@ -4,7 +4,7 @@
 MANA GATE — R6 : qualification Windows du candidat figé claude/r6-final, puis benchmark A/B/C/D si et seulement si les conditions sont réunies
 
 CANDIDAT
-- Dépôt BilelBZB/ManaGate, branche claude/r6-final, SHA <SHA_FINAL> (vérifie la tête distante ; s'il diffère, arrête-toi et signale-le).
+- Dépôt BilelBZB/ManaGate, branche claude/r6-final, SHA <SHA donné dans le message de clôture> (vérifie la tête distante ; s'il diffère, arrête-toi et signale-le).
 - Base : gpt/r6-dev 6c03b21 (déjà qualifiée partiellement en debug sous 19ff59d, reçus conservés).
 - Lire d'abord : AGENTS.md, docs/r2c/R6_FINAL_CLAUDE.md, docs/r2c/R6_WINDOWS_FOLLOWUP_19ff59d.md, docs/r2c/R6_GRAPH_INDEX_BATCH_DIAGNOSTIC.md, ton rapport R6_QUALIF_WINDOWS_19ff59d.md.
 - Seul le code Graph impact (native/src/graph_impact.rs), un test graph_ast, les fixtures impact-rules et le contrat graph-impact-rules-contract ont changé depuis 6c03b21. Les correctifs ChatGPT de f7f7fd2 (Maven MCP, shims, métadonnées, Zod, paquet) sont inclus et n'ont jamais été testés sous Windows.
@@ -28,13 +28,13 @@ RÈGLES IMPÉRATIVES
 1. BUILD
 - npm run native:build -- --debug (Rust 1.100.1, prebuilt, --offline --locked, politique de masquage régénérée), sans --ignore-rust-version.
 - Rapporter : version de rustc, taille et SHA-256 du binaire, avertissements, et cargo fmt --manifest-path native/Cargo.toml --all --check.
-- cargo test --lib (prebuilt et défaut) : attendu 82 tests dont graph_ast::tests::java_restricted_keyword_parameter_is_declared.
+- cargo test --lib (prebuilt et défaut) : attendu 82 tests sous Linux (73 sous Windows, 9 tests Unix exclus par cfg) dont graph_ast::tests::java_restricted_keyword_parameter_is_declared.
 
 2. GRAPH (binaire debug du SHA)
 - node benchmarks/native/graph-impact-rules-contract.mjs <mana> --reference=dd343a0944d608fae33161b84253d85f312477c6 : attendu 584/584, 93/93 obligations, 0 divergence.
-- node benchmarks/native/graph-impact-rules-contract.mjs <mana> (mode historique par sous-processus, PAS --batch-diagnostic) : attendu Linux 1 387/1 425 identiques, 38 refus natifs, 0 divergence, 277/277 obligations. Toute divergence est bloquante ; tout refus supplémentaire par rapport à Linux doit être listé (fichier:ligne:colonne).
+- node benchmarks/native/graph-impact-rules-contract.mjs <mana> (mode historique par sous-processus, PAS --batch-diagnostic) : attendu Linux 1 478/1 518 identiques, 40 refus natifs, 0 divergence, 297/297 obligations. Puis, avec MANA_IMPACT_DUMP=<fichier>, produire le dump du candidat et le comparer au dump de 29c2900 (même corpus, binaire 29c2900 déjà qualifié) : node benchmarks/native/graph-impact-diff.mjs <dump-29c2900> <dump-candidat> doit donner 0 perdue, 0 nouveau refus, 0 divergence. Toute divergence est bloquante ; tout refus supplémentaire par rapport à Linux doit être listé (fichier:ligne:colonne).
 - graph-impact-scope-contract, graph-impact-composite-contract, graph-impact-result-contract, graph-impact-batch-boundary-contract.
-- Graph strict réel, 150 tirages, REFUSED=40 : Angular a7a19c5 graines 11, 7, 99 ; Mana d0f22f8 (arbre ec6df5a) graines 11, 42, 99, 5. Utilise --batch-diagnostic pour les sept tirages (le mode historique a pris près de deux heures), puis le mode CLI ordinaire sur UNE graine Mana (11) comme recoupement. Attendu Mana Linux : 69/54/62/61 identiques, 0/4/3/3 refus supplémentaires, 0 divergence.
+- Graph strict réel, 150 tirages, REFUSED=40 : Angular a7a19c5 graines 11, 7, 99 ; Mana d0f22f8 (arbre ec6df5a) graines 11, 42, 99, 5. Utilise --batch-diagnostic pour les sept tirages (le mode historique a pris près de deux heures), puis le mode CLI ordinaire sur UNE graine Mana (11) comme recoupement. Attendu Mana Linux : 69/56/63/62 identiques, 0/2/2/2 refus supplémentaires, 0 divergence.
 - Java : graph-ast-parity et graph-corpora. L'écart « paramètre to » (Lezer le perd, le natif le garde) est une correction de l'oracle documentée dans R6_FINAL_CLAUDE.md §B : classe-le à part, ne le compte ni comme régression ni comme PASS de parité.
 
 3. CORRECTIONS WINDOWS DE f7f7fd2 (jamais testées sous Windows)
@@ -48,9 +48,11 @@ RÈGLES IMPÉRATIVES
 - npm run native:package -- <mana> <dossier neuf> ; extraction hors dépôt, PATH sans node ni python.
 - SHA-256 du binaire = MANIFEST.json ; smoke ; run, reduce --memory, observe (valide et invalide), recall, result show, context pack, graph index puis map/search/impact, bridge import/export, skills discover/open-local, mcp initialize + tools/list, un hook Claude PostToolUse et un UserPromptSubmit.
 - Licence et provenance bpe-openai présentes dans le paquet.
+- Benchmark de développement possible avant release : node benchmarks/native/abcd.mjs --rust=<mana.exe extrait> --hybrid=<checkout 987de557 avec dist et .tmp-test compilés> [--rtk=<rtk.exe>] --runs=10 --out=<json> (il ne remplace pas l'étape 6).
 
 5. RELEASE (seulement si C: ≥ 25 Gio)
 - npm run native:build (release, remappage des chemins), paquet release, extraction.
+- Le build release passe désormais -ffile-prefix-map aux dépendances C (correctif c245fc1 ; avant, les chemins tree-sitter fuyaient). Vérifier que CFLAGS/CXXFLAGS ne contiennent aucun chemin avec espace (avertissement du script).
 - Confidentialité : rechercher en UTF-8 et UTF-16LE, dans le mana.exe release extrait, les chemins du profil, du checkout, de CARGO_HOME et de RUSTUP_HOME. Le constat de fuite concernait le debug : ne pas le nier, ne pas supposer le release conforme.
 - Smoke et parcours de l'étape 4 sur le paquet release.
 

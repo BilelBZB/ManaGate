@@ -131,3 +131,21 @@ Non-régression position par position (Linux, mêmes positions, oracle `src/` id
 Corpus élargi : 1 432/1 470, 38 refus, 0 divergence, 287 obligations. Code réel Mana : 8 refus (contre 10), 0 divergence.
 
 Benchmark de développement Linux (pas le benchmark release) : `git status` p50 9 ms (Rust) contre 189 ms (TypeScript), index Graph froid 40 ms contre 350 ms, mémoire maximale 18 Mio contre 120 Mio ; conservation des faits critiques 94/94 pour B et C, 3 807 tokens délivrés contre 44 579 bruts.
+| `7437026` (+ `8bf3a07`) | Graph : lecture par clé `any` d'une table sans signature d'index → `any` (oracle sans `noImplicitAny`) |
+| `98bf13d` | Graph : littéraux `as const` (pas de type contextuel) et clés entre guillemets des littéraux frais |
+
+### État après 98bf13d (Linux, banc groupé)
+
+| Corpus | Identiques | Refus | Divergences | Obligations |
+|---|---:|---:|---:|---:|
+| Historique figé | 584/584 | 0 | 0 | 93/93 |
+| Élargi (1 580 positions) | 1 478/1 518 | 40 | 0 | 297/297 |
+| Mana réel, graines 11/42/99/5 | 69/56/63/62 | 0/2/2/2 (**6**, contre 11 à 6c03b21) | 0 | — |
+
+Refus du corpus élargi : 15 positions d'origine (unions discriminées 8, tuples optionnels/variadiques et `length` 4, assertion-intersection 3) et 25 positions de fixtures négatives volontairement refusées (alias de condition, boucle, fermeture, garde imbriquée, union de deux rétrécissements, membre statique, enum calculée en position de type, alias d'espace de noms mutable, table rétrécie dans la même fonction, index littéral `0 | 1`, littéral à clé calculée).
+
+Refus réels restants (6) : `activate.ts:203` et `recall-origin.ts:85` (« No unambiguous lexical binding », position dans un littéral décomposé / une fonction fléchée), `stats.ts:126` (intersection `ManaResult & {…}` issue de `JSON.parse(…) as`), `line-anchors.ts:16` (rétrécissements dans `codec.ts`, index dans `mission.ts`), `developer-tools.ts:73` (nom non résolu dans `span-contract.ts`), `closure-recall.test.ts:62` (garde dans `run.ts`, réaffectations).
+
+### Java — classement des différences structurelles
+
+D'après la recette Windows de 29c2900 (`graph-corpora`) : fixtures Java dédiées 86/86 nœuds et 115/115 arêtes, **0 écart** ; Angular 0 écart ; Mana Gate 9/7 nœuds et 12/10 arêtes d'écart, tous dans les fixtures Java « downtime », avec des empreintes identiques à 19ff59d (préexistant). Le cas reproduit (`StockController.java`, paramètre `long to`) est une **correction fonctionnelle** de l'oracle Lezer (mot-clé restreint), testée en Rust. Aucune régression Rust identifiée ; les autres écarts du même fichier (arêtes de type dont le statut change) découlent de ce nœud supplémentaire et restent à confirmer un par un par Codex à partir des graphes conservés. Stratégie de bascule proposée (décision de Bilel, réversible) : backend natif par défaut pour l'index Java, oracle TypeScript conservé derrière une variable d'environnement pour la comparaison, et contrat `graph-corpora` qui classe séparément les écarts « correction de l'oracle » listés nominativement (jamais par seuil).
