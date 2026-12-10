@@ -149,3 +149,115 @@ Refus réels restants (6) : `activate.ts:203` et `recall-origin.ts:85` (« No un
 ### Java — classement des différences structurelles
 
 D'après la recette Windows de 29c2900 (`graph-corpora`) : fixtures Java dédiées 86/86 nœuds et 115/115 arêtes, **0 écart** ; Angular 0 écart ; Mana Gate 9/7 nœuds et 12/10 arêtes d'écart, tous dans les fixtures Java « downtime », avec des empreintes identiques à 19ff59d (préexistant). Le cas reproduit (`StockController.java`, paramètre `long to`) est une **correction fonctionnelle** de l'oracle Lezer (mot-clé restreint), testée en Rust. Aucune régression Rust identifiée ; les autres écarts du même fichier (arêtes de type dont le statut change) découlent de ce nœud supplémentaire et restent à confirmer un par un par Codex à partir des graphes conservés. Stratégie de bascule proposée (décision de Bilel, réversible) : backend natif par défaut pour l'index Java, oracle TypeScript conservé derrière une variable d'environnement pour la comparaison, et contrat `graph-corpora` qui classe séparément les écarts « correction de l'oracle » listés nominativement (jamais par seuil).
+
+## Mandat du 10 décembre (après la recette Windows de 8aea58f)
+
+Référence de non-régression : la recette Windows de `8aea58f` (historique 584/584, élargi 1 478/1 518, 297/297, Mana 250/256, Angular 197/197, paquet release sans fuite). Toutes les comparaisons ci-dessous se font position par position contre le dump de cette époque, avec le banc groupé.
+
+| Commit | Objet |
+|---|---|
+| `9bdab43` | Java : unité incomplète au lieu d'un index en échec ; contrat Graph Corpora structuré |
+| `f872c7e` | `run --memory` : échec de lancement natif (ENOENT, EACCES) |
+| `3d165a2` | Graph : extracteur natif par défaut, réversible |
+| `ba847a9` | Windows : chaîne C Zig reproductible |
+| `46e278b` | Graph impact : familles complètes d'unions inline (accès et clés) |
+| `8f726c5` | Graph impact : type contextuel des arguments de décomposition d'objet |
+| `f892e48` | Graph impact : littéraux de type confinés à un rappel anonyme |
+| `ec6ef80` | Banc A/B/C/D : bras Context Mode (E), chemins absolus |
+
+### 1. Graph Corpora : classement nominatif, sans seuil
+
+- **Anomalie réelle corrigée** (`9bdab43`). Un seul fichier Java syntaxiquement invalide faisait échouer tout `graph index` natif (« Native graph parser could not read … »). L'oracle Lezer garde ce qui est lisible et marque l'unité `java.incomplete`, ce qui fait retomber ses références de type à `inferred`. Le natif fait désormais pareil : les sous-arbres d'erreur sont ignorés. Graphes identiques sur un fichier cassé. Test `graph_ast::tests::java_syntax_error_marks_the_unit_incomplete`.
+- **Contrat** `graph-corpora-parity` v3 : comparaison structurée contre la liste exhaustive `benchmarks/native/graph-corpora-legitimate.json` (21 différences, toutes dans 4 fixtures Java de Mana). Le contrat ré-analyse chaque fichier listé avec Lezer : chaque erreur doit couvrir le mot-clé restreint `to` (JLS 3.9) ou un fermant générique imbriqué `>>`, et l'unité native doit être complète. Il y a trois classes : `lezer-restricted-keyword-to` (7), `oracle-incomplete-unit` (4 nœuds fichier) et `oracle-incomplete-downgrade` (10 arêtes `type_ref`, même cible, résolue contre inférée).
+  - Commandes : réponses d'impact égales une fois `backend`/`scope` mis de côté ; deux refus communs listés ; `validate` diffère exactement du nombre de différences du graphe.
+  - Une différence non listée, ou une différence listée qui disparaît, fait échouer le contrat. Vérifié en retirant une entrée : FAIL. Linux : PASS.
+
+### 2. Moteur Java natif par défaut (`3d165a2`), réversible
+
+- **Supériorité démontrée** (`graph-default-backend-contract`, paquet hybride) :
+  - graphes TypeScript et SQL identiques à l'oracle ;
+  - en Java, le natif garde tous les symboles de l'oracle et ajoute ceux que Lezer perd ;
+  - index natif sans Node.
+- **Invalidation** : chaque extracteur étiquette l'index (`rust-ast-2` / `java-select-6`) et ne réutilise que ses propres entrées. Un changement de moteur, dans un sens comme dans l'autre, ré-extrait tout. Corpus Mana : 199 fichiers réanalysés à chaque bascule. L'index revenu à Lezer est égal à celui de l'oracle, et l'index natif restauré est égal au premier.
+- **Retour en arrière** : `MANA_EXPERIMENTAL_GRAPH_AST=0`. Le paquet natif seul le refuse explicitement, faute de Lezer.
+- `graph impact` reste servi par l'oracle quand il est présent. Le lanceur rafraîchit d'abord l'index natif et le signale par `MANA_GRAPH_INDEX_FRESH`, ce qui évite un aller-retour de ré-extraction complète entre `impact` et `index`/`map`/`search`. Les coordonnées invalides sont refusées avant toute indexation.
+- `graph-workspace-parity` fixe désormais `=0` : il qualifie le chemin réversible de l'index TypeScript en cache (14/14).
+
+### 3. Refus Graph : état actualisé
+
+| Corpus (Linux, banc groupé) | Identiques | Refus | Divergences | Obligations |
+|---|---:|---:|---:|---:|
+| Historique figé | 584/584 | 0 | 0 | 93/93 |
+| Élargi (1 694 positions) | 1 584/1 627 | 43 | 0 | 320/320 |
+| Mana réel, graines 11/42/99/5 | 69/57/64/62 | 0/1/1/2 (**4**, contre 6 à 8aea58f) | 0 | — |
+| Angular réel, graines 11/7/99 | 59/60/78 | 0 | 0 | — |
+
+Différentiel contre le dump de l'époque 8aea58f : **0 réponse perdue, 0 nouveau refus, 0 divergence** ; 6 positions gagnées sur l'ancien corpus.
+
+**Règles ajoutées (causes générales, mesurées contre l'oracle) :**
+- **Unions inline complètes** (`46e278b`). Quand chaque variante d'un alias d'union inline déclare la propriété, la propriété d'union de TypeScript existe et ses symboles racines sont toutes les déclarations des variantes. Depuis un accès (rétréci ou non, en fermeture ou non) ou une déclaration, la famille couvre donc tout l'alias. Depuis une clé littérale, elle se limite à la variante de la clé. Une propriété absente d'une variante n'a pas de symbole d'union et reste refusée : il faudrait modéliser exactement la variante rétrécie. 6 des 8 refus « unions discriminées » sont résolus.
+- **Décomposition d'objet** (`8f726c5`) : `{...expr}` prend le type contextuel du littéral (`getContextualType`, SpreadAssignment). La décomposition de tableau reste refusée. Résout le refus réel `activate.ts:203:138`.
+- **Littéraux confinés** (`f892e48`). Prenons un littéral de type écrit dans l'annotation d'un paramètre identifiant, sans défaut, d'une fonction anonyme passée en argument d'appel, ce paramètre n'étant jamais qu'objet d'accès. Seuls les usages internes à ce rappel peuvent alors avoir ce type. Résout `closure-recall.test.ts:62:51`.
+
+**Refus réels restants (4)**, aucun approximé :
+- `src/core/metrics/stats.ts:126:82` : intersection `ManaResult & {…}` issue de `JSON.parse(…) as`.
+- `src/core/context/recall-origin.ts:85:63` : la famille `kind` est maintenant prouvée, mais deux autres usages de `kind` ont un type non résolu (`Parameters<typeof import(…)>[2]` dans `src/mcp/server.ts:55`, objet décomposé dans `tests/passthrough-contract.test.ts:36`).
+- `src/core/context/line-anchors.ts:16:34` : `length`. L'oracle ne rend que la déclaration (les méthodes de tableau sont `any` sous noLib) ; le natif bloque sur 15 usages de `length` ailleurs (rétrécissements de `codec.ts`, retour de fonction non résolu).
+- `src/reducers/developer-tools.ts:73:86` : nom non résolu dans `span-contract.ts`.
+
+**Refus synthétiques (43)** :
+- d'origine (9) : unions discriminées 2 (alias et mutation de variante, `discriminated-inline-negative.ts`), tuples optionnels/variadiques et `length` 4, assertion-intersection 3 ;
+- fixtures négatives volontaires (34) : les 25 précédentes, plus 9 nouvelles (propriété partielle d'union, décomposition de tableau, intersection d'interface d'un littéral confiné).
+
+Ces refus ne sont **pas** acceptés à la place de Bilel.
+
+### 4. `run --memory` avec exécutable absent (`f872c7e`)
+
+Le natif répond lui-même pour ENOENT et EACCES : même ligne que Node (`Error: spawn <outil> ENOENT`) et code 1, sans pile JavaScript ni repli. `run-parity` exerce toujours ce cas sous la garde sans Node. L'ancien binaire échoue au contrat, le nouveau passe.
+
+### 5. Compilation Windows reproductible (`ba847a9`)
+
+`scripts/local-validation-env.mjs` pose, si `zig.exe` est dans le `PATH` ou désigné par `MANA_ZIG` :
+- `CC/CXX/AR_x86_64_pc_windows_gnu` avec le triplet Zig `x86_64-windows-gnu` ;
+- `CRATE_CC_NO_DEFAULTS=1` ;
+- `C(XX)FLAGS_x86_64_pc_windows_gnu=-O2 -fno-sanitize=all`.
+
+Les valeurs déjà posées par l'utilisateur sont gardées. Le crate `cc` 1.13 ajoute `CFLAGS`/`CXXFLAGS` aux drapeaux de la cible : le remappage `-ffile-prefix-map` du release est conservé. Un chemin Zig contenant une espace est signalé et ignoré, car `cc` découpe `CC` sur les espaces. Ce n'est vérifiable que sous Windows.
+
+### 6. Banc A/B/C/D (`ec6ef80`)
+
+Un bras **E Context Mode** a été ajouté : `context-mode` 2.2.11, licence Elastic-2.0, Node ≥ 24.15 requis. Le banc lance un serveur MCP stdio par exécution et appelle `ctx_execute` en langage `shell`. Il mesure :
+- la latence par appel ;
+- les tokens délivrés ;
+- la conservation des faits critiques sur les fixtures (même texte brut, mêmes contrôles `critical.yaml`) ;
+- le CPU et la mémoire maximale du serveur.
+
+Isolation :
+- données, `HOME` et `USERPROFILE` dans le dossier de travail ;
+- jamais le langage `powershell`, qui passe `-ExecutionPolicy Bypass`.
+
+Le bras D (RTK) mesure les commandes vivantes. Aucun des deux n'a de Graph. Ce bras n'a été vérifié ici qu'avec un serveur de substitution (Node local 22) : la comparaison réelle revient au benchmark Windows.
+
+### 7. Maven « Accès refusé. »
+
+Ce point n'est pas vérifiable depuis Linux, et aucun code n'a été changé. Le shim lance `%SystemRoot%\System32\cmd.exe /d /e:on /v:off /s /c "<mvn.cmd> …"`, où `/d` désactive AutoRun. Le message apparaît aussi sur `-o --version` et sur les succès. Il vient donc probablement de `mvn.cmd` lui-même : recherche de `.mvn` en remontant les dossiers parents, ou fichiers `mavenrc` dans le profil sous le jeton restreint du bac à sable.
+
+La procédure de comparaison est dans le prompt Codex :
+1. `mvn.cmd` direct ;
+2. la même ligne `cmd.exe` que le shim ;
+3. l'exécution via Mana ;
+4. `MAVEN_SKIP_RC=1`.
+
+### Contrôles exécutés (Linux, dev)
+
+- `cargo test --lib` : 83/83.
+- `cargo fmt --check` : propre.
+- `npm test` : 211 réussis, 0 échec.
+- `graph-ast-parity` et `graph-workspace-parity` : PASS.
+- `graph-corpora-parity` v3 : PASS.
+- `graph-default-backend-contract` : PASS.
+- `run-parity` : 130 étapes natives, 0 écart.
+- `native-only-refusal`, `observe-error`, `cli-usage` : PASS.
+- `mcp-context-parity` (hybride) : 52/0.
+
+**Réserve.** GitHub Actions n'est pas lisible ici (HTTP 403 via `gh`). L'état « désactivé » repose sur le dernier constat de Codex, et il n'existe aucun `.github/workflows`.
