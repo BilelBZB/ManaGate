@@ -35,3 +35,16 @@ Format : premier appel en ms, puis appels suivants en p50 / p95 (ms), avec les t
 - **Grosse recherche :** Context Mode indexe la sortie et n'en rend qu'un résumé (12 à 18 % des fichiers). Retrouver le reste avec `ctx_search` lui coûte 7 à 8 appels, soit 26 000 à 35 000 tokens au total. Mana Gate rend désormais un inventaire : tous les fichiers et numéros de ligne en 1 566 tokens, en un seul appel, le texte des lignes restant récupérable (`mana result grep|around|show`).
 - **Petites sorties :** depuis `98fde14`, l'en-tête PASS n'a plus les champs redondants. Surcoût sur `git status` : 15 tokens au lieu de 22.
 - **Avant la correction du tokenizer,** le serveur Mana Gate montait à 83 Mio et son premier `git diff` prenait 70 à 90 ms, à cause d'un fichier modifié contenant des accents. Voir `PERFORMANCE_LANCEMENT.md`.
+
+## Mise à jour du 10 décembre au soir (candidat `429bb02`)
+
+| | Mana Gate | Context Mode |
+|---|---|---|
+| Démarrage | 16 ms | 444 ms |
+| Mémoire du serveur | 20 Mio | 121 Mio |
+| `rg`, premier appel | 1 543 tokens, 100 % des fichiers | 30 tokens (sortie indexée), 0 % |
+| Fichiers manquants | aucun | 9 recherches, 38 033 tokens au total |
+| Texte des 449 lignes | 84 recherches (une par fichier), 100 %, 12 528 tokens au total | 9 recherches, 73,5 %, 38 033 tokens au total |
+| Répétition inchangée (`git diff`, `git show`) | 36 et 34 tokens (condensat affiché sur 16 caractères) | 289 et 244 tokens |
+
+Pour récupérer **tout** le texte, il faut compter environ la taille brute de la sortie, quel que soit l'outil. Le gain de l'inventaire est le plus net quand l'agent ne lit que certains fichiers. Un seul `mana result show` rend aussi l'ensemble en un appel.

@@ -145,3 +145,4 @@ La qualification Windows de ces lots est regroupée dans `PROMPT_CODEX_QUALIF_CO
 | Bras G (Context Mode) dans `mana benchmark` ; préparation du benchmark de qualité agent R3 | `c8d496a` | Développé, parité testée. Campagne non lancée (budget à autoriser) |
 
 La qualification Windows de l'ensemble est décrite dans `PROMPT_CODEX_QUALIF_CONSOLIDEE.md` (candidat `c8d496a`).
+| Condensat affiché sur 16 caractères (complet dans les preuves) ; inventaire robuste au texte `x.rs:3:` ; contrats d'inventaire (lignes, compteurs, récupération exacte), de condensat (collision forcée), de parité Unicode du tokenizer (62 162 textes) ; banc MCP avec récupération du texte des lignes | `429bb02` | Développé, testé, parité Rust/TypeScript. Candidat de la qualification consolidée |

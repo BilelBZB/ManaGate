@@ -1,19 +1,12 @@
-# Prompt Codex — qualification Windows consolidée du candidat `c8d496a`
+# Prompt Codex — qualification Windows consolidée du candidat `429bb02`
 
-Ce prompt remplace la version préparée pour `e91046e`, qui n'a pas été exécutée.
+Ce prompt remplace les versions préparées pour `e91046e` et `c8d496a`, qui n'ont pas été exécutées.
 
-Le candidat contient tout ce qui a changé depuis `e91046e` :
-- correction du tokenizer ;
-- en-têtes PASS courts ;
-- inventaire des grosses recherches ;
-- banc MCP persistant renforcé ;
-- bras G (Context Mode) dans `mana benchmark`.
-
-Une seule qualification complète suffit. Le gain du tokenizer s'isole par une comparaison ciblée avec le binaire `98fd5c3` déjà présent : aucune seconde qualification ni second build release.
+Une seule campagne couvre tout ce qui a changé depuis le candidat R6 `98fd5c3`. Pendant cette recette, aucun nouveau développement n'est ajouté au candidat.
 
 ---
 
-Tu qualifies sous Windows le candidat **`c8d496a24b0fe8b39bf06be6f1454111db8518d0`** de la branche `claude/r1-r5-prep`. Ce candidat descend du candidat R6 `98fd5c3`, qui reste figé : n'y touche pas.
+Tu qualifies sous Windows le candidat **`429bb029cb1b4731a24bc99e537ed9761ab6453a`** de la branche `claude/r1-r5-prep`. Ce candidat descend du candidat R6 `98fd5c3`, qui reste figé : n'y touche pas.
 
 ## Règles
 
@@ -27,7 +20,7 @@ Tu qualifies sous Windows le candidat **`c8d496a24b0fe8b39bf06be6f1454111db8518d
 
 ## A. GitHub Actions (lecture seule, avant tout)
 
-1. Relis en lecture seule `gh api repos/BilelBZB/ManaGate/actions/permissions`. Attendu : `"enabled": false`, comme au contrôle du 10 décembre.
+1. Relis en lecture seule `gh api repos/BilelBZB/ManaGate/actions/permissions`. Attendu : `"enabled": false`.
 2. Vérifie qu'aucun YAML exécutable n'existe dans `.github/workflows` au SHA qualifié.
 3. Rapporte la réponse exacte. Si la lecture est impossible, note-le et ne pousse rien.
 
@@ -37,34 +30,54 @@ Tu qualifies sous Windows le candidat **`c8d496a24b0fe8b39bf06be6f1454111db8518d
 2. Sous 25 Gio, n'exécute pas le build release. Rapporte la valeur et passe aux étapes qui n'en ont pas besoin.
 3. Relève l'espace libre en fin de recette.
 
-## C. Build et tests de base
+## C. Validation AGENTS.md : une seule campagne
 
-1. Build release avec le script habituel (variables Zig incluses), puis build debug.
-2. Résultats attendus :
+1. Sur l'arbre propre au SHA qualifié, avec l'environnement habituel (variables Zig), lance une seule fois :
 
-   | Contrôle | Attendu |
-   |---|---|
-   | `cargo test --lib` | 0 échec (106 sous Linux) |
-   | `npm test` | 211 réussis, 0 échec |
-   | `run-parity` (défaut, puis `--scenarios=64`) | 0 mismatch |
-   | `cli-usage-parity` | 0 écart |
-   | `mcp-context-parity` | 0 mismatch |
-   | `metrics-parity` | 0 mismatch |
-   | `observe-error-parity`, `checkpoint-parity`, `session-state-parity`, `native-only-refusal-contract` | PASS |
-   | `repeats-contract`, `repeats-reuse-mcp-contract` (dont le `git add` dans la même seconde), `value-report-contract`, `self-install-contract`, `learn-contract` | PASS |
-   | **`search-inventory-parity`** (nécessite `rg`) | 6 cas, natif et TypeScript identiques, chaque fichier présent |
+   ```
+   node scripts/validate.mjs release
+   ```
 
-3. Confidentialité release : 0 chemin local dans le binaire et dans le paquet.
-4. Relève l'empreinte SHA-256 du binaire release.
-5. Changements de format visibles et attendus :
-   - un en-tête PASS s'écrit désormais `[KIND] process_status=PASS`, sans `exit_code=0 timed_out=false` ;
-   - FAIL et UNKNOWN gardent leurs champs.
+2. Ce que couvre ce profil :
+   - il exécute `full` puis le paquet, et `full` contient déjà toutes les étapes de `fast` (sources, TypeScript, Rust, tests Rust) ;
+   - **ne lance donc pas `fast` ni `full` séparément** ;
+   - il couvre aussi, entre autres : tests unitaires, fixtures, `run-parity` (24 scénarios), `mcp-context-parity`, `metrics-parity` (dont le bras G), `session-state-parity`, `checkpoint-parity`, `native-only-refusal-contract`, `observe-error-parity`, `delivery-parity`, `deliver-parity`, la parité Graph et le paquet release.
+3. Attendu : reçu `release` au statut `passed`. Rapporte le chemin du reçu, chaque étape et sa durée.
+4. Confidentialité release : 0 chemin local dans le binaire et dans le paquet.
+5. Relève l'empreinte SHA-256 du binaire release. **Toutes les étapes suivantes utilisent ce binaire**, sans autre build release.
+6. Si le profil `release` est bloqué par l'espace disque, lance `node scripts/validate.mjs full --debug-only` et note le profil réellement obtenu.
 
-## D. Encodage Windows
+## D. Contrats hors du profil `full` (une fois chacun, binaire release)
+
+| Contrat | Attendu |
+|---|---|
+| `run-parity --scenarios=64` (grosses recherches incluses ; la version à 24 scénarios est déjà dans `full`) | 0 mismatch |
+| `cli-usage-parity` | 0 écart |
+| `repeats-contract`, `repeats-reuse-mcp-contract` (dont le `git add` dans la même seconde), `value-report-contract`, `self-install-contract`, `learn-contract` | PASS |
+| **`token-unicode-parity`** | 62 162 textes non ASCII au SHA qualifié, 0 écart avec gpt-tokenizer. Lance-le sur le binaire release, puis sur le binaire debug s'il existe déjà, sans build supplémentaire ; sinon NON EXÉCUTÉ pour le debug, avec la raison |
+| **`search-inventory-parity`** (nécessite `rg`) | 6 cas, 0 mismatch (détail ci-dessous) |
+| **`delivery-digest-contract`** | 0 échec (détail ci-dessous) |
+
+**`search-inventory-parity`, ce qui est vérifié :**
+- totaux de rg (`matches`, `files`) ;
+- numéros de ligne de chaque fichier, ou leur nombre dans la forme résumée ;
+- récupération exacte de chaque ligne trouvée par `mana result grep` (au-delà de 200 correspondances, la troncature est signalée et le reste vient de `recall --lines`), identique en natif et en TypeScript ;
+- `mana result show` complet ;
+- appels et tokens nécessaires pour récupérer le texte des lignes.
+
+**`delivery-digest-contract`, ce qui est vérifié :**
+- le texte livré montre `sha256_16=` et jamais le SHA-256 complet, qui reste stocké ;
+- le résultat est récupérable par son `result=<id>` ;
+- une collision forcée sur les 16 premiers caractères n'est **pas** considérée comme un résultat inchangé ;
+- avec le condensat exact, le résultat inchangé est bien reconnu (contrôle) ;
+- natif et TypeScript donnent les mêmes verdicts ;
+- jetons du marqueur : environ 58 avec le condensat complet, 34 avec le condensat court.
+
+## E. Encodage Windows
 
 **Ce qu'il faut savoir.**
-- Les journaux `stdout.log` et `stderr.log` de `mana run` sont du texte où les secrets sont masqués, aussi bien avant qu'après ce candidat. Ils ne sont pas les octets bruts de la commande.
-- Une ligne UTF-8 valide reste identique octet pour octet. Une ligne non UTF-8 est décodée avec la page de code active (avant `cf55d36`, elle devenait U+FFFD).
+- Les journaux de `mana run` sont du texte où les secrets sont masqués, aussi bien avant qu'après ce candidat. Ils ne sont pas les octets bruts de la commande.
+- Une ligne UTF-8 valide reste identique octet pour octet. Une ligne non UTF-8 est décodée avec la page de code active.
 - `mana observe` conserve les octets bruts.
 
 **Sorties à rejouer.**
@@ -93,9 +106,7 @@ Tu qualifies sous Windows le candidat **`c8d496a24b0fe8b39bf06be6f1454111db8518d
 5. `MANA_OUTPUT_CODEPAGE=65001` rétablit l'ancien comportement.
 6. **ÉCART ATTENDU :** l'oracle TypeScript corrompt encore la sortie OEM.
 
-## E. Graph
-
-Graph n'a pas changé depuis `e91046e`.
+## F. Graph
 
 1. Différentiel contre `98fd5c3` :
    - produis un dump `MANA_IMPACT_DUMP` du corpus étendu avec le binaire `98fd5c3` de la recette R6 (s'il est intact ; sinon point B avant de le reconstruire) et avec le candidat ;
@@ -113,57 +124,69 @@ Graph n'a pas changé depuis `e91046e`.
 
 3. Un refus n'est jamais transformé en réponse approximative.
 
-## F. Surcoût de lancement Windows : causes, puis comparaison ciblée du tokenizer
+## G. Installation, mise à jour et rollback sous Windows (`mana self`)
+
+Uniquement dans un dossier d'installation temporaire.
+1. Installation, puis contrôle des empreintes.
+2. Mise à jour pendant que l'ancien `mana.exe` est en cours d'exécution : l'exécutable verrouillé est renommé, puis rollback vers la version précédente, avec la configuration conservée.
+3. Désinstallation réversible, avec les données préservées.
+4. Si l'antivirus bloque ou met en quarantaine : le constater, sans rien désactiver.
+5. PATH : l'indication est affichée, mais rien n'est écrit dans le registre ni par `setx`.
+
+## H. Surcoût de lancement Windows : causes, puis comparaison ciblée du tokenizer
 
 1. `launch-phases.mjs <mana.exe release> 15` : médiane de chaque phase et `outsideProcessMs`.
 2. Lancement vide (`mana --version`) face à un petit exécutable témoin, pour isoler la part du chargement de l'image.
-3. **Tokenizer, comparaison ciblée avant/après.**
+3. **Tokenizer, comparaison ciblée avant/après :**
    - même commande `mana run`, avec une sortie ASCII puis une sortie accentuée (par exemple `cmd /c echo accès refusé`), 15 fois chacune ;
    - à faire avec le binaire `98fd5c3` (ancien tokenizer, déjà présent) et avec le candidat ;
    - attendu sous Linux : l'écart accentué/ASCII passe d'environ 60 ms à moins de 8 ms ;
    - rapporte l'écart Windows et la phase `reducer`.
 4. Écritures : phases `allocate`, `metadata`, `git-index`, `deliver`.
-5. Antivirus : constater seulement, par exemple avec une copie du binaire dans un autre dossier temporaire, sans rien exclure.
-6. `abcd.mjs --rust=<mana.exe> --hybrid=<checkout>` : temps par fixture de C et de B, `emptyLaunchMedianMs`. Fixtures attendues : C 94/94, environ 3 758 tokens délivrés.
+5. Antivirus : constater seulement.
+6. `abcd.mjs --rust=<mana.exe> --hybrid=<checkout>` : temps par fixture de C et de B, `emptyLaunchMedianMs`. Fixtures attendues : C 94/94.
 7. Conclusion : la répartition chiffrée du surcoût par cause. Aucune optimisation dans cette passe.
 
-## G. Node 24 portable et Context Mode 2.2.11 (autorisés par Bilel)
+## I. Node 24 portable et Context Mode 2.2.11 (autorisés par Bilel)
 
-1. **Dossier isolé :** un dossier temporaire dédié. Rien dans le PATH, aucune installation globale.
-2. **Node :** archive zip officielle `node-v24.x-win-x64.zip`, version ≥ 24.15, depuis nodejs.org. Vérifie sa SHA-256 contre `SHASUMS256.txt` de la même version.
-3. **Context Mode :** `npm pack context-mode@2.2.11` dans le dossier isolé (ce n'est pas une installation). Contrôles attendus :
+1. **Dossier isolé :** rien dans le PATH, aucune installation globale.
+2. **Node :** archive zip officielle `node-v24.x-win-x64.zip`, version ≥ 24.15, depuis nodejs.org. Vérifie sa SHA-256 contre `SHASUMS256.txt`.
+3. **Context Mode :** `npm pack context-mode@2.2.11`. Contrôles attendus :
    - intégrité npm : `sha512-s7sDDhUbYIkDMHUcQkjiNYXUzXH5Lb7cm0UY4901qkTBTGI0Mqt/n2Oe1nhFNKNZQ5tfBMdkwLz23iHqmGwuJw==` ;
    - SHA-1 `cf4934a7f63d720b9f1a4c88cf6780354d16572f` ;
    - SHA-256 de l'archive : `f0a02f3f231e9066fba7c975b799d057fb7e088a75ea6c5f99ca41cce534902c` ;
    - `SHA256SUMS` du paquet vérifié sans erreur.
 4. Rapporte les versions exactes, les URL et les empreintes.
 
-## H. Mana Gate et Context Mode en MCP persistant
+## J. Mana Gate et Context Mode en MCP persistant
 
-1. Le script est désormais dans le dépôt : `benchmarks/native/mcp-persistent.mjs` (format `mana.mcp-persistent.v2`). Plus besoin de fichier remis à part.
-2. Commande, dans les deux ordres de passage :
+1. Commande, dans les deux ordres de passage :
 
    ```
    node benchmarks/native/mcp-persistent.mjs --rust=<mana.exe release> --runs=20 --order=mana-first|context-first --context-mode=<paquet extrait> --context-node=<node.exe portable> --context-agent=codex --out=<json>
    ```
 
-3. Ce que fait le script :
-   - les commandes de référence doivent réussir et produire des faits, sinon il s'arrête ;
-   - les renvois à un résultat précédent sont notés sur le contenu de ce résultat ;
-   - les faits manqués sont récupérés avec l'outil de recherche du serveur, et le coût cumulé est compté ;
-   - la mémoire du serveur est mesurée à part de celle des processus enfants (enfants non mesurés hors Linux : rapporte `null`) ;
-   - l'environnement est minimal et isolé.
-4. Référence Linux, `BENCH_MCP_PERSISTANT_LINUX.md` :
+2. Ce que mesure le script :
+   - démarrage à froid, premier appel, appels suivants (p50 et p95) ;
+   - CPU et mémoire du serveur, à part de ceux des processus enfants (enfants mesurés seulement sous Linux : `null` attendu sous Windows) ;
+   - tokens délivrés ;
+   - rappel des faits, y compris à travers les renvois `unchanged=` ;
+   - récupération guidée des fichiers manquants ;
+   - **récupération du texte des lignes** trouvées par `rg`, fichier par fichier, avec le rappel et les tokens cumulés.
+3. Référence Linux, `BENCH_MCP_PERSISTANT_LINUX.md` :
 
    | | Mana Gate | Context Mode |
    |---|---|---|
-   | Démarrage | environ 20 ms | environ 290 ms |
-   | Mémoire du serveur | environ 22 Mio | environ 120 Mio |
-   | Recherche `rg` | 1 566 tokens, 100 % des fichiers en un appel | 1 165 tokens, 18 % ; environ 27 000 tokens et 8 appels pour tout récupérer |
+   | Démarrage | environ 16 à 20 ms | environ 290 à 440 ms |
+   | Mémoire du serveur | environ 20 Mio | environ 121 Mio |
+   | Recherche `rg`, premier appel | 1 543 tokens, tous les fichiers | 30 tokens, aucun fichier |
+   | Tous les fichiers | rien à récupérer | 9 recherches, 38 033 tokens au total |
+   | Texte des 449 lignes | 100 %, 84 recherches, 12 528 tokens au total | 73,5 %, 38 033 tokens au total |
+   | Répétition de `git diff` inchangé | 36 tokens | 289 tokens |
 
 ## Rapport attendu
 
-- Écris le rapport dans `docs/r2c/QUALIF_WINDOWS_C8D496A.md`, sur une branche `codex/qualif-r1-r5-c8d496a` issue de `c8d496a`. Ajoute uniquement ce fichier.
+- Écris le rapport dans `docs/r2c/QUALIF_WINDOWS_429BB02.md`, sur une branche `codex/qualif-r1-r5-429bb02` issue de `429bb02`. Ajoute uniquement ce fichier.
 - Pour chaque point, donne : la commande exacte, le résultat observé, le résultat attendu, et un verdict parmi PASS, ÉCART ATTENDU, ÉCHEC ou NON EXÉCUTÉ (avec la cause).
-- Ajoute en tête : l'état des Actions, l'espace disque à chaque relevé, les SHA-256 du binaire release, de Node et de Context Mode.
+- Ajoute en tête : l'état des Actions, l'espace disque à chaque relevé, le reçu de validation, les SHA-256 du binaire release, de Node et de Context Mode.
 - Ne pousse le rapport que si le point A confirme que les Actions sont désactivées et si Bilel donne son accord.
