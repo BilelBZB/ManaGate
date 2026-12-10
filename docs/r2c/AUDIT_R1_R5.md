@@ -77,3 +77,46 @@ Légende des niveaux :
 - la clé déstructurée de `onFold` dans `src/core/context/span-contract.ts:114:21`, qui appartient à un autre type.
 
 La règle vient de la sémantique de décomposition de TypeScript (`getSpreadType`, `getSpreadSymbol`) : une propriété du résultat reste le symbole d'origine seulement si un seul opérande la fournit sans changer son caractère optionnel ou en lecture seule. Optionnelle dans l'opérande de droite, elle devient un symbole transitoire, non relié, qui n'est pas une référence. Pour la modéliser exactement, il faut le caractère optionnel des membres et des types `Partial<…>`. Le même site bloque `recall-origin.ts:85:63`. C'est le prochain chantier Graph : aucune réponse approchée d'ici là.
+
+## Lots du 10 décembre après-midi (branche `claude/r1-r5-prep`)
+
+| Commit | Lot | Preuve (Linux) |
+|---|---|---|
+| `49dd005` | Graph : décomposition d'un opérande `any` ; paramètres des fonctions-propriétés d'un littéral typé par contexte ; indexation de `any` | Refus réels `developer-tools.ts:73:86` et `recall-origin.ts:85:63` résolus |
+| `47ae5ee` | Graph : littéraux locaux confinés à leur bloc ; littéraux d'éléments de tableau sous noLib | Refus réels `stats.ts:126:82` et `line-anchors.ts:16:34` résolus |
+| `11c76b0` | `mana reuse` et MCP `evidence` avec les préfixes `repeats:` et `reuse:` | `repeats-reuse-mcp-contract` PASS ; schéma inchangé (109 tokens) |
+| `0ac6c02` | `mana value` : rapport consolidé sur plusieurs sessions (R3) | `value-report-contract` PASS ; totaux égaux à `mana gain` |
+| `4d17a75` | `mana self` : installation, mise à jour, retour arrière, désinstallation (partie portable) | `self-install-contract` PASS sur un vrai paquet de 44 fichiers |
+| `854cf7e` | `mana learn` : évaluation hors ligne des stratégies de livraison (R5) | `learn-contract` PASS ; aucun texte de sortie dans le rapport |
+
+### Graph après ces lots
+
+| Corpus | Identiques | Refus | Divergences | Obligations |
+|---|---:|---:|---:|---:|
+| Historique figé | 584/584 | 0 | 0 | 93/93 |
+| Élargi (1 806 positions) | 1 685/1 728 | 43 | 0 | 345/345 |
+| Mana réel, graines 11/42/99/5 | **256/256** | 0 | 0 | — |
+| Angular réel, graines 11/7/99 | 197/197 | 0 | 0 | — |
+
+Le différentiel position par position contre le dump précédent, à chaque lot, donne 0 réponse perdue, 0 nouveau refus et 0 divergence.
+
+Les 9 refus synthétiques d'origine restent volontairement refusés. Chacun demande un modèle dédié, et aucun n'est approché :
+- **Fonctions d'assertion** (`guard-related.ts`, 3). L'oracle rétrécit après `asserts x is T`, même dans une expression virgule, vers l'intersection du type courant et du type affirmé. Il faut ajouter les assertions à l'analyse de flux.
+- **Tuples optionnels et variadiques** (`fixed-tuple-negative.ts`, 3) et `length` sur un tuple décomposé (`rr.ts`, 1). Il faut la sémantique de longueur et d'éléments optionnels des tuples.
+- **Union par alias et par réaffectation** (`discriminated-inline-negative.ts`, 2). Il faut le rétrécissement par affectation d'un paramètre de type union.
+
+Les 34 autres refus du corpus élargi proviennent de fixtures négatives voulues.
+
+### Capacités : état mis à jour
+
+| Capacité | Changement |
+|---|---|
+| Détection des répétitions | Raccordée au MCP, sans changer le schéma ; recommandation de réutilisation, avec ses vérifications (arguments, contexte, fichiers, dépendances, fraîcheur, volatilité) |
+| Mesure R3 | Rapport multi-sessions qui sépare le mesuré de l'estimé, avec ventilations par outil, moteur, projet, type de tâche et source |
+| Installation et mise à jour | Couche native portable testée ; parties Windows décrites pour Codex (`docs/r2c/INSTALLATION_NATIVE.md`) |
+| Apprentissage local R5 | Évaluation hors ligne des moteurs de livraison, avec corpus de réglage et de vérification disjoints et garde de rappel. La récupération (modes ligne, passages, hybride) reste à évaluer de la même façon : il faut des requêtes annotées distinctes du corpus `retrieval-heldout` |
+
+### Limites documentées
+
+- `mana reuse` : l'index Git n'est compté que s'il est réécrit plus d'une seconde après l'exécution. Un `git add` fait dans cette seconde n'est pas vu.
+- Comme pour `mana value`, aucune économie locale ne renseigne sur la consommation du fournisseur.
