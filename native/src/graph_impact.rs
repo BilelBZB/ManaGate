@@ -3935,6 +3935,18 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
                     id = parent;
                     continue;
                 }
+                // `{...expr}`: TypeScript gives a spread assignment the contextual type of the
+                // object literal itself (`getContextualType`, SpreadAssignment). Not array spreads.
+                AstKind::SpreadElement(spread)
+                    if spread.argument.span() == span
+                        && matches!(
+                            nodes.kind(nodes.parent_id(parent)),
+                            AstKind::ObjectExpression(_)
+                        ) =>
+                {
+                    id = nodes.parent_id(parent);
+                    continue;
+                }
                 AstKind::ReturnStatement(_) => {
                     let function = nodes.ancestors(parent).find(|n| {
                         matches!(
