@@ -233,8 +233,10 @@ export async function chooseDelivery(
       const diagnosticLines=new Set<string>();
       let firstFrameworkFrame:string|undefined;
       let stderrSignals=0;
+      const criticalAt:[string,number][]=[];
       const inventory = await timed("signals",()=>scanSignals(paths, goal,0,24,(line,stream,n)=>{
         if(stream==="stderr")stderrSignals++;
+        criticalAt.push([stream,n]);
         if(!neededSupplement(line,result.kind,goal)){
           if(/^at /.test(normalize(line)))firstFrameworkFrame??=normalize(line);
           return;
@@ -265,7 +267,28 @@ export async function chooseDelivery(
         cost=await countTokens(text);mode="reference";base=undefined;
         score=expectedCost(scope,mode,cost,Math.min(fullTokens,256)*(relevant?0.65:0.20));
       }
-      const critical = !listing && (result.integrity?.structured || result.integrity?.uncertain ||
+      // A large critical output (raw over 8x the budget and over 8 192 tokens): every critical
+      // line with 3 lines of context and the first and last 3 lines of each stream, omitted
+      // stretches counted and retrievable by line. Used only when it fits in 4x the budget;
+      // otherwise the usual critical delivery stands. Maven and Liquibase keep their reducers.
+      const wouldBeCritical = !!(result.integrity?.structured || result.integrity?.uncertain ||
+        inventory.total > 0 ||
+        (result.status !== "PASS" && !clientStatusUnknown) ||
+        !!result.diagnostics?.length);
+      let digest:string|undefined;
+      if(wouldBeCritical && !listing && result.kind!=="MAVEN" && result.kind!=="LIQUIBASE" && !base && criticalAt.length &&
+        !result.integrity?.structured && result.rawTokenEstimate > Math.max(8*budget,8192)){
+        const {criticalDigest,readlineLines}=await import("./critical-digest.js");
+        const out=await fs.readFile(paths.stdout,"utf8"),err=await fs.readFile(paths.stderr,"utf8");
+        const {text:body,kept}=criticalDigest(out,err,criticalAt);
+        const total=readlineLines(out).length+readlineLines(err).length;
+        const candidate=lead+" sha256_16="+shortSha(anchor.raw)+"\ncritical_lines="+criticalAt.length+"; kept "+kept+" of "+total+
+          " lines (critical lines with 3 lines of context, first and last 3 lines of each stream)\n"+body+
+          "\nmore: mana recall "+anchor.id+" --lines <stream> <start> <count> | mana result grep "+anchor.id+" <pattern> [pattern...]";
+        if(await countTokens(candidate)<=4*budget)digest=candidate;
+      }
+      if(digest){text=digest;cost=await countTokens(text);mode="diagnostics";base=undefined;score=expectedCost(scope,mode,cost,0);}
+      const critical = !listing && !digest && (result.integrity?.structured || result.integrity?.uncertain ||
         inventory.total > 0 ||
         (result.status !== "PASS" && !clientStatusUnknown) ||
         !!result.diagnostics?.length);
@@ -291,7 +314,7 @@ export async function chooseDelivery(
         if(!execution.timedOut && !execution.signal && execution.exitCode!==null && result.kind==="MAVEN" && result.text.includes("structured_reports=none_fresh") && diagnosticLines.size){
           await offer([lead,result.integrity?.facts,"structured_reports=none_fresh",...result.text.split("\n").filter(s=>/^(reports_|suites_partial=|diagnostics_total=)/.test(s)),...diagnosticLines].filter(Boolean).join("\n"),"diagnostics");
         }
-      } else if(!minimal && !listing) {
+      } else if(!minimal && !listing && !digest) {
         if (
           result.kind !== "MAVEN" &&
           result.kind !== "LIQUIBASE" &&

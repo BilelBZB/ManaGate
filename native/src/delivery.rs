@@ -631,6 +631,7 @@ pub fn choose_delivery(
             let mut diagnostic_lines: Vec<String> = Vec::new();
             let mut first_framework_frame: Option<String> = None;
             let mut stderr_signals = 0usize;
+            let mut critical_at: Vec<(bool, usize)> = Vec::new();
             let inventory: Signals = scan_signals(
                 &stdout_text()?,
                 &stderr_text()?,
@@ -641,6 +642,7 @@ pub fn choose_delivery(
                     if stream == "stderr" {
                         stderr_signals += 1;
                     }
+                    critical_at.push((stream == "stderr", n));
                     if !needed_supplement(line, &kind, goal) {
                         let key = normalize(line);
                         if key.starts_with("at ") && first_framework_frame.is_none() {
@@ -698,8 +700,50 @@ pub fn choose_delivery(
             } else {
                 None
             };
-            let listed = listing.is_some();
+            // A large critical output (raw over 8x the budget and over 8 192 tokens): every
+            // critical line with 3 lines of context and the first and last 3 lines of each stream,
+            // omitted stretches counted and retrievable by line. Used only when it fits in 4x the
+            // budget; otherwise the usual critical delivery stands. Maven and Liquibase keep
+            // their structured reducers.
+            let digest = if critical
+                && listing.is_none()
+                && kind != "MAVEN"
+                && kind != "LIQUIBASE"
+                && choice.base.is_none()
+                && !critical_at.is_empty()
+                && !truthy(integrity.and_then(|i| i.get("structured")))
+                && raw_tokens > (8.0 * budget).max(8192.0)
+            {
+                let at: Vec<(&str, usize)> = critical_at
+                    .iter()
+                    .map(|(e, n)| (if *e { "stderr" } else { "stdout" }, *n))
+                    .collect();
+                let (body, kept) =
+                    crate::critical_digest::critical_digest(&stdout_text()?, &stderr_text()?, &at);
+                let total: usize = crate::signals::readline_lines(&stdout_text()?).len()
+                    + crate::signals::readline_lines(&stderr_text()?).len();
+                let raw_sha = js_string(anchor.get("raw"));
+                let text = format!(
+                    "{lead} sha256_16={}\ncritical_lines={}; kept {kept} of {total} lines (critical lines with 3 lines of context, first and last 3 lines of each stream)\n{body}\nmore: mana recall {anchor_id} --lines <stream> <start> <count> | mana result grep {anchor_id} <pattern> [pattern...]",
+                    short_sha(&raw_sha),
+                    critical_at.len()
+                );
+                (tokens(&text) <= 4.0 * budget).then_some(text)
+            } else {
+                None
+            };
+            let listed = listing.is_some() || digest.is_some();
             let critical = critical && !listed;
+            if let Some(text) = digest {
+                let cost = tokens(&text);
+                choice = Choice {
+                    score: expected_cost(scope, "diagnostics", cost, 0.0, false),
+                    text,
+                    mode: "diagnostics",
+                    base: None,
+                    cost,
+                };
+            }
             if let Some(listing) = listing {
                 let raw_sha = js_string(anchor.get("raw"));
                 let mut parts = vec![format!("{lead} sha256_16={}", short_sha(&raw_sha)), listing];
