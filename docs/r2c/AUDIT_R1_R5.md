@@ -120,3 +120,16 @@ Les 34 autres refus du corpus élargi proviennent de fixtures négatives voulues
 
 - `mana reuse` : l'index Git n'est compté que s'il est réécrit plus d'une seconde après l'exécution. Un `git add` fait dans cette seconde n'est pas vu.
 - Comme pour `mana value`, aucune économie locale ne renseigne sur la consommation du fournisseur.
+
+## Lots du 10 décembre au soir
+
+| Lot | Commit | Statut |
+|---|---|---|
+| `mana reuse` : empreinte de l'index Git (mode, OID, flags, chemin), sidecar `git-index.json` natif et TS identiques ; un `git add` dans la même seconde n'est plus ignoré ; `.git` exclu du parcours | `d3eb604` | Développé, raccordé, testé (contrat MCP 18/18). Non qualifié sous Windows |
+| Console Windows : décodage des sorties non UTF-8 avec la page de code active (`GetConsoleOutputCP`, `GetOEMCP`, tables 437/850 en secours) ; UTF-8 valide inchangé | `cf55d36` | Développé, testé sous Linux avec `MANA_OUTPUT_CODEPAGE=850`. Non qualifié sous Windows |
+| Performance : marqueurs de phase `MANA_NATIVE_TRACE`, préfiltre par mots-clés de la classification (2,1 → 0,01 ms), banc `launch-phases` | `ed0bc12` | Développé, testé. `mana run git status` passe de 12,0 à 9,6 ms sous Linux. L'écart Windows est attribué au lancement, à mesurer par phase sous Windows |
+| Bras Context Mode réel dans `abcd` (`server.mjs --agent`, erreurs refusées) | `7102cf1` | Mesuré sous Linux (`BENCH_CONTEXT_MODE_LINUX.md`) : Mana délivre 3 807 tokens avec 94/94 faits, Context Mode 4 137 tokens avec 52/94 faits (les mêmes que la sortie brute) |
+
+Graph, rejoué sur ce HEAD : 1 685/1 728 sur le corpus étendu, 43 refus, 0 divergent, 345/345 obligations ; corpus historique 584/584 ; graines Mana Gate 11 et 42 à 69 et 58, graine Angular 7 à 60, 0 divergent.
+
+La qualification Windows de ces lots est regroupée dans `PROMPT_CODEX_QUALIF_CONSOLIDEE.md`.
