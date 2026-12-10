@@ -14,18 +14,21 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const EXTRACTOR: &str = "java-select-6";
-/// Whether the native tree-sitter extractor builds the index.
+/// Whether the native extractor (oxc for TypeScript, tree-sitter for Java) builds the index.
 ///
-/// `MANA_EXPERIMENTAL_GRAPH_AST=1` forces it and `=0` refuses it. Otherwise it is used only by a
-/// native-only package (no `dist/cli/index.js` next to the launcher), where no Lezer extractor
-/// exists to delegate to; a package that still carries the TypeScript oracle keeps its index.
+/// It is the default (R6 arbitration, option b): on the pinned Angular and Mana corpora it gives
+/// the same TypeScript, SQL and configuration graphs as the Lezer oracle, and a more complete
+/// Java graph where Lezer fails (restricted keyword `to`, nested generic closer `>>`; the
+/// exhaustive list is `benchmarks/native/graph-corpora-legitimate.json`).
+/// `MANA_EXPERIMENTAL_GRAPH_AST=0` returns to the TypeScript/Lezer index (reversible: each
+/// extractor tags the index and the other one re-extracts every file), `=1` forces native.
 fn experimental_ast() -> bool {
-    match std::env::var("MANA_EXPERIMENTAL_GRAPH_AST").as_deref() {
-        Ok("1") => true,
-        Ok("0") => false,
-        _ => native_only(),
-    }
+    std::env::var("MANA_EXPERIMENTAL_GRAPH_AST").as_deref() != Ok("0")
 }
+
+/// Set for the delegated TypeScript `graph impact` after the native index refresh: the oracle
+/// reads that index instead of rewriting it with its own extractor (`indexWorkspace`).
+const INDEX_FRESH: &str = "MANA_GRAPH_INDEX_FRESH";
 
 /// No TypeScript entry next to the launcher: nothing can be delegated.
 pub fn native_only() -> bool {
@@ -788,6 +791,27 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
                     return Some(1);
                 }
             }
+        }
+        // The language service stays in the TypeScript oracle when it is present: refresh the
+        // native index first, then let the oracle answer from it.
+        // (Invalid coordinates are reported by the oracle before it indexes anything.)
+        "impact"
+            if experimental_ast()
+                && rest.len() == 3
+                && checked(1, 1, u32::MAX as usize).is_some()
+                && checked(2, 1, u32::MAX as usize).is_some() =>
+        {
+            if let Err(error) = index_with(
+                &cwd,
+                &home,
+                crate::graph_ast::VERSION,
+                crate::graph_ast::extract,
+            ) {
+                eprintln!("Error: {error}");
+                return Some(1);
+            }
+            std::env::set_var(INDEX_FRESH, crate::graph_ast::VERSION);
+            return None;
         }
         "validate" | "query" => {
             let file = rest.first()?;

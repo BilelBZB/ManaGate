@@ -1,4 +1,7 @@
-/** Native cache and graph query/selection contract. AST extraction/impact are NOT qualified by this test. */
+/** Native cache and graph query/selection contract. AST extraction/impact are NOT qualified by this test.
+ * Since the native extractor became the default index, this contract qualifies the reversible
+ * TypeScript-index path (`MANA_EXPERIMENTAL_GRAPH_AST=0`): the hybrid launcher serves the Lezer
+ * index from its cache and delegates extraction. The default is graph-default-backend-contract. */
 import assert from "node:assert/strict";
 import {spawnSync,execFileSync} from "node:child_process";
 import fs from "node:fs";
@@ -13,7 +16,7 @@ const pkg=path.join(work,"package");fs.mkdirSync(pkg);
 const bin=path.join(pkg,path.basename(launcher));fs.copyFileSync(launcher,bin);fs.chmodSync(bin,0o755);
 for(const d of ["dist","references"])fs.symlinkSync(path.join(repo,d),path.join(pkg,d),process.platform==="win32"?"junction":"dir");
 const cli=path.join(repo,"dist","cli","index.js");
-const clean={...process.env,MANA_SESSION_ID:"graph-workspace"};
+const clean={...process.env,MANA_SESSION_ID:"graph-workspace",MANA_EXPERIMENTAL_GRAPH_AST:"0"};
 for(const k of ["MANA_HOME","MANA_MISSION_ID","MANA_CONTEXT_MODE","MANA_PROFILE_FILE","MANA_NATIVE_TRACE","NODE_OPTIONS"])delete clean[k];
 let cases=0,native=0;
 function run(engine,cwd,args,home,requireNative=false){

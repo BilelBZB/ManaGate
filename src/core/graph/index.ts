@@ -114,6 +114,10 @@ export async function indexWorkspace(workspace: string, home = getManaHome()) {
       if (e.code !== "ENOENT") throw e;
       return {version:1, entries:{}} as Index;
     });
+    // The native launcher refreshed this index with its own extractor just before delegating
+    // `graph impact`: read it as is rather than replacing it with a Lezer extraction.
+    const fresh=process.env.MANA_GRAPH_INDEX_FRESH;
+    if (fresh && previous.extractor===fresh) return {parsed:0,reused:Object.keys(previous.entries).length,skipped:0,removed:0};
     const next: Index = {version:1, entries:Object.create(null)};
     let parsed=0, reused=0, skipped=0;
     for (const file of visibleSources(root)) {
