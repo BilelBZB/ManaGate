@@ -69,3 +69,11 @@ Légende des niveaux :
 - Parcours d'installation et de mise à jour.
 - Raccorder `repeats` au MCP.
 - Refus Graph.
+
+## Refus Graph : diagnostic suivant (branche distincte)
+
+`src/reducers/developer-tools.ts:73:86` (propriété `source` de `CommandExecution`) : l'oracle rend 20 références et **exclut** les deux usages qui bloquent le natif :
+- `run.source` dans `tests/passthrough-contract.test.ts:36:75`, où `run = {...e, ...execution}` avec `execution: Partial<CommandExecution>` ;
+- la clé déstructurée de `onFold` dans `src/core/context/span-contract.ts:114:21`, qui appartient à un autre type.
+
+La règle vient de la sémantique de décomposition de TypeScript (`getSpreadType`, `getSpreadSymbol`) : une propriété du résultat reste le symbole d'origine seulement si un seul opérande la fournit sans changer son caractère optionnel ou en lecture seule. Optionnelle dans l'opérande de droite, elle devient un symbole transitoire, non relié, qui n'est pas une référence. Pour la modéliser exactement, il faut le caractère optionnel des membres et des types `Partial<…>`. Le même site bloque `recall-origin.ts:85:63`. C'est le prochain chantier Graph : aucune réponse approchée d'ici là.
