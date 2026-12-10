@@ -231,14 +231,17 @@ for(let s=0;s<scenarios;s++){
   for(let i=0;i<n;i++){
     const base=i>0&&r()<0.3?list[Math.floor(r()*i)]:step(r);
     // `--memory` streams redacted output and stores nothing; `--observe` simulates the delivery.
-    // A missing executable under `--memory` fails at spawn: the native launcher delegates it.
+    // A missing executable under `--memory` fails at spawn: the native launcher answers it itself
+    // (Node's message on stderr, exit 1, no stack trace), so the step runs under the no-Node guard.
     // `mana reduce` (minimal context mode) on 10 % of the steps, for commands outside the Alpha
     // native routes (`registry::classify`: git, rg, builds…), which keep their own adaptive engine
     // (docs/reprise/ALPHA_NATIVE.md) and are not a TypeScript twin.
     const reducible=["sh","cmd","liquibase"].includes(base.argv[0])&&!base.flags&&!base.observe;
-    const f=base.observe?1:r();list.push(f<0.08?{...base,flags:["--memory"],native:base.native&&!base.argv[0].startsWith("mana-missing-tool")}:f<0.16?{...base,flags:["--observe"]}
+    const f=base.observe?1:r();list.push(f<0.08?{...base,flags:["--memory"],native:base.native}:f<0.16?{...base,flags:["--observe"]}
       :f<0.26&&reducible?{...base,sub:"reduce"}:base);
   }
+  // Always exercised once, whatever the random draw: the native spawn failure under `--memory`.
+  if(s===0)list.push({argv:["mana-missing-tool-0","arg"],native:true,flags:["--memory"]});
   const env={MANA_SESSION_ID:"parity"+s,MANA_CONTEXT_ID:"ctx"+(s%3),...(r()<0.3?{MANA_CONTEXT_BUDGET:String([64,256,2000][s%3])}:{})};
   const homes={ts:path.join(work,"home-ts-"+s),native:path.join(work,"home-native-"+s)};
   const fixedIds=list.map(nextId);

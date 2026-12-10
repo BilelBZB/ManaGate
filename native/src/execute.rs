@@ -1336,7 +1336,21 @@ pub fn run_memory(command: &ParsedCommand) -> Option<i32> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     // Same process group as Mana (as Node spawns it): an interactive child keeps the terminal.
-    let mut child = launch.spawn().ok()?;
+    // A launch failure ends like Node's unhandled spawn error in memory mode (its message on
+    // stderr, exit code 1), without the JavaScript stack trace: no Node fallback is needed.
+    let mut child = match launch.spawn() {
+        Ok(child) => child,
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied
+            ) =>
+        {
+            eprint!("{}", spawn_error_text(&command.executable, &e));
+            return Some(1);
+        }
+        Err(_) => return None,
+    };
     if security == SecurityClass::Destructive {
         eprintln!("[MANA WARNING] destructive command: CLI execution is explicit and remains the user's responsibility.");
     }
