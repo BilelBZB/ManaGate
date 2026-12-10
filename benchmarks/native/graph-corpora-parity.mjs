@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {indexWorkspace,workspaceGraph} from "../../dist/core/graph/index.js";
+import {parser as javaParser} from "@lezer/java";
 
 const [launcher,snapshot,angular,mana,manaSha]=process.argv.slice(2);
 assert.ok(launcher&&snapshot&&angular&&mana&&/^[0-9a-f]{40}$/.test(manaSha),"Supply launcher, graph_snapshot example, pinned Angular checkout, and Mana Gate snapshot with its SHA");
@@ -94,6 +95,8 @@ function position(root,[file,symbol]){
   return [file,String(lines.length),String(lines.at(-1).length+1)];
 }
 const rows=[];
+const graphs={};
+const commandOutputs=[];
 for(const {id,root,query,search,impact} of corpora){
   const nativeHome=path.join(work,id+"-native"),oracleHome=path.join(work,id+"-oracle");
   const revision=id==="angular-realworld"?
@@ -116,6 +119,7 @@ for(const {id,root,query,search,impact} of corpora){
   const oracleGraphPath=path.join(work,id+"-oracle-graph.json");
   fs.writeFileSync(oracleGraphPath,JSON.stringify(oracle));
   if(nativeGraph) fs.writeFileSync(nativeGraphPath,JSON.stringify(nativeGraph));
+  graphs[id]={root,native:nativeGraph,oracle};
   const argsByEngine=[
     [["validate",nativeGraphPath],["validate",oracleGraphPath]],
     [["query",nativeGraphPath,search,"12"],["query",oracleGraphPath,search,"12"]],
@@ -128,6 +132,7 @@ for(const {id,root,query,search,impact} of corpora){
     const compareReferences=args[0]==="impact"&&native.status===0&&original.status===0;
     const nativeImpact=compareReferences?JSON.parse(native.stdout):null;
     const oracleImpact=compareReferences?JSON.parse(original.stdout):null;
+    commandOutputs.push({corpus:id,args,native,original});
     commands.push({command:args[0],...(args[0]==="impact"?{position:args.slice(1)}:{}),nativeStatus:native.status,oracleStatus:original.status,
       exactOutput:native.stdout===original.stdout,
       exactStderr:native.stderr===original.stderr,
@@ -146,6 +151,80 @@ for(const {id,root,query,search,impact} of corpora){
     ...(indexed.status===0?JSON.parse(indexed.stdout):{error:indexed.stderr})},
     snapshot:snapshotResult,commands});
 }
-console.log(JSON.stringify({format:"mana.graph-corpora-parity.v2",platform:process.platform,nodeOnNativePath:false,corpora:rows},null,2));
-process.exitCode=Number(rows.some(r=>r.nativeIndex.status!==0||!r.snapshot?.edges?.exact||
-  !r.snapshot?.nodes?.exact||r.commands.some(cmd=>!cmd.exactOutput||!cmd.exactStderr||cmd.nativeStatus!==cmd.oracleStatus)));
+// Structured classification against the exhaustive list of legitimate differences
+// (benchmarks/native/graph-corpora-legitimate.json). No tolerance threshold: every difference must
+// be listed nominatively and its justification is re-checked here; an unlisted difference, a
+// listed difference that disappeared or a failed justification is blocking.
+const legitimate=JSON.parse(fs.readFileSync(path.join(repo,"benchmarks","native","graph-corpora-legitimate.json"),"utf8"));
+const problems=[];
+const graphKey=e=>e.id??JSON.stringify([e.source,e.target,e.relation,e.site??null]);
+const flat=(value,prefix="",out={})=>{for(const [k,v] of Object.entries(value)){
+  if(v&&typeof v==="object"&&!Array.isArray(v))flat(v,prefix+k+".",out);else out[prefix+k]=json(v);}return out;};
+const graphDifferences=(native,oracle)=>{
+  const found=[];
+  for(const kind of ["nodes","edges"]){
+    const n=new Map(native[kind].map(e=>[graphKey(e),e])),o=new Map(oracle[kind].map(e=>[graphKey(e),e]));
+    for(const key of [...new Set([...n.keys(),...o.keys()])].sort()){
+      const a=n.get(key),b=o.get(key);
+      if(a&&b&&json(a)===json(b))continue;
+      const entry={kind:kind.slice(0,-1),key,side:a&&b?"both":a?"native":"oracle"};
+      if(a&&b){const fa=flat(a),fb=flat(b);entry.fields=[...new Set([...Object.keys(fa),...Object.keys(fb)])].filter(f=>fa[f]!==fb[f]).sort();}
+      found.push(entry);
+    }
+  }
+  return found;
+};
+const signature=e=>json({kind:e.kind,key:e.key,side:e.side,fields:e.fields??null});
+const classification={};
+for(const [id,{root,native,oracle}] of Object.entries(graphs)){
+  if(!native){problems.push(id+": no native graph");continue;}
+  const expected=legitimate.corpora[id]?.differences??[];
+  const found=graphDifferences(native,oracle);
+  const expectedSet=new Set(expected.map(signature)),foundSet=new Set(found.map(signature));
+  const unlisted=found.filter(e=>!expectedSet.has(signature(e))),vanished=expected.filter(e=>!foundSet.has(signature(e)));
+  for(const e of unlisted)problems.push(`${id}: unlisted ${e.kind} difference ${e.key} (${e.side}${e.fields?": "+e.fields.join(","):""})`);
+  for(const e of vanished)problems.push(`${id}: listed difference no longer observed ${e.kind} ${e.key}`);
+  // Re-check every justification: Lezer errors only on `to` / `>>`, complete native unit.
+  const justified=[];
+  for(const file of legitimate.corpora[id]?.files??[]){
+    const source=fs.readFileSync(path.join(root,file),"utf8");
+    const errors=[];javaParser.parse(source).iterate({enter(n){if(n.type.isError)errors.push([n.from,n.to]);}});
+    const covered=errors.filter(([a,b])=>b>a).map(([a,b])=>source.slice(a,b));
+    const markers=errors.filter(([a,b])=>a===b).every(([a])=>errors.some(([x,y])=>y>x&&/^>>>?$/.test(source.slice(x,y))&&source.slice(y,a).trim()===""));
+    const ok=errors.length>0&&covered.every(t=>t==="to"||/^>>>?$/.test(t))&&markers;
+    const unit=native.nodes.find(n=>n.id==="file:"+file);
+    if(!ok)problems.push(`${id}: ${file} has Lezer errors outside the listed oracle defects: ${JSON.stringify(covered)}`);
+    if(!unit||unit.java?.incomplete)problems.push(`${id}: ${file} is not a complete native unit`);
+    justified.push({file,lezerErrors:covered,nativeComplete:Boolean(unit&&!unit.java?.incomplete)});
+  }
+  classification[id]={differences:found.length,listed:expected.length,unlisted:unlisted.length,vanished:vanished.length,justified};
+}
+// Commands: exact output, except (1) impact answers equal once the engine-identifying fields are
+// set aside, (2) the listed common refusals (same exit status; the oracle prints a stack trace),
+// (3) validate, whose counts must differ exactly by the listed graph differences.
+const ignored=legitimate.commands.impactIgnoredFields;
+const refusalListed=(corpus,args)=>legitimate.commands.refusals.some(r=>r.corpus===corpus&&r.command===args[0]&&
+  (r.anchor===args[1]||r.anchor===args.slice(1).join(":")));
+for(const {corpus,args,native,original} of commandOutputs){
+  const label=`${corpus}: ${args.slice(0,args[0]==="impact"?4:1).join(" ")}`;
+  if(native.stdout===original.stdout&&native.stderr===original.stderr&&native.status===original.status)continue;
+  if(args[0]==="impact"&&native.status===0&&original.status===0){
+    const strip=v=>{const c={...JSON.parse(v)};for(const f of ignored)delete c[f];return json(c);};
+    if(strip(native.stdout)!==strip(original.stdout))problems.push(label+": impact answers differ beyond "+ignored.join(", "));
+    continue;
+  }
+  if(refusalListed(corpus,args)&&native.status!==0&&native.status===original.status&&native.stdout===""&&original.stdout===""){
+    if(!/^Error: /.test(native.stderr)||native.stderr.trim().split("\n").length!==1)problems.push(label+": native refusal is not a single diagnostic line");
+    continue;
+  }
+  if(args[0]==="validate"&&native.status===0&&original.status===0){
+    const a=JSON.parse(native.stdout),b=JSON.parse(original.stdout),g=graphs[corpus];
+    if(!(a.status==="VALID"&&b.status==="VALID"&&a.nodes-b.nodes===g.native.nodes.length-g.oracle.nodes.length&&a.edges-b.edges===g.native.edges.length-g.oracle.edges.length))
+      problems.push(label+": validate differs beyond the listed graph differences");
+    continue;
+  }
+  problems.push(label+": output differs");
+}
+console.log(JSON.stringify({format:"mana.graph-corpora-parity.v3",platform:process.platform,nodeOnNativePath:false,
+  verdict:problems.length?"FAIL":"PASS",problems,classification,corpora:rows},null,2));
+process.exitCode=Number(problems.length>0||rows.some(r=>r.nativeIndex.status!==0||!r.snapshot));

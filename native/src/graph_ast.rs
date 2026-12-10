@@ -63,6 +63,11 @@ impl Graph<'_> {
         callable: Option<&str>,
         depth: usize,
     ) -> io::Result<()> {
+        // A syntax error subtree is skipped, as the TypeScript extractor skips Lezer error
+        // nodes: nothing is invented from text the parser could not read.
+        if node.is_error() || node.is_missing() {
+            return Ok(());
+        }
         if depth > 512 {
             return Err(io::Error::other("Graph syntax nesting exceeds its limit"));
         }
@@ -945,7 +950,10 @@ pub(crate) fn extract(file: &str, source: &str) -> io::Result<Value> {
     {
         return Ok(json!({"nodes":graph.nodes,"edges":graph.edges}));
     }
-    if tree.root_node().has_error() {
+    // Java with syntax errors: like the TypeScript extractor, keep what parsed, mark the unit
+    // incomplete (its type references then stay inferred) instead of failing the whole index.
+    let java_incomplete = tree.root_node().has_error() && extension.as_deref() == Some("java");
+    if tree.root_node().has_error() && !java_incomplete {
         let issue = first_syntax_issue(tree.root_node());
         let at = issue.start_position();
         return Err(io::Error::new(
@@ -984,6 +992,9 @@ pub(crate) fn extract(file: &str, source: &str) -> io::Result<Value> {
         let unit = JavaUnit { package, imports };
         graph.nodes[0]["java"] =
             json!({"kind":"unit","package":unit.package,"imports":unit.imports});
+        if java_incomplete {
+            graph.nodes[0]["java"]["incomplete"] = json!(true);
+        }
         graph.nodes[0]["startLine"] = json!(1);
         graph.nodes[0]["endLine"] = json!(source.bytes().filter(|b| *b == b'\n').count() + 1);
         graph.java(root_node, &root, &unit, None, None, 0)?;
@@ -1013,6 +1024,29 @@ mod tests {
     /// The historical Lezer oracle tokenizes it as the `exports … to` keyword and drops the
     /// parameter (4 nodes). The native extractor keeps the legal declaration (5 nodes): this is
     /// a functional correction of the oracle, not strict parity, and must not be reverted.
+    /// A Java file with a syntax error no longer fails the whole index: like the Lezer oracle,
+    /// what parsed is kept, error subtrees are skipped and the unit is marked incomplete (its
+    /// type references then stay inferred). A valid file is never marked.
+    #[test]
+    fn java_syntax_error_marks_the_unit_incomplete() {
+        let broken = extract(
+            "Broken.java",
+            "package b;\nclass Broken { void f( { int x = ; }\n",
+        )
+        .unwrap();
+        assert_eq!(broken["nodes"][0]["java"]["incomplete"], true);
+        assert!(broken["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n["label"] == "Broken"));
+        let ok = extract(
+            "Ok.java",
+            "package b;\nclass Ok { java.util.Map<String, java.util.List<String>> m; }\n",
+        )
+        .unwrap();
+        assert!(ok["nodes"][0]["java"].get("incomplete").is_none());
+    }
     #[test]
     fn java_restricted_keyword_parameter_is_declared() {
         let source = "class Ranges { long duration(long from, long to) { return to - from; } }";

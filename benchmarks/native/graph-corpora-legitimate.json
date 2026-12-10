@@ -1,0 +1,247 @@
+{
+ "format": "mana.graph-corpora-legitimate.v1",
+ "about": "Exhaustive list of legitimate native/oracle differences of benchmarks/native/graph-corpora-parity.mjs. Each listed file is re-parsed with Lezer by the contract: every Lezer error must sit on a Java restricted keyword `to` (JLS 3.9) or on a nested generic closer `>>`/`>>>`, and the native extractor must parse the file without error. Any difference not listed here, or any listed difference that disappears, fails the contract.",
+ "reasons": {
+  "lezer-restricted-keyword-to": "Lezer tokenizes the restricted keyword `to` (module directive) as a keyword where Java allows an identifier; the parameter or argument is lost.",
+  "oracle-incomplete-unit": "Lezer error nodes (restricted keyword `to`, nested generic closer `>>`) make the oracle mark the compilation unit incomplete; the native parse is complete.",
+  "oracle-incomplete-downgrade": "java-resolve.ts keeps a certain same-module type reference `inferred` when its file is incomplete; the native resolver sees a complete file and reports `resolved` for the same target."
+ },
+ "corpora": {
+  "mana-gate": {
+   "files": [
+    "benchmarks/p3/fixtures/downtime/StockController.java",
+    "benchmarks/p3/fixtures/downtime/StockRepository.java",
+    "benchmarks/p3/fixtures/downtime/StockService.java",
+    "benchmarks/p3/fixtures/freight/StockRepository.java"
+   ],
+   "differences": [
+    {
+     "kind": "node",
+     "key": "file:benchmarks/p3/fixtures/downtime/StockController.java",
+     "side": "both",
+     "fields": [
+      "java.incomplete"
+     ],
+     "reason": "oracle-incomplete-unit",
+     "file": "benchmarks/p3/fixtures/downtime/StockController.java"
+    },
+    {
+     "kind": "node",
+     "key": "file:benchmarks/p3/fixtures/downtime/StockController.java#call_site:576",
+     "side": "both",
+     "fields": [
+      "java.argumentTypes"
+     ],
+     "reason": "lezer-restricted-keyword-to",
+     "file": "benchmarks/p3/fixtures/downtime/StockController.java"
+    },
+    {
+     "kind": "node",
+     "key": "file:benchmarks/p3/fixtures/downtime/StockController.java#declares:431",
+     "side": "both",
+     "fields": [
+      "java.params"
+     ],
+     "reason": "lezer-restricted-keyword-to",
+     "file": "benchmarks/p3/fixtures/downtime/StockController.java"
+    },
+    {
+     "kind": "node",
+     "key": "file:benchmarks/p3/fixtures/downtime/StockController.java#declares:507",
+     "side": "native",
+     "reason": "lezer-restricted-keyword-to",
+     "file": "benchmarks/p3/fixtures/downtime/StockController.java"
+    },
+    {
+     "kind": "node",
+     "key": "file:benchmarks/p3/fixtures/downtime/StockRepository.java",
+     "side": "both",
+     "fields": [
+      "java.incomplete"
+     ],
+     "reason": "oracle-incomplete-unit",
+     "file": "benchmarks/p3/fixtures/downtime/StockRepository.java"
+    },
+    {
+     "kind": "node",
+     "key": "file:benchmarks/p3/fixtures/downtime/StockService.java",
+     "side": "both",
+     "fields": [
+      "java.incomplete"
+     ],
+     "reason": "oracle-incomplete-unit",
+     "file": "benchmarks/p3/fixtures/downtime/StockService.java"
+    },
+    {
+     "kind": "node",
+     "key": "file:benchmarks/p3/fixtures/downtime/StockService.java#declares:189",
+     "side": "both",
+     "fields": [
+      "java.params"
+     ],
+     "reason": "lezer-restricted-keyword-to",
+     "file": "benchmarks/p3/fixtures/downtime/StockService.java"
+    },
+    {
+     "kind": "node",
+     "key": "file:benchmarks/p3/fixtures/downtime/StockService.java#declares:249",
+     "side": "native",
+     "reason": "lezer-restricted-keyword-to",
+     "file": "benchmarks/p3/fixtures/downtime/StockService.java"
+    },
+    {
+     "kind": "node",
+     "key": "file:benchmarks/p3/fixtures/freight/StockRepository.java",
+     "side": "both",
+     "fields": [
+      "java.incomplete"
+     ],
+     "reason": "oracle-incomplete-unit",
+     "file": "benchmarks/p3/fixtures/freight/StockRepository.java"
+    },
+    {
+     "kind": "edge",
+     "key": "[\"file:benchmarks/p3/fixtures/downtime/StockController.java#declares:431\",\"file:benchmarks/p3/fixtures/downtime/StockController.java#declares:507\",\"declares\",null]",
+     "side": "native",
+     "reason": "lezer-restricted-keyword-to",
+     "file": "benchmarks/p3/fixtures/downtime/StockController.java"
+    },
+    {
+     "kind": "edge",
+     "key": "[\"file:benchmarks/p3/fixtures/downtime/StockController.java#declares:431\",\"file:benchmarks/p3/fixtures/downtime/StockService.java#declares:142\",\"type_ref\",\"file:benchmarks/p3/fixtures/downtime/StockController.java#type_site:409\"]",
+     "side": "both",
+     "fields": [
+      "confidence",
+      "status"
+     ],
+     "reason": "oracle-incomplete-downgrade",
+     "file": "benchmarks/p3/fixtures/downtime/StockController.java"
+    },
+    {
+     "kind": "edge",
+     "key": "[\"file:benchmarks/p3/fixtures/downtime/StockRepository.java#declares:137\",\"file:benchmarks/p3/fixtures/downtime/StockRepository.java#declares:173\",\"type_ref\",\"file:benchmarks/p3/fixtures/downtime/StockRepository.java#type_site:258\"]",
+     "side": "both",
+     "fields": [
+      "confidence",
+      "status"
+     ],
+     "reason": "oracle-incomplete-downgrade",
+     "file": "benchmarks/p3/fixtures/downtime/StockRepository.java"
+    },
+    {
+     "kind": "edge",
+     "key": "[\"file:benchmarks/p3/fixtures/downtime/StockRepository.java#declares:337\",\"file:benchmarks/p3/fixtures/downtime/StockRepository.java#declares:173\",\"type_ref\",\"file:benchmarks/p3/fixtures/downtime/StockRepository.java#type_site:370\"]",
+     "side": "both",
+     "fields": [
+      "confidence",
+      "status"
+     ],
+     "reason": "oracle-incomplete-downgrade",
+     "file": "benchmarks/p3/fixtures/downtime/StockRepository.java"
+    },
+    {
+     "kind": "edge",
+     "key": "[\"file:benchmarks/p3/fixtures/downtime/StockRepository.java#declares:452\",\"file:benchmarks/p3/fixtures/downtime/StockRepository.java#declares:173\",\"type_ref\",\"file:benchmarks/p3/fixtures/downtime/StockRepository.java#type_site:444\"]",
+     "side": "both",
+     "fields": [
+      "confidence",
+      "status"
+     ],
+     "reason": "oracle-incomplete-downgrade",
+     "file": "benchmarks/p3/fixtures/downtime/StockRepository.java"
+    },
+    {
+     "kind": "edge",
+     "key": "[\"file:benchmarks/p3/fixtures/downtime/StockService.java#declares:189\",\"file:benchmarks/p3/fixtures/downtime/StockRepository.java#declares:173\",\"type_ref\",\"file:benchmarks/p3/fixtures/downtime/StockService.java#type_site:203\"]",
+     "side": "both",
+     "fields": [
+      "confidence",
+      "status"
+     ],
+     "reason": "oracle-incomplete-downgrade",
+     "file": "benchmarks/p3/fixtures/downtime/StockService.java"
+    },
+    {
+     "kind": "edge",
+     "key": "[\"file:benchmarks/p3/fixtures/downtime/StockService.java#declares:189\",\"file:benchmarks/p3/fixtures/downtime/StockService.java#declares:142\",\"type_ref\",\"file:benchmarks/p3/fixtures/downtime/StockService.java#type_site:180\"]",
+     "side": "both",
+     "fields": [
+      "confidence",
+      "status"
+     ],
+     "reason": "oracle-incomplete-downgrade",
+     "file": "benchmarks/p3/fixtures/downtime/StockService.java"
+    },
+    {
+     "kind": "edge",
+     "key": "[\"file:benchmarks/p3/fixtures/downtime/StockService.java#declares:189\",\"file:benchmarks/p3/fixtures/downtime/StockService.java#declares:142\",\"type_ref\",\"file:benchmarks/p3/fixtures/downtime/StockService.java#type_site:274\"]",
+     "side": "both",
+     "fields": [
+      "confidence",
+      "status"
+     ],
+     "reason": "oracle-incomplete-downgrade",
+     "file": "benchmarks/p3/fixtures/downtime/StockService.java"
+    },
+    {
+     "kind": "edge",
+     "key": "[\"file:benchmarks/p3/fixtures/downtime/StockService.java#declares:189\",\"file:benchmarks/p3/fixtures/downtime/StockService.java#declares:249\",\"declares\",null]",
+     "side": "native",
+     "reason": "lezer-restricted-keyword-to",
+     "file": "benchmarks/p3/fixtures/downtime/StockService.java"
+    },
+    {
+     "kind": "edge",
+     "key": "[\"file:benchmarks/p3/fixtures/freight/StockRepository.java#declares:137\",\"file:benchmarks/p3/fixtures/freight/StockRepository.java#declares:173\",\"type_ref\",\"file:benchmarks/p3/fixtures/freight/StockRepository.java#type_site:281\"]",
+     "side": "both",
+     "fields": [
+      "confidence",
+      "status"
+     ],
+     "reason": "oracle-incomplete-downgrade",
+     "file": "benchmarks/p3/fixtures/freight/StockRepository.java"
+    },
+    {
+     "kind": "edge",
+     "key": "[\"file:benchmarks/p3/fixtures/freight/StockRepository.java#declares:360\",\"file:benchmarks/p3/fixtures/freight/StockRepository.java#declares:173\",\"type_ref\",\"file:benchmarks/p3/fixtures/freight/StockRepository.java#type_site:393\"]",
+     "side": "both",
+     "fields": [
+      "confidence",
+      "status"
+     ],
+     "reason": "oracle-incomplete-downgrade",
+     "file": "benchmarks/p3/fixtures/freight/StockRepository.java"
+    },
+    {
+     "kind": "edge",
+     "key": "[\"file:benchmarks/p3/fixtures/freight/StockRepository.java#declares:475\",\"file:benchmarks/p3/fixtures/freight/StockRepository.java#declares:173\",\"type_ref\",\"file:benchmarks/p3/fixtures/freight/StockRepository.java#type_site:467\"]",
+     "side": "both",
+     "fields": [
+      "confidence",
+      "status"
+     ],
+     "reason": "oracle-incomplete-downgrade",
+     "file": "benchmarks/p3/fixtures/freight/StockRepository.java"
+    }
+   ]
+  }
+ },
+ "commands": {
+  "impactIgnoredFields": [
+   "backend",
+   "scope"
+  ],
+  "refusals": [
+   {
+    "corpus": "mana-java-fixtures",
+    "command": "impact",
+    "anchor": "src/main/java/bench/StockController.java"
+   },
+   {
+    "corpus": "angular-realworld",
+    "command": "impact",
+    "anchor": "src/main.ts:5:68"
+   }
+  ]
+ }
+}
