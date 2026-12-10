@@ -28,6 +28,7 @@ Tu qualifies sous Windows le candidat **`429bb029cb1b4731a24bc99e537ed9761ab6453
 
 1. Relève l'espace libre de C: avant **chaque** compilation. Dernier relevé : 30,41 Gio.
 2. Sous 25 Gio, n'exécute pas le build release. Rapporte la valeur et passe aux étapes qui n'en ont pas besoin.
+3. `validate.mjs` n'arrête la campagne que sous 10 Gio. **Notre règle de 25 Gio avant chaque compilation release reste impérative et prioritaire** : vérifie-la toi-même avant de lancer le profil `release`.
 3. Relève l'espace libre en fin de recette.
 
 ## C. Validation AGENTS.md : une seule campagne
@@ -41,18 +42,41 @@ Tu qualifies sous Windows le candidat **`429bb029cb1b4731a24bc99e537ed9761ab6453
 2. Ce que couvre ce profil :
    - il exécute `full` puis le paquet, et `full` contient déjà toutes les étapes de `fast` (sources, TypeScript, Rust, tests Rust) ;
    - **ne lance donc pas `fast` ni `full` séparément** ;
-   - il couvre aussi, entre autres : tests unitaires, fixtures, `run-parity` (24 scénarios), `mcp-context-parity`, `metrics-parity` (dont le bras G), `session-state-parity`, `checkpoint-parity`, `native-only-refusal-contract`, `observe-error-parity`, `delivery-parity`, `deliver-parity`, la parité Graph et le paquet release.
+   - il couvre aussi, entre autres : tests unitaires, fixtures, `cli-usage-parity`, `run-parity` (24 scénarios), `mcp-context-parity`, `metrics-parity` (dont le bras G), `session-state-parity`, `checkpoint-parity`, `native-only-refusal-contract`, `observe-error-parity`, `delivery-parity`, `deliver-parity`, la parité Graph et le paquet release.
 3. Attendu : reçu `release` au statut `passed`. Rapporte le chemin du reçu, chaque étape et sa durée.
 4. Confidentialité release : 0 chemin local dans le binaire et dans le paquet.
 5. Relève l'empreinte SHA-256 du binaire release. **Toutes les étapes suivantes utilisent ce binaire**, sans autre build release.
 6. Si le profil `release` est bloqué par l'espace disque, lance `node scripts/validate.mjs full --debug-only` et note le profil réellement obtenu.
+7. **Arrêt au premier échec :** le profil `release` s'interrompt au premier contrôle en échec. Si un contrôle est bloqué par EPERM (par exemple une permission sur les symlinks) :
+   - conserve son verdict tel quel (NON EXÉCUTÉ ou ÉCHEC, avec la cause) ;
+   - poursuis uniquement les contrôles restants autorisés, un par un, avec les commandes du profil, sans relancer toute la campagne ;
+   - n'affaiblis aucune assertion ;
+   - indique dans le rapport quelles étapes ont été exécutées dans le profil et lesquelles l'ont été séparément.
+8. **Ne relance pas un contrat déjà réussi dans la même campagne.**
+
+## C bis. Paquet Rust autonome (`package-native.mjs`)
+
+Le profil `release` assemble avec `alpha-package.mjs` le paquet **hybride** (il contient notamment les dépendances Node). Le véritable paquet autonome doit être qualifié en plus, **avec le même binaire release, sans recompilation** :
+
+```
+node scripts/package-native.mjs <mana.exe release> <dossier hors dépôt> --smoke
+```
+
+Le dossier de sortie ne doit pas exister : le script n'écrase ni ne supprime rien, et ne compile jamais.
+
+Vérifie :
+1. Extraction ou copie hors du dépôt.
+2. `MANIFEST.json` : taille et SHA-256 de chaque fichier, recalculés et identiques.
+3. Confidentialité : aucun chemin local dans le paquet.
+4. Licences et notices présentes (`references/…`).
+5. Smoke test de `--smoke`.
+6. Parcours sans Node ni Python : PATH restreint, aucun `node.exe` ni `python.exe` atteignable, commandes principales exécutées depuis le paquet.
 
 ## D. Contrats hors du profil `full` (une fois chacun, binaire release)
 
 | Contrat | Attendu |
 |---|---|
 | `run-parity --scenarios=64` (grosses recherches incluses ; la version à 24 scénarios est déjà dans `full`) | 0 mismatch |
-| `cli-usage-parity` | 0 écart |
 | `repeats-contract`, `repeats-reuse-mcp-contract` (dont le `git add` dans la même seconde), `value-report-contract`, `self-install-contract`, `learn-contract` | PASS |
 | **`token-unicode-parity`** | 62 162 textes non ASCII au SHA qualifié, 0 écart avec gpt-tokenizer. Lance-le sur le binaire release, puis sur le binaire debug s'il existe déjà, sans build supplémentaire ; sinon NON EXÉCUTÉ pour le debug, avec la raison |
 | **`search-inventory-parity`** (nécessite `rg`) | 6 cas, 0 mismatch (détail ci-dessous) |
