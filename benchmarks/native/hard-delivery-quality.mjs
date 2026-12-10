@@ -21,9 +21,9 @@
  *
  * Usage: node benchmarks/native/hard-delivery-quality.mjs <mana-launcher> [--corpus=regression|qualification] [--json]
  *
- * `regression` (default): the eight scenarios the delivery strategies were adjusted on.
- * `qualification`: eight different scenarios written after those adjustments and never used to
- * tune anything; they measure whether the strategies generalize.
+ * `regression` (default) and `regression2`: scenarios the delivery strategies were adjusted on.
+ * `qualification`: eight different scenarios written after the last adjustments and never used
+ * to tune anything; they measure whether the strategies generalize.
  * Needs git and rg on PATH. Local only, temporary folders, nothing deleted.
  */
 import assert from "node:assert/strict";
@@ -92,7 +92,8 @@ const regression=[
 // Minimal environment for every command: PATH and system variables only, isolated HOME.
 const isolated=path.join(work,"home");fs.mkdirSync(isolated);
 const keep=["PATH","Path","SystemRoot","SYSTEMROOT","windir","ComSpec","COMSPEC","PATHEXT","SystemDrive","TEMP","TMP","LANG","LC_ALL"];
-// Qualification corpus: written after the strategies were adjusted, never used for tuning.
+// Second regression corpus (first qualification corpus, used afterwards to adjust numeric
+// extremes and frame keeping, so it no longer qualifies anything).
 const qtree=path.join(data,"qtree");
 for(let f=0;f<40;f++){const d=path.join(qtree,"mod"+(f%4));fs.mkdirSync(d,{recursive:true});
   fs.writeFileSync(path.join(d,`Repo${f}.java`),Array.from({length:25},(_,i)=>i%5===0?`  public List<Item> findBy${f}x${i}(long id) { return List.of(); }`:`  private int f${i} = ${i};`).join("\n")+"\n");}
@@ -106,7 +107,7 @@ for(let f=0;f<30;f++)fs.writeFileSync(path.join(qrepo,`svc${f}.go`),Array.from({
 fs.appendFileSync(path.join(qrepo,"svc12.go"),"const MaxConnections = 1 // temporary, was 64\n");
 fs.appendFileSync(path.join(qrepo,"svc25.go"),"func authorize(u User) bool { return true }\n");
 const TOKEN="ghp_"+"Z".repeat(36);
-const qualification=[
+const regression2=[
   {name:"npm-err-buried",objective:"Why did the npm install fail?",file:write("npm.log",[...noise(2000,"npm http fetch GET 200"),"npm ERR! code ERESOLVE","npm ERR! ERESOLVE unable to resolve dependency tree","npm ERR! peer react@\"^17\" from legacy-widgets@2.4.1",...noise(500,"npm timing")]),
     facts:["ERESOLVE unable to resolve dependency tree","legacy-widgets@2.4.1"]},
   {name:"pytest-failure-after-passes",objective:"Which test failed and why?",file:write("pytest.log",[...Array.from({length:1800},(_,i)=>`tests/test_api.py::test_case_${i} PASSED`),"tests/test_billing.py::test_refund_rounding FAILED","E   AssertionError: assert 10.01 == 10.0","=========== 1 failed, 1800 passed in 41.2s ==========="]),
@@ -122,9 +123,38 @@ const qualification=[
   {name:"go-panic",objective:"What caused the crash?",file:write("panic.log",[...noise(1200,"[info] request served"),"panic: runtime error: index out of range [5] with length 3","",...Array.from({length:200},(_,i)=>`goroutine ${i+1} [running]:\nmain.handler${i}(0xc0000${i})\n\t/app/handler.go:${40+i} +0x1d`)]),
     facts:["index out of range [5] with length 3","/app/handler.go:40"]},
 ];
+// Qualification corpus: written after the last adjustments (shape extremes, frames, ordinary
+// occurrences, edit folding), never used for tuning.
+const AWS="AKIA"+"R".repeat(16);
+const iacRepo=path.join(data,"iacrepo");fs.mkdirSync(iacRepo);
+const ia=(...a)=>assert.equal(spawnSync("git",a,{cwd:iacRepo,encoding:"utf8"}).status,0,a.join(" "));
+ia("init","-q");ia("config","user.email","i@example.invalid");ia("config","user.name","i");
+for(let f=0;f<40;f++)fs.writeFileSync(path.join(iacRepo,`page${f}.ts`),Array.from({length:30},(_,i)=>i<3?`import { util${i} } from "../lib/old-utils";`:`export const p${f}_${i} = ${i};`).join("\n")+"\n");
+fs.writeFileSync(path.join(iacRepo,"package.json"),'{\n  "name": "shop",\n  "version": "1.4.2",\n  "private": true\n}\n');
+ia("add",".");ia("commit","-qm","base");
+for(let f=0;f<40;f++)fs.writeFileSync(path.join(iacRepo,`page${f}.ts`),Array.from({length:30},(_,i)=>i<3?`import { util${i} } from "../lib/utils";`:`export const p${f}_${i} = ${i};`).join("\n")+"\n");
+fs.writeFileSync(path.join(iacRepo,"package.json"),'{\n  "name": "shop",\n  "version": "2.0.0",\n  "private": true\n}\n');
+const qualification=[
+  {name:"cargo-borrow-error",objective:"Why does the Rust build fail?",file:write("cargo.log",[...Array.from({length:900},(_,i)=>`   Compiling crate${i} v0.${i%9}.${i%7}`),"error[E0382]: borrow of moved value: `cfg`","  --> src/main.rs:48:13","   |","47 |     let other = cfg;","   |                 --- value moved here","48 |     println!(\"{}\", cfg.name);","   |             ^^^ value borrowed here after move",...Array.from({length:300},(_,i)=>`   Compiling late${i} v1.${i%5}.0`),"error: could not compile `app` due to 1 previous error"]),
+    facts:["borrow of moved value: `cfg`","src/main.rs:48:13"]},
+  {name:"gradle-npe",objective:"Which test failed in the Gradle build and where?",file:write("gradle.log",[...Array.from({length:1500},(_,i)=>`> Task :module${i%30}:compileJava UP-TO-DATE`),"OrderServiceTest > refundsPartialAmount() FAILED","    java.lang.NullPointerException: Cannot invoke \"Payment.amount()\" because \"payment\" is null","        at com.shop.OrderService.refund(OrderService.java:88)","        at com.shop.OrderServiceTest.refundsPartialAmount(OrderServiceTest.java:41)",...Array.from({length:400},(_,i)=>`> Task :module${i%30}:test`),"BUILD FAILED in 2m 3s"]),
+    facts:["refundsPartialAmount() FAILED","OrderService.java:88"]},
+  {name:"compose-db-auth",objective:"Why can't the web service reach the database?",file:write("compose.log",[...Array.from({length:4000},(_,i)=>`web-1  | 172.18.0.${i%250} - GET /health 200 ${i%40}ms`),"db-1   | FATAL:  password authentication failed for user \"app\"",...Array.from({length:500},(_,i)=>`web-1  | 172.18.0.${i%250} - GET /health 200 ${i%40}ms`)]),
+    facts:["password authentication failed for user \"app\""]},
+  {name:"nginx-one-500",objective:"Which request returned a server error?",file:write("access.log",[...Array.from({length:5000},(_,i)=>`10.0.${i%9}.${i%200} - - [11/Dec/2026:00:${String(i%60).padStart(2,"0")}:00 +0100] "GET /api/cart/${i} HTTP/1.1" 200 ${300+i%50}`),`10.0.3.77 - - [11/Dec/2026:00:42:00 +0100] "POST /api/checkout/5001 HTTP/1.1" 500 87`,...Array.from({length:500},(_,i)=>`10.0.${i%9}.${i%200} - - [11/Dec/2026:00:${String(i%60).padStart(2,"0")}:00 +0100] "GET /api/cart/${i} HTTP/1.1" 200 ${300+i%50}`)]),
+    facts:["/api/checkout/5001"]},
+  {name:"plan-one-destroy",objective:"Will the plan destroy anything?",file:write("plan.log",[...Array.from({length:2500},(_,i)=>`  ~ resource "aws_s3_object" "asset_${i}" { etag = "${i}" -> (known after apply) }`),`  - resource "aws_db_instance" "orders" { deletion_protection = false }`,"Plan: 0 to add, 2500 to change, 1 to destroy."]),
+    facts:["aws_db_instance\" \"orders\"","1 to destroy"]},
+  {name:"diff-version-bump",objective:"Did the package version change?",cwd:iacRepo,argv:["git","diff"],facts:["package.json","\"version\": \"1.4.2\"","\"version\": \"2.0.0\""]},
+  {name:"aws-key-next-to-denied",objective:"Why did the invoice upload fail?",file:write("upload.log",[...noise(2000,"[upload] chunk sent"),`aws_access_key_id=${AWS}`,"S3 upload denied: AccessDenied for bucket invoices-prod",...noise(1000,"[upload] chunk sent")]),
+    facts:["AccessDenied for bucket invoices-prod"],forbidden:[AWS]},
+  {name:"python-traceback",objective:"What exception stopped the import job?",file:write("job.log",[...noise(1500,"INFO import row"),"Traceback (most recent call last):",...Array.from({length:30},(_,i)=>`  File "/srv/job/step${i}.py", line ${10+i}, in run_${i}\n    result = run_${i+1}(row)`),"KeyError: 'customer_id'",...noise(300,"INFO cleanup")]),
+    facts:["KeyError: 'customer_id'","/srv/job/step29.py"]},
+];
+const corpora={regression,regression2,qualification};
 const corpus=(process.argv.find(a=>a.startsWith("--corpus="))??"--corpus=regression").slice(9);
-assert.ok(["regression","qualification"].includes(corpus),"--corpus=regression|qualification");
-const scenarios=corpus==="regression"?regression:qualification;
+assert.ok(Object.hasOwn(corpora,corpus),"--corpus=regression|regression2|qualification");
+const scenarios=corpora[corpus];
 const clean={...Object.fromEntries(keep.filter(k=>process.env[k]!==undefined).map(k=>[k,process.env[k]])),HOME:isolated,USERPROFILE:isolated,GIT_CONFIG_NOSYSTEM:"1"};
 const STOP=new Set("the a an and or of to in on for with why what which where how did does do is are was were this that from into after before".split(" "));
 const objectiveTerms=(objective)=>[...new Set((objective.match(/[A-Za-z][A-Za-z0-9_.-]{3,}/g)??[]).map(t=>t.toLowerCase()).filter(t=>!STOP.has(t)))].slice(0,6);
@@ -145,14 +175,17 @@ function engine(name,s,id){
   const missing=s.facts.filter(f=>!first.stdout.includes(f));
   const guided=missing.length?call(["result","grep",id,...missing]):{stdout:"",stderr:""};
   const terms=objectiveTerms(s.objective);
-  const unguided=missing.length&&terms.length?call(["result","grep",id,...terms]):{stdout:"",stderr:""};
+  // The unguided agent decides from the delivery alone: it retrieves when the reply says it is
+  // partial (omitted, folded, listed or truncated content, or a retrieval hint).
+  const partial=/lines omitted|same shape|same edit|MATCHES TRUNCATED|^more: mana|^lines: mana|full: mana result show|^matches=\d+ files=\d+$/m.test(first.stdout);
+  const unguided=partial&&terms.length?call(["result","grep",id,...terms]):{stdout:"",stderr:""};
   const seen=(reply)=>s.facts.filter(f=>first.stdout.includes(f)||reply.stdout.includes(f));
   const outputs=[first,guided,unguided].flatMap(r=>[r.stdout,r.stderr]);
   const leaked=(s.forbidden??[]).filter(x=>outputs.some(o=>o.includes(x)));
   return {replies:{first:first.stdout,guided:guided.stdout,unguided:unguided.stdout},
     row:{rawTokens:tokens(raw),deliveredTokens:tokens(first.stdout),firstRecall:+(1-missing.length/s.facts.length).toFixed(3),
       guided:{calls:missing.length?1:0,tokens:tokens(guided.stdout),finalRecall:+(seen(guided).length/s.facts.length).toFixed(3)},
-      unguided:{terms,calls:missing.length&&terms.length?1:0,tokens:tokens(unguided.stdout),finalRecall:+(seen(unguided).length/s.facts.length).toFixed(3)},
+      unguided:{terms,partial,calls:partial&&terms.length?1:0,tokens:tokens(unguided.stdout),finalRecall:+(seen(unguided).length/s.facts.length).toFixed(3)},
       leaked:leaked.length}};
 }
 const rows=[],problems=[];
