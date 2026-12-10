@@ -389,16 +389,86 @@ impl<'a> Selector<'a> {
         if query.is_empty() {
             return None;
         }
-        let hit = crate::ranking::search(&self.index, &query.join(" "), 1)
-            .into_iter()
-            .next()?;
-        let index = self
-            .sections
-            .iter()
-            .position(|s| hit.id == format!("skill:{}", s.line))?;
-        if !(hit.exact || !hit.anchor_terms.is_empty() || hit.matched_terms.len() >= 2) {
-            return None;
+        // Twin of `selectSkillSections` in skill-sections.ts: ranking first; among the three best
+        // sections a lower one wins only when its title names at least two query terms and more
+        // than the first; when the lexical thresholds refuse every candidate, the section whose
+        // title names the most query terms (ranked ones first, then every title in document
+        // order) is admitted; otherwise the clause has no section.
+        let words = |text: &str| -> Vec<String> {
+            let lower = text.to_lowercase();
+            WORDS
+                .get_or_init(|| Regex::new(r"[\p{L}\p{N}]+").expect("static pattern"))
+                .find_iter(&lower)
+                .map(|m| m.as_str().to_owned())
+                .filter(|t| !skip.contains(&t.as_str()))
+                .collect()
+        };
+        let overlap = |title: &str| -> usize {
+            let title = words(title);
+            query
+                .iter()
+                .enumerate()
+                .filter(|(i, t)| {
+                    query.iter().position(|q| q == *t) == Some(*i) && title.iter().any(|w| w == **t)
+                })
+                .count()
+        };
+        struct Scored {
+            index: usize,
+            order: usize,
+            overlap: usize,
+            lexical: bool,
         }
+        let scored: Vec<Scored> = crate::ranking::search(&self.index, &query.join(" "), 3)
+            .into_iter()
+            .enumerate()
+            .filter_map(|(order, hit)| {
+                let index = self
+                    .sections
+                    .iter()
+                    .position(|s| hit.id == format!("skill:{}", s.line))?;
+                Some(Scored {
+                    index,
+                    order,
+                    overlap: overlap(&self.sections[index].title),
+                    lexical: hit.exact
+                        || !hit.anchor_terms.is_empty()
+                        || hit.matched_terms.len() >= 2,
+                })
+            })
+            .collect();
+        let lexical: Vec<&Scored> = scored.iter().filter(|c| c.lexical).collect();
+        let best_titled = |items: Vec<(usize, usize, usize)>| {
+            items
+                .into_iter()
+                .filter(|(_, _, o)| *o > 0)
+                .min_by(|a, b| b.2.cmp(&a.2).then(a.1.cmp(&b.1)))
+                .map(|(index, _, _)| index)
+        };
+        let index = match lexical.first() {
+            Some(first) => {
+                lexical
+                    .iter()
+                    .find(|c| c.overlap >= 2 && c.overlap > first.overlap)
+                    .unwrap_or(first)
+                    .index
+            }
+            None => best_titled(
+                scored
+                    .iter()
+                    .map(|c| (c.index, c.order, c.overlap))
+                    .collect(),
+            )
+            .or_else(|| {
+                best_titled(
+                    self.sections
+                        .iter()
+                        .enumerate()
+                        .map(|(i, s)| (i, i, overlap(&s.title)))
+                        .collect(),
+                )
+            })?,
+        };
         let selected = &self.sections[index];
         let mut parents: Vec<&Section> = Vec::new();
         for s in &self.sections[..=index] {
@@ -655,13 +725,19 @@ pub fn select_skill_sections(id: &str, body: &str, goal: &str) -> Option<JsValue
     })
 }
 
-/// `compactSkillSelection(result)`.
+/// `compactSkillSelection(result)`: `mana.skill.v2`, whose `sha256_16` is the first 16 hex
+/// characters of the skill body's SHA-256, for the reader only. The full digest is printed by
+/// `skills sections` and is the only one `skills show --section` accepts.
 pub fn compact_skill_selection(result: &JsValue) -> String {
     let field = |k: &str| result.get(k).cloned().unwrap_or(JsValue::Null);
+    let short = match result.get("sha256") {
+        Some(JsValue::String(s)) => JsValue::String(s.chars().take(16).collect()),
+        other => other.cloned().unwrap_or(JsValue::Null),
+    };
     let mut identity: Vec<(String, JsValue)> = vec![
-        ("format".into(), JsValue::String("mana.skill.v1".into())),
+        ("format".into(), JsValue::String("mana.skill.v2".into())),
         ("skill".into(), field("skill")),
-        ("sha256".into(), field("sha256")),
+        ("sha256_16".into(), short),
         ("mode".into(), field("mode")),
         ("fullCommand".into(), field("fullCommand")),
     ];

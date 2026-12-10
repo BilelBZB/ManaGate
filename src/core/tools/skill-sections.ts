@@ -43,12 +43,34 @@ async function prepareSelector(id:string,body:string){
   const entries=sections.map((s,i)=>({id:"skill:"+s.line,name:s.title,triggers:[],
     description:lines.slice(s.line,(sections[i+1]?.line??lines.length+1)-1).join("").slice(0,4096)}));
   const rank=skillSectionRanker(entries);
+  const words=(text:string)=>(text.toLowerCase().match(/[\p{L}\p{N}]+/gu)??[]).filter(term=>!skip.has(term));
   const select=(goal:string)=>{
-    const query=(goal.toLowerCase().match(/[\p{L}\p{N}]+/gu)??[]).filter(term=>!skip.has(term)).join(" ");
-    const hit=query?rank(query):undefined;
+    const terms=words(goal),query=terms.join(" ");
+    // Ranking first. Among the three best sections, a lower one wins only when its title names
+    // at least two query terms and more than the first (a title that states the clause). When
+    // the lexical thresholds refuse every candidate, a section whose title names a query term
+    // is admitted. Otherwise the clause has no section.
+    const scored=(query?rank(query,3):[]).map((hit,order)=>{
+      const section=sections.find(s=>hit.id==="skill:"+s.line);
+      const title=new Set(section?words(section.title):[]);
+      const overlap=terms.filter((t,i)=>terms.indexOf(t)===i&&title.has(t)).length;
+      return {hit,order,section,overlap,lexical:!!section&&(hit.exact||hit.anchorTerms.length>0||hit.matchedTerms.length>=2)};
+    }).filter(c=>c.section);
+    const lexical=scored.filter(c=>c.lexical);
+    const first=lexical[0];
+    const better=first&&lexical.find(c=>c.overlap>=2&&c.overlap>first.overlap);
+    // Titles of every section, when the ranking offers nothing usable: most query terms named,
+    // then document order.
+    const titled=scored.filter(c=>c.overlap>0).sort((a,b)=>b.overlap-a.overlap||a.order-b.order)[0]??
+      (lexical.length?undefined:sections.map((section,order)=>{const title=new Set(words(section.title));
+        return {hit:{id:"skill:"+section.line,exact:false,matchedTerms:[],anchorTerms:[]},order,section,lexical:false,
+          overlap:terms.filter((t,i)=>terms.indexOf(t)===i&&title.has(t)).length};}).filter(c=>c.overlap>0)
+        .sort((a,b)=>b.overlap-a.overlap||a.order-b.order)[0]);
+    const candidates=[better??first??titled].filter(Boolean) as typeof scored;
+    const hit=candidates[0]?.hit;
     const index=sections.findIndex(s=>hit?.id==="skill:"+s.line);
     const selected=sections[index];
-    if(!hit||!selected||!(hit.exact||hit.anchorTerms.length||hit.matchedTerms.length>=2))
+    if(!hit||!selected)
       return {skill:id,sha256:digest,fullCommand,section:null};
     const parents:typeof sections=[];
     for(const s of sections.slice(0,index+1)){

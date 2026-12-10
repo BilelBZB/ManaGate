@@ -62,6 +62,15 @@ for (const p of profiles) for (const q of ["java spring test","SQL transaction r
   run(["skills","select",p.id,"--multi",q],true);
   run(["skills","select",p.id,"--multi","--compact",q],true);
 }
+// The goals of the skills corpora (frozen holdout, multi and single-section controls): title
+// preference, title fallback and abstention must be identical on both engines.
+for (const name of ["oj4-control-v3","oj4-multi-control","oj4-section-control"]) {
+  for (const row of JSON.parse(fs.readFileSync(path.join(repo,"benchmarks","fixtures",name+".json"),"utf8"))) {
+    const goal=row.goal??row.question;
+    run(["skills","select",row.skill,"--multi","--compact",goal],true);
+    run(["skills","select",row.skill,goal],true);
+  }
+}
 // Same physical fixtures for both engines so stat-derived revisions are comparable.
 const configured=path.join(work,"configured");
 const skill=(root,id,body)=>{const dir=path.join(root,id);fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,"SKILL.md"),body);};

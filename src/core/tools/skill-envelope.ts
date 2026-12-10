@@ -2,9 +2,16 @@ import type {selectSkillSections} from "./skill-sections.js";
 
 type Selection = Awaited<ReturnType<typeof selectSkillSections>>;
 
-/** Emit a versioned header, then verbatim UTF-8 passages in the order and lengths it declares. */
+/**
+ * Emit a versioned header, then verbatim UTF-8 passages in the order and lengths it declares.
+ *
+ * `mana.skill.v2` shows the skill revision as `sha256_16`, the first 16 hex characters of the
+ * body's SHA-256, for the reader only. The full digest is never replaced by it: `mana skills
+ * sections <id>` prints the full SHA-256 first, and `mana skills show <id> --section <line>
+ * <sha256>` accepts only the full digest (a prefix is refused).
+ */
 export function compactSkillSelection(result: Selection): string {
-  const identity = {format: "mana.skill.v1", skill: result.skill, sha256: result.sha256,
+  const identity = {format: "mana.skill.v2", skill: result.skill, sha256_16: result.sha256.slice(0, 16),
     mode: result.mode, fullCommand: result.fullCommand};
   if (result.mode === "abstain") return JSON.stringify(identity) + "\n";
   if (result.mode === "full") {

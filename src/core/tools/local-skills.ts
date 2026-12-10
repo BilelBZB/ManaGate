@@ -62,7 +62,7 @@ async function inventory(root:string){
 /** Score section text with the ranker used by Mana Gate skill discovery. */
 export function skillSectionRanker(entries:{id:string;name:string;description:string;triggers:string[]}[]){
   const index=ranking.buildRetrievalIndex(entries);
-  return (query:string)=>ranking.searchRetrieval(index,query,{limit:1})[0];
+  return (query:string,limit=1)=>ranking.searchRetrieval(index,query,{limit});
 }
 
 /** Rank admitted metadata using weighted lexical fields and character n-grams. */

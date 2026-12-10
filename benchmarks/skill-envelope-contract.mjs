@@ -5,8 +5,13 @@ export function verifyEnvelope(text, expected) {
   const bytes = Buffer.from(text);
   const lf = bytes.indexOf(10);
   assert.ok(lf >= 0);
-  const {format, lines, passages, constraints, ...identity} = JSON.parse(bytes.subarray(0, lf).toString());
-  assert.equal(format, "mana.skill.v1");
+  const {format, lines, passages, constraints, sha256_16, ...rest} = JSON.parse(bytes.subarray(0, lf).toString());
+  // v2: the header shows the first 16 hex characters of the revision; the full digest stays in
+  // the selection (and in `skills sections`), never reconstructed from the prefix.
+  assert.equal(format, "mana.skill.v2");
+  assert.match(expected.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(sha256_16, expected.sha256.slice(0, 16));
+  const identity = {...rest, sha256: expected.sha256};
   let offset = lf + 1;
   function read({lines: [start, end], bytes: length}) {
     assert.ok(Number.isSafeInteger(length) && length >= 0 && offset + length <= bytes.length);
