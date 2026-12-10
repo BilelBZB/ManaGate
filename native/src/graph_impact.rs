@@ -174,6 +174,9 @@ struct Module {
     /// Complete inline discriminated type aliases and the exact variants of proven uses.
     inline_union_peers: BTreeMap<SymbolId, Vec<SymbolId>>,
     proven_union_sites: BTreeMap<u32, Vec<SymbolId>>,
+    /// Type literals only reachable through one parameter of an anonymous callback: the span of
+    /// that function, outside which no use can have their type (`confined_literals`).
+    confined_literals: BTreeMap<SymbolId, Span>,
     /// Anonymous object literal owners whose explicit members can be enumerated.
     fresh_owners: BTreeSet<SymbolId>,
     /// Plain, non-spreading object literals, with a complete list of own data properties.
@@ -209,7 +212,8 @@ struct Module {
     /// Enums whose members are all literal-valued: the enum object is a declared type whose
     /// members are primitives; as a type it is a union of literals (a primitive).
     enums: std::collections::HashSet<SymbolId>,
-    /// Where each unresolved name was recorded (diagnosis with `MANA_IMPACT_DEBUG`).
+    /// Where each unresolved name was recorded (diagnosis with `MANA_IMPACT_DEBUG`, and the
+    /// span check of confined type literals).
     unresolved_sites: Vec<(u32, u32)>,
     /// Member reads whose untyped receiver provably keeps its declared type (flow analysis):
     /// no narrowing in the module can retype them.
@@ -342,6 +346,7 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
             )
         }),
         inline_union_peers: BTreeMap::new(),
+        confined_literals: BTreeMap::new(),
         proven_union_sites: BTreeMap::new(),
         fresh_owners: BTreeSet::new(),
         spread_sources: BTreeSet::new(),
@@ -3628,6 +3633,91 @@ fn inline_parameter_sites(
     Some(sites)
 }
 
+/// A type literal written directly in the annotation of a parameter (alone, or as a member of
+/// an intersection or union there) of a function expression passed straight as a call argument,
+/// when that parameter is a plain identifier without default whose every reference is the object
+/// of a property access. Values of the literal's type are then only that parameter: the callback
+/// has no name, so no project call can type an object literal with it, and the parameter never
+/// flows anywhere whole (not returned, passed, spread, aliased or named in `typeof`). A member of
+/// such a literal can only be referenced inside the function.
+fn collect_confined_literals(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module) {
+    use oxc_ast::ast::{BindingPattern, TSType};
+    let scope = semantic.scoping();
+    let nodes = semantic.nodes();
+    for node in nodes.iter() {
+        let AstKind::FormalParameter(p) = node.kind() else {
+            continue;
+        };
+        let BindingPattern::BindingIdentifier(id) = &p.pattern else {
+            continue;
+        };
+        let (Some(symbol), Some(annotation)) = (id.symbol_id.get(), p.type_annotation.as_ref())
+        else {
+            continue;
+        };
+        if p.initializer.is_some() || scope.symbol_is_mutated(symbol) {
+            continue;
+        }
+        let Some(function) = nodes.ancestors(node.id()).find(|n| {
+            matches!(
+                n.kind(),
+                AstKind::ArrowFunctionExpression(_) | AstKind::Function(_)
+            )
+        }) else {
+            continue;
+        };
+        let anonymous_argument = match function.kind() {
+            AstKind::ArrowFunctionExpression(_) => true,
+            AstKind::Function(f) => f.id.is_none() && f.is_expression(),
+            _ => false,
+        } && matches!(
+            nodes.kind(nodes.parent_id(function.id())),
+            AstKind::CallExpression(call)
+                if call.arguments.iter().any(|a| a.span() == function.kind().span())
+        );
+        if !anonymous_argument {
+            continue;
+        }
+        let only_accessed = scope.get_resolved_references(symbol).all(|reference| {
+            let at = reference.node_id();
+            matches!(
+                nodes.kind(nodes.parent_id(at)),
+                AstKind::StaticMemberExpression(m) if m.object.span() == nodes.kind(at).span()
+            )
+        });
+        if !only_accessed {
+            continue;
+        }
+        let literals: Vec<_> = match &annotation.type_annotation {
+            TSType::TSTypeLiteral(l) => vec![l.span.start],
+            TSType::TSIntersectionType(t) => t
+                .types
+                .iter()
+                .filter_map(|t| match t {
+                    TSType::TSTypeLiteral(l) => Some(l.span.start),
+                    _ => None,
+                })
+                .collect(),
+            TSType::TSUnionType(t) => t
+                .types
+                .iter()
+                .filter_map(|t| match t {
+                    TSType::TSTypeLiteral(l) => Some(l.span.start),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        for start in literals {
+            if let Some(owner) = TYPE_LITERALS.with(|ids| ids.borrow().get(&start).copied()) {
+                module
+                    .confined_literals
+                    .insert(owner, function.kind().span());
+            }
+        }
+    }
+}
+
 fn collect_inline_union_sites(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module) {
     use oxc_ast::ast::{ObjectPropertyKind, PropertyKey};
     let scope = semantic.scoping();
@@ -4982,6 +5072,7 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
         }
     }
     collect_inline_union_sites(semantic, module);
+    collect_confined_literals(semantic, module);
     // Enum member symbols are lexically bound within the enum's body. Join those exact
     // bindings to the qualified member symbol; an unrelated X or a member of another enum
     // must not be joined simply because its spelling matches.
@@ -5081,6 +5172,7 @@ fn assign_target_entries(
                         oxc_ast::ast::PropertyKey::StringLiteral(k) => {
                             if let Some(v) = k.value.as_str() {
                                 module.unresolved_names.insert(intern(v));
+                                module.unresolved_sites.push((intern(v), k.span.start));
                             }
                             continue;
                         }
@@ -6295,6 +6387,22 @@ fn member_refs_in<'a>(
             hit
         })
     });
+    // A confined type literal: only uses inside its callback can have its type.
+    let confined = match wanted.1 {
+        Binding::Local(owner) if family.len() <= 1 => {
+            modules[wanted.0].confined_literals.get(&owner).copied()
+        }
+        _ => None,
+    };
+    let outside = |file: &str, offset: u32| {
+        confined.is_some_and(|span| file != wanted.0 || !(span.start..span.end).contains(&offset))
+    };
+    if let Some(span) = confined {
+        hidden = modules[wanted.0].occurrences.iter().any(|(b, hits)| {
+            matches!(b, Binding::Member(owner, member) if *member == wanted.2 && opaque(wanted.0, *owner))
+                && hits.iter().any(|h| (span.start..span.end).contains(&h.span.start))
+        });
+    }
     let mut skipped = false;
     let guards: std::collections::HashSet<&String> =
         modules.values().flat_map(|m| m.guards.iter()).collect();
@@ -6330,7 +6438,11 @@ fn member_refs_in<'a>(
     let mut refs = BTreeMap::new();
     let debug = std::env::var_os("MANA_IMPACT_DEBUG").is_some();
     for (name, module) in modules {
-        for entry in module.entries.iter().filter(|e| e.name == wanted.2) {
+        for entry in module
+            .entries
+            .iter()
+            .filter(|e| e.name == wanted.2 && !outside(name, e.span.start))
+        {
             match entry_use(modules, name, entry) {
                 Use::Member(f, s) if in_family(f, s) => {
                     let (line, column) = position(&module.source, entry.span.start as usize);
@@ -6454,12 +6566,16 @@ fn member_refs_in<'a>(
         }
     }
     let narrowed = skipped;
-    if hidden
-        || narrowed
-        || modules
+    let unresolved = match confined {
+        Some(span) => modules[wanted.0]
+            .unresolved_sites
+            .iter()
+            .any(|(n, o)| *n == wanted.2 && (span.start..span.end).contains(o)),
+        None => modules
             .values()
-            .any(|m| m.unresolved_names.contains(&wanted.2))
-    {
+            .any(|m| m.unresolved_names.contains(&wanted.2)),
+    };
+    if hidden || narrowed || unresolved {
         return Err(invalid(
             "Member has uses whose type the native analysis cannot resolve",
         ));
