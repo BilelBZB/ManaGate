@@ -1,0 +1,585 @@
+{
+ "v2 default vs ec3a023": {
+  "gainedComplete": [
+   "gptv2q19|find --sessions",
+   "gptv2q19|find --sessions --here",
+   "gptv2q20|find --sessions",
+   "gptv2q20|find --sessions --here",
+   "gptv2q21|find --sessions",
+   "gptv2q21|find --sessions --here",
+   "gptv2q22|find --sessions",
+   "gptv2q22|find --sessions --here",
+   "gptv2q23|find --sessions",
+   "gptv2q23|find --sessions --here",
+   "gptv2q25|find --sessions",
+   "gptv2q25|find --sessions --here",
+   "gptv2q26|find --sessions",
+   "gptv2q26|find --sessions --here",
+   "gptv2q27|find --sessions",
+   "gptv2q27|find --sessions --here",
+   "gptv2q28|find --sessions",
+   "gptv2q28|find --sessions --here",
+   "gptv2q29|find --sessions",
+   "gptv2q29|find --sessions --here",
+   "gptv2q30|find --sessions",
+   "gptv2q30|find --sessions --here",
+   "gptv2q33|find --sessions",
+   "gptv2q33|find --sessions --here",
+   "gptv2q34|find --sessions",
+   "gptv2q34|find --sessions --here"
+  ],
+  "lostComplete": [],
+  "gainedElements": [
+   [
+    "gptv2q19|find --sessions",
+    "Mana output-token estimates"
+   ],
+   [
+    "gptv2q19|find --sessions",
+    "provider-reported input/output tokens"
+   ],
+   [
+    "gptv2q19|find --sessions",
+    "wall-clock latency."
+   ],
+   [
+    "gptv2q19|find --sessions --here",
+    "Mana output-token estimates"
+   ],
+   [
+    "gptv2q19|find --sessions --here",
+    "provider-reported input/output tokens"
+   ],
+   [
+    "gptv2q19|find --sessions --here",
+    "wall-clock latency."
+   ],
+   [
+    "gptv2q20|find --sessions",
+    "La cl\u00e9 de facture reste unique dans chaque \u00e9tablis"
+   ],
+   [
+    "gptv2q20|find --sessions --here",
+    "La cl\u00e9 de facture reste unique dans chaque \u00e9tablis"
+   ],
+   [
+    "gptv2q21|find --sessions",
+    "Err(Errno::EPERM) => true,"
+   ],
+   [
+    "gptv2q21|find --sessions --here",
+    "Err(Errno::EPERM) => true,"
+   ],
+   [
+    "gptv2q22|find --sessions",
+    "Un appel de provenance inconnue garde son identifi"
+   ],
+   [
+    "gptv2q22|find --sessions",
+    "`mana adoption label <client> <id> requested|spont"
+   ],
+   [
+    "gptv2q22|find --sessions --here",
+    "Un appel de provenance inconnue garde son identifi"
+   ],
+   [
+    "gptv2q22|find --sessions --here",
+    "`mana adoption label <client> <id> requested|spont"
+   ],
+   [
+    "gptv2q23|find --sessions",
+    "mana result around last \"OrderSchedulerTest\" 25"
+   ],
+   [
+    "gptv2q23|find --sessions --here",
+    "mana result around last \"OrderSchedulerTest\" 25"
+   ],
+   [
+    "gptv2q24|find --sessions",
+    "Tooling, benchmarks and qualification scripts outs"
+   ],
+   [
+    "gptv2q24|find --sessions",
+    "may keep evolving."
+   ],
+   [
+    "gptv2q24|find --sessions --here",
+    "Tooling, benchmarks and qualification scripts outs"
+   ],
+   [
+    "gptv2q24|find --sessions --here",
+    "may keep evolving."
+   ],
+   [
+    "gptv2q25|find --sessions",
+    "Compare medians rather than individual runs."
+   ],
+   [
+    "gptv2q25|find --sessions",
+    "Keep model, agent version, temperature/effort and "
+   ],
+   [
+    "gptv2q25|find --sessions --here",
+    "Compare medians rather than individual runs."
+   ],
+   [
+    "gptv2q25|find --sessions --here",
+    "Keep model, agent version, temperature/effort and "
+   ],
+   [
+    "gptv2q26|find --sessions",
+    "La contrainte fautive et son SQLSTATE sont identif"
+   ],
+   [
+    "gptv2q26|find --sessions --here",
+    "La contrainte fautive et son SQLSTATE sont identif"
+   ],
+   [
+    "gptv2q27|find --sessions",
+    "Lost updates would show as a final count below the"
+   ],
+   [
+    "gptv2q27|find --sessions --here",
+    "Lost updates would show as a final count below the"
+   ],
+   [
+    "gptv2q28|find --sessions",
+    "Le moment exact de son chargement et l\u2019intention d"
+   ],
+   [
+    "gptv2q28|find --sessions --here",
+    "Le moment exact de son chargement et l\u2019intention d"
+   ],
+   [
+    "gptv2q29|find --sessions",
+    "critical evidence recall >= 99%"
+   ],
+   [
+    "gptv2q29|find --sessions",
+    "invented identifiers = 0"
+   ],
+   [
+    "gptv2q29|find --sessions",
+    "retrieval rate <= 25%"
+   ],
+   [
+    "gptv2q29|find --sessions --here",
+    "critical evidence recall >= 99%"
+   ],
+   [
+    "gptv2q29|find --sessions --here",
+    "invented identifiers = 0"
+   ],
+   [
+    "gptv2q29|find --sessions --here",
+    "retrieval rate <= 25%"
+   ],
+   [
+    "gptv2q30|find --sessions",
+    "const violations = changed.filter(f => !allowed.ha"
+   ],
+   [
+    "gptv2q30|find --sessions",
+    "process.exitCode = Number(violations.length > 0);"
+   ],
+   [
+    "gptv2q30|find --sessions --here",
+    "const violations = changed.filter(f => !allowed.ha"
+   ],
+   [
+    "gptv2q30|find --sessions --here",
+    "process.exitCode = Number(violations.length > 0);"
+   ],
+   [
+    "gptv2q31|find --sessions",
+    "at least three repetitions per task and condition"
+   ],
+   [
+    "gptv2q31|find --sessions",
+    "stored as JSONL"
+   ],
+   [
+    "gptv2q31|find --sessions --here",
+    "at least three repetitions per task and condition"
+   ],
+   [
+    "gptv2q31|find --sessions --here",
+    "stored as JSONL"
+   ],
+   [
+    "gptv2q33|find --sessions",
+    "let _ = fs::remove_file(lock_path);"
+   ],
+   [
+    "gptv2q33|find --sessions",
+    "return result;"
+   ],
+   [
+    "gptv2q33|find --sessions --here",
+    "let _ = fs::remove_file(lock_path);"
+   ],
+   [
+    "gptv2q33|find --sessions --here",
+    "return result;"
+   ],
+   [
+    "gptv2q34|find --sessions",
+    "**`q`** ferme l\u2019interface."
+   ],
+   [
+    "gptv2q34|find --sessions --here",
+    "**`q`** ferme l\u2019interface."
+   ],
+   [
+    "gptv2q35|find --sessions",
+    "Stored command output is redacted before persisten"
+   ],
+   [
+    "gptv2q35|find --sessions --here",
+    "Stored command output is redacted before persisten"
+   ]
+  ],
+  "lostElements": [],
+  "locatedLost": [],
+  "locatedGained": [
+   "gptv2q19|find --sessions",
+   "gptv2q19|find --sessions --here",
+   "gptv2q20|find --sessions",
+   "gptv2q20|find --sessions --here",
+   "gptv2q24|find --sessions",
+   "gptv2q24|find --sessions --here",
+   "gptv2q25|find --sessions",
+   "gptv2q25|find --sessions --here",
+   "gptv2q26|find --sessions",
+   "gptv2q26|find --sessions --here",
+   "gptv2q27|find --sessions",
+   "gptv2q27|find --sessions --here",
+   "gptv2q29|find --sessions",
+   "gptv2q29|find --sessions --here",
+   "gptv2q30|find --sessions",
+   "gptv2q30|find --sessions --here",
+   "gptv2q31|find --sessions",
+   "gptv2q31|find --sessions --here",
+   "gptv2q32|find --sessions",
+   "gptv2q32|find --sessions --here",
+   "gptv2q33|find --sessions",
+   "gptv2q33|find --sessions --here"
+  ]
+ },
+ "v2 default vs abf10f3": {
+  "gainedComplete": [
+   "gptv2q19|find --sessions",
+   "gptv2q19|find --sessions --here",
+   "gptv2q21|find --sessions",
+   "gptv2q21|find --sessions --here",
+   "gptv2q23|find --sessions",
+   "gptv2q23|find --sessions --here",
+   "gptv2q27|find --sessions",
+   "gptv2q27|find --sessions --here",
+   "gptv2q33|find --sessions",
+   "gptv2q33|find --sessions --here"
+  ],
+  "lostComplete": [],
+  "gainedElements": [
+   [
+    "gptv2q19|find --sessions",
+    "wall-clock latency."
+   ],
+   [
+    "gptv2q19|find --sessions --here",
+    "wall-clock latency."
+   ],
+   [
+    "gptv2q21|find --sessions",
+    "if pid <= 0 || pid > i64::from(u32::MAX)"
+   ],
+   [
+    "gptv2q21|find --sessions --here",
+    "if pid <= 0 || pid > i64::from(u32::MAX)"
+   ],
+   [
+    "gptv2q23|find --sessions",
+    "mana debug raw last"
+   ],
+   [
+    "gptv2q23|find --sessions --here",
+    "mana debug raw last"
+   ],
+   [
+    "gptv2q27|find --sessions",
+    "Lost updates would show as a final count below the"
+   ],
+   [
+    "gptv2q27|find --sessions",
+    "missing = 0"
+   ],
+   [
+    "gptv2q27|find --sessions",
+    "sleeps 1 ms"
+   ],
+   [
+    "gptv2q27|find --sessions --here",
+    "Lost updates would show as a final count below the"
+   ],
+   [
+    "gptv2q27|find --sessions --here",
+    "missing = 0"
+   ],
+   [
+    "gptv2q27|find --sessions --here",
+    "sleeps 1 ms"
+   ],
+   [
+    "gptv2q31|find --sessions",
+    "at least three repetitions per task and condition"
+   ],
+   [
+    "gptv2q31|find --sessions --here",
+    "at least three repetitions per task and condition"
+   ],
+   [
+    "gptv2q33|find --sessions",
+    "drop(file);"
+   ],
+   [
+    "gptv2q33|find --sessions",
+    "let _ = fs::remove_file(lock_path);"
+   ],
+   [
+    "gptv2q33|find --sessions",
+    "return result;"
+   ],
+   [
+    "gptv2q33|find --sessions --here",
+    "drop(file);"
+   ],
+   [
+    "gptv2q33|find --sessions --here",
+    "let _ = fs::remove_file(lock_path);"
+   ],
+   [
+    "gptv2q33|find --sessions --here",
+    "return result;"
+   ]
+  ],
+  "lostElements": [],
+  "locatedLost": [],
+  "locatedGained": [
+   "gptv2q21|find --sessions",
+   "gptv2q21|find --sessions --here",
+   "gptv2q26|find --sessions",
+   "gptv2q26|find --sessions --here",
+   "gptv2q32|find --sessions",
+   "gptv2q32|find --sessions --here",
+   "gptv2q33|find --sessions",
+   "gptv2q33|find --sessions --here"
+  ]
+ },
+ "v2 default vs c98eaf3": {
+  "gainedComplete": [
+   "gptv2q21|find --sessions",
+   "gptv2q21|find --sessions --here",
+   "gptv2q33|find --sessions",
+   "gptv2q33|find --sessions --here"
+  ],
+  "lostComplete": [],
+  "gainedElements": [
+   [
+    "gptv2q21|find --sessions",
+    "if pid <= 0 || pid > i64::from(u32::MAX)"
+   ],
+   [
+    "gptv2q21|find --sessions --here",
+    "if pid <= 0 || pid > i64::from(u32::MAX)"
+   ],
+   [
+    "gptv2q33|find --sessions",
+    "drop(file);"
+   ],
+   [
+    "gptv2q33|find --sessions",
+    "let _ = fs::remove_file(lock_path);"
+   ],
+   [
+    "gptv2q33|find --sessions",
+    "return result;"
+   ],
+   [
+    "gptv2q33|find --sessions --here",
+    "drop(file);"
+   ],
+   [
+    "gptv2q33|find --sessions --here",
+    "let _ = fs::remove_file(lock_path);"
+   ],
+   [
+    "gptv2q33|find --sessions --here",
+    "return result;"
+   ]
+  ],
+  "lostElements": [],
+  "locatedLost": [],
+  "locatedGained": []
+ },
+ "v2 hybrid vs ec3a023": {
+  "gainedComplete": [],
+  "lostComplete": [],
+  "gainedElements": [],
+  "lostElements": [],
+  "locatedLost": [],
+  "locatedGained": []
+ },
+ "v2 hybrid vs c98eaf3": {
+  "gainedComplete": [],
+  "lostComplete": [],
+  "gainedElements": [],
+  "lostElements": [],
+  "locatedLost": [],
+  "locatedGained": []
+ },
+ "v1 default vs ec3a023": {
+  "gainedComplete": [
+   "gptq19|find --sessions",
+   "gptq19|find --sessions --here",
+   "gptq20|find --sessions",
+   "gptq20|find --sessions --here",
+   "gptq21|find --sessions",
+   "gptq21|find --sessions --here",
+   "gptq23|find --sessions",
+   "gptq23|find --sessions --here",
+   "gptq24|find --sessions",
+   "gptq24|find --sessions --here"
+  ],
+  "lostComplete": [],
+  "gainedElements": [
+   [
+    "gptq19|find --sessions",
+    "d\u00e9sactivez d'abord le profil en cours"
+   ],
+   [
+    "gptq19|find --sessions",
+    "le conflit est signal\u00e9 au lieu d'\u00eatre \u00e9cras\u00e9"
+   ],
+   [
+    "gptq19|find --sessions --here",
+    "d\u00e9sactivez d'abord le profil en cours"
+   ],
+   [
+    "gptq19|find --sessions --here",
+    "le conflit est signal\u00e9 au lieu d'\u00eatre \u00e9cras\u00e9"
+   ],
+   [
+    "gptq20|find --sessions",
+    "retains overlap across chunks"
+   ],
+   [
+    "gptq20|find --sessions",
+    "uses a private-key state machine"
+   ],
+   [
+    "gptq20|find --sessions --here",
+    "retains overlap across chunks"
+   ],
+   [
+    "gptq20|find --sessions --here",
+    "uses a private-key state machine"
+   ],
+   [
+    "gptq21|find --sessions",
+    "arr\u00eat imm\u00e9diat si la t\u00e9l\u00e9m\u00e9trie fournisseur manque"
+   ],
+   [
+    "gptq21|find --sessions",
+    "un v\u00e9rificateur de r\u00e9f\u00e9rence \u00e9choue"
+   ],
+   [
+    "gptq21|find --sessions --here",
+    "arr\u00eat imm\u00e9diat si la t\u00e9l\u00e9m\u00e9trie fournisseur manque"
+   ],
+   [
+    "gptq21|find --sessions --here",
+    "un v\u00e9rificateur de r\u00e9f\u00e9rence \u00e9choue"
+   ],
+   [
+    "gptq22|find --sessions",
+    "No `dist/cli/index.js` is copied"
+   ],
+   [
+    "gptq22|find --sessions --here",
+    "No `dist/cli/index.js` is copied"
+   ],
+   [
+    "gptq23|find --sessions",
+    "aucun gain n'en sera tir\u00e9"
+   ],
+   [
+    "gptq23|find --sessions",
+    "ses sessions ne comptent pas dans les r\u00e9sultats A\u2013"
+   ],
+   [
+    "gptq23|find --sessions --here",
+    "aucun gain n'en sera tir\u00e9"
+   ],
+   [
+    "gptq23|find --sessions --here",
+    "ses sessions ne comptent pas dans les r\u00e9sultats A\u2013"
+   ],
+   [
+    "gptq24|find --sessions",
+    "Les preuves et l'historique local sont conserv\u00e9s"
+   ],
+   [
+    "gptq24|find --sessions",
+    "Leur suppression est une op\u00e9ration s\u00e9par\u00e9e, faite "
+   ],
+   [
+    "gptq24|find --sessions --here",
+    "Les preuves et l'historique local sont conserv\u00e9s"
+   ],
+   [
+    "gptq24|find --sessions --here",
+    "Leur suppression est une op\u00e9ration s\u00e9par\u00e9e, faite "
+   ]
+  ],
+  "lostElements": [],
+  "locatedLost": [],
+  "locatedGained": [
+   "gptq19|find --sessions",
+   "gptq19|find --sessions --here",
+   "gptq20|find --sessions",
+   "gptq20|find --sessions --here",
+   "gptq21|find --sessions",
+   "gptq21|find --sessions --here",
+   "gptq22|find --sessions",
+   "gptq22|find --sessions --here",
+   "gptq23|find --sessions",
+   "gptq23|find --sessions --here",
+   "gptq24|find --sessions",
+   "gptq24|find --sessions --here"
+  ]
+ },
+ "v1 default vs c98eaf3": {
+  "gainedComplete": [],
+  "lostComplete": [],
+  "gainedElements": [],
+  "lostElements": [],
+  "locatedLost": [],
+  "locatedGained": []
+ },
+ "v1 hybrid vs ec3a023": {
+  "gainedComplete": [],
+  "lostComplete": [],
+  "gainedElements": [],
+  "lostElements": [],
+  "locatedLost": [],
+  "locatedGained": []
+ },
+ "v1 hybrid vs c98eaf3": {
+  "gainedComplete": [],
+  "lostComplete": [],
+  "gainedElements": [],
+  "lostElements": [],
+  "locatedLost": [],
+  "locatedGained": []
+ }
+}

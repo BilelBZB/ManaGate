@@ -1,0 +1,35 @@
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: passage excerpt differs from its source lines
++ actual - expected
+
++ 'Then [revoke] the [previous] [signing] [certificate].'
+- 'rotation note 14: the procedure and the service are documented here, procédure documentée du service.\n' +
+-   'Rotate the signing key every month.\n' +
+-   'Keep the audit trail.\n' +
+-   'Then revoke the previous signing certificate.\n' +
+-   'rotation note 0: the procedure and the service are documented here, procédure documentée du service.\n' +
+-   'rotation note 1: the procedure and the service are documented here, procédure documentée du service.\n' +
+-   'rotation note 2: the procedure and the service are documented here, procédure documentée du service.'
+
+    at file:///home/claude/managate/benchmarks/native/find-sessions-ranking-contract.mjs:135:8
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 'Then [revoke] the [previous] [signing] [certificate].',
+  expected: 'rotation note 14: the procedure and the service are documented here, procédure documentée du service.\n' +
+    'Rotate the signing key every month.\n' +
+    'Keep the audit trail.\n' +
+    'Then revoke the previous signing certificate.\n' +
+    'rotation note 0: the procedure and the service are documented here, procédure documentée du service.\n' +
+    'rotation note 1: the procedure and the service are documented here, procédure documentée du service.\n' +
+    'rotation note 2: the procedure and the service are documented here, procédure documentée du service.',
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.23.5

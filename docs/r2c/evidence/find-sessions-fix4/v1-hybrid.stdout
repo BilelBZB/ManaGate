@@ -1,0 +1,7 @@
+line                     tech-fail 0 located 16/18 complete 5->9 elements 31/42 calls 50 tokens 8032->9936
+passage                  tech-fail 0 located 17/18 complete 15->15 elements 38/42 calls 54 tokens 16207->20364
+hybrid                   tech-fail 0 located 17/18 complete 15->15 elements 38/42 calls 54 tokens 16179->20474
+grep                     tech-fail 0 located 18/18 complete 17->17 elements 41/42 calls 36 tokens 2430->3976
+find (session)           tech-fail 0 located 0/6 complete 0->0 elements 0/12 calls 6 tokens 108->108
+find --sessions          tech-fail 0 located 2/6 complete 2->2 elements 5/12 calls 18 tokens 7679->8773
+find --sessions --here   tech-fail 0 located 2/6 complete 2->2 elements 5/12 calls 18 tokens 7691->8785
