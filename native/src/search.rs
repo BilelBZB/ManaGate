@@ -1257,6 +1257,62 @@ fn scan_evidence(
     outcome.unwrap_or_else(|| Err(SearchError::Fatal("lock".into())))
 }
 
+/// Longest text shown per line of a passage excerpt, in characters (longer lines end in `...`).
+const PASSAGE_LINE_CHARS: usize = 160;
+
+/// Exact text of lines `from..=to` of one stream of an evidence, for a passage excerpt: each line
+/// as stored (parts joined), cut at `PASSAGE_LINE_CHARS`, lines joined by `\n`. Read under the
+/// same integrity check and index lock as `scan_evidence`.
+fn passage_text(store: &Store, reference: &str, stream: &str, from: f64, to: f64) -> Res<String> {
+    let id = store.resolve(reference).map_err(from_store)?;
+    verify_raw(store, &id)?;
+    let paths = store.paths(&id);
+    let directory = Path::new(&paths.directory);
+    let mut outcome: Option<Res<String>> = None;
+    let locked = with_file_lock(&directory.join(".fts.lock"), LockOptions::default(), || {
+        outcome = Some((|| {
+            let db = Connection::open(directory.join("search.sqlite")).map_err(fatal)?;
+            ensure_index(&db, Path::new(&paths.stdout), Path::new(&paths.stderr))?;
+            let mut stmt = db
+                .prepare_cached(
+                    "SELECT line,body FROM lines WHERE stream=? AND line BETWEEN ? AND ? ORDER BY line,part",
+                )
+                .map_err(fatal)?;
+            let rows: Vec<(f64, String)> = stmt
+                .query_map(params![stream, from, to], |r| {
+                    Ok((number(&js(r.get::<_, Value>(0)?)), r.get(1)?))
+                })
+                .map_err(fatal)?
+                .collect::<Result<_, _>>()
+                .map_err(fatal)?;
+            let mut lines: Vec<(f64, String)> = Vec::new();
+            for (line, body) in rows {
+                match lines.last_mut() {
+                    Some((l, text)) if *l == line => text.push_str(&body),
+                    _ => lines.push((line, body)),
+                }
+            }
+            Ok(lines
+                .into_iter()
+                .map(|(_, text)| {
+                    if text.chars().count() > PASSAGE_LINE_CHARS {
+                        format!(
+                            "{}...",
+                            text.chars().take(PASSAGE_LINE_CHARS).collect::<String>()
+                        )
+                    } else {
+                        text
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n"))
+        })());
+        Ok(())
+    });
+    locked.map_err(fatal)?;
+    outcome.unwrap_or_else(|| Err(SearchError::Fatal("lock".into())))
+}
+
 /// Weight of a line: the sum, over the query terms it holds, of each term's rarity (its best
 /// matching expression, typed forms before translations), with rarity pooled over every
 /// searched evidence. Matches are binary (a term counts once per line), so line length is not a
@@ -1650,7 +1706,21 @@ pub fn find_across_sessions(
                     line: anchor.line,
                     from: p.from,
                     to: p.to,
-                    excerpt: anchor.excerpt.clone(),
+                    // A passage shows its lines (exact source text, bounded); a single line
+                    // keeps its search snippet. If the evidence cannot be read again, the
+                    // anchor snippet is kept.
+                    excerpt: if p.to > p.from {
+                        passage_text(
+                            &Store::new(&store.home, sid),
+                            id,
+                            &anchor.stream,
+                            p.from,
+                            p.to,
+                        )
+                        .unwrap_or_else(|_| anchor.excerpt.clone())
+                    } else {
+                        anchor.excerpt.clone()
+                    },
                     all_terms: p.cover.iter().all(|w| *w > 0.0),
                     score: (p.value * 1e6).round() / 1e6,
                 }

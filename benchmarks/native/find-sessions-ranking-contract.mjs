@@ -15,6 +15,8 @@
  *   question instead of repeating one), passage ranges (`from`/`to`) re-read exactly, compounds
  *   (`A/B` is not the French `a`), opposite constraints (`after` against `before`), and framing
  *   words (`retrouver la preuve`) that cannot outrank content terms.
+ * - Fourth correction: a passage hit shows the exact text of its lines (bounded), equal to a
+ *   re-read of its range.
  * Usage: node benchmarks/native/find-sessions-ranking-contract.mjs <native launcher> */
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
@@ -129,6 +131,8 @@ assert.equal(prefix(span), "rotation"); assert.ok(span.to > span.from, "a passag
 const ranged = mana(["recall", span.result, "--lines", span.stream, String(span.from), String(span.to - span.from + 1)], span.session);
 assert.equal(ranged.status, 0, ranged.stderr);
 assert.match(JSON.parse(ranged.stdout).text, /Rotate the signing key[\s\S]*revoke the previous signing certificate/);
+// The passage excerpt is the exact text of its lines (fourth correction), equal to the re-read.
+assert.equal(span.excerpt, JSON.parse(ranged.stdout).text.replace(/\n$/, ""), "passage excerpt differs from its source lines");
 checks.push("passage range re-read");
 
 // 6h. Compound: `A/B` is not the French auxiliary `a`.
@@ -155,9 +159,12 @@ checks.push("framing words stay weak");
 // 7. Provenance: re-read every hit through its own session and result.
 for (const h of [...everywhere.hits, ...local.hits]) {
   // A session name embeds its project: re-read from that project (a recall is scoped to it).
-  const back = mana(["recall", h.result, "--lines", h.stream, String(h.line), "1"], h.session, prefix(h) === "other-project" ? elsewhere : here);
+  // A passage hit is re-read over its whole range, a line hit over its line.
+  const [from, count] = h.to > h.from ? [h.from, h.to - h.from + 1] : [h.line, 1];
+  assert.ok(!(h.to > h.from) || (h.line >= h.from && h.line <= h.to), "anchor outside its passage");
+  const back = mana(["recall", h.result, "--lines", h.stream, String(from), String(count)], h.session, prefix(h) === "other-project" ? elsewhere : here);
   assert.equal(back.status, 0, back.stderr);
-  for (const piece of plain(h.excerpt).split("...").map((x) => x.trim()).filter(Boolean)) assert.ok(JSON.parse(back.stdout).text.includes(piece), `excerpt not on its line: ${h.session} ${h.line}`);
+  for (const piece of plain(h.excerpt).split(/\.\.\.|\n/).map((x) => x.trim()).filter(Boolean)) assert.ok(JSON.parse(back.stdout).text.includes(piece), `excerpt not in its source lines: ${h.session} ${h.line}`);
 }
 checks.push("provenance of every hit");
 
