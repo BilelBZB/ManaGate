@@ -98,6 +98,15 @@ Sondage de chaque ligne de l'aide (`mana --help`), avec des entrées valides, da
 
 ## Journal
 
+- 2026-12-11 (journée) :
+  - aide native Rust (`0a00019`, aucune exception au gel) ;
+  - apprentissage sécurisé (`c9fb6db`) ;
+  - recherche entre sessions et banc v2 (`1f51e6d`) ;
+  - `mana memory` (`4c72720`) et `mana skills compose` (`75f576b`) ;
+  - Graph : union réaffectée (`76a840d`) ;
+  - candidat recommandé `ec3a023`.
+
+  Toutes ces nouveautés sont Rust-only et couvertes par des contrats fonctionnels inscrits dans `validate`.
 - 2026-12-11 (nuit) : Rust seul moteur (`a173629`), apprentissage R5 par contexte et politique promue, auditée, désactivable et réinitialisable (`96c5d0a`), répétition à blanc R3 (`b3c8e33`), évaluation annotée de la récupération (`b2677d9`), erreurs natives explicites et marqueur hybride dans les contrats (`a54d089`), guide d'adoption Claude/Codex.
 
 - 2026-12-07 (session 5, fin) : **décisions de Bilel** (22 h 06) : nouvelles crates autorisées (SQLite FTS5, YAML, analyseurs TS/JS et Java, dépendances de compilation) ; `mana activate` configurera le binaire natif `mana mcp` ; `mana doctor` deviendra intégralement natif ; Node.js et Python ne seront plus requis qu'aux bancs. L7 et L8 sont confiés en parallèle à une autre session (GPT). Livré ici : `rusqlite =0.43.0` (SQLite 3.54.1 embarqué, même version que `node:sqlite`) et `url =2.5.9`, verrouillés ; recherche native `context find|search` (`search.rs`), `promptPack` dans le hook (Claude, Codex), `tools search` (`catalog.rs`), `skills search|show|sections` (`skills.rs`). Contrats : `retrieval-parity` étendu (0 écart ; l'avertissement expérimental SQLite de Node est retiré des comparaisons), `checkpoint-parity` (invites citant des preuves), `catalog-parity` (99 cas), `skills-parity` (63 cas). Restent en L5 : `skills select` (classeur ECC), `skills discover|open-local` et `bridge` (YAML), `mana_lookup` et profils MCP `context`/`full` (dépendent aussi du graph L7).
