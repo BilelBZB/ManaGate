@@ -1,0 +1,4 @@
+line                     exit 24/24 located 21 complete 21->21 tokens 7540->7860 ms 10 missing q08,q14,q20
+passage                  exit 24/24 located 21 complete 21->21 tokens 15356->15761 ms 13 missing q08,q14,q20
+hybrid                   exit 24/24 located 21 complete 21->21 tokens 15511->15931 ms 16 missing q08,q14,q20
+grep                     exit 24/24 located 20 complete 20->21 tokens 2435->2855 ms 9 missing q08,q17,q20

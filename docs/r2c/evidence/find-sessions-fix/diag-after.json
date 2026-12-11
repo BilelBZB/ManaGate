@@ -1,0 +1,967 @@
+{
+ "env": {
+  "MANA_RETRIEVAL_MODE": null,
+  "effectiveMode": "line (MANA_RETRIEVAL_MODE unset)"
+ },
+ "sessionRecency": [
+  "gpt-qual-package",
+  "gpt-qual-calibration",
+  "gpt-qual-security",
+  "gpt-qual-adoption"
+ ],
+ "questions": [
+  {
+   "id": "gptq19",
+   "language": "en",
+   "expect": "adoption",
+   "words": 17,
+   "cutAt12": [
+    "user",
+    "edits",
+    "to",
+    "managed",
+    "files"
+   ],
+   "keptOf12": [
+    "Find",
+    "saved",
+    "guidance",
+    "changing",
+    "active",
+    "client",
+    "profile",
+    "without",
+    "overwriting"
+   ],
+   "droppedStop": [
+    "the",
+    "for",
+    "an"
+   ],
+   "keptIfNoCut": [
+    "Find",
+    "saved",
+    "guidance",
+    "changing",
+    "active",
+    "client",
+    "profile",
+    "without",
+    "overwriting",
+    "user",
+    "edits",
+    "managed",
+    "files"
+   ],
+   "expectedLines": [
+    28
+   ],
+   "perSource": {
+    "adoption": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -6.250775787042613,
+     "top": [
+      "45:Attendu pour chaque [client] [activé] :",
+      "80:mana learn status              # politique apprise : absente"
+     ]
+    },
+    "security": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "calibration": {
+     "hits": 2,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.904410612765799,
+     "top": [
+      "40:**Mesures**, dans la télémétrie du [client] uniquement, jama",
+      "38:...isolés par `benchmarks/arm-[profile].mjs <bras> <dossier "
+     ]
+    },
+    "package": {
+     "hits": 2,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.832981101589245,
+     "top": [
+      "4: * assets it reads at run time, [without] `dist/`, Node.js o",
+      "101:  for(const k of [\"MANA_SESSION_ID\",\"MANA_MISSION_ID\",\"MANA_"
+     ]
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "adoption",
+     "line": 45,
+     "allTerms": false,
+     "score": 9.32089,
+     "expectedLine": false
+    },
+    {
+     "rank": 2,
+     "source": "adoption",
+     "line": 26,
+     "allTerms": false,
+     "score": 6.81014,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "adoption",
+     "line": 28,
+     "allTerms": false,
+     "score": 5.59627,
+     "expectedLine": true
+    },
+    {
+     "rank": 4,
+     "source": "package",
+     "line": 4,
+     "allTerms": false,
+     "score": 5.31278,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "adoption",
+     "line": 19,
+     "allTerms": false,
+     "score": 5.12583,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "adoption",
+     "line": 25,
+     "allTerms": false,
+     "score": 4.57142,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "package",
+     "line": 19,
+     "allTerms": false,
+     "score": 4.49776,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "adoption",
+     "line": 80,
+     "allTerms": false,
+     "score": 4.08286,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptq20",
+   "language": "fr",
+   "expect": "security",
+   "words": 16,
+   "cutAt12": [
+    "deux",
+    "fragments",
+    "de",
+    "sortie"
+   ],
+   "keptOf12": [
+    "Retrouver",
+    "la",
+    "preuve",
+    "qui",
+    "explique",
+    "la",
+    "protection",
+    "clés",
+    "privées",
+    "coupées",
+    "entre"
+   ],
+   "droppedStop": [
+    "des"
+   ],
+   "keptIfNoCut": [
+    "Retrouver",
+    "la",
+    "preuve",
+    "qui",
+    "explique",
+    "la",
+    "protection",
+    "clés",
+    "privées",
+    "coupées",
+    "entre",
+    "deux",
+    "fragments",
+    "de",
+    "sortie"
+   ],
+   "expectedLines": [
+    19
+   ],
+   "perSource": {
+    "adoption": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.611743664419999,
+     "top": [
+      "66:| Relais [entre] agents | `mana bridge …` (voir `docs/mana-b",
+      "60:| Sortie Git, Maven, npm… réduite, avec [preuve] relisible |"
+     ]
+    },
+    "security": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -1.5756085494942036,
+     "top": [
+      "7:...A separately launched MCP server does not automatically i"
+     ]
+    },
+    "calibration": {
+     "hits": 9,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.3439466363972463,
+     "top": [
+      "4:- [la] qualification Spring ne coûte aucun appel fournisseur",
+      "40:**Mesures**, dans [la] télémétrie du client uniquement, jama"
+     ]
+    },
+    "package": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "adoption",
+     "line": 60,
+     "allTerms": false,
+     "score": 7.72388,
+     "expectedLine": false
+    },
+    {
+     "rank": 2,
+     "source": "calibration",
+     "line": 5,
+     "allTerms": false,
+     "score": 4.30814,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "adoption",
+     "line": 23,
+     "allTerms": false,
+     "score": 4.19753,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "calibration",
+     "line": 41,
+     "allTerms": false,
+     "score": 4.17224,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "adoption",
+     "line": 85,
+     "allTerms": false,
+     "score": 3.94847,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "adoption",
+     "line": 61,
+     "allTerms": false,
+     "score": 3.72,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "calibration",
+     "line": 3,
+     "allTerms": false,
+     "score": 3.40968,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "adoption",
+     "line": 95,
+     "allTerms": false,
+     "score": 3.30095,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptq21",
+   "language": "en",
+   "expect": "calibration",
+   "words": 18,
+   "cutAt12": [
+    "unavailable",
+    "or",
+    "the",
+    "reference",
+    "verifier",
+    "fails"
+   ],
+   "keptOf12": [
+    "Find",
+    "stop",
+    "conditions",
+    "calibration",
+    "run",
+    "provider",
+    "telemetry"
+   ],
+   "droppedStop": [
+    "the",
+    "for",
+    "a",
+    "when",
+    "is"
+   ],
+   "keptIfNoCut": [
+    "Find",
+    "stop",
+    "conditions",
+    "calibration",
+    "run",
+    "provider",
+    "telemetry",
+    "unavailable",
+    "reference",
+    "verifier",
+    "fails"
+   ],
+   "expectedLines": [
+    49
+   ],
+   "perSource": {
+    "adoption": {
+     "hits": 3,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -2.914712030488622,
+     "top": [
+      "60:| Sortie Git, Maven, npm… réduite, avec preuve relisible | `",
+      "102:| `Graph index was built by another extractor; [run] mana gr"
+     ]
+    },
+    "security": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -1.2291446925352827,
+     "top": [
+      "15:...reduces accidental command exposure but does not isolate "
+     ]
+    },
+    "calibration": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.316672989084198,
+     "top": [
+      "20:**Commande unique :** `node benchmarks/agent-dry-[run].mjs <"
+     ]
+    },
+    "package": {
+     "hits": 6,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.038627626538196,
+     "top": [
+      "106:    {args:[\"[run]\",\"--\",...echo],ok:r=>r.stdout.includes(\"na",
+      "111:    {args:[\"hook\",\"claude\"],input:JSON.stringify({cwd:work,s"
+     ]
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "calibration",
+     "line": 49,
+     "allTerms": false,
+     "score": 7.28499,
+     "expectedLine": true
+    },
+    {
+     "rank": 2,
+     "source": "adoption",
+     "line": 7,
+     "allTerms": false,
+     "score": 6.83356,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "calibration",
+     "line": 22,
+     "allTerms": false,
+     "score": 4.68866,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "calibration",
+     "line": 40,
+     "allTerms": false,
+     "score": 4.67793,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "adoption",
+     "line": 42,
+     "allTerms": false,
+     "score": 4.13954,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "package",
+     "line": 42,
+     "allTerms": false,
+     "score": 3.96054,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "adoption",
+     "line": 37,
+     "allTerms": false,
+     "score": 3.96054,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "package",
+     "line": 111,
+     "allTerms": false,
+     "score": 3.83172,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptq22",
+   "language": "fr",
+   "expect": "package",
+   "words": 24,
+   "cutAt12": [
+    "l",
+    "ancien",
+    "point",
+    "d",
+    "entrée",
+    "de",
+    "la",
+    "CLI",
+    "n",
+    "est",
+    "pas",
+    "copié"
+   ],
+   "keptOf12": [
+    "Quelle",
+    "preuve",
+    "décrit",
+    "archive",
+    "sans",
+    "JavaScript",
+    "exécution",
+    "et",
+    "confirme",
+    "que"
+   ],
+   "droppedStop": [
+    "une",
+    "d"
+   ],
+   "keptIfNoCut": [
+    "Quelle",
+    "preuve",
+    "décrit",
+    "archive",
+    "sans",
+    "JavaScript",
+    "exécution",
+    "et",
+    "confirme",
+    "que",
+    "ancien",
+    "point",
+    "entrée",
+    "de",
+    "la",
+    "CLI",
+    "est",
+    "pas",
+    "copié"
+   ],
+   "expectedLines": [
+    4,
+    13
+   ],
+   "perSource": {
+    "adoption": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -5.494775473226927,
+     "top": [
+      "85:- `mana learn disable` coupe l'application [sans] rien effac",
+      "73:## 6. Mesurer, [sans] conclure trop vite"
+     ]
+    },
+    "security": {
+     "hits": 2,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -2.6062877641943714,
+     "top": [
+      "5:## MCP [execution] boundary",
+      "11:- uses a narrow allow-list for MCP [execution];"
+     ]
+    },
+    "calibration": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.6359338304793165,
+     "top": [
+      "35:- **mission** : SQL du dépôt stock (la plus courte, vérifica",
+      "9:**Objectif.** Démontrer [que] le vérificateur Spring détecte"
+     ]
+    },
+    "package": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "adoption",
+     "line": 85,
+     "allTerms": false,
+     "score": 6.904,
+     "expectedLine": false
+    },
+    {
+     "rank": 2,
+     "source": "security",
+     "line": 5,
+     "allTerms": false,
+     "score": 6.34924,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "calibration",
+     "line": 41,
+     "allTerms": false,
+     "score": 5.57393,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "security",
+     "line": 11,
+     "allTerms": false,
+     "score": 5.49557,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "adoption",
+     "line": 73,
+     "allTerms": false,
+     "score": 4.79034,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "adoption",
+     "line": 66,
+     "allTerms": false,
+     "score": 4.36484,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "adoption",
+     "line": 60,
+     "allTerms": false,
+     "score": 4.2192,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "calibration",
+     "line": 66,
+     "allTerms": false,
+     "score": 4.13468,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptq23",
+   "language": "en",
+   "expect": "calibration",
+   "words": 15,
+   "cutAt12": [
+    "and",
+    "claimed",
+    "gains"
+   ],
+   "keptOf12": [
+    "Find",
+    "rule",
+    "separating",
+    "calibration",
+    "sessions",
+    "measured",
+    "A",
+    "G",
+    "campaign",
+    "results"
+   ],
+   "droppedStop": [
+    "the",
+    "from"
+   ],
+   "keptIfNoCut": [
+    "Find",
+    "rule",
+    "separating",
+    "calibration",
+    "sessions",
+    "measured",
+    "A",
+    "G",
+    "campaign",
+    "results",
+    "claimed",
+    "gains"
+   ],
+   "expectedLines": [
+    32
+   ],
+   "perSource": {
+    "adoption": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.020187432813831,
+     "top": [
+      "77:mana value --days 7            # mesuré et estimé, séparés, ",
+      "48:- `guideConfirmed` positif : le client [a] su restituer le g"
+     ]
+    },
+    "security": {
+     "hits": 6,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -0.589349376028988,
+     "top": [
+      "11:- uses [a] narrow allow-list for MCP execution;",
+      "13:- never treats the allow-list itself as [a] security sandbox"
+     ]
+    },
+    "calibration": {
+     "hits": 9,
+     "allTermsHits": 0,
+     "firstExpectedRank": 3,
+     "firstExpectedAllTerms": 0,
+     "topRank": -4.9000096443600505,
+     "top": [
+      "36:- **bras** : [A] (agent seul), C (Mana Gate, profil MCP `man",
+      "65:- [ ] Bras [A], C et [G] sur la mission SQL, une session cha"
+     ]
+    },
+    "package": {
+     "hits": 7,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -5.5460902770504665,
+     "top": [
+      "9: *   so it never starts [a] release build (see the 25 GiB [r",
+      "29:const args=process.argv.slice(2).filter([a]=>![a].startsWith"
+     ]
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "calibration",
+     "line": 65,
+     "allTerms": false,
+     "score": 9.84483,
+     "expectedLine": false
+    },
+    {
+     "rank": 2,
+     "source": "calibration",
+     "line": 32,
+     "allTerms": false,
+     "score": 8.98784,
+     "expectedLine": true
+    },
+    {
+     "rank": 3,
+     "source": "calibration",
+     "line": 36,
+     "allTerms": false,
+     "score": 7.53608,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "package",
+     "line": 9,
+     "allTerms": false,
+     "score": 7.05428,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "calibration",
+     "line": 37,
+     "allTerms": false,
+     "score": 5.37758,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "calibration",
+     "line": 55,
+     "allTerms": false,
+     "score": 4.14482,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "security",
+     "line": 7,
+     "allTerms": false,
+     "score": 4.10107,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "package",
+     "line": 107,
+     "allTerms": false,
+     "score": 4.0926,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptq24",
+   "language": "fr",
+   "expect": "adoption",
+   "words": 18,
+   "cutAt12": [
+    "et",
+    "qui",
+    "décide",
+    "de",
+    "leur",
+    "suppression"
+   ],
+   "keptOf12": [
+    "Après",
+    "désactivation",
+    "et",
+    "retour",
+    "ancienne",
+    "version",
+    "que",
+    "deviennent",
+    "preuves"
+   ],
+   "droppedStop": [
+    "à",
+    "une",
+    "les"
+   ],
+   "keptIfNoCut": [
+    "Après",
+    "désactivation",
+    "et",
+    "retour",
+    "ancienne",
+    "version",
+    "que",
+    "deviennent",
+    "preuves",
+    "et",
+    "qui",
+    "décide",
+    "de",
+    "leur",
+    "suppression"
+   ],
+   "expectedLines": [
+    95
+   ],
+   "perSource": {
+    "adoption": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": 3,
+     "firstExpectedAllTerms": 0,
+     "topRank": -7.45986826426463,
+     "top": [
+      "10:mana self status     # [version] installée, emplacement, [ve",
+      "102:| `Graph index was built by another extractor; run mana grap"
+     ]
+    },
+    "security": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "calibration": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.7653926135310813,
+     "top": [
+      "7:## 1. Qualification Spring (zéro fournisseur, Windows, par C",
+      "25:| SQL | FAIL | PASS | FAIL (`GREATEST(0, COALESCE(…))` : les"
+     ]
+    },
+    "package": {
+     "hits": 4,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.9710830465370637,
+     "top": [
+      "34:const [version]=JSON.parse(fs.readFileSync(path.join(root,\"p",
+      "35:const name=`mana-${[version]}-${process.platform}-${process."
+     ]
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "adoption",
+     "line": 95,
+     "allTerms": false,
+     "score": 7.89694,
+     "expectedLine": true
+    },
+    {
+     "rank": 2,
+     "source": "adoption",
+     "line": 10,
+     "allTerms": false,
+     "score": 7.19791,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "adoption",
+     "line": 102,
+     "allTerms": false,
+     "score": 6.43136,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "adoption",
+     "line": 87,
+     "allTerms": false,
+     "score": 5.42675,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "calibration",
+     "line": 25,
+     "allTerms": false,
+     "score": 4.9102,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "adoption",
+     "line": 80,
+     "allTerms": false,
+     "score": 4.08286,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "adoption",
+     "line": 60,
+     "allTerms": false,
+     "score": 3.91428,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "package",
+     "line": 35,
+     "allTerms": false,
+     "score": 3.57096,
+     "expectedLine": false
+    }
+   ]
+  }
+ ]
+}

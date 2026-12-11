@@ -1,0 +1,1 @@
+{"format":"mana.find-sessions-ranking.v1","platform":"linux","checks":8,"passed":["older relevant evidence first","decisive term after twelve words","identifier query","absent answer","empty current session","--here keeps the current project","provenance of every hit","tampered evidence refused"],"result":"PASS"}

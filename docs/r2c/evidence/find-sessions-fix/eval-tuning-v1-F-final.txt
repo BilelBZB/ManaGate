@@ -1,0 +1,7 @@
+line                     exit 14/14 located 10 complete 7->9 tokens 2852->3702 ms 9 missing t03,t04,t05,t06,t09
+passage                  exit 14/14 located 11 complete 9->11 tokens 4422->5493 ms 10 missing t03,t04,t06
+hybrid                   exit 14/14 located 11 complete 9->11 tokens 4422->5493 ms 13 missing t03,t04,t06
+grep                     exit 14/14 located 14 complete 12->14 tokens 1170->1310 ms 8 missing 
+find (session)           exit 4/4 located 0 complete 0->0 tokens 72->72 ms 4 missing t15,t16,t17,t18
+find --sessions          exit 4/4 located 4 complete 4->4 tokens 2147->2147 ms 11 missing 
+find --sessions --here   exit 4/4 located 4 complete 4->4 tokens 2155->2155 ms 12 missing 
