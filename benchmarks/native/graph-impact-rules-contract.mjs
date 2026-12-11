@@ -94,7 +94,8 @@ const anyKeyRequired=["src/any-key-table.ts:1:41","src/any-key-table.ts:1:58","s
 // as const literals and quoted keys of fresh literals (R6 Claude lot A8).
 const frozenRequired=["src/any-key-table.ts:10:27","src/any-key-table.ts:10:65","src/any-key-table.ts:11:38","src/any-key-table.ts:11:81"];
 // Accesses on a complete inline union family (every variant declares the property): all variants, whatever the narrowing; a partial property stays refused.
-const inlineUnionRequired=["src/inline-union-family.ts:1:22","src/inline-union-family.ts:1:59","src/inline-union-family.ts:1:96","src/inline-union-family.ts:3:44","src/inline-union-family.ts:8:12","src/inline-union-family.ts:9:28","src/inline-union-family.ts:11:36"];
+// Keys of a literal assigned to a parameter annotated by an inline discriminated union (11 December 2026).
+const inlineUnionRequired=["src/discriminated-inline-negative.ts:3:63","src/discriminated-inline-negative.ts:3:81","src/inline-union-family.ts:1:22","src/inline-union-family.ts:1:59","src/inline-union-family.ts:1:96","src/inline-union-family.ts:3:44","src/inline-union-family.ts:8:12","src/inline-union-family.ts:9:28","src/inline-union-family.ts:11:36"];
 // A spread assignment has the contextual type of its object literal (typed target and any).
 const spreadContextRequired=["src/spread-context.ts:1:25","src/spread-context.ts:2:35","src/spread-context.ts:4:44","src/spread-context.ts:4:59","src/spread-context.ts:6:54","src/spread-context.ts:6:67","src/spread-context.ts:8:45","src/spread-context.ts:8:62"];
 // Members of a type literal only reachable through one parameter of an anonymous callback argument: searched inside the callback only.

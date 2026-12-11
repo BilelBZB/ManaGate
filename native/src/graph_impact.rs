@@ -3488,6 +3488,35 @@ fn inline_literal_owner(
                 &parameter.type_annotation.as_ref()?.type_annotation,
             )?
         }
+        // `value = { … }` with `value` a parameter annotated by the alias: TypeScript gives the
+        // right side of an assignment to an identifier the declared type of that identifier.
+        AstKind::AssignmentExpression(assign)
+            if assign.right.span() == object.span
+                && assign.operator == oxc_syntax::operator::AssignmentOperator::Assign =>
+        {
+            let oxc_ast::ast::AssignmentTarget::AssignmentTargetIdentifier(target) = &assign.left
+            else {
+                return None;
+            };
+            let symbol = scope
+                .get_reference(target.reference_id.get()?)
+                .symbol_id()?;
+            if scope.symbol_declarations(symbol).count() != 1 {
+                return None;
+            }
+            let AstKind::FormalParameter(parameter) = nodes.kind(scope.symbol_declaration(symbol))
+            else {
+                return None;
+            };
+            if parameter.optional || parameter.initializer.is_some() {
+                return None;
+            }
+            inline_alias(
+                scope,
+                groups,
+                &parameter.type_annotation.as_ref()?.type_annotation,
+            )?
+        }
         _ => return None,
     };
     let mut properties = BTreeMap::new();
