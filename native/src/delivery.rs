@@ -517,6 +517,11 @@ pub fn choose_delivery(
         score: expected_cost(scope, "full", full_tokens, 0.0, false),
     };
     let integrity = result.get("integrity");
+    let learned = crate::learn::LearnedPolicy::load(home);
+    let tool = string(execution.get("executable"))
+        .map(|e| e.rsplit(['/', '\\']).next().unwrap_or(e).to_lowercase())
+        .unwrap_or_default();
+    let learned_entry = scope.and_then(|sc| learned.lookup(&sc.group, &tool, &sc.project));
     let offer = |choice: &mut Choice,
                  candidate: String,
                  kind: &'static str,
@@ -531,7 +536,15 @@ pub fn choose_delivery(
             "spans" => 8.0,
             _ => 0.0,
         };
-        let predicted = expected_cost(scope, kind, t, penalty, recalled);
+        let mut predicted = expected_cost(scope, kind, t, penalty, recalled);
+        // A learned policy entry (mana learn promote, confirmed on a holdout, enabled) lowers
+        // the predicted cost of its engine by the measured saving per run; audited.
+        if let Some((key, engine, saving)) = learned_entry {
+            if engine == kind {
+                predicted -= saving;
+                crate::learn::audit(home, &anchor_id, key, engine, saving);
+            }
+        }
         if predicted < choice.score {
             *choice = Choice {
                 text: candidate,

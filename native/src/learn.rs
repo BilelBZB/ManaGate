@@ -34,6 +34,25 @@ pub struct Sample {
     pub exploring: bool,
     pub cost: f64,
     pub recalled: bool,
+    /// Engine scope project (hashed workspace id), executable basename and reducer time.
+    pub project: String,
+    pub tool: String,
+    pub reducer_ms: f64,
+}
+
+/// Language of a tool, for the per-language contexts (empty when unknown).
+pub fn language(tool: &str) -> &'static str {
+    let t = tool.trim_end_matches(".exe").trim_end_matches(".cmd");
+    match t {
+        "mvn" | "mvnw" | "gradle" | "gradlew" | "java" | "javac" => "java",
+        "npm" | "npx" | "pnpm" | "yarn" | "node" | "tsc" | "ng" | "jest" | "vitest" => "typescript",
+        "cargo" | "rustc" => "rust",
+        "go" => "go",
+        "python" | "python3" | "pytest" | "pip" => "python",
+        "psql" | "liquibase" => "sql",
+        "dotnet" => "csharp",
+        _ => "",
+    }
 }
 
 #[derive(Default, Clone, Debug)]
@@ -42,6 +61,7 @@ struct Stat {
     cost: f64,
     recalled: usize,
     chosen: usize,
+    reducer_ms: f64,
 }
 
 impl Stat {
@@ -60,7 +80,13 @@ impl Stat {
         }
     }
     fn json(&self) -> Value {
-        json!({"samples": self.n, "meanCost": (self.mean() * 10.0).round() / 10.0, "recallRate": (self.recall_rate() * 1000.0).round() / 1000.0})
+        let latency = if self.n == 0 {
+            0.0
+        } else {
+            self.reducer_ms / self.n as f64
+        };
+        json!({"samples": self.n, "meanCost": (self.mean() * 10.0).round() / 10.0, "recallRate": (self.recall_rate() * 1000.0).round() / 1000.0,
+            "meanReducerMs": (latency * 10.0).round() / 10.0})
     }
 }
 
@@ -76,12 +102,47 @@ fn stats(samples: &[&Sample]) -> BTreeMap<String, BTreeMap<String, Stat>> {
         st.cost += s.cost;
         st.recalled += usize::from(s.recalled);
         st.chosen += usize::from(!s.exploring);
+        st.reducer_ms += s.reducer_ms;
     }
     out
 }
 
-/// The evaluation over `samples` (any order).
-pub fn evaluate(mut samples: Vec<Sample>, holdout: f64, min: usize) -> Value {
+/// The evaluation over `samples` (any order), per family, then per family and context (tool,
+/// language, project) with the same split, thresholds and verdict rules. A context verdict is
+/// reported apart: it never weakens the family verdict, and a context needs its own samples.
+pub fn evaluate(samples: Vec<Sample>, holdout: f64, min: usize) -> Value {
+    let mut report = evaluate_level(samples.clone(), holdout, min);
+    let mut contexts = Vec::new();
+    for (level, key) in [
+        (
+            "tool",
+            (|s: &Sample| s.tool.clone()) as fn(&Sample) -> String,
+        ),
+        ("language", |s: &Sample| language(&s.tool).to_owned()),
+        ("project", |s: &Sample| s.project.clone()),
+    ] {
+        let scoped: Vec<Sample> = samples
+            .iter()
+            .filter(|s| !key(s).is_empty())
+            .map(|s| Sample {
+                group: format!("{}|{level}={}", s.group, key(s)),
+                ..s.clone()
+            })
+            .collect();
+        let level_report = evaluate_level(scoped, holdout, min);
+        if let Some(families) = level_report["families"].as_array() {
+            for f in families {
+                let mut f = f.clone();
+                f["level"] = json!(level);
+                contexts.push(f);
+            }
+        }
+    }
+    report["contexts"] = Value::Array(contexts);
+    report
+}
+
+fn evaluate_level(mut samples: Vec<Sample>, holdout: f64, min: usize) -> Value {
     samples.sort_by(|a, b| a.at.total_cmp(&b.at));
     let cut = ((samples.len() as f64) * (1.0 - holdout)).floor() as usize;
     let (tuning, checking): (Vec<&Sample>, Vec<&Sample>) = (
@@ -222,7 +283,23 @@ pub fn samples(home: &Path) -> Vec<Sample> {
                 })
                 .unwrap_or(0.0);
             let recall = recalls.get(&id).copied();
+            let meta = read_json(&entry.path().join("metadata.json"));
+            let tool = meta
+                .as_ref()
+                .and_then(|m| m.get("executable").and_then(Value::as_str))
+                .map(|e| e.rsplit(['/', '\\']).next().unwrap_or(e).to_lowercase())
+                .unwrap_or_default();
             out.push(Sample {
+                project: engine
+                    .get("project")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
+                tool,
+                reducer_ms: result
+                    .get("reducerMs")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0),
                 at,
                 group: group.to_owned(),
                 engine: name.to_owned(),
@@ -238,12 +315,158 @@ pub fn samples(home: &Path) -> Vec<Sample> {
     out
 }
 
-/// `mana learn [--holdout <0.1..0.9>] [--min <n>]`.
+/// Learned policy (`<home>/learned/policy.json`): the strategies `mana learn promote` confirmed
+/// on the holdout, with their evidence. It is applied by delivery only while `enabled`; `disable`
+/// keeps it, `reset` retires it to `learned/retired/` (nothing is deleted, evidence included).
+/// Each entry key is a family (`<kind>:<size>:<source>`) optionally refined by one context
+/// (`|tool=…`, `|language=…`, `|project=…`); delivery uses the most specific matching entry.
+pub fn policy_path(home: &Path) -> std::path::PathBuf {
+    home.join("learned").join("policy.json")
+}
+
+fn write_policy(home: &Path, policy: &Value) -> std::io::Result<()> {
+    let path = policy_path(home);
+    std::fs::create_dir_all(path.parent().unwrap_or(home))?;
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(
+        &tmp,
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(policy).unwrap_or_default()
+        ),
+    )?;
+    std::fs::rename(tmp, path)
+}
+
+/// `promote`: confirmed verdicts only (families and contexts), never `insufficient` or
+/// `rejected`; an existing policy is retired first, so its history stays readable.
+pub fn promote(home: &Path, holdout: f64, min: usize) -> std::io::Result<Value> {
+    let report = evaluate(samples(home), holdout, min);
+    let mut entries = Vec::new();
+    for f in report["families"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .chain(report["contexts"].as_array().into_iter().flatten())
+    {
+        if f["verdict"] == "confirmed" {
+            entries.push(json!({
+                "key": f["family"], "engine": f["candidate"], "arbiter": f["arbiter"],
+                "savingPerRun": f["measuredSavingPerRun"],
+                "evidence": {"tuning": f["tuning"], "holdout": f["holdout"]}
+            }));
+        }
+    }
+    if policy_path(home).is_file() {
+        retire(home)?;
+    }
+    let policy = json!({
+        "format": "mana.learned-policy.v1",
+        "enabled": true,
+        "createdAt": crate::runtime::now_ms(),
+        "split": report["split"],
+        "samples": report["samples"],
+        "entries": entries,
+    });
+    write_policy(home, &policy)?;
+    Ok(policy)
+}
+
+fn retire(home: &Path) -> std::io::Result<std::path::PathBuf> {
+    let dir = home.join("learned").join("retired");
+    std::fs::create_dir_all(&dir)?;
+    let to = dir.join(format!("policy-{}.json", crate::runtime::now_ms() as u64));
+    std::fs::rename(policy_path(home), &to)?;
+    Ok(to)
+}
+
+/// The policy as delivery applies it: saving per run of the most specific enabled entry for
+/// this family, context and engine (0 when none).
+#[derive(Debug, Default, Clone)]
+pub struct LearnedPolicy {
+    entries: Vec<(String, String, f64)>,
+}
+
+impl LearnedPolicy {
+    /// Load `<home>/learned/policy.json` when present, valid and enabled.
+    pub fn load(home: &Path) -> Self {
+        let Some(policy) = read_json(&policy_path(home)) else {
+            return Self::default();
+        };
+        if policy["format"] != "mana.learned-policy.v1" || policy["enabled"] != true {
+            return Self::default();
+        }
+        let entries = policy["entries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|e| {
+                Some((
+                    e["key"].as_str()?.to_owned(),
+                    e["engine"].as_str()?.to_owned(),
+                    e["savingPerRun"]
+                        .as_f64()
+                        .filter(|v| v.is_finite() && *v > 0.0)?,
+                ))
+            })
+            .collect();
+        Self { entries }
+    }
+
+    /// Most specific key first: tool, project, language, then the family alone.
+    pub fn lookup(&self, group: &str, tool: &str, project: &str) -> Option<(&str, &str, f64)> {
+        if self.entries.is_empty() {
+            return None;
+        }
+        let keys = [
+            (!tool.is_empty()).then(|| format!("{group}|tool={tool}")),
+            (!project.is_empty()).then(|| format!("{group}|project={project}")),
+            (!language(tool).is_empty()).then(|| format!("{group}|language={}", language(tool))),
+            Some(group.to_owned()),
+        ];
+        keys.into_iter().flatten().find_map(|k| {
+            self.entries
+                .iter()
+                .find(|(key, _, _)| *key == k)
+                .map(|(key, engine, saving)| (key.as_str(), engine.as_str(), *saving))
+        })
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+/// Append one audit line each time a learned entry lowers a candidate's predicted cost.
+pub fn audit(home: &Path, result: &str, key: &str, engine: &str, saving: f64) {
+    use std::io::Write;
+    let dir = home.join("learned");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("applied.jsonl"))
+    {
+        let _ = writeln!(
+            f,
+            "{}",
+            json!({"at": crate::runtime::now_ms(), "result": result, "key": key, "engine": engine, "savingPerRun": saving})
+        );
+    }
+}
+
+/// `mana learn [promote|status|enable|disable|reset] [--holdout <0.1..0.9>] [--min <n>]`.
 pub fn run_cli(args: &[String]) -> Option<i32> {
     let (sub, rest) = args.split_first()?;
     if sub != "learn" {
         return None;
     }
+    let (action, rest) = match rest.first().map(String::as_str) {
+        Some(a @ ("promote" | "status" | "enable" | "disable" | "reset")) => (a, &rest[1..]),
+        _ => ("evaluate", rest),
+    };
     let (mut holdout, mut min) = (0.3, 5usize);
     let mut i = 0;
     while i < rest.len() {
@@ -268,7 +491,44 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
         i += 2;
     }
     let home = crate::execute::mana_home()?;
-    println!("{}", evaluate(samples(Path::new(&home)), holdout, min));
+    let home = Path::new(&home);
+    let fail = |e: std::io::Error| {
+        eprintln!("Error: learned policy: {e}");
+        Some(1)
+    };
+    match action {
+        "evaluate" => println!("{}", evaluate(samples(home), holdout, min)),
+        "promote" => match promote(home, holdout, min) {
+            Ok(p) => println!("{p}"),
+            Err(e) => return fail(e),
+        },
+        "status" => println!(
+            "{}",
+            read_json(&policy_path(home))
+                .unwrap_or_else(|| json!({"format": "mana.learned-policy.v1", "present": false}))
+        ),
+        "enable" | "disable" => {
+            let Some(mut p) = read_json(&policy_path(home)) else {
+                eprintln!("Error: no learned policy (run mana learn promote)");
+                return Some(1);
+            };
+            p["enabled"] = json!(action == "enable");
+            if let Err(e) = write_policy(home, &p) {
+                return fail(e);
+            }
+            println!("{p}");
+        }
+        _ => {
+            if !policy_path(home).is_file() {
+                println!("{}", json!({"retired": null}));
+            } else {
+                match retire(home) {
+                    Ok(to) => println!("{}", json!({"retired": to.to_string_lossy()})),
+                    Err(e) => return fail(e),
+                }
+            }
+        }
+    }
     Some(0)
 }
 
@@ -284,6 +544,9 @@ mod tests {
             exploring,
             cost,
             recalled,
+            project: "p1".into(),
+            tool: "mvn".into(),
+            reducer_ms: 1.0,
         }
     }
 
@@ -316,6 +579,75 @@ mod tests {
         let r = evaluate(v, 0.3, 5);
         assert_eq!(r["families"][0]["verdict"], "keep");
         assert_eq!(r["families"][0]["candidate"], "raw");
+    }
+
+    #[test]
+    fn contexts_are_evaluated_per_tool_language_and_project() {
+        let mut v = Vec::new();
+        for i in 0..40 {
+            let t = i as f64;
+            v.push(s(t, "raw", false, 400.0, false));
+            v.push(s(t + 0.5, "compact", true, 120.0, false));
+        }
+        let r = evaluate(v, 0.3, 5);
+        let keys: Vec<&str> = r["contexts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["family"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                "GENERIC:9:cli|tool=mvn",
+                "GENERIC:9:cli|language=java",
+                "GENERIC:9:cli|project=p1"
+            ]
+        );
+        assert!(r["contexts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["verdict"] == "confirmed"));
+    }
+
+    #[test]
+    fn policy_lookup_prefers_the_most_specific_entry() {
+        let p = LearnedPolicy {
+            entries: vec![
+                ("G".into(), "compact".into(), 10.0),
+                ("G|language=java".into(), "reference".into(), 30.0),
+                ("G|tool=mvn".into(), "diagnostics".into(), 50.0),
+            ],
+        };
+        assert_eq!(
+            p.lookup("G", "mvn", "p"),
+            Some(("G|tool=mvn", "diagnostics", 50.0))
+        );
+        assert_eq!(
+            p.lookup("G", "gradle", "p"),
+            Some(("G|language=java", "reference", 30.0))
+        );
+        assert_eq!(p.lookup("G", "cargo", "p"), Some(("G", "compact", 10.0)));
+        assert_eq!(p.lookup("H", "mvn", "p"), None);
+    }
+
+    #[test]
+    fn promote_disable_and_reset_keep_the_evidence() {
+        let home = std::env::temp_dir().join(format!("mana-learn-{}", crate::runtime::short_id(8)));
+        std::fs::create_dir_all(&home).unwrap();
+        let policy = promote(&home, 0.3, 5).unwrap();
+        assert_eq!(policy["entries"], json!([]));
+        assert!(LearnedPolicy::load(&home).is_empty());
+        let mut p = read_json(&policy_path(&home)).unwrap();
+        p["entries"] = json!([{"key": "G", "engine": "compact", "savingPerRun": 12.0}]);
+        write_policy(&home, &p).unwrap();
+        assert!(!LearnedPolicy::load(&home).is_empty());
+        p["enabled"] = json!(false);
+        write_policy(&home, &p).unwrap();
+        assert!(LearnedPolicy::load(&home).is_empty());
+        let retired = retire(&home).unwrap();
+        assert!(retired.is_file() && !policy_path(&home).exists());
     }
 
     #[test]
