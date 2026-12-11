@@ -60,7 +60,7 @@ for(const [kind,bin] of Object.entries(layouts)){
   assert.deepEqual([status.runs,status.identical,status.changed],[3,1,1]);
   assert.equal(report.totals.identical,3);
   const u=run(["repeats","--all"],{NODE_OPTIONS:"--require="+noNode});
-  assert.equal(u.status,2);assert.match(u.stderr,/^Mana Gate\n/);
+  assert.equal(u.status,2);assert.match(u.stderr,/^Mana Gate \(native\)\n\nUsage:\n/);
   results.push({kind,observations:report.observations,identical:report.totals.identical,changed:report.totals.changed,repeatedTokens:report.totals.repeatedTokens});
 }
 console.log(JSON.stringify({format:"mana.repeats-contract.v1",platform:process.platform,results,result:"PASS"}));
