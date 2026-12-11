@@ -15,7 +15,7 @@
       },
       "wrongFix": {
         "verdict": "NOT EXECUTED",
-        "cause": "no wrong fix defined for this task"
+        "cause": "Non-resolvable parent POM for dev.managate.bench:stock:1: The following artifacts could not be resolved: org.springframework.boot:spring-boot-starter-parent:pom"
       }
     },
     "angular": {

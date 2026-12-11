@@ -5,7 +5,7 @@
  *    - negative: the unfixed task must FAIL each check;
  *    - positive: the reference solution must PASS;
  *    - wrong correction: a plausible but wrong fix must FAIL (SQL: NULL handling lost;
- *      Angular: null shown as "null" instead of Unknown);
+ *      Angular: null shown as "null" instead of Unknown; Spring: Math.abs hides over-reservation);
  *    Checks that cannot run here (Maven Central unreachable, missing toolchain) are reported
  *    NOT EXECUTED with their cause, never as passed.
  * 2. Simulated campaign rows for arms A–G (success from the verdicts above, plus injected
@@ -50,10 +50,15 @@ const fixedComponent = fs.readFileSync(path.join(reference.trial, "ui", "stock.c
 const mutated = fixedComponent.replace("this.available !== null", "this.available !== undefined");
 const angularWrong = mutated !== fixedComponent;
 if (angularWrong) fs.writeFileSync(component, mutated);
+// Spring wrong fix: an absolute value hides over-reservation (2 on hand, 5 reserved → 3, not 0).
+const controller = path.join(wrong, "src", "main", "java", "bench", "StockController.java");
+const springSource = fs.readFileSync(controller, "utf8");
+const springWrong = springSource.includes("onHand - reserved") && springSource !== springSource.replace("onHand - reserved", "Math.abs(onHand - reserved)");
+if (springWrong) fs.writeFileSync(controller, springSource.replace("onHand - reserved", "Math.abs(onHand - reserved)"));
 const controls = {};
 for (const task of ["spring", "angular", "sql"]) {
   controls[task] = {negative: check(unfixed.trial, task), positive: check(reference.trial, task),
-    wrongFix: task === "sql" || (task === "angular" && angularWrong) ? check(wrong, task) : {verdict: "NOT EXECUTED", cause: "no wrong fix defined for this task"}};
+    wrongFix: task === "sql" || (task === "angular" && angularWrong) || (task === "spring" && springWrong) ? check(wrong, task) : {verdict: "NOT EXECUTED", cause: "no wrong fix defined for this task"}};
 }
 const expectations = [];
 for (const [task, c] of Object.entries(controls)) {
