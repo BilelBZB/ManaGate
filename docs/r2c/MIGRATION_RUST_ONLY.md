@@ -36,7 +36,7 @@ Orientation décidée le 7 décembre 2026 (propriétaire, sur proposition de Cha
 | L7 | Graph : indexation TS/JS et Java, routes Spring, impact, chemins de noms, SQL | L1 |
 | L8 | Bascule : archive sans Node, installation et mise à jour, banc A/B/C/D complet, alpha autonome | tous |
 
-## Matrice (état au démarrage)
+## Matrice historique (état au démarrage du chantier, conservée telle quelle)
 
 Statut de chaque module : « TS » (non porté), « en cours », « porté » (contrat vert sous Linux), « qualifié » (Windows vert par Codex), « bascule » (Node retiré pour ce module).
 
@@ -71,6 +71,77 @@ Statut de chaque module : « TS » (non porté), « en cours », « porté » (c
 Déjà natifs avant ce chantier : capture et cycle de vie des processus, filtres et registre des routes, Git (status, diff), Maven (collecte, lanes, XML), Liquibase, Postgres, preuves, tokenizer o200k, TUI, hook Claude (cas courants), `git status -s`.
 
 Hors exécution, à conserver en TypeScript ou JavaScript : `benchmarks/`, `tests/`, `scripts/` de validation et `references/`, qui servent d'oracles et d'outils.
+
+## Matrice de clôture R6 (11 décembre 2026, candidat `ec3a023`)
+
+**Règle.** Une qualification Windows n'est reportée sur un module que si son code Rust est **identique** entre `98fd5c3` et `ec3a023` : comparaison `git diff 98fd5c3 ec3a023 -- <fichiers>`. Tout module modifié ou nouveau est « testé sous Linux, restant à qualifier sous Windows », quels que soient ses résultats Linux.
+
+Même un module inchangé est recompilé dans un nouveau binaire. Le profil Windows de `ec3a023` reconfirme donc chacun d'eux, sans qu'il s'agisse d'une nouvelle qualification de leur logique.
+
+**Bases de preuve :**
+- **Windows :** qualification de `98fd5c3` par Codex (« R6 qualifié sur Windows », rapport `docs/r2c/R6_QUALIF_WINDOWS_DIFF.md`, commit `8588ca9` de `codex/r6-qualif-98fd5c3`). C'est un différentiel sur la recette complète de `8aea58f`, complété par les qualifications de lots consignées dans le journal (`4fa1ba1`, `9bcd6fe`, `ae18551`, `7feddd7`).
+- **Linux :** contrats du profil `validate`, lancés un par un sur le binaire du code de `ec3a023`. `ec3a023` ne diffère de `76a840d` que par un fichier de test.
+
+**Légende du verdict :**
+- **W** : qualifié sous Windows sur `98fd5c3`, code inchangé depuis ;
+- **L** : modifié depuis `98fd5c3`, testé sous Linux, restant à qualifier sous Windows ;
+- **N** : nouveau depuis `98fd5c3`, testé sous Linux, restant à qualifier sous Windows ;
+- **W\*** : code Windows seul (`cfg(windows)`), non exercé sous Linux, restant à qualifier sous Windows.
+
+| Module (TypeScript d'origine → Rust) | Fichiers Rust | Changé depuis `98fd5c3` | Dernier SHA testé | Plateforme | Contrats | Verdict |
+|---|---|---|---|---|---|---|
+| Verrou (`core/locking`) | `file_lock.rs`, `l8_os_lock.rs` | non | `98fd5c3` (Windows), `ec3a023` (Linux) | Windows + Linux | `file-lock-parity` (stress), `l8-os-lock-contract` | **W**. Revalider sur `ec3a023` (décision File::lock ci-dessous) |
+| Masquage (`core/redaction`) | `filters.rs` | non | `98fd5c3` | Windows | `security-parity` (masquage), parités run et observe | **W** |
+| Sécurité (`core/security`) | `security.rs` | **oui** (+71) | `ec3a023` | Linux | `security-parity`, `native-only-refusal-contract` | **L** |
+| Environnement, processus (`core/process`) | `capture.rs`, `stream.rs`, `lifecycle.rs`, `win_shim.rs` | **oui** : `capture.rs` (4), `stream.rs` (74) ; `win_shim.rs` inchangé | `ec3a023` | Linux | `run-parity`, `pipeline-streams`, `win-shim-parity` | **L** (`capture`, `stream`), **W** (`win_shim`) |
+| Décodage console Windows | `console_text.rs` (nouveau), `capture.rs` (`cfg(windows)`), features `windows-sys` Console et Globalization | **oui** (`cf55d36`) | — | — | Encodage CP850, CP1252, UTF-8, BOM, octet invalide (prompt H) | **W\*** |
+| Exécution (`core/execution`) | `execute.rs`, `exec_route.rs`, `observe_cli.rs`, `pipeline.rs` | **oui** : `execute.rs` (24) ; les autres inchangés | `ec3a023` | Linux | `run-parity`, `observe-error-parity`, `pipeline-parity` | **L** (`execute`), **W** (autres) |
+| Réducteurs génériques et signaux | `generic.rs`, `signals.rs` | non | `98fd5c3` | Windows | `generic-parity`, `signals-parity` | **W** |
+| Outils de développement | `dev_tools.rs`, `developer.rs`, `js_regex.rs` | **oui** : `dev_tools.rs` (9), `developer.rs` (17) | `ec3a023` | Linux | `developer-tool-parity`, `native-developer-renderer-contract` | **L** |
+| Maven, Liquibase, PostgreSQL, Git diff | `maven/`, `maven_run.rs`, `collate.rs`, `liquibase.rs`, `postgres.rs`, `git_diff.rs` | non | `98fd5c3` | Windows | Maven CLI et MCP release (6 scénarios), `mcp-maven-shim-contract`, intégrité des preuves | **W** |
+| Index Git | `git_index.rs` (nouveau) | **oui** | `ec3a023` | Linux | `status-short-parity`, `run-parity` | **N** |
+| Livraison (`core/context`, choix du moteur) | `delivery.rs` | **oui** (+196 : condensats, politique apprise) | `ec3a023` | Linux | `delivery-parity`, `deliver-parity`, `delivery-digest-contract`, `hard-delivery-quality` (2 corpus) | **L** |
+| Condensat critique | `critical_digest.rs` (nouveau) | **oui** | `ec3a023` | Linux | `delivery-digest-contract`, `hard-delivery-quality`, 8 tests unitaires | **N** |
+| Paquets, spans, codecs, deltas, nouveauté, coût des moteurs | `pack.rs`, `span_contract.rs`, `span_dedup.rs`, `codec.rs`, `raw_delta.rs`, `novelty.rs`, `engine_cost.rs` | non | `98fd5c3` (lots `9bcd6fe`, `ae18551`, `7feddd7`) | Windows | parités `pack`, `span-contract`, `span-dedup`, `codec`, `raw-delta`, `novelty`, `engine-cost` | **W** |
+| État de session, points de contrôle (`core/state`) | `session_state.rs`, `session.rs`, `checkpoint.rs` | **oui** : `checkpoint.rs` (2, visibilité) ; les autres inchangés | `ec3a023` | Linux | `session-state-parity`, `session-hook-parity`, `session-resolve-parity`, `checkpoint-parity` | **L** (`checkpoint`), **W** (autres) |
+| Stockage, récupération (`core/storage`, `core/retrieval`) | `retrieval.rs`, `search.rs`, `indexed.rs`, `search_inventory.rs` (nouveau) | **oui** : `retrieval.rs` (66), `search.rs` (192 : `find --sessions`, mots vides), `indexed.rs` (89) | `ec3a023` | Linux | `retrieval-parity`, `context-find-sessions-contract`, `search-inventory-parity` (nécessite `rg`), banc `retrieval-eval` | **L** ; **N** (`search_inventory`) |
+| Couverture (`core/coverage`) | `coverage.rs` | non | `98fd5c3` | Windows | `coverage-parity` | **W** |
+| Métriques (`core/metrics`) | `stats.rs`, `metrics_cli.rs` | **oui** : `metrics_cli.rs` (3) | `ec3a023` | Linux | `metrics-parity` | **L** |
+| Tokenizer o200k | `indexed.rs`, `lib.rs` (`tokens`) | **oui** (`indexed.rs`) | `ec3a023` | Linux | `token-count-diff` (140 textes, 0 différence), `token-unicode-parity` | **L** |
+| Répétitions, réutilisation, valeur | `repeats.rs`, `reuse.rs`, `value.rs` (nouveaux) | **oui** | `ec3a023` | Linux | `repeats-contract`, `repeats-reuse-mcp-contract`, `value-report-contract` | **N** |
+| Apprentissage local | `learn.rs` (nouveau) | **oui** | `ec3a023` | Linux | `learn-contract` v3, 12 tests unitaires | **N** |
+| Mémoire entre sessions | `memory.rs` (nouveau) | **oui** | `ec3a023` | Linux | `memory-contract` | **N** |
+| CLI, lanceur, aide (`src/cli`) | `main.rs`, `lib.rs`, `runtime.rs`, `help.rs` (nouveau), `trace.rs` | **oui** : `main.rs` (77), `lib.rs` (27), `runtime.rs` (20 : marqueur `.mana-hybrid`) | `ec3a023` | Linux | `cli-usage-parity` (fonctionnel), `native-only-refusal-contract`, `hook-parity`, `hook-replace-parity` | **L** ; **N** (`help`) |
+| Hook Windows | `hook_fast.rs`, `main.rs` | **oui** (`main.rs`) | `98fd5c3` (Windows) | Windows | `hook-windows` (Windows seulement) | **L**, à rejouer sous Windows |
+| Tableau de bord, TUI | `dashboard/` | **oui** (9 : activation par l'exécutable courant) | `ec3a023` | Linux | `activation-native-contract` | **L** |
+| Intégration et activation (`core/integration`) | `integration.rs`, `integration/` | non | `98fd5c3` | Windows | `integration-parity`, `activation-native-contract` | **W** |
+| Installation native (`mana self`) | `self_install.rs` (nouveau) | **oui** | `ec3a023` | Linux | `self-install-contract` (paquet réel) | **N** ; renommage de `mana.exe` en cours d'exécution, partie Windows à qualifier (prompt D) |
+| Bridge (`core/bridge`) | `bridge.rs`, `bridge_markdown.rs` | non | `98fd5c3` | Windows | `bridge-parity` | **W** |
+| Skills et catalogue (`core/tools`) | `skills.rs`, `catalog.rs`, `local_skills.rs`, `metadata_yaml.rs` | **oui** : `skills.rs` (185 : v2, `compose`), `catalog.rs` (16 : erreurs natives) | `ec3a023` | Linux | `skills-parity`, `catalog-parity`, `skills-compose-contract`, `skill-closure-native` | **L** |
+| MCP (`src/mcp`) | `mcp.rs`, `lookup.rs` | **oui** : `mcp.rs` (34), `lookup.rs` (7) | `ec3a023` | Linux | `mcp-parity`, `mcp-context-parity`, `repeats-reuse-mcp-contract` ; mesure persistante (référence Linux) | **L** |
+| Graph, impact et espace (`core/graph`) | `graph_impact.rs`, `graph_workspace.rs` | **oui** : `graph_impact.rs` (263), `graph_workspace.rs` (50) | `ec3a023` | Linux | `graph-impact-rules-contract` (1 687/1 728, 0 divergence), `scope`, `composite`, `batch-boundary`, `graph-workspace-parity`, `graph-default-backend-contract` | **L** |
+| Graph, extraction et noyau | `graph_ast.rs`, `graph_core/`, `graph_selection.rs`, `explore.rs`, `ranking.rs` | non | `98fd5c3` | Windows | `graph-ast-parity`, Graph Corpora v3, Graph réel Angular et Mana | **W** |
+| Missions (zod) | `zod.rs`, `zod_schema.rs` | **oui** : `zod.rs` (37) | `ec3a023` | Linux | `zod-mission-parity` | **L** |
+| Preuves, rétention, registre, réservation | `proof.rs`, `retention.rs`, `registry.rs`, `reservation.rs`, `file_identity.rs`, `octet.rs` | non | `98fd5c3` | Windows | parités run et retrieval, intégrité des preuves Maven | **W** |
+| JSON, regex JS | `js_json.rs`, `v8_json.rs`, `js_regex.rs` | non | `98fd5c3` | Windows | `js-json-parity`, `v8-json-parity` | **W** |
+
+**Synthèse : 34 lignes.**
+- **W** seul (qualifié, code inchangé) : 11 lignes ;
+- mixtes (une partie modifiée **L**, le reste **W**) : 3 lignes ;
+- **L** (modifié depuis, testé sous Linux), dont 2 avec une partie nouvelle : 13 lignes ;
+- **N** (nouveau) : 6 lignes ;
+- **W\*** (code Windows seul) : 1 ligne.
+
+Les lignes **L**, **N** et **W\*** restent à qualifier sous Windows, sur `ec3a023`, par le prompt unique (points C à J). La matrice n'est donc **pas** entièrement « qualifié » : le critère de sortie R6 reste ouvert jusqu'au rapport Windows.
+
+**Périmètre de clôture (décisions de Bilel, 11 décembre 2026) :**
+- **Archive d'utilisation** : le paquet Rust autonome. Le paquet hybride (`.mana-hybrid`, tag `mana-hybrid-reference`) reste une référence de qualification, jamais l'archive distribuée.
+- **Verrou système `File::lock`** : il est reporté après la 1.0, à deux conditions :
+  - le verrou actuel (`file_lock.rs`, protocole par fichier PID) est revalidé sur `ec3a023`. Sous Linux, c'est fait (`file-lock-parity` et sa phase de stress PASS) ; sous Windows, c'est prévu au profil C ;
+  - aucun défaut de concurrence n'est ouvert : aucun n'est connu à ce jour, et `learn-contract` vérifie des écritures concurrentes sans perte.
+
+  Si la revalidation Windows révèle un défaut, ce report est annulé.
+- **Context Mode** reste dans la campagne (bras du banc D). Codex peut récupérer ponctuellement, dans un dossier isolé, le paquet 2.2.11 et un Node 24 portable, vérifiés par empreinte, sans installation globale.
 
 ## Banc A/B/C/D (L0 puis L8)
 
