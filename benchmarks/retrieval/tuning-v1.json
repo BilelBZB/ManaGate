@@ -1,0 +1,34 @@
+{
+  "format": "mana.retrieval-annotated.v2",
+  "role": "tuning",
+  "revision": "0a00019",
+  "annotated": "2026-12-11 morning, from the corpus before any engine ran on these questions. Tuning corpus: engine changes may be tuned on it; annotated-v1 stays the frozen non-regression reference; a qualification corpus by a second annotator (GPT) comes later.",
+  "sources": {
+    "bridge": {"file": "docs/mana-bridge.md", "session": "tun-a"},
+    "install": {"file": "docs/r2c/INSTALLATION_NATIVE.md", "session": "tun-a"},
+    "mvnfr": {"file": "benchmarks/fixtures/maven-french-compile-failure-01/raw.stdout", "session": "tun-b"},
+    "mvnmulti": {"file": "benchmarks/fixtures/maven-multimodule-failure-01/raw.stdout", "session": "tun-b"},
+    "diff": {"file": "benchmarks/fixtures/git-diff-billing/raw.stdout", "session": "tun-b"},
+    "graphclosure": {"file": "docs/r2c/R6_GRAPH_CLOSURE_HISTORICAL.md", "session": "tun-c"}
+  },
+  "questions": [
+    {"id": "t01", "source": "bridge", "query": "how to make Codex and Claude share the same mission session", "terms": ["MANA_MISSION_ID"], "required": ["MANA_MISSION_ID"]},
+    {"id": "t02", "source": "bridge", "query": "what does the diff command print on stdout and on stderr", "terms": ["bridge diff"], "required": ["delta à transmettre", "nombre de tokens"]},
+    {"id": "t03", "source": "bridge", "query": "how is a received report verified", "terms": ["bridge verify"], "required": ["mana bridge verify <uuid> rapport.json", "recalcule les empreintes"]},
+    {"id": "t04", "source": "bridge", "query": "is a successful run enough to validate business criteria", "terms": ["critères métier"], "required": ["Une exécution réussie seule ne les valide pas"]},
+    {"id": "t05", "source": "install", "query": "default install root on Windows and elsewhere", "terms": ["Racine par défaut", "LOCALAPPDATA"], "required": ["%LOCALAPPDATA%\\Programs\\ManaGate", "~/.local/share/mana-gate"]},
+    {"id": "t06", "source": "install", "query": "is an update without a pinned hash accepted", "terms": ["allow-unpinned", "épinglage"], "required": ["--allow-unpinned"]},
+    {"id": "t07", "source": "install", "query": "what happens to an executable that cannot be replaced in place", "terms": ["renommé", "old-"], "required": ["*.old-<pid>-<n>", "nettoyage différé"]},
+    {"id": "t08", "source": "install", "query": "why not use setx to change the PATH", "terms": ["setx"], "required": ["1 024 caractères"]},
+    {"id": "t09", "source": "mvnfr", "query": "which symbol is missing and where", "terms": ["symbole introuvable"], "required": ["PaymentService.java:[54,21]", "variable reference"]},
+    {"id": "t10", "source": "mvnmulti", "query": "which module failed", "terms": ["FAILURE"], "required": ["module-b FAILURE"]},
+    {"id": "t11", "source": "diff", "query": "what changed in the check call", "terms": ["check("], "required": ["-  check(old);", "+  check(invoice);"]},
+    {"id": "t12", "source": "diff", "query": "database retry error code mentioned in the ledger", "terms": ["SQLSTATE"], "required": ["SQLSTATE 40001"]},
+    {"id": "t13", "source": "graphclosure", "query": "how are fixed mutable tuple length references grouped", "terms": ["tuple"], "required": ["grouped by arity"]},
+    {"id": "t14", "source": "graphclosure", "query": "frozen corpus answered positions before and after", "terms": ["Frozen 617"], "required": ["| Frozen 617 positions | 584 | 568 | 584 | 0 | 0 |"]},
+    {"id": "t15", "source": "*", "query": "verify a report against its evidence", "terms": ["verify"], "required": ["mana bridge verify"], "expect": "bridge"},
+    {"id": "t16", "source": "*", "query": "symbole introuvable PaymentService", "terms": ["symbole"], "required": ["PaymentService.java:[54,21]"], "expect": "mvnfr"},
+    {"id": "t17", "source": "*", "query": "rollback to the previous installed version", "terms": ["rollback"], "required": ["mana self rollback"], "expect": "install"},
+    {"id": "t18", "source": "*", "query": "SQLSTATE retry invoice", "terms": ["SQLSTATE"], "required": ["SQLSTATE 40001"], "expect": "diff"}
+  ]
+}

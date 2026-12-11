@@ -739,12 +739,30 @@ pub fn search_evidence(
                 };
                 return search_passages(&db, &words, n, mode == Mode::Hybrid);
             }
-            let and = words
+            // Line mode ignores stop words and one-letter words when a meaningful term remains
+            // (Rust-only improvement of 11 December 2026: an English "a" folded to the French
+            // "à" used to outrank every real term). `allTerms` means all meaningful terms.
+            let stop: Vec<&str> = STOP_WORDS.split(' ').collect();
+            let meaningful: Vec<&String> = words
+                .iter()
+                .filter(|w| {
+                    // A capital single letter (a drive "C", a grade "A") is kept.
+                    let l = w.to_lowercase();
+                    let single = l.chars().count() == 1;
+                    !(single && *w == &l || !single && stop.contains(&l.as_str()))
+                })
+                .collect();
+            let terms: Vec<&String> = if meaningful.is_empty() {
+                words.iter().collect()
+            } else {
+                meaningful
+            };
+            let and = terms
                 .iter()
                 .map(|w| format!("\"{w}\""))
                 .collect::<Vec<_>>()
                 .join(" AND ");
-            let or = words
+            let or = terms
                 .iter()
                 .map(|w| format!("\"{w}\""))
                 .collect::<Vec<_>>()
@@ -926,6 +944,176 @@ pub fn find_evidence(store: &Store, query: &str, source: &str) -> Res<JsValue> {
             Some(&Selection::Search(ids)),
         )
         .map_err(SearchError::Fatal)?;
+    Ok(result)
+}
+
+/// Root of the project containing `dir`: the nearest ancestor holding `.git`, else `dir`.
+pub fn project_root(dir: &Path) -> std::path::PathBuf {
+    let mut d = Some(dir);
+    while let Some(p) = d {
+        if p.join(".git").exists() {
+            return p.to_path_buf();
+        }
+        d = p.parent();
+    }
+    dir.to_path_buf()
+}
+
+/// `mana context find --sessions [--here] <query>`: the same lexical search as `context find`,
+/// across the recent evidence of the 16 most recently active sessions of this Mana home (memory
+/// across sessions and agents). `--here` keeps only results produced inside the current project.
+/// Other sessions are only read: one retrieval line is recorded in the current session, with the
+/// complete answer, so its cost is accounted where it is spent. Hits name their session.
+pub fn find_across_sessions(
+    store: &Store,
+    query: &str,
+    here: Option<&Path>,
+    source: &str,
+) -> Res<JsValue> {
+    if js_json::js_trim(query).is_empty() || js_json::utf16_len(query) > 256 {
+        return Err(SearchError::Fatal("Supply 1..256 characters".into()));
+    }
+    let mode = if std::env::var("MANA_RETRIEVAL_MODE").as_deref() == Ok("hybrid") {
+        Mode::Hybrid
+    } else {
+        Mode::Line
+    };
+    let mut sessions: Vec<(std::time::SystemTime, String)> =
+        std::fs::read_dir(store.home.join("sessions"))
+            .map(|d| {
+                d.flatten()
+                    .filter(|e| e.path().join("results").is_dir())
+                    .map(|e| {
+                        let at = std::fs::metadata(e.path().join("results"))
+                            .and_then(|m| m.modified())
+                            .unwrap_or(std::time::UNIX_EPOCH);
+                        (at, e.file_name().to_string_lossy().into_owned())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+    sessions.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    sessions.truncate(16);
+    struct Hit {
+        session: String,
+        result: String,
+        stream: String,
+        line: f64,
+        excerpt: String,
+        all_terms: bool,
+        score: f64,
+    }
+    let mut hits: Vec<Hit> = Vec::new();
+    let (mut searched, mut skipped) = (0usize, 0usize);
+    for (rank, (_, sid)) in sessions.iter().enumerate() {
+        let other = Store::new(&store.home, sid);
+        let Ok(state) = crate::session_state::Ledger::new(&store.home, sid).read() else {
+            continue;
+        };
+        let Ok(refs) = crate::checkpoint::recent_evidence(&state) else {
+            continue;
+        };
+        for (age, ids) in refs.iter().take(16).enumerate() {
+            let Some(id) = ids.first() else { continue };
+            if let Some(root) = here {
+                let cwd = std::fs::read(
+                    store
+                        .home
+                        .join("sessions")
+                        .join(sid)
+                        .join("results")
+                        .join(id)
+                        .join("metadata.json"),
+                )
+                .ok()
+                .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+                .and_then(|m| m["cwd"].as_str().map(std::path::PathBuf::from));
+                if !cwd.is_some_and(|c| c.starts_with(root)) {
+                    skipped += 1;
+                    continue;
+                }
+            }
+            let Ok(answer) = search_evidence(&other, id, query, 6, "internal", mode) else {
+                continue;
+            };
+            searched += 1;
+            if let Some(JsValue::Array(list)) = answer.get("hits") {
+                for (index, hit) in list.iter().enumerate() {
+                    let field = |k: &str| hit.get(k).cloned().unwrap_or(JsValue::Null);
+                    hits.push(Hit {
+                        session: sid.clone(),
+                        result: id.clone(),
+                        stream: js_string(&field("stream")),
+                        line: number(&field("line")),
+                        excerpt: js_string(&field("excerpt")),
+                        all_terms: field("allTerms") == JsValue::Number(1.0)
+                            || field("allTerms") == JsValue::Bool(true),
+                        score: 1.0 / (61 + index) as f64
+                            + 1.0 / (61 + age) as f64
+                            + 1.0 / (61 + rank) as f64,
+                    });
+                }
+            }
+        }
+    }
+    hits.sort_by(|a, b| {
+        b.all_terms.cmp(&a.all_terms).then(
+            b.score
+                .partial_cmp(&a.score)
+                .unwrap_or(std::cmp::Ordering::Equal),
+        )
+    });
+    let mut seen: Vec<String> = Vec::new();
+    hits.retain(|h| {
+        let fresh = !seen.contains(&h.excerpt);
+        seen.push(h.excerpt.clone());
+        fresh
+    });
+    hits.truncate(8);
+    let num = |x: usize| JsValue::Number(x as f64);
+    let result = JsValue::Object(vec![
+        (
+            "scope".into(),
+            JsValue::String(
+                if here.is_some() {
+                    "sessions-here"
+                } else {
+                    "sessions"
+                }
+                .into(),
+            ),
+        ),
+        ("sessions".into(), num(sessions.len())),
+        ("searched".into(), num(searched)),
+        ("outsideProject".into(), num(skipped)),
+        (
+            "hits".into(),
+            JsValue::Array(
+                hits.iter()
+                    .map(|h| {
+                        JsValue::Object(vec![
+                            ("session".into(), JsValue::String(h.session.clone())),
+                            ("result".into(), JsValue::String(h.result.clone())),
+                            ("stream".into(), JsValue::String(h.stream.clone())),
+                            ("line".into(), JsValue::Number(h.line)),
+                            ("excerpt".into(), JsValue::String(h.excerpt.clone())),
+                            ("allTerms".into(), JsValue::Bool(h.all_terms)),
+                            ("score".into(), JsValue::Number(h.score)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+    ]);
+    store
+        .record(
+            None,
+            "search",
+            source,
+            Some(&js_json::stringify(&result, "")),
+            None,
+        )
+        .map_err(fatal)?;
     Ok(result)
 }
 

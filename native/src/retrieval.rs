@@ -1778,6 +1778,24 @@ pub fn run_cli(args: &[String]) -> Outcome {
             Err(_) => Outcome::Delegate,
         };
     }
+    if sub == "context"
+        && rest.first().map(String::as_str) == Some("find")
+        && rest.get(1).map(String::as_str) == Some("--sessions")
+    {
+        // Rust-only: search across sessions (memory across sessions and agents).
+        let here = rest.get(2).map(String::as_str) == Some("--here");
+        let query = rest[if here { 3 } else { 2 }..].join(" ");
+        let root =
+            here.then(|| crate::search::project_root(&std::env::current_dir().unwrap_or_default()));
+        return match crate::search::find_across_sessions(&store, &query, root.as_deref(), "cli") {
+            Ok(v) => Outcome::Exit(if print(&format!("{}\n", js_json::stringify(&v, ""))) {
+                0
+            } else {
+                1
+            }),
+            Err(e) => thrown_search(e),
+        };
+    }
     if sub == "context" && rest.first().map(String::as_str) == Some("find") && rest.len() > 1 {
         return match crate::search::find_evidence(&store, &rest[1..].join(" "), "cli") {
             Ok(v) => Outcome::Exit(if print(&format!("{}\n", js_json::stringify(&v, ""))) {

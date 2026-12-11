@@ -30,6 +30,7 @@ Usage:
   mana context pack <token-budget> <result-id...>
   mana context search <id> [--passages|--hybrid] <query>
   mana context find <query>
+  mana context find --sessions [--here] <query>  across recent sessions (--here: this project only)
   mana session policy
   mana session hook                    JSON on stdin; prints a scoped session ID
   mana session [codex|claude <transcript>]
@@ -106,7 +107,7 @@ pub const TOPICS: &[(&str, &str)] = &[
     ("result", "Reads a stored result exactly: lines, pages, literal grep, context around a match,\nreports, diagnostics, delta between two results and restore."),
     ("recall", "Bounded re-reading of a stored result (streams, previews, grep, line ranges)."),
     ("debug", "Raw output of a result for debugging (bounded)."),
-    ("context", "Search inside stored outputs (lines, --passages, --hybrid), across results (find), or pack\nseveral results into one token budget."),
+    ("context", "Search inside stored outputs (lines, --passages, --hybrid), across the results of this session\n(find), across recent sessions and agents (find --sessions, --here for this project only), or\npack several results into one token budget. Line search ignores stop words."),
     ("session", "Session policy, scoped session IDs for hooks, and transcript sessions."),
     ("stats", "Counters of the current session."),
     ("gain", "Local token savings of the current session (local tokens, not a provider invoice)."),

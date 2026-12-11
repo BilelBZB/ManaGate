@@ -55,3 +55,50 @@
 2. Ensuite seulement, deux réglages candidats seront évalués sur ce jeu de régression et confirmés sur le jeu de qualification :
    - en mode passage, reprendre la ligne qui suit une ligne de diagnostic ;
    - en mode ligne, ignorer les mots vides d'une seule lettre.
+
+## Banc v2 et premiers réglages (11 décembre 2026, matin)
+
+**Banc renforcé :** `node benchmarks/retrieval-eval.mjs <mana> <corpus> [--revision=<sha>] --out=<rapport>`. Il mesure, par question et par mode :
+- le **code de sortie** : un code non nul n'est jamais compté comme réussi ;
+- la **localisation** : un résultat couvre la ligne qui porte la réponse ;
+- la **restitution complète** : **tous** les éléments obligatoires sont lus, après le premier appel (`first`) puis après **une** relecture bornée déductible de la première réponse (`after`) :
+  - `recall --lines` sur les deux premiers résultats ;
+  - `result around` pour grep ;
+- les **tokens cumulés** exacts (o200k, `mana internal token-count`) de tout ce qui a été lu.
+
+Les sources sont lues à une révision Git figée : la référence v1 se lit à `b2677d9`. Une modification ultérieure d'un fichier, comme `learn.rs` ce matin, ne change donc plus le corpus. Le marquage `[terme]` des extraits est retiré seulement autour des mots de la requête, comme un agent le lit.
+
+**Corpus :**
+- `annotated-v1` : **référence de non-régression figée** (24 questions) ;
+- `tuning-v1` : **corpus de réglage**, annoté avant tout passage :
+  - 18 questions sur 6 sources réparties dans 3 sessions ;
+  - éléments obligatoires multiples ;
+  - 4 questions sans source, résolues entre preuves et entre sessions.
+
+Le corpus de qualification sera annoté par GPT, sur des sources distinctes, avant la qualification.
+
+**Développements Rust :**
+1. **Recherche entre sessions et entre agents** : `mana context find --sessions [--here] <requête>`.
+   - Elle porte sur les 16 sessions les plus récentes ; chaque résultat nomme sa session.
+   - `--here` ne garde que les résultats produits dans le projet courant.
+   - Les autres sessions sont lues sans être modifiées ; une ligne de récupération est enregistrée dans la session courante.
+2. **Mots vides en mode ligne** : la liste existante du mode passage est désormais appliquée, ainsi que les lettres seules en minuscule, quand un terme significatif reste. Une lettre majuscule (« C: ») est gardée.
+
+**Résultats** (rapports `benchmarks/reports/retrieval-eval-*-linux[-before].json`) :
+
+| Corpus, mode | Complètes après relecture, avant → après | Tokens lus au 1er appel, avant → après |
+|---|---|---|
+| v1, ligne | 22 → 21 | 10 455 → 7 570 (−28 %) |
+| v1, passages, hybride, grep | inchangés (21, 21, 21) | inchangés |
+| réglage, ligne | 10 → 9 | 4 334 → 2 845 (−34 %) |
+| réglage, passages, hybride, grep | inchangés (11, 11, 14) | inchangés |
+| réglage, `find` de la session seule | 0/4 | — |
+| réglage, `find --sessions` | 3/4 → **4/4** | 2 010 → 1 935 |
+
+**Les deux pertes du mode ligne sont des succès accidentels**, vérifiés résultat par résultat :
+- q14 (v1) et t06 (réglage) n'étaient trouvées que parce que l'article anglais « a » correspondait au « à » du texte français ;
+- avant le correctif, la ligne utile de t06 n'apparaissait qu'en 4e position, parmi neuf lignes ne contenant que « à ».
+
+Les autres échecs restants (q08, q20, t03, t04, t05, t09) sont des écarts de langue entre la question anglaise et le texte français, ou des réponses exprimées en code. Une recherche lexicale ne les comble pas, et je n'ai fait aucun réglage spécifique à ces questions.
+
+Contrats : `context-find-sessions-contract` (nouveau ; il échoue sur l'ancien binaire et passe sur le nouveau). `retrieval-parity`, `mcp-parity`, `mcp-context-parity`, `checkpoint-parity` et `bridge-parity` : 0 écart.
