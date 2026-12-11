@@ -1,7 +1,7 @@
 # MANA GATE — FEUILLE DE ROUTE CONSOLIDÉE
 
 Version du 6 décembre 2026, à valider par Bilel ; **état mis à jour le 11 décembre 2026** (section ci-dessous).
-Bases historiques : main `ed57a3b`, PR nº 3 `b1e5546`, branche v3 `308e574`. Références actuelles : `main` `5d34160` (aucune fusion), candidat R6 `98fd5c3` (qualifié sous Windows), candidat stable R1–R5 `429bb02`, branche de développement `claude/r1-r5-next`, référence hybride `mana-hybrid-reference` `987de55`.
+Bases historiques : main `ed57a3b`, PR nº 3 `b1e5546`, branche v3 `308e574`. Références actuelles : `main` `5d34160` (aucune fusion), candidat R6 `98fd5c3` (qualifié sous Windows), candidat stable R1–R5 `429bb02`, candidat de la nuit `a84b90a`, **candidat recommandé `ec3a023`** (11 décembre, fin de journée), branche de développement `claude/r1-r5-next`, référence hybride `mana-hybrid-reference` `987de55`.
 
 ## Principe directeur
 
@@ -9,7 +9,7 @@ Livrer régulièrement un Mana utilisable, obtenir que les agents s'en servent v
 
 Mana Gate conserve ses moteurs, le code tiers intégré et les contrats existants. Les travaux Rust-first restent guidés par les mesures de performance et les tests de compatibilité.
 
-## État au 11 décembre 2026 (branche `claude/r1-r5-next`)
+## État au 11 décembre 2026, fin de journée (branche `claude/r1-r5-next`)
 
 **Niveaux :**
 - **développé** : le code existe ;
@@ -24,19 +24,21 @@ Mana Gate conserve ses moteurs, le code tiers intégré et les contrats existant
 
 | Objectif | Développé | Raccordé | Testé | Qualifié | Utilisé | Restant |
 |---|---|---|---|---|---|---|
-| **R0** consolidation | oui | — | `npm test` 211/0, `cargo test` 118/118 | R6 `98fd5c3` | — | fusion dans `main` (décision de Bilel) |
+| **R0** consolidation | oui | — | `npm test` 211/0, `cargo test` 131/131 | R6 `98fd5c3` | — | fusion dans `main` (décision de Bilel) |
 | **R1.1** profil d'adoption, instruction < 100 tokens, cohérence instruction/outils | oui, natif | `activate --adoption`, MCP `context` (109 tokens) | `activation-native-contract`, `mcp-context-parity` 52/0 | partiel | non | approbations Codex et Claude, puis premier appel réel |
 | **R1.2** adoption observée | oui, natif (`adoption report|label`) | CLI | `integration-parity` | non | non | usage réel ; guide : `docs/adoption-claude-codex.md` |
-| **R2** skills (≤ 30 %, critiques 100 %) | oui, natif (`mana.skill.v2`) | CLI, MCP | figé `oj4-control-v3` : **29,12 %**, 13/13 critiques, `skills-parity` 201/0 | parité qualifiée R6 ; v2 à qualifier | non | qualification Windows de la v2 |
-| **R2b** récupération (ligne, passages, hybride, grep) | oui, natif | CLI, MCP | évaluation annotée (24 questions, gold figé avant passage) : ligne 22/24, passages 21/24, hybride 21/24, grep 20/24 ; `retrieval-parity` 0 écart | parité R6 | non | jeu de qualification par un second annotateur ; deux réglages candidats (`docs/r2c/RETRIEVAL_R2_EVALUATION.md`) |
+| **R2** skills (≤ 30 %, critiques 100 %) et composition | oui, natif (`mana.skill.v2`, `skills compose`) | CLI, MCP | figé `oj4-control-v3` : **29,12 %**, 13/13 critiques, `skills-parity` 201/0 ; `skills-compose-contract` | parité qualifiée R6 ; v2 et composition à qualifier | non | qualification Windows |
+| **R2b** récupération (ligne, passages, hybride, grep, entre preuves et entre sessions) | oui, natif (`context find --sessions [--here]`, mots vides en mode ligne) | CLI, MCP | banc v2 (code de sortie, localisation, restitution complète, tokens cumulés, éléments obligatoires, sources figées par révision). Référence v1 : ligne 21, passages 21, hybride 21, grep 21 sur 24 (−28 % de tokens en ligne ; la seule perte est un succès accidentel). Réglage : `find --sessions` 4/4 | parité R6 | non | corpus de qualification par GPT (second annotateur) ; écarts de langue anglais/français |
 | **R2b** livraison (digests critiques, forme, diff) | oui, natif | CLI, MCP, hook | `hard-delivery-quality`, `delivery-digest-contract`, corpus de régression | non | non | nouveau corpus de qualification (l'ancien a servi au réglage du diff moyen) |
-| **R2b** Graph | oui, natif | CLI, MCP | historique 584/584 ; élargi 1 685/1 728, 0 divergence | partiel (8aea58f, 98fd5c3) | non | 9 refus synthétiques à modèle dédié (assertions, tuples, union par alias/réaffectation) |
+| **R2b** Graph | oui, natif | CLI, MCP | historique 584/584 ; élargi **1 687**/1 728, 0 divergence, 347 obligations | partiel (8aea58f, 98fd5c3) | non | 7 refus historiques : 3 assertions (intersection après `asserts x is T`, réponses à plusieurs propriétaires) et 4 tuples (optionnel, variadique, indice dynamique, `length` d'un reste vide) |
 | **R2c/R6** moteur Rust-only | oui | lanceur natif par défaut | 54 contrats natifs de `validate` PASS sous Linux, 0 échec (8 demandent les binaires lab, exemple ou release, et `hook-windows` est réservé à Windows) ; 0 délégation sur les familles de l'aide | R6 `98fd5c3` | — | qualification Windows du candidat de la nuit |
 | **R3** rentabilité | oui, natif (`value`, `gain`, `stats`, `benchmark`) | CLI | `value-report-contract`, `metrics-parity` | partiel | non | 10–15 sessions réelles ; aucune économie fournisseur déduite des tokens locaux |
-| **R3** benchmark agent A–G | lanceurs C–F natifs, profils isolés A–G (`arm-profile.mjs`) | — | répétition à blanc PASS : vérificateurs SQL et Angular positifs, négatifs et mauvaise correction ; comptabilité native des défaillances injectées | non (Spring à exécuter sous Windows) | — | étalonnage puis budget autorisé (`docs/r2c/BENCH_AGENT_R3.md`) |
+| **R3** benchmark agent A–G | lanceurs C–F natifs, profils isolés A–G (`arm-profile.mjs`) | — | répétition à blanc PASS : SQL et Angular (contrôles positifs, négatifs, mauvaise correction), mauvaise correction Spring définie ; comptabilité native des défaillances injectées | non (Spring à exécuter sous Windows) | — | qualification Spring puis étalonnage, avec ton accord (`BENCH_AGENT_R3_ETALONNAGE.md`) |
 | **R4a/R4b** installation, mise à jour, retour arrière, désinstallation, diagnostic | oui, natif (`mana self`, `doctor`) | CLI | `self-install-contract`, `doctor-native-contract` ; erreurs natives explicites (`graph validate|query`, `tools search`, index Graph absent) | partie Windows à qualifier | non | parcours Windows ; diffusion et 1.0 sur décision de Bilel |
+| **R1/R3** mémoire, reprise, relais, workflows | oui, natif (`memory resume|handoff|workflows`), sur les moteurs existants (session, point de contrôle, recherche entre sessions) | CLI | `memory-contract` PASS : sessions liées par objectif et projet, échecs ouverts, preuves, coût exact par élément, budget, aucune écriture dans une autre session | non | non | usage réel ; exposition MCP à décider |
+| Aide native | oui (`native/src/help.rs`) | `mana help [commande]`, `<commande> --help` | `cli-usage-parity` fonctionnel (32 familles, 143 cas) ; test unitaire : toute sous-commande dispatchée est documentée | non | — | — |
 | **R5** répétitions | oui, natif | CLI, MCP (`repeats:`, `reuse:`) | `repeats-contract`, `repeats-reuse-mcp-contract` | non | non | usage réel |
-| **R5** apprentissage local | oui, natif : contextes outil, langage, projet ; politique promue seulement si confirmée, auditée (`applied.jsonl`), désactivable, réinitialisable | `mana learn [promote|status|enable|disable|reset]`, livraison | `learn-contract` v2 PASS | non | non | assez d'observations réelles pour une promotion |
+| **R5** apprentissage local | oui, natif. Contextes outil, langage, projet. Politique promue **désactivée** jusqu'à `enable <id>` ; seuils de promotion distincts des seuils expérimentaux ; complétude, comparabilité et génération du moteur vérifiées ; écritures atomiques sous verrou ; rollback ; audit en quatre parties | `mana learn [promote|status|enable <id>|disable|reset|rollback|audit]`, livraison | `learn-contract` v3 PASS (concurrence comprise), 12 tests unitaires | non | non | assez d'observations réelles pour une promotion ; aucune activation sur ton poste |
 
 
 ## Ordre et parallélisme

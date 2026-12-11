@@ -195,3 +195,37 @@ Ils résistent, pour les raisons ci-dessous. Cette nuit, j'ai interrogé directe
 - **Tuples** (`fixed-tuple-negative.ts`, 3 ; `rr.ts`, 1). L'indice dynamique donne l'union des éléments ; l'élément optionnel `[T?]` vaut `T | undefined` ; le reste variadique `[number, ...T[]]` est déstructuré ; `length` porte sur un tuple de reste vide. Il faut un modèle d'arité et d'optionalité des tuples. Le regroupement actuel des `length` par arité ne couvre que les tuples fixes.
 
 Chacun demande un modèle sémantique dédié. Une approximation est exclue : « aucune réponse Graph approximative ». Rien n'a été modifié dans `graph_impact.rs` cette nuit. Ordre proposé : (1) affectation d'un paramètre d'union inline, le plus localisé ; (2) assertions ; (3) tuples optionnels et variadiques.
+
+## Lots du 11 décembre (journée), après le retour de Bilel
+
+Décisions de Bilel appliquées :
+- l'aide est développée en Rust, sans aucune exception au gel TypeScript ;
+- l'apprentissage local est sécurisé selon la revue de GPT ;
+- les chantiers retrieval, Graph, mémoire, bridge, workflows et benchmark progressent ;
+- le prompt Windows est complété.
+
+Aucun appel à Codex, aucun appel fournisseur, aucune fusion.
+
+| Lot | Commit | Statut (Linux) |
+|---|---|---|
+| **Apprentissage sécurisé** : politique promue désactivée jusqu'à `mana learn enable <id>` (identifiant de contenu, toute modification après revue la rend invalide) ; seuils de promotion (20 échantillons par moteur, 5 % d'économie) distincts du `--min` expérimental ; un candidat moins complet que l'arbitre par construction n'est jamais promouvable (l'absence de rappel ne prouve pas l'absence de perte) ; comparabilité des mélanges outil/projet ; génération du moteur (une politique d'une autre génération est périmée et jamais appliquée) ; version d'observation ; promotion vide sans effet sur la politique en place ; écritures atomiques sous verrou ; `rollback` ; audit séparant ajustement, stratégie choisie et résultat observé (`learn audit`) | `c9fb6db` | 12 tests unitaires ; `learn-contract` v3 PASS (concurrence, falsification, génération, rollback) ; parité de livraison 0 écart |
+| **Aide native Rust** : `mana help [commande]`, `<commande> --help` ; toute sous-commande dispatchée est documentée (test unitaire) ; les contrats de parité ne remplacent que le texte d'usage figé par l'aide native | `0a00019` | `cli-usage-parity` fonctionnel ; integration, skills, bridge et retrieval : 0 écart |
+| **Retrieval** : recherche entre sessions et entre agents (`context find --sessions [--here]`) ; mots vides en mode ligne ; banc v2 ; corpus de réglage ; référence v1 figée par révision | `1f51e6d` | Détail dans `RETRIEVAL_R2_EVALUATION.md` ; `context-find-sessions-contract` (échoue sur l'ancien binaire) |
+| **Mémoire, reprise, relais, workflows** : `mana memory resume|handoff|workflows` | `4c72720` | `memory-contract` PASS |
+| **Composition de skills** : `mana skills compose <but> [--budget]` | `75f576b` | `skills-compose-contract` PASS ; `skills-parity` 201/0 |
+| **Graph** : clés d'un littéral réaffecté à un paramètre d'union inline | `76a840d` | Contrat complet : 1 687/1 728 identiques (+2), 41 refus (−2), 0 divergence ; 2 obligations ajoutées |
+| **R3** : mauvaise correction Spring ; protocole d'étalonnage distinct | `b83ce0b` | Répétition à blanc PASS (Spring NON EXÉCUTÉ : réseau) |
+| **Validation** : 10 contrats fonctionnels Rust-only ajoutés à `validate` ; portabilité (`find` retiré de `learn-contract` et `value-report-contract`) ; comparaison ciblée du tokenizer | `1f51e6d`, `4c72720`, `75f576b`, `f9503ff`, `729e216` | Tokenizer : 140 textes, 229 602 tokens, 0 différence avec le binaire release d'hier |
+
+**Graph, les 7 refus historiques restants :**
+- **Assertions** (`guard-related.ts` 14:23, 15:46, 17:56). Après `asserts x is { … }`, l'accès référence l'intersection de la déclaration de la classe et du membre littéral. `guarded_owner` ne renvoie qu'un propriétaire : il faut le généraliser à plusieurs, et la recherche inverse doit suivre. C'est un chantier dédié.
+- **Tuples** (`fixed-tuple-negative.ts` 4:36, 5:84, 6:36 ; `rr.ts` 6:49). Il faut un modèle d'arité et d'optionalité : élément optionnel, reste variadique, `length` d'un reste vide.
+
+**Régressions du candidat `ec3a023`** (binaire Linux de développement) :
+- `cargo test` 131/131, `cargo fmt --check` OK, `verify-ts-freeze` 0 violation ;
+- `npm test` : 211 réussis sur 212 (1 ignoré, 0 échec) ;
+- suite native de `validate` lancée contrat par contrat : 64 PASS. `repeats-contract` a été corrigé : il attendait l'ancien titre d'usage. `hook-windows` est réservé à Windows, et 6 contrats demandent les binaires lab ou exemple, non construits ici ;
+- `graph-impact-rules-contract` : 1 687/1 728, 0 divergence ;
+- l'étape `rust-tests` de `validate` reste NON EXÉCUTÉE ici (rustc 1.97 au lieu de 1.98).
+
+**Candidat recommandé : `ec3a0230f2634d92ba9d3c133667c74aefcc6975`.** Il remplace `a84b90a`, conservé tel quel comme `429bb02` et `98fd5c3`.
