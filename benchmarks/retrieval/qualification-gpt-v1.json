@@ -1,0 +1,414 @@
+{
+  "format": "mana.retrieval-annotated.v2",
+  "role": "qualification-gpt-holdout-v1",
+  "revision": "ec3a0230f2634d92ba9d3c133667c74aefcc6975",
+  "annotated": "2026-12-11, annotations GPT tirées des sources exactes au SHA figé ; aucun appel au moteur retrieval pour créer ou régler ces questions. Second annotateur distinct de Claude, pas une validation métier humaine.",
+  "scope": "18 questions sur une source connue et 6 recherches entre preuves de quatre sessions synthétiques du même projet. Documentation et code uniquement. Ne qualifie ni la réussite d’un agent réel, ni l’isolation interprojets, ni les réponses absentes.",
+  "evaluationProtocol": "docs/r2c/QUALIF_RETRIEVAL_GPT_V1.md",
+  "sourcePolicy": "gitBlob est le SHA-1 Git du contenu retourné par le connecteur au commit revision. Vérifier les octets et la présence de chaque élément requis avant le premier passage.",
+  "sources": {
+    "adoption": {
+      "file": "docs/adoption-claude-codex.md",
+      "session": "gpt-qual-adoption",
+      "gitBlob": "4d859cb56e6b9461b5555c29796c9c3e1d6e5582"
+    },
+    "security": {
+      "file": "docs/security.md",
+      "session": "gpt-qual-security",
+      "gitBlob": "e6134b274470cc7bfe7fddf3f7e644e83146949d"
+    },
+    "calibration": {
+      "file": "docs/r2c/BENCH_AGENT_R3_ETALONNAGE.md",
+      "session": "gpt-qual-calibration",
+      "gitBlob": "4775b2c0aceff040d56f44c0567a3df6080bb7df"
+    },
+    "package": {
+      "file": "scripts/package-native.mjs",
+      "session": "gpt-qual-package",
+      "gitBlob": "b14e5957dfe6d7d74621fd44dba2c456be95daaf"
+    }
+  },
+  "questions": [
+    {
+      "id": "gptq01",
+      "source": "adoption",
+      "language": "fr",
+      "query": "Dans le diagnostic d'adoption, que distinguent l'installation, la reconnaissance du client et l'utilisation MCP réussie ?",
+      "terms": [
+        "installed",
+        "recognition",
+        "successfulMcpUse"
+      ],
+      "required": [
+        "les fichiers gérés par Mana sont en place",
+        "le verdict du client",
+        "un appel MCP réussi de ce client a été observé dans ce projet"
+      ],
+      "evidenceSection": "1. Vérifier l’installation"
+    },
+    {
+      "id": "gptq02",
+      "source": "adoption",
+      "language": "en",
+      "query": "How should an active client profile be changed, and what happens when a managed file was edited in the meantime?",
+      "terms": [
+        "profil",
+        "conflit"
+      ],
+      "required": [
+        "désactivez d'abord le profil en cours",
+        "le conflit est signalé au lieu d'être écrasé"
+      ],
+      "evidenceSection": "2. Choisir un profil"
+    },
+    {
+      "id": "gptq03",
+      "source": "adoption",
+      "language": "fr",
+      "query": "Quel mode Claude observe la rentabilité sans modifier la sortie, et quel mécanisme utilise-t-il ?",
+      "terms": [
+        "rentabilité",
+        "observe"
+      ],
+      "required": [
+        "mana activate claude --observe",
+        "hook seul"
+      ],
+      "evidenceSection": "2. Choisir un profil"
+    },
+    {
+      "id": "gptq04",
+      "source": "adoption",
+      "language": "en",
+      "query": "The client reports that this workspace has no Graph index. What is the documented cause and recovery action?",
+      "terms": [
+        "No Graph index",
+        "racine"
+      ],
+      "required": [
+        "Pas encore d'index Graph pour ce dépôt",
+        "`mana graph index` à la racine"
+      ],
+      "evidenceSection": "Erreurs fréquentes"
+    },
+    {
+      "id": "gptq05",
+      "source": "adoption",
+      "language": "fr",
+      "query": "Après le premier appel du client, quelle vérification confirme la lecture du guide et quelles traces sont exclues du rapport ?",
+      "terms": [
+        "guide",
+        "report"
+      ],
+      "required": [
+        "mana adoption report --verify",
+        "guideConfirmed",
+        "jamais les transcriptions du client"
+      ],
+      "evidenceSection": "4. Premier appel et vérification"
+    },
+    {
+      "id": "gptq06",
+      "source": "security",
+      "language": "en",
+      "query": "Which four command classes does the security model refuse over MCP, and where must refused commands be handled?",
+      "terms": [
+        "refuses",
+        "refused commands"
+      ],
+      "required": [
+        "refuses `DESTRUCTIVE`, `SENSITIVE`, `INTERACTIVE` and `STREAMING` commands over MCP",
+        "sends refused commands back to the coding agent's normal shell path"
+      ],
+      "evidenceSection": "MCP execution boundary"
+    },
+    {
+      "id": "gptq07",
+      "source": "security",
+      "language": "fr",
+      "query": "Pourquoi autoriser une commande Maven ne suffit-il pas à isoler un dépôt non fiable, et dans quel environnement l'exécuter ?",
+      "terms": [
+        "Maven",
+        "untrusted",
+        "sandbox"
+      ],
+      "required": [
+        "build tools such as Maven can execute project code and plugins",
+        "does not isolate an untrusted repository",
+        "workspaces you trust, or inside an external sandbox/container supplied by your environment"
+      ],
+      "evidenceSection": "MCP execution boundary"
+    },
+    {
+      "id": "gptq08",
+      "source": "security",
+      "language": "en",
+      "query": "How does streaming redaction protect credentials that are split between output chunks?",
+      "terms": [
+        "streaming redactor",
+        "chunks"
+      ],
+      "required": [
+        "retains overlap across chunks",
+        "uses a private-key state machine",
+        "credentials split across stream boundaries"
+      ],
+      "evidenceSection": "Secret storage"
+    },
+    {
+      "id": "gptq09",
+      "source": "security",
+      "language": "fr",
+      "query": "La récupération RAW illimitée est-elle proposée à l'agent par MCP ou réservée à une autre interface ?",
+      "terms": [
+        "RAW",
+        "MCP",
+        "CLI"
+      ],
+      "required": [
+        "Unbounded raw dumping is intentionally absent from MCP",
+        "Full raw access remains a human/debug CLI operation"
+      ],
+      "evidenceSection": "RAW retrieval"
+    },
+    {
+      "id": "gptq10",
+      "source": "security",
+      "language": "en",
+      "query": "Does redaction apply only to command output, or also to persisted arguments containing database credentials?",
+      "terms": [
+        "arguments",
+        "database"
+      ],
+      "required": [
+        "Command arguments stored in metadata are redacted as well",
+        "including common database URI credentials"
+      ],
+      "evidenceSection": "Secret storage"
+    },
+    {
+      "id": "gptq11",
+      "source": "calibration",
+      "language": "fr",
+      "query": "Quels plafonds faut-il définir avant l'étalonnage et que prévoit le protocole pour une session échouée ?",
+      "terms": [
+        "Plafond",
+        "session échouée"
+      ],
+      "required": [
+        "un par session, un pour l'étalonnage entier",
+        "aucune relance automatique d'une session échouée"
+      ],
+      "evidenceSection": "2. Protocole d’étalonnage / Règles d’arrêt et Plafond"
+    },
+    {
+      "id": "gptq12",
+      "source": "calibration",
+      "language": "en",
+      "query": "Why must the plausible absolute-value fix fail the Spring verifier when reserved stock exceeds on-hand stock?",
+      "terms": [
+        "Spring",
+        "Math.abs"
+      ],
+      "required": [
+        "Math.abs(onHand - reserved)",
+        "donne 3 au lieu de 0 pour 2 en stock et 5 réservés"
+      ],
+      "evidenceSection": "1. Qualification Spring / tableau de contrôles"
+    },
+    {
+      "id": "gptq13",
+      "source": "calibration",
+      "language": "fr",
+      "query": "Sur quels bras et combien de sessions porte le petit étalonnage proposé, avant la campagne réelle ?",
+      "terms": [
+        "bras",
+        "sessions"
+      ],
+      "required": [
+        "A (agent seul), C (Mana Gate, profil MCP `mana mcp`) et G (Context Mode seul)",
+        "une session chacun",
+        "**3 sessions**"
+      ],
+      "evidenceSection": "2. Protocole d’étalonnage / Périmètre proposé"
+    },
+    {
+      "id": "gptq14",
+      "source": "calibration",
+      "language": "en",
+      "query": "Where should calibration token measurements come from, and which token categories have to be collected?",
+      "terms": [
+        "télémétrie",
+        "tokens"
+      ],
+      "required": [
+        "dans la télémétrie du client uniquement, jamais estimées",
+        "tokens d'entrée, en cache, de sortie et de raisonnement"
+      ],
+      "evidenceSection": "2. Protocole d’étalonnage / Mesures"
+    },
+    {
+      "id": "gptq15",
+      "source": "package",
+      "language": "fr",
+      "query": "Le script de packaging natif compile-t-il le lanceur et peut-il réutiliser un dossier de sortie déjà présent ?",
+      "terms": [
+        "launcher",
+        "output directory"
+      ],
+      "required": [
+        "The launcher must already be built",
+        "this script never compiles",
+        "The output directory must not exist yet"
+      ],
+      "evidenceSection": "Commentaire initial, règles de compilation et de destination"
+    },
+    {
+      "id": "gptq16",
+      "source": "package",
+      "language": "en",
+      "query": "What integrity metadata does the native package manifest contain, and does it cover the executable too?",
+      "terms": [
+        "MANIFEST.json",
+        "SHA-256"
+      ],
+      "required": [
+        "MANIFEST.json",
+        "size and SHA-256 of every file, launcher included"
+      ],
+      "evidenceSection": "Commentaire initial, contenu du manifeste"
+    },
+    {
+      "id": "gptq17",
+      "source": "package",
+      "language": "fr",
+      "query": "Quelles protections le smoke test utilise-t-il pour vérifier que le paquet fonctionne sans runtime Node ou Python ?",
+      "terms": [
+        "smoke",
+        "PATH",
+        "preload"
+      ],
+      "required": [
+        "restricted PATH, no discoverable Node",
+        "or Python, and a deliberately invalid Node preload as an additional guard"
+      ],
+      "evidenceSection": "Commentaire initial, --smoke"
+    },
+    {
+      "id": "gptq18",
+      "source": "package",
+      "language": "en",
+      "query": "How does the documented hook behavior differ between invalid inputs and valid events that the product intentionally ignores?",
+      "terms": [
+        "hook",
+        "nonzero",
+        "ignored"
+      ],
+      "required": [
+        "Refused variants and invalid hook inputs return a nonzero exit",
+        "hook events answer `{}`"
+      ],
+      "evidenceSection": "Commentaire initial, comportement des hooks"
+    },
+    {
+      "id": "gptq19",
+      "source": "*",
+      "language": "en",
+      "query": "Find the saved guidance for changing an active client profile without overwriting user edits to managed files.",
+      "terms": [
+        "profil",
+        "fichier",
+        "conflit"
+      ],
+      "required": [
+        "désactivez d'abord le profil en cours",
+        "le conflit est signalé au lieu d'être écrasé"
+      ],
+      "evidenceSection": "2. Choisir un profil",
+      "expect": "adoption"
+    },
+    {
+      "id": "gptq20",
+      "source": "*",
+      "language": "fr",
+      "query": "Retrouver la preuve qui explique la protection des clés privées coupées entre deux fragments de sortie.",
+      "terms": [
+        "private",
+        "key",
+        "chunks"
+      ],
+      "required": [
+        "retains overlap across chunks",
+        "uses a private-key state machine"
+      ],
+      "evidenceSection": "Secret storage",
+      "expect": "security"
+    },
+    {
+      "id": "gptq21",
+      "source": "*",
+      "language": "en",
+      "query": "Find the stop conditions for a calibration run when provider telemetry is unavailable or the reference verifier fails.",
+      "terms": [
+        "télémétrie",
+        "arrêt",
+        "référence"
+      ],
+      "required": [
+        "arrêt immédiat si la télémétrie fournisseur manque",
+        "un vérificateur de référence échoue"
+      ],
+      "evidenceSection": "2. Protocole d’étalonnage / Règles d’arrêt",
+      "expect": "calibration"
+    },
+    {
+      "id": "gptq22",
+      "source": "*",
+      "language": "fr",
+      "query": "Quelle preuve décrit une archive sans JavaScript d'exécution et confirme que l'ancien point d'entrée de la CLI n'est pas copié ?",
+      "terms": [
+        "dist/cli/index.js",
+        "native-only"
+      ],
+      "required": [
+        "without `dist/`, Node.js or Python",
+        "No `dist/cli/index.js` is copied"
+      ],
+      "evidenceSection": "Commentaire initial, paquet natif",
+      "expect": "package"
+    },
+    {
+      "id": "gptq23",
+      "source": "*",
+      "language": "en",
+      "query": "Find the rule separating calibration sessions from measured A–G campaign results and claimed gains.",
+      "terms": [
+        "étalonnage",
+        "résultats"
+      ],
+      "required": [
+        "aucun gain n'en sera tiré",
+        "ses sessions ne comptent pas dans les résultats A–G"
+      ],
+      "evidenceSection": "2. Protocole d’étalonnage / Objectif unique",
+      "expect": "calibration"
+    },
+    {
+      "id": "gptq24",
+      "source": "*",
+      "language": "fr",
+      "query": "Après désactivation et retour à une ancienne version, que deviennent les preuves et qui décide de leur suppression ?",
+      "terms": [
+        "preuves",
+        "historique",
+        "suppression"
+      ],
+      "required": [
+        "Les preuves et l'historique local sont conservés",
+        "Leur suppression est une opération séparée, faite seulement à votre demande"
+      ],
+      "evidenceSection": "7. Désactiver, revenir en arrière",
+      "expect": "adoption"
+    }
+  ]
+}
