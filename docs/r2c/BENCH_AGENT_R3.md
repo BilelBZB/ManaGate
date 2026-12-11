@@ -56,9 +56,56 @@ Règles de lecture :
    - le chiffre est soumis à Bilel avant tout lancement.
 3. **Lot complet**, si le lot minimal est concluant : bras A à G, soit 105 sessions par modèle.
 
+## Répétition à blanc du 11 décembre 2026 (Linux, zéro appel fournisseur)
+
+Script reproductible : `node benchmarks/agent-dry-run.mjs <lanceur mana> --out=<rapport.json>`. Résultat : **PASS**, 0 appel fournisseur.
+
+**Vérificateurs indépendants sur les vrais dépôts de tâche** (`prepare-stock.mjs`) :
+
+| Tâche | Témoin non corrigé (doit échouer) | Référence (doit réussir) | Mauvaise correction plausible (doit échouer) |
+|---|---|---|---|
+| SQL | FAIL ✔ | PASS ✔ | FAIL ✔ (`GREATEST(0, COALESCE(...))` : les NULL deviennent 0) |
+| Angular | FAIL ✔ | PASS ✔ | FAIL ✔ (`!== undefined` au lieu de `!== null` : affiche « null ») |
+| Spring | **NON EXÉCUTÉ** | **NON EXÉCUTÉ** | non défini |
+
+Spring n'a pas tourné : Maven Central est inaccessible depuis ce bac à sable (« Non-resolvable parent POM »). Ce n'est ni un succès ni un échec. Le contrôle Spring est à faire sous Windows (Codex), avec JDK 21 et Maven.
+
+**Comptabilité native (`mana benchmark`, Rust) sur des essais simulés A–G**, 2 tâches × 3 répétitions × 7 bras, avec des défaillances injectées :
+- tâche non terminée (bras D, répétition 2) : comptée en échec, 2 réussites sur 3, coût par tâche acceptée en hausse (26 775 contre 22 200 pour A) ;
+- régression (bras E, répétition 3) : comptée, et l'essai **n'est pas accepté** (le coût est divisé par 2 essais acceptés et non 3) ;
+- fait critique perdu (bras F, répétition 1) : compté, et l'essai n'est pas accepté ;
+- ligne avec plus de tokens en cache que d'entrée : refusée ;
+- essai dupliqué : refusé ;
+- bras G : résumé comme les autres.
+
+Les chiffres de tokens de cette simulation sont synthétiques. Ils servent seulement à vérifier la comptabilité, jamais à mesurer un gain.
+
+**Lanceurs adaptés au moteur Rust :**
+- `benchmarks/tasks/stock/check.mjs` : les bras C à F passent par `mana observe -` du lanceur natif (le chemin historique `dist/cli/index.js` reste accepté pour rejouer les preuves anciennes). Le bras G est accepté et lance les vérifications sans enveloppe, comme A : Context Mode est le serveur MCP de l'agent, pas un enrobage des commandes. Contrôle : SQL de référence en bras C → `status=PASS` via le binaire Rust.
+- `benchmarks/arm-profile.mjs` (nouveau) : écrit, uniquement dans un dossier isolé, le profil client d'un bras :
+  - `codex-home/config.toml` et `.mcp.json`, avec exactement les serveurs MCP du bras : aucun pour A, B, M et H ; `mana mcp` pour C à F ; Context Mode seul pour G (`<node> server.mjs --agent codex`, données, HOME et USERPROFILE dans le dossier) ;
+  - `env.json` : CODEX_HOME, MANA_HOME, MANA_BENCH_ARM, MANA_BENCH_CLI.
+
+  Le script refuse un dossier non vide et ne touche à aucune configuration réelle de Claude ou Codex.
+
+## Plan de campagne réelle et budget (non lancée)
+
+1. **Étalonnage (à autoriser).**
+   - 1 session réelle par bras A, B, C et G sur la mission SQL, soit 4 sessions avec un modèle et un effort fixés ;
+   - objectif : mesurer la médiane réelle de tokens fournisseur par session (entrée, cache, sortie, raisonnement), lue dans la télémétrie du client.
+
+   Aucun chiffre de budget n'est avancé avant cette mesure : une estimation à partir de tokens locaux ne vaut pas un coût fournisseur.
+2. **Lot minimal :**
+   - missions 1 à 5, bras A, B, C et G, 3 répétitions, soit 60 sessions ;
+   - budget = médiane étalonnée × 60 × prix public du modèle, avec une marge de 30 % pour les reprises ;
+   - le chiffre est soumis à Bilel avant le lancement.
+3. **Lot complet**, si le lot minimal est concluant : bras A à G, 105 sessions par modèle, même formule.
+4. **Règles d'arrêt :**
+   - arrêt immédiat si un vérificateur de référence échoue, si un témoin non corrigé passe, ou si la télémétrie fournisseur manque (pas de tokens estimés) ;
+   - arrêt si la dépense dépasse le budget autorisé.
+
 ## Ce qu'il reste à faire avant la campagne
 
-- Rejouer `BENCHMARK_AF.md` avec le binaire Rust (le lanceur visait `dist/cli/index.js`).
-- Écrire le lanceur du bras G : profil client isolé avec Context Mode comme serveur MCP, sans autre outil optionnel.
-- Faire passer à Codex, sous Windows, la répétition à blanc (JDK 21, Maven, Node, dépendances Angular de la recette stock).
-- Obtenir l'autorisation de budget.
+- Sous Windows (Codex, après le GO de Bilel) : rejouer `agent-dry-run.mjs`, contrôles Spring compris (JDK 21, Maven, Node, dépendances Angular de la recette stock).
+- Fournir le paquet Context Mode 2.2.11 et un Node ≥ 24 portable pour le bras G, puis vérifier `arm-profile.mjs G` sur le vrai paquet.
+- Autoriser l'étalonnage, puis le budget du lot minimal.

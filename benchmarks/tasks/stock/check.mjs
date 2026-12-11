@@ -13,7 +13,9 @@ if((config.MANA_BENCH_ARM??process.env.MANA_BENCH_ARM)==="B"){
 }
 for(const key of ["MANA_RENDERER","MANA_BENCH_NATIVE","MANA_BENCH_ARM","MANA_BENCH_CLI","MANA_BENCH_RTK","MANA_HOME","MANA_CONTEXT_ID","RTK_DB_PATH","RTK_RECALL_DB"])if(typeof config[key]==="string")process.env[key]=config[key];
 const task=process.argv[2], arm=process.env.MANA_BENCH_ARM??"A";
-if(!Object.hasOwn(tasks,task)||!["A","B","C","D","E","F","M","H"].includes(arm))throw Error("Expected spring, angular or sql and an arm A-F");
+// G (Context Mode) runs the checks natively like A: Context Mode is the agent's MCP server, not
+// a wrapper of these commands.
+if(!Object.hasOwn(tasks,task)||!["A","B","C","D","E","F","G","M","H"].includes(arm))throw Error("Expected spring, angular or sql and an arm A-G");
 const [tool,args,cwd]=tasks[task];
 const env={...process.env,MANA_CONTEXT_MODE:arm==="C"?"reduce":"auto"};
 let bin=tool,argv=args;
@@ -30,13 +32,15 @@ if(arm==="B"){
   // Only the two literal command lines above reach cmd.exe.
   bin=process.env.ComSpec??"cmd.exe";argv=["/d","/c",tool+".cmd",...args];
 }
-const capture=!["A","B","M","H"].includes(arm);
-if(capture && !process.env.MANA_BENCH_CLI)throw Error("Set MANA_BENCH_CLI to dist/cli/index.js");
+const capture=!["A","B","G","M","H"].includes(arm);
+if(capture && !process.env.MANA_BENCH_CLI)throw Error("Set MANA_BENCH_CLI to the native mana launcher (or the historical dist/cli/index.js)");
+// The native launcher is run directly; the historical TypeScript CLI through Node.
+const observer=capture&&!/\.[cm]?js$/.test(process.env.MANA_BENCH_CLI)?[process.env.MANA_BENCH_CLI,[]]:[process.execPath,[process.env.MANA_BENCH_CLI]];
 const startedAt=new Date().toISOString();
 const r=spawnSync(bin,argv,{cwd,env,stdio:capture?"pipe":"inherit",encoding:"utf8",maxBuffer:12*1024*1024,windowsHide:true});
 if(capture && !r.error){
   const input=JSON.stringify({executable:tool,args,stdout:r.stdout??"",stderr:r.stderr??"",exitCode:r.status,signal:r.signal,timedOut:false,startedAt,finishedAt:new Date().toISOString()});
-  const o=spawnSync(process.execPath,[process.env.MANA_BENCH_CLI,"observe","-"],{cwd,env,input,stdio:["pipe","inherit","inherit"],windowsHide:true});
+  const o=spawnSync(observer[0],[...observer[1],"observe","-"],{cwd,env,input,stdio:["pipe","inherit","inherit"],windowsHide:true});
   if(o.error || o.status!==(r.status??1))throw Error("Observation adapter failed");
 }
 if(r.error)console.error(r.error.message);
