@@ -17,6 +17,8 @@ const pkg=path.join(work,"package"),root=path.join(work,"project");
 fs.mkdirSync(pkg);fs.mkdirSync(root);
 const bin=path.join(pkg,path.basename(launcher));fs.copyFileSync(launcher,bin);fs.chmodSync(bin,0o755);
 for(const d of ["dist","references"])fs.symlinkSync(path.join(repo,d),path.join(pkg,d),process.platform==="win32"?"junction":"dir");
+// A hybrid package is declared by its marker (AGENTS.md, Rust-only decision); without it the launcher is native-only.
+fs.writeFileSync(path.join(pkg,".mana-hybrid"),"");
 const cli=path.join(repo,"dist","cli","index.js");
 execFileSync("git",["init","--quiet",root]);
 fs.writeFileSync(path.join(root,"Stock.java"),"class Stock { int available(int reserved) {return 17-reserved;} }\n");

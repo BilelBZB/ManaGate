@@ -236,7 +236,16 @@ pub fn storage(workspace: &Path, home: &Path) -> io::Result<(PathBuf, PathBuf)> 
 }
 
 fn load_index(file: &Path) -> io::Result<JsValue> {
-    let handle = File::open(file)?;
+    let handle = File::open(file).map_err(|e| {
+        if e.kind() == io::ErrorKind::NotFound {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "No Graph index for this workspace; run mana graph index from its root",
+            )
+        } else {
+            e
+        }
+    })?;
     let before = crate::file_identity::identity(&handle)?;
     if before.size > MAX_INDEX {
         return Err(err("Graph index exceeds the read budget"));
@@ -808,8 +817,32 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
         }
         "validate" | "query" => {
             let file = rest.first()?;
-            let input = crate::codec::read_local_text(file, 16 * 1024 * 1024)?;
-            let g = graph_core::parse_graph(&serde_json::from_str(&input).ok()?).ok()?;
+            // Without TypeScript to delegate to, the reason is the answer.
+            let refuse = |reason: String| {
+                eprintln!("Error: {}", crate::filters::redact(&reason));
+                Some(1)
+            };
+            let Some(input) = crate::codec::read_local_text(file, 16 * 1024 * 1024) else {
+                return if native_only() {
+                    refuse(format!(
+                        "Cannot read graph file {file} (missing, unreadable or over 16 MiB)"
+                    ))
+                } else {
+                    None
+                };
+            };
+            let json = match serde_json::from_str(&input) {
+                Ok(json) => json,
+                Err(e) if native_only() => {
+                    return refuse(format!("Graph file is not valid JSON: {e}"))
+                }
+                Err(_) => return None,
+            };
+            let g = match graph_core::parse_graph(&json) {
+                Ok(g) => g,
+                Err(e) if native_only() => return refuse(e),
+                Err(_) => return None,
+            };
             if op == "validate" {
                 let v = JsValue::Object(vec![
                     ("status".into(), JsValue::String("VALID".into())),

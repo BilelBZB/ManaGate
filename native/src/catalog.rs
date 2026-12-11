@@ -215,10 +215,18 @@ pub fn tools_cli(args: &[String], package: &std::path::Path) -> Option<i32> {
         Some(p) => crate::runtime::resolve(std::path::Path::new(&p)),
         None => default_catalog(package),
     };
-    let catalog = parse_catalog(&crate::codec::read_local_text(
-        &file.to_string_lossy(),
-        16 * 1024 * 1024,
-    )?);
+    let Some(text) = crate::codec::read_local_text(&file.to_string_lossy(), 16 * 1024 * 1024)
+    else {
+        // Without TypeScript to delegate to, the reason is the answer.
+        if crate::runtime::current_hybrid_entry().is_none() {
+            return Some(crate::error_exit(&format!(
+                "Cannot read the API catalog {} (missing, unreadable or over 16 MiB); pass a catalog file or set MANA_API_CATALOG",
+                file.display()
+            )));
+        }
+        return None;
+    };
+    let catalog = parse_catalog(&text);
     if catalog.entries.is_empty() {
         return Some(crate::error_exit(
             "No API metadata parsed; check the catalog format and source",

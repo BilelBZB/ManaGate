@@ -15,6 +15,8 @@ const work=fs.mkdtempSync(path.join(process.env.MANA_VALIDATION_DIR??os.tmpdir()
 const pkg=path.join(work,"package");fs.mkdirSync(pkg);
 const bin=path.join(pkg,path.basename(launcher));fs.copyFileSync(launcher,bin);fs.chmodSync(bin,0o755);
 for(const d of ["dist","references"])fs.symlinkSync(path.join(repo,d),path.join(pkg,d),process.platform==="win32"?"junction":"dir");
+// A hybrid package is declared by its marker (AGENTS.md, Rust-only decision); without it the launcher is native-only.
+fs.writeFileSync(path.join(pkg,".mana-hybrid"),"");
 const cli=path.join(repo,"dist","cli","index.js");
 const clean={...process.env,MANA_SESSION_ID:"graph-workspace",MANA_EXPERIMENTAL_GRAPH_AST:"0"};
 for(const k of ["MANA_HOME","MANA_MISSION_ID","MANA_CONTEXT_MODE","MANA_PROFILE_FILE","MANA_NATIVE_TRACE","NODE_OPTIONS"])delete clean[k];
