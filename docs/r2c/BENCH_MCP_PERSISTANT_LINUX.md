@@ -48,3 +48,28 @@ Format : premier appel en ms, puis appels suivants en p50 / p95 (ms), avec les t
 | Répétition inchangée (`git diff`, `git show`) | 36 et 34 tokens (condensat affiché sur 16 caractères) | 289 et 244 tokens |
 
 Pour récupérer **tout** le texte, il faut compter environ la taille brute de la sortie, quel que soit l'outil. Le gain de l'inventaire est le plus net quand l'agent ne lit que certains fichiers. Un seul `mana result show` rend aussi l'ensemble en un appel.
+
+## Mesure du 11 décembre 2026 (nuit) : Mana Gate seul, avant et après les lots de la nuit
+
+Banc : `mcp-persistent.mjs`, dépôt cloné de `0939005`, avec deux fichiers modifiés, une ligne supprimée et un fichier non suivi. 20 répétitions, cache disque chaud. Context Mode n'est pas disponible dans ce bac à sable.
+
+**Avant :** binaire release du 10 décembre au soir (`/home/claude/rel-target`, arbre de `1294a3f`). Rapport : `benchmarks/reports/mcp-persistent-linux-baseline-1294a3f.json`.
+
+| | Passage 1 | Passage 2 |
+|---|---|---|
+| Démarrage à froid (lancement → initialize → tools/list) | 11,2 ms | 13,2 ms |
+| Mémoire maximale du serveur | 20,6 Mio | 20,8 Mio |
+| `git status` (128 t bruts) : premier appel ; p50 / p95 | 8,2 ms, 143 t ; 4,9 / 6,8 | 9,0 ms ; 5,5 / 7,8 |
+| `git diff` inchangé, répété | 32 t (référence `unchanged=`) | 32 t |
+| `rg pub fn` (11 408 t bruts) : premier appel ; p50 | 15,2 ms, 1 582 t, rappel 100 % ; 12,1 ms | 18,0 ms ; 14,3 ms |
+
+Le premier passage après le redémarrage du bac à sable mesurait 800 ms au démarrage et 197 ms pour le premier `git status` : c'est le chargement à froid de l'exécutable de 50 Mio depuis le disque, pas un coût de Mana. Il n'est pas retenu.
+
+**Après (`0939005`) : mesure release NON EXÉCUTÉE.** Il reste 14 Gio libres, et la règle impose 25 Gio avant tout build release. Le binaire de développement (mana-core en `opt-level=0`) ne sert qu'à vérifier les sorties, pas les temps. Sur ce binaire :
+- tokens délivrés identiques, aux identifiants près (±8 tokens) ;
+- rappel 100 % sur les 5 scénarios ;
+- références `unchanged=` intactes.
+
+**Effet attendu des lots de la nuit sur le MCP :** une seule lecture de fichier par livraison, la politique apprise (`learned/policy.json`). Absente, c'est un échec d'ouverture. Présente et active, elle déclenche une écriture d'audit, seulement quand elle change la décision.
+
+La mesure release est demandée à Codex (point J du prompt `PROMPT_CODEX_QUALIF_NUIT_11DEC.md`). Aucune optimisation n'a été faite sans mesure release avant/après.

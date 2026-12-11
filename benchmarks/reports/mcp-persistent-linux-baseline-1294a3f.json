@@ -1,0 +1,172 @@
+{
+  "format": "mana.mcp-persistent.v2",
+  "platform": "linux-x64",
+  "node": "v22.23.5",
+  "repo": "/tmp/tmp.YcMdHmFQKp/repo",
+  "head": "09390056dcdaca87e59a870edfd15029b2957265",
+  "runs": 20,
+  "rawTokens": {
+    "git status": 128,
+    "git diff": 244,
+    "git show --stat": 129,
+    "git log --oneline": 1490,
+    "rg pub fn": 11408
+  },
+  "servers": [
+    {
+      "label": "Mana Gate",
+      "tools": 4,
+      "coldStartMs": 11.2,
+      "server": {
+        "cpuSeconds": 0.39,
+        "peakMiB": 20.6
+      },
+      "children": {
+        "childCpuSeconds": 0.29,
+        "childPeakMiBSampled": 6.7
+      },
+      "scenarios": [
+        {
+          "scenario": "git status",
+          "facts": 4,
+          "first": {
+            "ms": 8.2,
+            "deliveredTokens": 143,
+            "recall": 1
+          },
+          "repeat": {
+            "p50ms": 4.9,
+            "p95ms": 6.8,
+            "deliveredTokens": 143,
+            "repliesWithReferences": 0,
+            "unresolvedReferences": 0,
+            "recallThroughReference": 1,
+            "identicalToFirst": false
+          },
+          "followUp": {
+            "guided": true,
+            "calls": 0,
+            "tokens": 0,
+            "ms": 0,
+            "finalRecall": 1,
+            "cumulativeTokens": 143
+          }
+        },
+        {
+          "scenario": "git diff",
+          "facts": 2,
+          "first": {
+            "ms": 9.6,
+            "deliveredTokens": 259,
+            "recall": 1
+          },
+          "repeat": {
+            "p50ms": 4.6,
+            "p95ms": 4.9,
+            "deliveredTokens": 32,
+            "repliesWithReferences": 20,
+            "unresolvedReferences": 0,
+            "recallThroughReference": 1,
+            "identicalToFirst": false
+          },
+          "followUp": {
+            "guided": true,
+            "calls": 0,
+            "tokens": 0,
+            "ms": 0,
+            "finalRecall": 1,
+            "cumulativeTokens": 259
+          }
+        },
+        {
+          "scenario": "git show --stat",
+          "facts": 3,
+          "first": {
+            "ms": 4.4,
+            "deliveredTokens": 145,
+            "recall": 1
+          },
+          "repeat": {
+            "p50ms": 4.5,
+            "p95ms": 6.6,
+            "deliveredTokens": 35,
+            "repliesWithReferences": 20,
+            "unresolvedReferences": 0,
+            "recallThroughReference": 1,
+            "identicalToFirst": false
+          },
+          "followUp": {
+            "guided": true,
+            "calls": 0,
+            "tokens": 0,
+            "ms": 0,
+            "finalRecall": 1,
+            "cumulativeTokens": 145
+          }
+        },
+        {
+          "scenario": "git log --oneline",
+          "facts": 71,
+          "first": {
+            "ms": 13.2,
+            "deliveredTokens": 1506,
+            "recall": 1
+          },
+          "repeat": {
+            "p50ms": 8.3,
+            "p95ms": 10,
+            "deliveredTokens": 772,
+            "repliesWithReferences": 20,
+            "unresolvedReferences": 0,
+            "recallThroughReference": 1,
+            "identicalToFirst": false
+          },
+          "followUp": {
+            "guided": true,
+            "calls": 0,
+            "tokens": 0,
+            "ms": 0,
+            "finalRecall": 1,
+            "cumulativeTokens": 1506
+          }
+        },
+        {
+          "scenario": "rg pub fn",
+          "facts": 85,
+          "content": {
+            "lines": 464,
+            "firstCallRecall": 0,
+            "calls": 5,
+            "tokens": 11408,
+            "ms": 17.2,
+            "finalRecall": 1,
+            "cumulativeTokens": 12990
+          },
+          "first": {
+            "ms": 15.2,
+            "deliveredTokens": 1582,
+            "recall": 1
+          },
+          "repeat": {
+            "p50ms": 12.1,
+            "p95ms": 14,
+            "deliveredTokens": 793,
+            "repliesWithReferences": 0,
+            "unresolvedReferences": 0,
+            "recallThroughReference": 1,
+            "identicalToFirst": false
+          },
+          "followUp": {
+            "guided": true,
+            "calls": 0,
+            "tokens": 0,
+            "ms": 0,
+            "finalRecall": 1,
+            "cumulativeTokens": 1582
+          }
+        }
+      ]
+    }
+  ],
+  "order": "mana-first"
+}
