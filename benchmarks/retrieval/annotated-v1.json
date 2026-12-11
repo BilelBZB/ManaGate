@@ -1,0 +1,38 @@
+{
+  "format": "mana.retrieval-annotated.v1",
+  "annotated": "2026-12-11, written from the corpus before any engine was run on these questions; never tuned afterwards",
+  "sources": {
+    "agents": "AGENTS.md",
+    "validation": "docs/validation-locale.md",
+    "worktrees": "docs/reprise/WORKTREES_TMP.md",
+    "learn": "native/src/learn.rs",
+    "mvnfail": "benchmarks/fixtures/maven-verbose-compile-failure-01/raw.stdout",
+    "mvnok": "benchmarks/fixtures/maven-success-verbose-01/raw.stdout"
+  },
+  "questions": [
+    {"id": "q01", "source": "agents", "query": "who may allow an exception to the disabled CI automation", "terms": ["owner", "exception"], "gold": ["Only the owner can explicitly authorize"]},
+    {"id": "q02", "source": "agents", "query": "what must be checked in the repository before pushing", "terms": ["push"], "gold": ["no executable YAML exists in .github/workflows"]},
+    {"id": "q03", "source": "agents", "query": "which language is the only maintained engine", "terms": ["only maintained", "engine"], "gold": ["is the only maintained application engine"]},
+    {"id": "q04", "source": "agents", "query": "at which commit is the TypeScript runtime frozen", "terms": ["frozen"], "gold": ["1294a3fb414e523dea6216a571c65db86a16ca0a"]},
+    {"id": "q05", "source": "agents", "query": "what does a new reducer behavior require", "terms": ["reducer"], "gold": ["fixture with `critical.yaml`"]},
+    {"id": "q06", "source": "agents", "query": "are embeddings or LLM features allowed", "terms": ["embedding"], "gold": ["Avoid LLM/embedding features until deterministic benchmarks justify them"]},
+    {"id": "q07", "source": "validation", "query": "how many samples does the benchmark profile use by default", "terms": ["benchmark", "samples"], "gold": ["10 par défaut"]},
+    {"id": "q08", "source": "validation", "query": "why not share the portable toolchain through a junction", "terms": ["jonction", "junction"], "gold": ["cannot find crt2.o"]},
+    {"id": "q09", "source": "validation", "query": "where does each validation run write its report", "terms": ["report.json", "rapport"], "gold": [".mana-validation/<date>-<pid>/report.json"]},
+    {"id": "q10", "source": "validation", "query": "exit code of native capture on timeout", "terms": ["124", "échéance", "timeout"], "gold": ["124 à l’échéance"]},
+    {"id": "q11", "source": "validation", "query": "how to roll back to the previous installation", "terms": ["retour arrière", "rollback", "revenir"], "gold": ["repointer le PATH"]},
+    {"id": "q12", "source": "validation", "query": "which API call confirms that Actions is disabled", "terms": ["gh api"], "gold": ["actions/permissions"]},
+    {"id": "q13", "source": "worktrees", "query": "free disk space alert threshold on C:", "terms": ["Gio"], "gold": ["30 Gio libres"]},
+    {"id": "q14", "source": "worktrees", "query": "categories used to classify spaces when closing a project", "terms": ["Classer"], "gold": ["Candidat au nettoyage"]},
+    {"id": "q15", "source": "worktrees", "query": "operations forbidden without targeted authorization", "terms": ["interdites"], "gold": ["git clean` destructif"]},
+    {"id": "q16", "source": "worktrees", "query": "is a local SHA enough proof of publication before deleting", "terms": ["SHA"], "gold": ["la simple présence d'un SHA"]},
+    {"id": "q17", "source": "learn", "query": "file storing the audit of applied learned decisions", "terms": ["audit"], "gold": ["applied.jsonl"]},
+    {"id": "q18", "source": "learn", "query": "where are retired learned policies moved", "terms": ["retire"], "gold": ["retired"]},
+    {"id": "q19", "source": "learn", "query": "format identifier of the learned policy", "terms": ["format"], "gold": ["mana.learned-policy.v1"]},
+    {"id": "q20", "source": "learn", "query": "order of context levels in the learned lookup", "terms": ["lookup"], "gold": ["|tool={tool}"]},
+    {"id": "q21", "source": "mvnfail", "query": "which method could not be found during compilation", "terms": ["cannot find symbol"], "gold": ["mapLegacyOrder"]},
+    {"id": "q22", "source": "mvnfail", "query": "file and line of the compilation error", "terms": ["ERROR"], "gold": ["OrderMapper.java:[118,29]"]},
+    {"id": "q23", "source": "mvnok", "query": "how many tests ran and how many were skipped", "terms": ["Tests run"], "gold": ["Tests run: 642"]},
+    {"id": "q24", "source": "mvnok", "query": "did the build succeed", "terms": ["BUILD"], "gold": ["BUILD SUCCESS"]}
+  ]
+}

@@ -1,0 +1,1153 @@
+{
+  "format": "mana.retrieval-annotated-report.v1",
+  "platform": "linux",
+  "questionSet": {
+    "file": "benchmarks/retrieval/annotated-v1.json",
+    "sha256": "ae2e9aafffed0438945e19e62719885b69ad4b914ab6a2813992249cb4be4c50",
+    "questions": 24
+  },
+  "corpus": {
+    "agents": {
+      "file": "AGENTS.md",
+      "sha256": "330f8323ed756701b5d361cb1f5891559a4166170d29df388078c6b889226bd5",
+      "bytes": 6057
+    },
+    "validation": {
+      "file": "docs/validation-locale.md",
+      "sha256": "0a0175fd01810e7d91d202a9a7c27443e854ac28adecfabba5e08f432a54f346",
+      "bytes": 11445
+    },
+    "worktrees": {
+      "file": "docs/reprise/WORKTREES_TMP.md",
+      "sha256": "34326e0b3c802effb8f4d8c9d92415b0b4799f933309145accbaaca7b0315320",
+      "bytes": 6811
+    },
+    "learn": {
+      "file": "native/src/learn.rs",
+      "sha256": "db21b08b27044b39e105797bd821b05a9932bc7698e9bc736d7415dede1542c7",
+      "bytes": 24941
+    },
+    "mvnfail": {
+      "file": "benchmarks/fixtures/maven-verbose-compile-failure-01/raw.stdout",
+      "sha256": "0a64c44bea72f2f469080b98d2936205a5db853227571b999e9d47d5a75def6d",
+      "bytes": 84752
+    },
+    "mvnok": {
+      "file": "benchmarks/fixtures/maven-success-verbose-01/raw.stdout",
+      "sha256": "3a886e84adefd6ae673210e048e2a48eea6a2ca4de421a0f0d6841b81a920eea",
+      "bytes": 68511
+    }
+  },
+  "summary": [
+    {
+      "mode": "line",
+      "hits": 22,
+      "questions": 24,
+      "totalBytes": 35003,
+      "medianBytes": 1680,
+      "medianMs": 11,
+      "misses": [
+        "q08",
+        "q20"
+      ]
+    },
+    {
+      "mode": "passage",
+      "hits": 21,
+      "questions": 24,
+      "totalBytes": 55800,
+      "medianBytes": 2824,
+      "medianMs": 14,
+      "misses": [
+        "q08",
+        "q14",
+        "q20"
+      ]
+    },
+    {
+      "mode": "hybrid",
+      "hits": 21,
+      "questions": 24,
+      "totalBytes": 56318,
+      "medianBytes": 2870,
+      "medianMs": 16,
+      "misses": [
+        "q08",
+        "q14",
+        "q20"
+      ]
+    },
+    {
+      "mode": "grep",
+      "hits": 20,
+      "questions": 24,
+      "totalBytes": 10375,
+      "medianBytes": 256,
+      "medianMs": 10,
+      "misses": [
+        "q08",
+        "q17",
+        "q20",
+        "q21"
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "id": "q01",
+      "source": "agents",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": false,
+      "located": true,
+      "bytes": 2141,
+      "ms": 16
+    },
+    {
+      "id": "q01",
+      "source": "agents",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 2885,
+      "ms": 15
+    },
+    {
+      "id": "q01",
+      "source": "agents",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 2885,
+      "ms": 20
+    },
+    {
+      "id": "q01",
+      "source": "agents",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 184,
+      "ms": 5
+    },
+    {
+      "id": "q02",
+      "source": "agents",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": false,
+      "located": true,
+      "bytes": 2096,
+      "ms": 9
+    },
+    {
+      "id": "q02",
+      "source": "agents",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 833,
+      "ms": 7
+    },
+    {
+      "id": "q02",
+      "source": "agents",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 833,
+      "ms": 10
+    },
+    {
+      "id": "q02",
+      "source": "agents",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 195,
+      "ms": 5
+    },
+    {
+      "id": "q03",
+      "source": "agents",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": false,
+      "located": true,
+      "bytes": 2041,
+      "ms": 8
+    },
+    {
+      "id": "q03",
+      "source": "agents",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 4153,
+      "ms": 12
+    },
+    {
+      "id": "q03",
+      "source": "agents",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 4153,
+      "ms": 14
+    },
+    {
+      "id": "q03",
+      "source": "agents",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 646,
+      "ms": 6
+    },
+    {
+      "id": "q04",
+      "source": "agents",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 1983,
+      "ms": 9
+    },
+    {
+      "id": "q04",
+      "source": "agents",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 4216,
+      "ms": 18
+    },
+    {
+      "id": "q04",
+      "source": "agents",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 4301,
+      "ms": 20
+    },
+    {
+      "id": "q04",
+      "source": "agents",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 159,
+      "ms": 6
+    },
+    {
+      "id": "q05",
+      "source": "agents",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 1843,
+      "ms": 9
+    },
+    {
+      "id": "q05",
+      "source": "agents",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 3565,
+      "ms": 15
+    },
+    {
+      "id": "q05",
+      "source": "agents",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 3565,
+      "ms": 19
+    },
+    {
+      "id": "q05",
+      "source": "agents",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 251,
+      "ms": 7
+    },
+    {
+      "id": "q06",
+      "source": "agents",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": false,
+      "located": true,
+      "bytes": 1797,
+      "ms": 9
+    },
+    {
+      "id": "q06",
+      "source": "agents",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 1389,
+      "ms": 11
+    },
+    {
+      "id": "q06",
+      "source": "agents",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 1389,
+      "ms": 12
+    },
+    {
+      "id": "q06",
+      "source": "agents",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 76,
+      "ms": 6
+    },
+    {
+      "id": "q07",
+      "source": "validation",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 748,
+      "ms": 14
+    },
+    {
+      "id": "q07",
+      "source": "validation",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 1918,
+      "ms": 15
+    },
+    {
+      "id": "q07",
+      "source": "validation",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 1918,
+      "ms": 21
+    },
+    {
+      "id": "q07",
+      "source": "validation",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 708,
+      "ms": 11
+    },
+    {
+      "id": "q08",
+      "source": "validation",
+      "mode": "line",
+      "status": 0,
+      "hit": false,
+      "verbatim": false,
+      "located": false,
+      "bytes": 2210,
+      "ms": 16
+    },
+    {
+      "id": "q08",
+      "source": "validation",
+      "mode": "passage",
+      "status": 0,
+      "hit": false,
+      "verbatim": false,
+      "located": false,
+      "bytes": 1577,
+      "ms": 14
+    },
+    {
+      "id": "q08",
+      "source": "validation",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": false,
+      "verbatim": false,
+      "located": false,
+      "bytes": 1577,
+      "ms": 16
+    },
+    {
+      "id": "q08",
+      "source": "validation",
+      "mode": "grep",
+      "status": 0,
+      "hit": false,
+      "verbatim": false,
+      "located": false,
+      "bytes": 1357,
+      "ms": 13
+    },
+    {
+      "id": "q09",
+      "source": "validation",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": false,
+      "located": true,
+      "bytes": 1682,
+      "ms": 14
+    },
+    {
+      "id": "q09",
+      "source": "validation",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 2473,
+      "ms": 17
+    },
+    {
+      "id": "q09",
+      "source": "validation",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 2473,
+      "ms": 16
+    },
+    {
+      "id": "q09",
+      "source": "validation",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 1591,
+      "ms": 13
+    },
+    {
+      "id": "q10",
+      "source": "validation",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 1355,
+      "ms": 13
+    },
+    {
+      "id": "q10",
+      "source": "validation",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 3206,
+      "ms": 16
+    },
+    {
+      "id": "q10",
+      "source": "validation",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 3206,
+      "ms": 18
+    },
+    {
+      "id": "q10",
+      "source": "validation",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 853,
+      "ms": 11
+    },
+    {
+      "id": "q11",
+      "source": "validation",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 280,
+      "ms": 10
+    },
+    {
+      "id": "q11",
+      "source": "validation",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 543,
+      "ms": 12
+    },
+    {
+      "id": "q11",
+      "source": "validation",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 543,
+      "ms": 14
+    },
+    {
+      "id": "q11",
+      "source": "validation",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 416,
+      "ms": 10
+    },
+    {
+      "id": "q12",
+      "source": "validation",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": false,
+      "located": true,
+      "bytes": 594,
+      "ms": 11
+    },
+    {
+      "id": "q12",
+      "source": "validation",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 1083,
+      "ms": 13
+    },
+    {
+      "id": "q12",
+      "source": "validation",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 1083,
+      "ms": 15
+    },
+    {
+      "id": "q12",
+      "source": "validation",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 256,
+      "ms": 11
+    },
+    {
+      "id": "q13",
+      "source": "worktrees",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 1098,
+      "ms": 15
+    },
+    {
+      "id": "q13",
+      "source": "worktrees",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 4444,
+      "ms": 18
+    },
+    {
+      "id": "q13",
+      "source": "worktrees",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 4444,
+      "ms": 24
+    },
+    {
+      "id": "q13",
+      "source": "worktrees",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 358,
+      "ms": 12
+    },
+    {
+      "id": "q14",
+      "source": "worktrees",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 2139,
+      "ms": 13
+    },
+    {
+      "id": "q14",
+      "source": "worktrees",
+      "mode": "passage",
+      "status": 0,
+      "hit": false,
+      "verbatim": false,
+      "located": false,
+      "bytes": 32,
+      "ms": 8
+    },
+    {
+      "id": "q14",
+      "source": "worktrees",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": false,
+      "verbatim": false,
+      "located": false,
+      "bytes": 32,
+      "ms": 10
+    },
+    {
+      "id": "q14",
+      "source": "worktrees",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 114,
+      "ms": 12
+    },
+    {
+      "id": "q15",
+      "source": "worktrees",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 309,
+      "ms": 11
+    },
+    {
+      "id": "q15",
+      "source": "worktrees",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 698,
+      "ms": 13
+    },
+    {
+      "id": "q15",
+      "source": "worktrees",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 698,
+      "ms": 13
+    },
+    {
+      "id": "q15",
+      "source": "worktrees",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 369,
+      "ms": 11
+    },
+    {
+      "id": "q16",
+      "source": "worktrees",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": false,
+      "located": true,
+      "bytes": 2281,
+      "ms": 15
+    },
+    {
+      "id": "q16",
+      "source": "worktrees",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 3849,
+      "ms": 17
+    },
+    {
+      "id": "q16",
+      "source": "worktrees",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 3849,
+      "ms": 19
+    },
+    {
+      "id": "q16",
+      "source": "worktrees",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 360,
+      "ms": 11
+    },
+    {
+      "id": "q17",
+      "source": "learn",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": false,
+      "located": true,
+      "bytes": 1680,
+      "ms": 13
+    },
+    {
+      "id": "q17",
+      "source": "learn",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 2824,
+      "ms": 13
+    },
+    {
+      "id": "q17",
+      "source": "learn",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 2952,
+      "ms": 20
+    },
+    {
+      "id": "q17",
+      "source": "learn",
+      "mode": "grep",
+      "status": 0,
+      "hit": false,
+      "verbatim": false,
+      "located": false,
+      "bytes": 169,
+      "ms": 6
+    },
+    {
+      "id": "q18",
+      "source": "learn",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 1578,
+      "ms": 9
+    },
+    {
+      "id": "q18",
+      "source": "learn",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 3287,
+      "ms": 18
+    },
+    {
+      "id": "q18",
+      "source": "learn",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 3388,
+      "ms": 19
+    },
+    {
+      "id": "q18",
+      "source": "learn",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 616,
+      "ms": 7
+    },
+    {
+      "id": "q19",
+      "source": "learn",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": false,
+      "located": true,
+      "bytes": 1730,
+      "ms": 9
+    },
+    {
+      "id": "q19",
+      "source": "learn",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 3010,
+      "ms": 16
+    },
+    {
+      "id": "q19",
+      "source": "learn",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 2972,
+      "ms": 14
+    },
+    {
+      "id": "q19",
+      "source": "learn",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 954,
+      "ms": 7
+    },
+    {
+      "id": "q20",
+      "source": "learn",
+      "mode": "line",
+      "status": 0,
+      "hit": false,
+      "verbatim": false,
+      "located": false,
+      "bytes": 1833,
+      "ms": 9
+    },
+    {
+      "id": "q20",
+      "source": "learn",
+      "mode": "passage",
+      "status": 0,
+      "hit": false,
+      "verbatim": false,
+      "located": false,
+      "bytes": 2910,
+      "ms": 13
+    },
+    {
+      "id": "q20",
+      "source": "learn",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": false,
+      "verbatim": false,
+      "located": false,
+      "bytes": 3152,
+      "ms": 15
+    },
+    {
+      "id": "q20",
+      "source": "learn",
+      "mode": "grep",
+      "status": 0,
+      "hit": false,
+      "verbatim": false,
+      "located": false,
+      "bytes": 366,
+      "ms": 6
+    },
+    {
+      "id": "q21",
+      "source": "mvnfail",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 289,
+      "ms": 17
+    },
+    {
+      "id": "q21",
+      "source": "mvnfail",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 450,
+      "ms": 9
+    },
+    {
+      "id": "q21",
+      "source": "mvnfail",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 450,
+      "ms": 27
+    },
+    {
+      "id": "q21",
+      "source": "mvnfail",
+      "mode": "grep",
+      "status": 0,
+      "hit": false,
+      "verbatim": false,
+      "located": false,
+      "bytes": 90,
+      "ms": 11
+    },
+    {
+      "id": "q22",
+      "source": "mvnfail",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 1598,
+      "ms": 10
+    },
+    {
+      "id": "q22",
+      "source": "mvnfail",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 3243,
+      "ms": 14
+    },
+    {
+      "id": "q22",
+      "source": "mvnfail",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 3243,
+      "ms": 16
+    },
+    {
+      "id": "q22",
+      "source": "mvnfail",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 208,
+      "ms": 12
+    },
+    {
+      "id": "q23",
+      "source": "mvnok",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": false,
+      "located": true,
+      "bytes": 186,
+      "ms": 16
+    },
+    {
+      "id": "q23",
+      "source": "mvnok",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 342,
+      "ms": 9
+    },
+    {
+      "id": "q23",
+      "source": "mvnok",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 342,
+      "ms": 23
+    },
+    {
+      "id": "q23",
+      "source": "mvnok",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 58,
+      "ms": 10
+    },
+    {
+      "id": "q24",
+      "source": "mvnok",
+      "mode": "line",
+      "status": 0,
+      "hit": true,
+      "verbatim": false,
+      "located": true,
+      "bytes": 1512,
+      "ms": 10
+    },
+    {
+      "id": "q24",
+      "source": "mvnok",
+      "mode": "passage",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 2870,
+      "ms": 23
+    },
+    {
+      "id": "q24",
+      "source": "mvnok",
+      "mode": "hybrid",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": true,
+      "bytes": 2870,
+      "ms": 17
+    },
+    {
+      "id": "q24",
+      "source": "mvnok",
+      "mode": "grep",
+      "status": 0,
+      "hit": true,
+      "verbatim": true,
+      "located": false,
+      "bytes": 21,
+      "ms": 11
+    }
+  ]
+}
