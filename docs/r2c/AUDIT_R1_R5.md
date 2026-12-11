@@ -163,6 +163,7 @@ Base : candidat stable `429bb02`. Statuts mesurés sous Linux x64. Aucun de ces 
 | **Récupération R2/R2b, évaluation annotée** : 24 questions, gold figé avant passage | `b2677d9` | Ligne 22/24, passages 21/24, hybride 21/24, grep 20/24 (`RETRIEVAL_R2_EVALUATION.md`) |
 | **Erreurs natives explicites** : `graph validate`/`query` (fichier, JSON, graphe), `tools search` (catalogue), index Graph absent ; marqueur `.mana-hybrid` dans les 6 contrats qui construisent un paquet hybride | `a54d089` | Testé : `native-only-refusal-contract` PASS ; les 6 contrats verts (14/0, PASS, 188/0, 99/0, 52/0, 201/0) |
 | Guide d'adoption Claude/Codex (paquet natif) | `0f4f3f2` | Documentation (`docs/adoption-claude-codex.md`) |
+| Refus natif générique qui indique la cause possible et l'action (`mana doctor`) | `a84b90a` | Testé : `native-only-refusal-contract` et `graph-default-backend-contract` PASS |
 | Banc MCP persistant : référence avant les lots de la nuit | `4626d9a` | Démarrage 11–13 ms, 20,6 Mio, appels p50 4,5–14 ms. Mesure release après les lots NON EXÉCUTÉE (14 Gio libres < 25 Gio) |
 
 ### Régressions : profil complet des contrats natifs (11 décembre, binaire de `a54d089`)
@@ -172,7 +173,8 @@ Base : candidat stable `429bb02`. Statuts mesurés sous Linux x64. Aucun de ces 
   - **54 PASS, 0 échec** ;
   - `hook-windows` est réservé à Windows (validate ne le lance que sous `win32`) ;
   - 8 demandent les binaires lab, exemple ou release, non construits ici (`native-policy`, `maven-liquibase`, `l8-storage-v2-copy-contract`, `fixture-home-normalization-contract`, `graph-impact-result-contract`, `tokenizer-comparison`, `bom-tokenizer-contract`, `package`).
-- `graph-impact-rules-contract` PASS (20 min) ; `graph-impact-scope`, `composite` et `batch-boundary` PASS.
+- `graph-impact-rules-contract` PASS (20 min), rejoué sur `a54d089` : 1 806 positions, 1 685 identiques sur 1 728 répondues par l'oracle, 43 refus, **0 divergent**, 345/345 obligations. Identique à l'état d'avant la nuit. `graph-impact-scope`, `composite` et `batch-boundary` PASS.
+- Candidat final `a84b90a` : `cargo test` 118/118, `npm test` 211 réussis sur 212 (1 ignoré, 0 échec), `cargo fmt --check` OK, `verify-ts-freeze` 0 violation.
 
 ### Anomalies constatées cette nuit
 
@@ -180,5 +182,16 @@ Base : candidat stable `429bb02`. Statuts mesurés sous Linux x64. Aucun de ces 
   - les 6 contrats qui construisent un paquet hybride échouaient depuis `a173629`, faute de marqueur ;
   - `graph map` et `graph search` hors d'un espace indexé affichaient `No such file or directory (os error 2)` ;
   - trois commandes renvoyaient « not available in the native-only package » sur une entrée invalide.
-- **Ouverte** : un état stocké que le binaire natif ne sait pas reproduire exactement (des reçus d'adoption incohérents, par exemple) affiche encore « not available in the native-only package » dans le paquet natif. Le message est à remplacer par une erreur native explicite, famille par famille.
+- **Atténuée (`a84b90a`)** : un état stocké que le binaire natif ne sait pas reproduire exactement (des reçus d'adoption incohérents, par exemple) est encore refusé dans le paquet natif. Le refus indique désormais la cause possible et l'action : `mana doctor`, puis signaler. Reste à le remplacer par une erreur native précise, famille par famille.
 - **Ouverte** : `src/cli/usage.ts` est figé. L'aide native ne mentionne donc pas les sous-commandes `mana learn promote|status|enable|disable|reset`. Décision de Bilel : exception de gel (`TS_FREEZE_EXCEPTIONS.txt`) ou aide native propre au binaire.
+
+### Graph : les 9 refus synthétiques (priorité 3 de la nuit)
+
+**Résultat : avant = après.** 1 685 identiques, 43 refus (9 refus synthétiques d'origine et 34 fixtures négatives voulues), 0 divergence, 345/345 obligations. Aucune réponse perdue, aucun nouveau refus, aucune obligation retirée.
+
+Ils résistent, pour les raisons suivantes, vérifiées cette nuit position par position :
+- **Union par alias et par réaffectation** (`discriminated-inline-negative.ts`). Les accès `alias.r6UnsafeText` et `value.r6UnsafeText` et les déclarations de la ligne 1 sont déjà répondus à l'identique (le contrat le garantit). Les refus restants portent sur les positions dont la famille dépend du rétrécissement par affectation : après `value = { r6UnsafeTag: "b", … }`, TypeScript ne garde que la variante « b ». Le modèle `InlineUnion` prouve les littéraux contextuels et les gardes de discriminant, pas encore l'affectation d'un paramètre.
+- **Fonction d'assertion** (`guard-related.ts:17`) : après `asserts x is T`, l'oracle prend l'intersection du type rétréci par `instanceof` et du type affirmé. Il faut introduire les assertions dans l'analyse de flux (`TypeGuard` exclut aujourd'hui `predicate.asserts`) et représenter une intersection de membres.
+- **Tuples** (`fixed-tuple-negative.ts`, 3 ; `rr.ts`, 1). L'indice dynamique donne l'union des éléments ; l'élément optionnel `[T?]` vaut `T | undefined` ; le reste variadique `[number, ...T[]]` est déstructuré ; `length` porte sur un tuple de reste vide. Il faut un modèle d'arité et d'optionalité des tuples. Le regroupement actuel des `length` par arité ne couvre que les tuples fixes.
+
+Chacun demande un modèle sémantique dédié. Une approximation est exclue : « aucune réponse Graph approximative ». Rien n'a été modifié dans `graph_impact.rs` cette nuit. Ordre proposé : (1) affectation d'un paramètre d'union inline, le plus localisé ; (2) assertions ; (3) tuples optionnels et variadiques.

@@ -6,7 +6,7 @@ Ce prompt **remplace** `PROMPT_CODEX_QUALIF_CONSOLIDEE.md` (candidat `429bb02`),
 
 ---
 
-Tu qualifies sous Windows le candidat **`__SHA__`** de la branche `claude/r1-r5-next`.
+Tu qualifies sous Windows le candidat **`a84b90a15fccaef449aecfe44bd50ac9ced14735`** de la branche `claude/r1-r5-next`. Les commits suivants de la branche ne touchent que la documentation : qualifie ce SHA.
 - Il descend de `429bb02`, puis du candidat R6 `98fd5c3`.
 - `98fd5c3`, `429bb02`, `main` (`5d34160`) et `mana-hybrid-reference` (`987de55`) restent figés : n'y touche pas.
 
@@ -53,7 +53,8 @@ Tu qualifies sous Windows le candidat **`__SHA__`** de la branche `claude/r1-r5-
 
 **Nouveau, dans ce paquet** (aucun `.mana-hybrid`) :
 - `mana graph validate <fichier absent>`, `mana graph validate <JSON invalide>`, `mana graph query <graphe invalide> x` et `mana tools search git` sans catalogue doivent donner une **raison exacte en une ligne**, et non « not available in the native-only package » ;
-- `mana graph map x` hors d'un espace indexé doit afficher `No Graph index for this workspace; run mana graph index from its root`.
+- `mana graph map x` hors d'un espace indexé doit afficher `No Graph index for this workspace; run mana graph index from its root` ;
+- un refus natif générique doit se terminer par `(unported variant, or stored data this version cannot read exactly; run mana doctor and report both)`.
 
 ## E. Contrats hors du profil (une fois chacun, binaire release)
 
