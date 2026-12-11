@@ -209,8 +209,6 @@ struct Module {
     single_use_parameters: BTreeSet<SymbolId>,
     /// Unexported const literal tables with only type-query and direct read accesses.
     readonly_tables: BTreeSet<SymbolId>,
-    /// Unsupported tuple forms can share synthetic property symbols with supported tuples.
-    opaque_tuple_shapes: bool,
     /// Class declarations (usable as values).
     classes: std::collections::HashSet<SymbolId>,
     /// Enums whose members are all literal-valued: the enum object is a declared type whose
@@ -367,7 +365,6 @@ fn parse(file: &str, source: String, packages: &Packages) -> io::Result<Module> 
         pure_string_indexes: BTreeSet::new(),
         single_use_parameters: BTreeSet::new(),
         readonly_tables: BTreeSet::new(),
-        opaque_tuple_shapes: false,
         classes: Default::default(),
         enums: Default::default(),
         unresolved_sites: Vec::new(),
@@ -1079,6 +1076,12 @@ enum Ty {
     TupleAt(Box<Ty>, usize),
     /// The remaining fixed tuple after destructuring.
     TupleTail(Box<Ty>, usize),
+    /// A readonly tuple, or a tuple with optional elements and/or a final `...E[]` rest (each a
+    /// distinct tuple target): its fixed prefix (optional
+    /// elements included, read as their element type) and the rest's element type. Only
+    /// positional reads and the rest of a destructuring are modelled; `length`, members and
+    /// dynamic indexes are unknown (a distinct tuple target from every fixed tuple).
+    OpenTuple(Vec<Ty>, Option<Box<Ty>>),
     /// A plain array literal spread in a destructured array under noLib.
     NoLibArraySpread,
     /// Computed access retains the key's type for exact `keyof` lookup.
@@ -1126,6 +1129,8 @@ enum Value<'a> {
     Fresh,
     Fn(&'a str, Vec<Ty>, Ty),
     Tuple(&'a str, Vec<Ty>),
+    /// An open tuple (see `Ty::OpenTuple`): only positional reads and a destructuring rest.
+    OpenTuple(&'a str, Vec<Ty>, Option<Ty>),
     /// A class used as a value (its constructor).
     Class(&'a str, SymbolId),
     /// A union of declared types (primitives dropped): each constituent's own members. A
@@ -1207,25 +1212,89 @@ fn annotation_ty(scope: &oxc_semantic::Scoping, ty: &oxc_ast::ast::TSType<'_>) -
         // are the error type.
         TSType::TSArrayType(_) => Ty::Any,
         TSType::TSTupleType(tuple) => {
-            // Optional, variadic and named elements have different contextual and length
-            // semantics. Initially admit only the ordinary fixed required element list.
-            let elements = tuple
-                .element_types
-                .iter()
-                .map(|element| {
-                    let t = element.as_ts_type()?;
-                    if matches!(t, TSType::TSNamedTupleMember(_)) {
-                        return None;
+            // Fixed required elements make a `Tuple`. Optional elements, a final `...E[]` rest
+            // and named members (each another tuple target) make an `OpenTuple` (positional
+            // reads only). Any other rest stays unknown.
+            use oxc_ast::ast::TSTupleElement;
+            enum Slot<'t, 'a> {
+                Required(&'t TSType<'a>),
+                Optional(&'t TSType<'a>),
+                Rest(&'t TSType<'a>),
+            }
+            fn slot<'t, 'a>(element: &'t TSTupleElement<'a>) -> Option<(Slot<'t, 'a>, bool)> {
+                match element {
+                    TSTupleElement::TSOptionalType(o) => {
+                        Some((Slot::Optional(&o.type_annotation), false))
                     }
-                    Some(annotation_ty(scope, t))
-                })
-                .collect::<Option<Vec<_>>>();
-            elements.map_or(Ty::Unknown, Ty::Tuple)
+                    TSTupleElement::TSRestType(r) => match &r.type_annotation {
+                        TSType::TSArrayType(array) => {
+                            Some((Slot::Rest(&array.element_type), false))
+                        }
+                        _ => None,
+                    },
+                    other => match other.as_ts_type()? {
+                        TSType::TSNamedTupleMember(named) => {
+                            let (inner, _) = slot(&named.element_type)?;
+                            let inner = match inner {
+                                Slot::Required(t) if named.optional => Slot::Optional(t),
+                                Slot::Required(t) => Slot::Required(t),
+                                _ if named.optional => return None,
+                                inner => inner,
+                            };
+                            Some((inner, true))
+                        }
+                        t => Some((Slot::Required(t), false)),
+                    },
+                }
+            }
+            let mut prefix = Vec::new();
+            let mut open = false;
+            let mut rest = None;
+            let count = tuple.element_types.len();
+            for (index, element) in tuple.element_types.iter().enumerate() {
+                let Some((kind, named)) = slot(element) else {
+                    return Ty::Unknown;
+                };
+                open |= named;
+                match kind {
+                    Slot::Required(t) => prefix.push(annotation_ty(scope, t)),
+                    Slot::Optional(t) => {
+                        open = true;
+                        prefix.push(annotation_ty(scope, t));
+                    }
+                    Slot::Rest(t) if index + 1 == count => {
+                        open = true;
+                        rest = Some(Box::new(annotation_ty(scope, t)));
+                    }
+                    Slot::Rest(_) => return Ty::Unknown,
+                }
+            }
+            if open && prefix.is_empty() {
+                // `[...E[]]` is normalised to the plain array `E[]`, not a tuple; an all-rest
+                // named tuple is left unknown as well.
+                Ty::Unknown
+            } else if open {
+                Ty::OpenTuple(prefix, rest)
+            } else {
+                Ty::Tuple(prefix)
+            }
         }
         TSType::TSTypeOperatorType(op)
             if op.operator == oxc_ast::ast::TSTypeOperatorOperator::Keyof =>
         {
             Ty::KeyOf(Box::new(annotation_ty(scope, &op.type_annotation)))
+        }
+        TSType::TSTypeOperatorType(op)
+            if op.operator == oxc_ast::ast::TSTypeOperatorOperator::Readonly =>
+        {
+            // A readonly tuple is another tuple target (its `length` is not a fixed tuple's):
+            // positional reads stay exact, the rest is an `OpenTuple`'s.
+            match annotation_ty(scope, &op.type_annotation) {
+                Ty::Tuple(items) => Ty::OpenTuple(items, None),
+                open @ Ty::OpenTuple(..) => open,
+                _ if matches!(op.type_annotation, TSType::TSTupleType(_)) => Ty::Unknown,
+                other => other,
+            }
         }
         TSType::TSTypeOperatorType(op) => annotation_ty(scope, &op.type_annotation),
         TSType::TSParenthesizedType(p) => annotation_ty(scope, &p.type_annotation),
@@ -4293,23 +4362,6 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             _ => {}
         }
     }
-    for node in nodes.iter() {
-        use oxc_ast::ast::{TSType, TSTypeOperatorOperator};
-        match node.kind() {
-            AstKind::TSTupleType(tuple) => {
-                if tuple.element_types.iter().any(|e| {
-                    e.as_ts_type()
-                        .is_none_or(|t| matches!(t, TSType::TSNamedTupleMember(_)))
-                }) {
-                    module.opaque_tuple_shapes = true;
-                }
-            }
-            AstKind::TSTypeOperator(op) if op.operator == TSTypeOperatorOperator::Readonly => {
-                module.opaque_tuple_shapes = true
-            }
-            _ => {}
-        }
-    }
     // Each type literal is an anonymous declared type: a synthetic owner past the module's
     // symbols, so its property signatures have references like interface members.
     TYPE_LITERALS.with(|t| {
@@ -5756,6 +5808,12 @@ fn ty_roots(module: &Module, t: &Ty, depth: usize, out: &mut Vec<SymbolId>) -> b
         Ty::Union(parts) | Ty::Inter(parts) | Ty::Tuple(parts) => {
             parts.iter().all(|p| ty_roots(module, p, depth + 1, out))
         }
+        Ty::OpenTuple(prefix, rest) => {
+            prefix.iter().all(|p| ty_roots(module, p, depth + 1, out))
+                && rest
+                    .as_deref()
+                    .is_none_or(|r| ty_roots(module, r, depth + 1, out))
+        }
         Ty::Spread(parts, own) => {
             parts.iter().all(|p| ty_roots(module, p, depth + 1, out))
                 && ty_roots(module, own, depth + 1, out)
@@ -5835,6 +5893,9 @@ fn evaluate<'a>(
         Ty::Fresh => Value::Fresh,
         Ty::Fn(ps, r) => Value::Fn(file, ps.clone(), (**r).clone()),
         Ty::Tuple(items) => Value::Tuple(file, items.clone()),
+        Ty::OpenTuple(prefix, rest) => {
+            Value::OpenTuple(file, prefix.clone(), rest.as_deref().cloned())
+        }
         Ty::NoLibArraySpread => {
             if modules.values().any(|m| m.array_globals) {
                 Value::Unknown
@@ -5844,11 +5905,24 @@ fn evaluate<'a>(
         }
         Ty::TupleAt(t, i) => match again(file, t) {
             Value::Tuple(f, items) => items.get(*i).map_or(Value::Unknown, |item| again(f, item)),
+            // Prefix positions read their element type (an optional element read as its type,
+            // `undefined` aside, as members are read); later positions read the rest element.
+            Value::OpenTuple(f, prefix, rest) => match prefix.get(*i) {
+                Some(item) => again(f, item),
+                None => rest.map_or(Value::Unknown, |e| again(f, &e)),
+            },
             _ => again(file, &Ty::Elem(t.clone())),
         },
         Ty::TupleTail(t, i) => match again(file, t) {
             Value::Tuple(f, items) if *i <= items.len() => {
                 Value::Tuple(f, items.into_iter().skip(*i).collect())
+            }
+            // Past the prefix only `...E[]` remains: an ordinary array, the error type without
+            // the library (unless the workspace declares an `Array` global).
+            Value::OpenTuple(_, prefix, Some(_))
+                if *i >= prefix.len() && !modules.values().any(|m| m.array_globals) =>
+            {
+                Value::Any
             }
             Value::Any | Value::Prim => Value::Any,
             _ => Value::Unknown,
@@ -6005,8 +6079,8 @@ fn evaluate<'a>(
             // Members of primitives and functions need the absent global interfaces.
             Value::Prim | Value::Fn(..) => Value::Any,
             Value::Fresh => Value::Fresh,
-            // Static members are not followed.
-            Value::Class(..) | Value::Tuple(..) => Value::Unknown,
+            // Static members are not followed; open tuple members (`length`…) are not modelled.
+            Value::Class(..) | Value::Tuple(..) | Value::OpenTuple(..) => Value::Unknown,
             // A union's member type is followed only when every constituent declares it through
             // one declaration; otherwise the constituent types would have to be combined.
             Value::Owners(groups) => {
@@ -6232,6 +6306,9 @@ enum Use<'a> {
     /// Each constituent is a proven reference target, not a guess about which was narrowed.
     UnionMembers(Vec<(&'a str, SymbolId)>),
     TupleLength(usize),
+    /// `length` of a readonly, optional, variadic or named tuple: another tuple target's own
+    /// member, never a fixed tuple's (not answered from its own position).
+    OpenTupleLength,
     /// A member of a package type (installed, not indexed): not a workspace member.
     Package,
     Unknown,
@@ -6396,13 +6473,16 @@ fn entry_use<'a>(modules: &'a BTreeMap<String, Module>, file: &'a str, entry: &E
             if name == "length"
                 && !entry.key
                 && !may_narrow(modules, file, entry)
-                && !modules
-                    .values()
-                    .any(|m| m.array_globals || m.opaque_tuple_shapes) =>
+                && !modules.values().any(|m| m.array_globals) =>
         {
             Use::TupleLength(items.len())
         }
-        Value::Class(..) | Value::Tuple(..) => Use::Unknown,
+        Value::OpenTuple(..)
+            if name == "length" && !entry.key && !may_narrow(modules, file, entry) =>
+        {
+            Use::OpenTupleLength
+        }
+        Value::Class(..) | Value::Tuple(..) | Value::OpenTuple(..) => Use::Unknown,
         Value::Fresh => Use::Fresh,
         Value::Unknown => Use::Unknown,
         // `ns.name` names a module export, never a member of a declared type.
@@ -6544,7 +6624,8 @@ fn shorthand<'a>(
             | Use::Unknown
             | Use::Among(_)
             | Use::UnionMembers(_)
-            | Use::TupleLength(_) => Shorthand::Refuse,
+            | Use::TupleLength(_)
+            | Use::OpenTupleLength => Shorthand::Refuse,
         },
         None => Shorthand::Refuse,
     }
@@ -6654,6 +6735,7 @@ fn member_references<'a>(
                     Value::Both(_) => "both",
                     Value::Namespace(_) => "namespace",
                     Value::Tuple(..) => "tuple",
+                    Value::OpenTuple(..) => "open-tuple",
                 }
             );
         }
@@ -6967,7 +7049,11 @@ fn member_refs_in<'a>(
                         .and_modify(|w| *w |= entry.write)
                         .or_insert(entry.write);
                 }
-                Use::Member(..) | Use::Package | Use::Fresh | Use::TupleLength(_) => {}
+                Use::Member(..)
+                | Use::Package
+                | Use::Fresh
+                | Use::TupleLength(_)
+                | Use::OpenTupleLength => {}
                 Use::UnionMembers(owners) => {
                     if let Binding::Local(_) = wanted.1 {
                         if owners.iter().any(|&(f, s)| in_family(f, s)) {

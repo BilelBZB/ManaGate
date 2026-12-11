@@ -84,6 +84,7 @@ const namespaceEnumRequired=["src/enum-calc.ts:12:23","src/enum-calc.ts:13:32","
 // Nullish table initialisation with extra keys, any values and isolated tables (R6 Claude lot A3).
 const nullishFlowRequired=["src/nullish-record-negative.ts:1:40","src/nullish-record-negative.ts:3:63","src/nullish-record-negative.ts:3:91","src/nullish-record-negative.ts:4:33","src/nullish-record-negative.ts:6:67","src/nullish-record-negative.ts:6:104","src/nullish-record-negative.ts:7:35","src/nullish-record-negative.ts:10:69","src/nullish-record-negative.ts:10:95","src/nullish-record-flow.ts:1:27","src/nullish-record-flow.ts:1:48","src/nullish-record-flow.ts:4:80","src/nullish-record-flow.ts:4:96","src/nullish-record-flow.ts:4:136"];
 // Tuples read with a key declared exactly number under noLib (R6 Claude lot A4).
+const tupleOpenRequired=["src/fixed-tuple-negative.ts:4:36","src/fixed-tuple-negative.ts:5:84","src/fixed-tuple-negative.ts:6:36","src/rr.ts:6:49","src/tuple-open-shapes.ts:2:26","src/tuple-open-shapes.ts:3:27","src/tuple-open-shapes.ts:4:29","src/tuple-open-shapes.ts:8:102","src/tuple-open-shapes.ts:8:123","src/tuple-open-shapes.ts:9:89","src/tuple-open-shapes.ts:10:74","src/tuple-open-shapes.ts:15:74","src/tuple-open-shapes.ts:18:95","src/tuple-open-shapes.ts:18:111"];
 const tupleNumberRequired=["src/fixed-tuple-negative.ts:1:39","src/fixed-tuple-negative.ts:2:40","src/tuple-number-index.ts:1:27","src/tuple-number-index.ts:4:62"];
 // Catch bindings (any), logical guard composition, imported instanceof targets with a global base, parameter property uses, and catch declaration writes (R6 Claude lot A5).
 const catchFlowRequired=["src/guard-flow-error.ts:1:61","src/guard-flow-error.ts:1:86","src/guard-flow-catch.ts:5:25","src/guard-flow-catch.ts:6:18","src/guard-flow-catch.ts:7:9","src/guard-flow-catch.ts:7:49","src/guard-flow-catch.ts:7:55","src/guard-flow-catch.ts:8:12"];
@@ -106,13 +107,22 @@ const spreadAnyRequired=["src/spread-any.ts:1:22","src/spread-any.ts:1:42","src/
 const localLiteralRequired=["src/local-literal.ts:1:23","src/local-literal.ts:4:27","src/local-literal.ts:6:41","src/local-literal.ts:6:62","src/local-literal.ts:7:15","src/local-literal.ts:7:51","src/local-literal.ts:12:18","src/local-literal.ts:12:33","src/local-literal.ts:13:44","src/local-literal.ts:13:54"];
 // After an assertion proven to intersect an instanceof-narrowed class (11 December 2026).
 const assertionRequired=["src/assertion-intersection.ts:1:23","src/assertion-intersection.ts:2:55","src/assertion-intersection.ts:4:60","src/assertion-intersection.ts:8:61","src/assertion-intersection.ts:1:40","src/assertion-intersection.ts:2:76","src/guard-related.ts:14:23","src/guard-related.ts:15:46","src/guard-related.ts:17:56"];
-const required=new Set(reference===undefined?[...requiredCurrent,...assertionRequired,...guardFlowRequired,...localLiteralRequired,...spreadAnyRequired,...confinedLiteralRequired,...spreadContextRequired,...inlineUnionRequired,...frozenRequired,...anyKeyRequired,...loopFlowRequired,...catchFlowRequired,...tupleNumberRequired,...nullishFlowRequired,...namespaceEnumRequired,...fixedReference,...namespaceRequired,...nullishReference,...nullishRequired,...indexReference,...indexRequired,...inlineReference,...inlineRequired,...tupleReference,...tupleRequired,...guardExtensionReference,...guardExtensionRequired,...compositeCurrent]:[...requiredCurrent.slice(0,30),...fixedReference,...nullishReference,...indexReference,...inlineReference,...tupleReference,...guardExtensionReference,...compositeReference]);
+const required=new Set(reference===undefined?[...requiredCurrent,...assertionRequired,...guardFlowRequired,...localLiteralRequired,...spreadAnyRequired,...confinedLiteralRequired,...spreadContextRequired,...inlineUnionRequired,...frozenRequired,...anyKeyRequired,...loopFlowRequired,...catchFlowRequired,...tupleNumberRequired,...tupleOpenRequired,...nullishFlowRequired,...namespaceEnumRequired,...fixedReference,...namespaceRequired,...nullishReference,...nullishRequired,...indexReference,...indexRequired,...inlineReference,...inlineRequired,...tupleReference,...tupleRequired,...guardExtensionReference,...guardExtensionRequired,...compositeCurrent]:[...requiredCurrent.slice(0,30),...fixedReference,...nullishReference,...indexReference,...inlineReference,...tupleReference,...guardExtensionReference,...compositeReference]);
 // Required positions must exist and must actually exercise an oracle answer. The previous
 // q.ts:5:30 pointed at whitespace before the two literal keys (columns 37 and 47).
+// Prudent refusals (11 December 2026): positions the oracle answers but whose exact rule is not
+// demonstrated natively. They must stay refused; answering one needs a demonstrated rule and an
+// explicit move of the position to the obligations, never a silent answer.
+const prudentHistorical=["src/any-key-table.ts:8:39","src/any-key-table.ts:9:61","src/confined-literal.ts:2:22","src/confined-literal.ts:6:29","src/confined-literal.ts:6:56","src/enum-computed.ts:2:26","src/enum-computed.ts:2:68","src/enum-computed.ts:3:54","src/enum-computed.ts:5:37","src/guard-family.ts:11:36","src/guard-family.ts:12:51","src/guard-flow-catch.ts:2:24","src/guard-flow-catch.ts:2:41","src/guard-flow-catch.ts:11:107","src/guard-flow.ts:1:37","src/guard-flow.ts:2:37","src/guard-flow.ts:11:87","src/guard-flow.ts:12:90","src/guard-flow.ts:13:80","src/guard-flow.ts:14:83","src/guard-flow.ts:15:99","src/inline-union-family.ts:1:38","src/inline-union-family.ts:1:75","src/inline-union-family.ts:9:55","src/inline-union-family.ts:11:52","src/namespace-flow-bad.ts:1:14","src/namespace-flow-negative.ts:4:38","src/nullish-record-flow.ts:8:31","src/nullish-record-flow.ts:10:105","src/nullish-record-flow.ts:10:126","src/spread-context.ts:10:26","src/spread-context.ts:11:53","src/tuple-number-index.ts:2:28","src/tuple-number-index.ts:4:81"];
+const prudentAssertion=["src/assertion-intersection.ts:11:21","src/assertion-intersection.ts:12:53","src/assertion-intersection.ts:14:56","src/assertion-intersection.ts:17:32","src/assertion-intersection.ts:18:51","src/assertion-intersection.ts:23:22","src/assertion-intersection.ts:24:50","src/assertion-intersection.ts:27:38","src/assertion-intersection.ts:30:24","src/assertion-intersection.ts:31:51","src/assertion-intersection.ts:33:62","src/assertion-intersection.ts:36:24","src/assertion-intersection.ts:37:52","src/assertion-intersection.ts:39:74","src/assertion-intersection.ts:42:22","src/assertion-intersection.ts:43:51","src/assertion-intersection.ts:44:51","src/assertion-intersection.ts:46:72","src/assertion-intersection.ts:49:24","src/assertion-intersection.ts:50:55","src/assertion-intersection.ts:52:66"];
+const prudentTupleOpen=["src/tuple-open-shapes.ts:5:27","src/tuple-open-shapes.ts:6:26","src/tuple-open-shapes.ts:7:27","src/tuple-open-shapes.ts:11:66","src/tuple-open-shapes.ts:12:69","src/tuple-open-shapes.ts:13:71","src/tuple-open-shapes.ts:17:88"];
+const prudent=new Set(reference===undefined?[...prudentHistorical,...prudentAssertion,...prudentTupleOpen]:[]);
+for(const key of prudent)assert.ok(!required.has(key),`position both required and prudent: ${key}`);
 const available=new Set(positions.map(([f,l,c])=>`${f}:${l}:${c}`));
 for(const key of required)assert.ok(available.has(key),`required position not sampled: ${key}`);
+for(const key of prudent)assert.ok(available.has(key),`prudent position not sampled: ${key}`);
 const batch=process.argv.includes("--batch-diagnostic")?await (await import("./graph-impact-batch-diagnostic.mjs")).batchImpact(launcher,root,work,positions):null;
-let identical=0,refused=0,oracleRefused=0;const divergent=[],missing=[],gaps=[];
+let identical=0,refused=0,oracleRefused=0;const divergent=[],missing=[],gaps=[],prudentAnswered=[];
 // Optional per-position record (MANA_IMPACT_DUMP=<file.jsonl>) for differential comparisons
 // between candidates; it does not change any assertion.
 const dump=process.env.MANA_IMPACT_DUMP?[]:null;
@@ -121,14 +131,16 @@ for(const [i,[f,l,c,id]] of positions.entries()){
   dump?.push(JSON.stringify({key:`${f}:${l}:${c}`,id,oracle:o,native:n}));
   if(o==="REFUSED"){oracleRefused++;if(required.has(`${f}:${l}:${c}`))missing.push(`${f}:${l}:${c} ${id}: oracle refused`);if(n!=="REFUSED")divergent.push([f,l,c,id,"native answered, oracle refused"]);continue;}
   if(n==="REFUSED"){refused++;gaps.push([f,l,c,id]);if(required.has(`${f}:${l}:${c}`))missing.push(`${f}:${l}:${c} ${id}`);continue;}
+  if(prudent.has(`${f}:${l}:${c}`))prudentAnswered.push(`${f}:${l}:${c} ${id}`);
   if(n===o)identical++;else divergent.push([f,l,c,id,n.slice(0,200),o.slice(0,200)]);
 }
 if(reference!==undefined){assert.equal(positions.length,617,"reference position count");assert.equal(positions.length-oracleRefused,584,"reference oracle answer count");}
 if(dump)fs.writeFileSync(process.env.MANA_IMPACT_DUMP,dump.join("\n")+"\n");
 if(!process.env.MANA_KEEP_BENCH_EVIDENCE)fs.rmSync(work,{recursive:true,force:true});
-const report={format:"mana.graph-impact-rules.v1",platform:process.platform,positions:positions.length,oracleAnswered:positions.length-oracleRefused,identical,nativeRefused:refused,divergent:divergent.length,requiredMissing:missing.length,required:required.size,...(batch?batch.receipt:{}),...(reference!==undefined?{referenceTree}:{} )};
+const report={format:"mana.graph-impact-rules.v1",platform:process.platform,positions:positions.length,oracleAnswered:positions.length-oracleRefused,identical,nativeRefused:refused,divergent:divergent.length,requiredMissing:missing.length,required:required.size,prudent:prudent.size,prudentAnswered:prudentAnswered.length,...(batch?batch.receipt:{}),...(reference!==undefined?{referenceTree}:{} )};
 console.log(JSON.stringify(report));
 for(const d of divergent.slice(0,5))console.error(JSON.stringify(d));
 for(const m of missing)console.error("required answer missing: "+m);
+for(const m of prudentAnswered)console.error("prudent refusal answered: "+m);
 if(process.env.MANA_IMPACT_REPORT_REFUSALS)for(const gap of gaps)console.error("native refusal: "+JSON.stringify(gap));
-process.exitCode=Number(divergent.length>0||missing.length>0);
+process.exitCode=Number(divergent.length>0||missing.length>0||prudentAnswered.length>0);
