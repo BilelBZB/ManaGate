@@ -1,0 +1,41 @@
+{
+  "binarySha256": "904aba657607496be77f6294820df4d7266ed2938beb76c82e3630149724a1c1",
+  "work": "/home/claude/dev/addendum-v3/run/controls-cxwBH6",
+  "controls": {
+    "cut160": {
+      "status": "PASS",
+      "passage": [
+        9,
+        10,
+        10
+      ],
+      "sourceChars": 208,
+      "shownLine": "Quasarium calibration: the zephyrion offset must be applied before every sampling run, and the residual drift is recorded in kelvatron units together with the o...",
+      "omittedChars": 48,
+      "omittedRecoveredExactly": true,
+      "recall": [
+        "recall",
+        "<result>",
+        "--lines",
+        "stdout",
+        "9",
+        "2"
+      ]
+    },
+    "integrityBetweenSearchAndReread": {
+      "status": "PASS",
+      "searchHit": [
+        9,
+        9,
+        10
+      ],
+      "tamper": "appended one line to stdout.log after the search",
+      "recallExit": 1,
+      "recallStderr": "Error: RAW integrity mismatch for 7A57W4LE",
+      "recallServedForgedText": false,
+      "recallStdoutPrefix": "",
+      "secondSearchExit": 0,
+      "secondSearchHitsFromTampered": 0
+    }
+  }
+}

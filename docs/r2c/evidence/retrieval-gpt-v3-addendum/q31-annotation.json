@@ -1,0 +1,267 @@
+{
+ "question": "gptv3q31",
+ "query": "Quelle note de provenance explique la taille historique du binaire Windows par trois dictionnaires sérialisés et justifie de ne conserver que o200k_base ?",
+ "source": "transcripts and reports of docs/r2c/evidence/retrieval-gpt-v3-run1 (unchanged)",
+ "official": {
+  "reference-default|find --sessions": {
+   "requiredFound": 1,
+   "completeAfter": false
+  },
+  "reference-default|find --sessions --here": {
+   "requiredFound": 1,
+   "completeAfter": false
+  },
+  "candidate-default|find --sessions": {
+   "requiredFound": 0,
+   "completeAfter": false
+  },
+  "candidate-default|find --sessions --here": {
+   "requiredFound": 0,
+   "completeAfter": false
+  },
+  "candidate-hybrid|find --sessions": {
+   "requiredFound": 2,
+   "completeAfter": true
+  },
+  "candidate-hybrid|find --sessions --here": {
+   "requiredFound": 2,
+   "completeAfter": true
+  },
+  "reference-hybrid|find --sessions": {
+   "requiredFound": 2,
+   "completeAfter": true
+  },
+  "reference-hybrid|find --sessions --here": {
+   "requiredFound": 2,
+   "completeAfter": true
+  }
+ },
+ "annotation": [
+  {
+   "run": "reference-default",
+   "mode": "find --sessions",
+   "required": "The Windows release binary measured 75.3 MiB, 68.1 MiB of which were the three serialized dictionaries.",
+   "literalInDeliveredText": false,
+   "literalAfterBenchUnmarking": true,
+   "contentDeliveredWithMarkup": true,
+   "hits": [
+    6
+   ],
+   "marks": [
+    "Windows"
+   ],
+   "officialFound": true
+  },
+  {
+   "run": "reference-default",
+   "mode": "find --sessions",
+   "required": "Mana counts tokens with `o200k_base` only",
+   "literalInDeliveredText": false,
+   "literalAfterBenchUnmarking": false,
+   "contentDeliveredWithMarkup": false,
+   "hits": [],
+   "marks": [],
+   "officialFound": false
+  },
+  {
+   "run": "reference-default",
+   "mode": "find --sessions --here",
+   "required": "The Windows release binary measured 75.3 MiB, 68.1 MiB of which were the three serialized dictionaries.",
+   "literalInDeliveredText": false,
+   "literalAfterBenchUnmarking": true,
+   "contentDeliveredWithMarkup": true,
+   "hits": [
+    6
+   ],
+   "marks": [
+    "Windows"
+   ],
+   "officialFound": true
+  },
+  {
+   "run": "reference-default",
+   "mode": "find --sessions --here",
+   "required": "Mana counts tokens with `o200k_base` only",
+   "literalInDeliveredText": false,
+   "literalAfterBenchUnmarking": false,
+   "contentDeliveredWithMarkup": false,
+   "hits": [],
+   "marks": [],
+   "officialFound": false
+  },
+  {
+   "run": "candidate-default",
+   "mode": "find --sessions",
+   "required": "The Windows release binary measured 75.3 MiB, 68.1 MiB of which were the three serialized dictionaries.",
+   "literalInDeliveredText": false,
+   "literalAfterBenchUnmarking": false,
+   "contentDeliveredWithMarkup": true,
+   "hits": [
+    5
+   ],
+   "marks": [
+    "Windows",
+    "serialized"
+   ],
+   "officialFound": false
+  },
+  {
+   "run": "candidate-default",
+   "mode": "find --sessions",
+   "required": "Mana counts tokens with `o200k_base` only",
+   "literalInDeliveredText": false,
+   "literalAfterBenchUnmarking": false,
+   "contentDeliveredWithMarkup": false,
+   "hits": [],
+   "marks": [],
+   "officialFound": false
+  },
+  {
+   "run": "candidate-default",
+   "mode": "find --sessions --here",
+   "required": "The Windows release binary measured 75.3 MiB, 68.1 MiB of which were the three serialized dictionaries.",
+   "literalInDeliveredText": false,
+   "literalAfterBenchUnmarking": false,
+   "contentDeliveredWithMarkup": true,
+   "hits": [
+    5
+   ],
+   "marks": [
+    "Windows",
+    "serialized"
+   ],
+   "officialFound": false
+  },
+  {
+   "run": "candidate-default",
+   "mode": "find --sessions --here",
+   "required": "Mana counts tokens with `o200k_base` only",
+   "literalInDeliveredText": false,
+   "literalAfterBenchUnmarking": false,
+   "contentDeliveredWithMarkup": false,
+   "hits": [],
+   "marks": [],
+   "officialFound": false
+  },
+  {
+   "run": "candidate-hybrid",
+   "mode": "find --sessions",
+   "required": "The Windows release binary measured 75.3 MiB, 68.1 MiB of which were the three serialized dictionaries.",
+   "literalInDeliveredText": true,
+   "literalAfterBenchUnmarking": true,
+   "contentDeliveredWithMarkup": false,
+   "hits": [
+    3
+   ],
+   "marks": [
+    "patch.crates-io"
+   ],
+   "officialFound": true
+  },
+  {
+   "run": "candidate-hybrid",
+   "mode": "find --sessions",
+   "required": "Mana counts tokens with `o200k_base` only",
+   "literalInDeliveredText": true,
+   "literalAfterBenchUnmarking": true,
+   "contentDeliveredWithMarkup": false,
+   "hits": [
+    3
+   ],
+   "marks": [
+    "patch.crates-io"
+   ],
+   "officialFound": true
+  },
+  {
+   "run": "candidate-hybrid",
+   "mode": "find --sessions --here",
+   "required": "The Windows release binary measured 75.3 MiB, 68.1 MiB of which were the three serialized dictionaries.",
+   "literalInDeliveredText": true,
+   "literalAfterBenchUnmarking": true,
+   "contentDeliveredWithMarkup": false,
+   "hits": [
+    3
+   ],
+   "marks": [
+    "patch.crates-io"
+   ],
+   "officialFound": true
+  },
+  {
+   "run": "candidate-hybrid",
+   "mode": "find --sessions --here",
+   "required": "Mana counts tokens with `o200k_base` only",
+   "literalInDeliveredText": true,
+   "literalAfterBenchUnmarking": true,
+   "contentDeliveredWithMarkup": false,
+   "hits": [
+    3
+   ],
+   "marks": [
+    "patch.crates-io"
+   ],
+   "officialFound": true
+  },
+  {
+   "run": "reference-hybrid",
+   "mode": "find --sessions",
+   "required": "The Windows release binary measured 75.3 MiB, 68.1 MiB of which were the three serialized dictionaries.",
+   "literalInDeliveredText": true,
+   "literalAfterBenchUnmarking": true,
+   "contentDeliveredWithMarkup": false,
+   "hits": [
+    3
+   ],
+   "marks": [
+    "patch.crates-io"
+   ],
+   "officialFound": true
+  },
+  {
+   "run": "reference-hybrid",
+   "mode": "find --sessions",
+   "required": "Mana counts tokens with `o200k_base` only",
+   "literalInDeliveredText": true,
+   "literalAfterBenchUnmarking": true,
+   "contentDeliveredWithMarkup": false,
+   "hits": [
+    3
+   ],
+   "marks": [
+    "patch.crates-io"
+   ],
+   "officialFound": true
+  },
+  {
+   "run": "reference-hybrid",
+   "mode": "find --sessions --here",
+   "required": "The Windows release binary measured 75.3 MiB, 68.1 MiB of which were the three serialized dictionaries.",
+   "literalInDeliveredText": true,
+   "literalAfterBenchUnmarking": true,
+   "contentDeliveredWithMarkup": false,
+   "hits": [
+    3
+   ],
+   "marks": [
+    "patch.crates-io"
+   ],
+   "officialFound": true
+  },
+  {
+   "run": "reference-hybrid",
+   "mode": "find --sessions --here",
+   "required": "Mana counts tokens with `o200k_base` only",
+   "literalInDeliveredText": true,
+   "literalAfterBenchUnmarking": true,
+   "contentDeliveredWithMarkup": false,
+   "hits": [
+    3
+   ],
+   "marks": [
+    "patch.crates-io"
+   ],
+   "officialFound": true
+  }
+ ]
+}
