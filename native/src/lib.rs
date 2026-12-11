@@ -27,6 +27,7 @@ pub mod graph_core;
 pub mod graph_impact;
 pub mod graph_selection;
 pub mod graph_workspace;
+pub mod help;
 pub mod indexed;
 pub mod integration;
 pub mod js_json;
@@ -108,13 +109,9 @@ pub(crate) fn plain_tokens(text: &str) -> usize {
     }
 }
 
-/// The shared CLI usage text (`src/cli/usage.ts`), as the TypeScript CLI prints it.
+/// The native usage text (`help.rs`), printed on invocation errors.
 pub fn usage_text() -> String {
-    include_str!("../../src/cli/usage.ts")
-        .split_once('`')
-        .and_then(|(_, tail)| tail.rsplit_once('`').map(|(value, _)| value))
-        .unwrap_or("Mana Gate")
-        .replace("\r\n", "\n")
+    help::USAGE.to_owned()
 }
 
 /// `usage()` in the TypeScript CLI: the usage text on stderr, exit code 2.

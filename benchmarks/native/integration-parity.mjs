@@ -16,6 +16,7 @@
  */
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
+import {usageMapper} from "./native-usage.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -24,6 +25,7 @@ import {fileURLToPath} from "node:url";
 
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..","..");
 const launcher=path.resolve(process.argv[2]??"");
+const mapUsage=usageMapper(launcher);
 assert.ok(fs.existsSync(launcher),"usage: integration-parity.mjs <mana-launcher>");
 const SCENARIOS=Number(process.argv.find(a=>a.startsWith("--scenarios="))?.split("=")[1]??40);
 const cli=path.join(repo,"dist","cli","index.js");
@@ -89,7 +91,7 @@ for(let s=0;s<SCENARIOS;s++){
     const label=`scenario ${s} ${args.join(" ")}`;
     assert.equal(a.status,b.status,`${label}: status ${stderrA}`);
     assert.equal(a.stdout.toString(),b.stdout.toString(),`${label}: stdout`);
-    assert.equal(stderrA,b.stderr.toString().replace(/\n    at .*/g,""),`${label}: stderr`);
+    assert.equal(stderrA,mapUsage(b.stderr.toString()).replace(/\n    at .*/g,""),`${label}: stderr`);
     const X=tree(homes.native),Y=tree(homes.node);
     for(const f of new Set([...Object.keys(X),...Object.keys(Y)]))assert.equal(X[f],Y[f],`${label}: ${f}`);
     steps++;if(handled)native++;

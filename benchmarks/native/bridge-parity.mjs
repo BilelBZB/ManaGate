@@ -3,12 +3,14 @@
  */
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
+import {usageMapper} from "./native-usage.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..","..");
 const launcher=path.resolve(process.argv[2]??"");
+const mapUsage=usageMapper(launcher);
 assert.ok(fs.existsSync(launcher),"Expected mana launcher");
 const work=fs.mkdtempSync(path.join(process.env.MANA_VALIDATION_DIR??os.tmpdir(),"bridge-parity-"));
 const cwd=path.join(work,"ws"),pkg=path.join(work,"package");
@@ -33,7 +35,8 @@ function compare(args,expectedNative=true){
       if(routed)native++;
       if(expectedNative)assert.ok(routed,JSON.stringify(args)+": unexpected fallback");
     }
-    return {status:a.status,stdout:a.stdout,stderr:trace.filter(l=>!l.startsWith('{"manaNativeTrace"')).join("\n").replace(/\n    at .*/g,"")};
+    const stderr=trace.filter(l=>!l.startsWith('{"manaNativeTrace"')).join("\n").replace(/\n    at .*/g,"");
+    return {status:a.status,stdout:a.stdout,stderr:engine==="rust"?stderr:mapUsage(stderr)};
   });
   assert.deepEqual(outputs[0],outputs[1],JSON.stringify(args));
   cases++;

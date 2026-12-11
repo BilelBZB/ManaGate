@@ -24,6 +24,7 @@
  */
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
+import {usageMapper} from "./native-usage.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -32,6 +33,7 @@ import {fileURLToPath} from "node:url";
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..","..");
 const given=path.resolve(process.argv[2]??"");
 assert.ok(fs.existsSync(given),"usage: retrieval-parity.mjs <mana-launcher>");
+const mapUsage=usageMapper(given);
 const cli=path.join(repo,"dist","cli","index.js");
 const total=Number(/^--commands=(\d+)$/.exec(process.argv.find(a=>a.startsWith("--commands="))??"")?.[1]??400);
 const windows=process.platform==="win32";
@@ -184,7 +186,7 @@ for(const [i,c] of commands.entries()){
   const bErr=traced.filter(l=>!l.startsWith('{"manaNativeTrace"')).join("\n");
   // Node's own warning for node:sqlite is a property of the Node runtime, not of Mana.
   const nodeWarning=t=>t.replace(/\(node:\d+\) ExperimentalWarning: SQLite is an experimental feature[^\n]*\n\(Use `node --trace-warnings[^\n]*\n/g,"");
-  const want={status:a.status,stdout:a.stdout.toString(),stderr:nodeWarning(a.stderr.toString().replace(/\n    at .*/g,""))};
+  const want={status:a.status,stdout:a.stdout.toString(),stderr:nodeWarning(mapUsage(a.stderr.toString()).replace(/\n    at .*/g,""))};
   const got={status:b.status,stdout:b.stdout.toString(),stderr:nodeWarning(bErr.replace(/\n    at .*/g,""))};
   try{assert.deepEqual(got,want);}catch{mismatches.push({i,command:c,want:JSON.stringify(want).slice(0,600),got:JSON.stringify(got).slice(0,600)});}
 }

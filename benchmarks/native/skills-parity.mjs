@@ -10,6 +10,7 @@
  */
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
+import {usageMapper} from "./native-usage.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -17,6 +18,7 @@ import {fileURLToPath} from "node:url";
 
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..","..");
 const launcher=path.resolve(process.argv[2]??"");
+const mapUsage=usageMapper(launcher);
 assert.ok(fs.existsSync(launcher),"usage: skills-parity.mjs <mana-launcher>");
 const cli=path.join(repo,"dist","cli","index.js");
 const windows=process.platform==="win32";
@@ -43,7 +45,7 @@ const run=(args,expectNative=false)=>{
   const label=JSON.stringify(args);
   assert.equal(a.status,b.status,label+": status "+errA);
   assert.equal(a.stdout.toString(),b.stdout.toString(),label+": stdout");
-  assert.equal(errA,b.stderr.toString().replace(/\n    at .*/g,""),label+": stderr");
+  assert.equal(errA,mapUsage(b.stderr.toString()).replace(/\n    at .*/g,""),label+": stderr");
   const r=h=>{const f=path.join(h,"sessions","skills-parity","retrievals.jsonl");return fs.existsSync(f)?mask(fs.readFileSync(f,"utf8")):"";};
   assert.equal(r(homes.a),r(homes.b),label+": retrievals");
   cases++;return b.stdout.toString();
