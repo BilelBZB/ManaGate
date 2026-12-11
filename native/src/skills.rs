@@ -95,6 +95,57 @@ pub fn find_skills(query: &str) -> JsValue {
     JsValue::Array(ranked.into_iter().map(|i| entry(&meta[i])).collect())
 }
 
+/// `mana skills compose <goal> [--budget <tokens>]`: the skills ranked for the goal (at most 3),
+/// each reduced to its sections for the goal (`select --multi --compact`), kept in rank order while
+/// the exact token cost fits the budget; a skill that does not fit is named, never cut. The last
+/// line states the composition and its cost.
+pub fn compose(package: &Path, goal: &str, budget: usize) -> Option<String> {
+    let JsValue::Array(ranked) = find_skills(goal) else {
+        return None;
+    };
+    let (mut parts, mut used, mut kept, mut omitted, mut abstained) =
+        (Vec::new(), 0usize, Vec::new(), Vec::new(), Vec::new());
+    for entry in ranked.iter().take(3) {
+        let Some(JsValue::String(id)) = entry.get("id") else {
+            continue;
+        };
+        let Some(body) = read_skill(package, id) else {
+            continue;
+        };
+        let Some(selection) = select_skill_sections(id, &body, goal) else {
+            continue;
+        };
+        // A skill with no section for this goal abstains: named, not composed.
+        if selection.get("mode") == Some(&JsValue::String("abstain".into())) {
+            abstained.push(id.clone());
+            continue;
+        }
+        let text = compact_skill_selection(&selection);
+        let cost = crate::tokens(&text);
+        if used + cost <= budget {
+            used += cost;
+            kept.push(format!("{id}:{cost}"));
+            parts.push(text.trim_end().to_owned());
+        } else {
+            omitted.push(format!("{id}:{cost}"));
+        }
+    }
+    let list = |v: &[String]| {
+        if v.is_empty() {
+            "none".to_owned()
+        } else {
+            v.join(",")
+        }
+    };
+    parts.push(format!(
+        "skills={} omitted={} abstained={} tokens={used} budget={budget}",
+        list(&kept),
+        list(&omitted),
+        list(&abstained)
+    ));
+    Some(format!("{}\n", parts.join("\n\n")))
+}
+
 /// `readSkill(id)` from the package's snapshots.
 pub fn read_skill(package: &Path, id: &str) -> Option<String> {
     let p = profiles().iter().find(|p| p.id == id)?;
@@ -252,6 +303,23 @@ pub fn run_cli(args: &[String], package: &Path) -> Option<i32> {
             "{}\n",
             js_json::stringify(&find_skills(&rest[1..].join(" ")), "")
         ),
+        // Rust-only: composition of several skills for one goal, within a token budget.
+        "compose" => {
+            let (goal_words, budget) = match rest[1..].iter().position(|a| a == "--budget") {
+                Some(i) => match rest.get(i + 2).and_then(|v| v.parse::<usize>().ok()) {
+                    Some(b) if (64..=20_000).contains(&b) && i + 3 == rest.len() => {
+                        (&rest[1..i + 1], b)
+                    }
+                    _ => return Some(crate::usage_exit()),
+                },
+                None => (&rest[1..], 1500),
+            };
+            let goal = goal_words.join(" ");
+            if js_json::js_trim(&goal).is_empty() || goal.encode_utf16().count() > 512 {
+                return Some(crate::error_exit("Supply a goal of 1..512 characters"));
+            }
+            compose(package, &goal, budget)?
+        }
         "sections" | "show" if id.is_some() && (op == "sections" || rest.len() > 2) => {
             match excerpt(id?) {
                 Ok(text) => text,
