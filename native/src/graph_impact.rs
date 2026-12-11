@@ -2078,6 +2078,265 @@ fn guarded_owner(
     exact_guard_target(semantic, target, instance).then_some(target)
 }
 
+/// `if (x instanceof C) { … (assert(x), x.p) … }` with `function assert(v): asserts v is { … }`.
+///
+/// TypeScript narrows `x` after the assertion with `getNarrowedType(C, L)`: the candidate `L` is
+/// kept when it is a subtype of `C`, `C` when it is assignable to `L`, and otherwise the
+/// intersection `C & L`. This proves only the last case, exactly: `C` (a local class narrowed by
+/// an exact `instanceof`, without heritage) and `L` (the asserted type literal, required primitive
+/// property signatures) share a property whose primitive types differ, so neither type is a
+/// subtype of, or assignable to, the other. Those properties are not literal types (a mutable
+/// class field, a keyword annotation), so the intersection is not reduced to `never`. Then
+/// `x.p` references the declaration of `p` in each constituent declaring it.
+///
+/// Refused (None) whenever any condition is not proven: another narrowing between the guard and
+/// the access, a closure boundary, a mutated variable, several assertions, generic or overloaded
+/// assertion functions, inheritance, optional, computed, readonly or non-primitive members.
+fn assertion_intersection(
+    semantic: &oxc_semantic::Semantic<'_>,
+    access: oxc_semantic::NodeId,
+    object: &oxc_ast::ast::Expression<'_>,
+) -> Option<(SymbolId, SymbolId)> {
+    use oxc_ast::ast::{
+        Argument, ClassElement, Expression, PropertyKey, Statement, TSSignature, TSType,
+        TSTypePredicateName,
+    };
+    let scope = semantic.scoping();
+    let nodes = semantic.nodes();
+    let symbol_of = |e: &Expression<'_>| match e.without_parentheses() {
+        Expression::Identifier(id) => id
+            .reference_id
+            .get()
+            .and_then(|r| scope.get_reference(r).symbol_id()),
+        _ => None,
+    };
+    let root = symbol_of(object)?;
+    if scope.symbol_is_mutated(root) {
+        return None;
+    }
+    // `x` is an untyped formal parameter (`any` or `unknown`): `instanceof C` narrows it to `C`.
+    if scope.symbol_declarations(root).count() != 1 {
+        return None;
+    }
+    let AstKind::FormalParameter(param) = nodes.kind(scope.symbol_declaration(root)) else {
+        return None;
+    };
+    if param.initializer.is_some()
+        || param.optional
+        || !matches!(
+            param.type_annotation.as_ref().map(|a| &a.type_annotation),
+            Some(TSType::TSAnyKeyword(_) | TSType::TSUnknownKeyword(_))
+        )
+    {
+        return None;
+    }
+    // The guarding `if (x instanceof C)` and the function the access belongs to.
+    let function_of = |id: oxc_semantic::NodeId| {
+        nodes
+            .ancestors(id)
+            .find(|a| {
+                matches!(
+                    a.kind(),
+                    AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
+                )
+            })
+            .map(|a| a.id())
+    };
+    let access_span = nodes.kind(access).span();
+    let guard = nodes.ancestors(access).find_map(|a| {
+        let AstKind::IfStatement(test) = a.kind() else {
+            return None;
+        };
+        let Expression::BinaryExpression(b) = test.test.without_parentheses() else {
+            return None;
+        };
+        if b.operator != oxc_syntax::operator::BinaryOperator::Instanceof
+            || symbol_of(&b.left) != Some(root)
+            || !test.consequent.span().contains_inclusive(access_span)
+        {
+            return None;
+        }
+        Some((test.consequent.span(), symbol_of(&b.right)?))
+    })?;
+    let (guard, class) = guard;
+    if !exact_guard_target(semantic, class, true) {
+        return None;
+    }
+    let AstKind::Class(class_node) = nodes.kind(scope.symbol_declaration(class)) else {
+        return None;
+    };
+    if class_node.heritage.is_some() || class_node.type_parameters.is_some() {
+        return None;
+    }
+    let home = function_of(access);
+    if function_of(scope.symbol_declaration(root)) != home {
+        return None;
+    }
+    // Asserting calls on `x` inside the guarded branch that precede the access in its flow:
+    // earlier operands of an enclosing comma expression, earlier statements of enclosing blocks.
+    let mut calls: Vec<&oxc_ast::ast::CallExpression<'_>> = Vec::new();
+    let mut child = access;
+    for ancestor in nodes.ancestors(access) {
+        if !guard.contains_inclusive(ancestor.kind().span()) {
+            break;
+        }
+        let child_span = nodes.kind(child).span();
+        match ancestor.kind() {
+            AstKind::SequenceExpression(seq) => {
+                for e in &seq.expressions {
+                    if e.span().end > child_span.start {
+                        break;
+                    }
+                    if let Expression::CallExpression(c) = e.without_parentheses() {
+                        calls.push(c);
+                    } else {
+                        return None;
+                    }
+                }
+            }
+            AstKind::ParenthesizedExpression(_)
+            | AstKind::ReturnStatement(_)
+            | AstKind::ExpressionStatement(_) => {}
+            AstKind::BlockStatement(block) => {
+                for st in &block.body {
+                    if st.span().end > child_span.start {
+                        break;
+                    }
+                    match st {
+                        Statement::ExpressionStatement(es) => {
+                            if let Expression::CallExpression(c) =
+                                es.expression.without_parentheses()
+                            {
+                                calls.push(c);
+                            }
+                        }
+                        // Any other earlier statement might narrow: not modelled.
+                        _ => return None,
+                    }
+                }
+            }
+            // Any other construct (conditional, short-circuit, nested function…) is a flow
+            // boundary this proof does not model.
+            _ => return None,
+        }
+        child = ancestor.id();
+    }
+    // Calls that take `x` as an argument; exactly one, an assertion on `x`.
+    let on_root: Vec<&&oxc_ast::ast::CallExpression<'_>> = calls
+        .iter()
+        .filter(|c| {
+            c.arguments.iter().any(|a| {
+                a.as_expression()
+                    .is_some_and(|e| symbol_of(e) == Some(root))
+            })
+        })
+        .collect();
+    let [call] = on_root.as_slice() else {
+        return None;
+    };
+    let callee = symbol_of(&call.callee)?;
+    if scope.symbol_declarations(callee).count() != 1 {
+        return None;
+    }
+    let call_node = nodes
+        .iter()
+        .find(|n| matches!(n.kind(), AstKind::CallExpression(c) if c.span == call.span))?;
+    if function_of(call_node.id()) != home {
+        return None;
+    }
+    let AstKind::Function(function) = nodes.kind(scope.symbol_declaration(callee)) else {
+        return None;
+    };
+    if function.type_parameters.is_some() || function.r#async || function.generator {
+        return None;
+    }
+    let predicate = match &function.return_type.as_ref()?.type_annotation {
+        TSType::TSTypePredicate(p) if p.asserts => p,
+        _ => return None,
+    };
+    let TSTypePredicateName::Identifier(name) = &predicate.parameter_name else {
+        return None;
+    };
+    let TSType::TSTypeLiteral(literal) = &predicate.type_annotation.as_ref()?.type_annotation
+    else {
+        return None;
+    };
+    let index = function.params.items.iter().position(|p| {
+        matches!(&p.pattern, oxc_ast::ast::BindingPattern::BindingIdentifier(b) if b.name == name.name)
+    })?;
+    if call
+        .arguments
+        .iter()
+        .take(index + 1)
+        .any(|a| matches!(a, Argument::SpreadElement(_)))
+    {
+        return None;
+    }
+    if symbol_of(call.arguments.get(index)?.as_expression()?) != Some(root) {
+        return None;
+    }
+    let keyword = |t: &TSType<'_>| match t {
+        TSType::TSStringKeyword(_) => Some(1u8),
+        TSType::TSNumberKeyword(_) => Some(2),
+        TSType::TSBooleanKeyword(_) => Some(3),
+        _ => None,
+    };
+    let mut asserted = BTreeMap::new();
+    for member in &literal.members {
+        let TSSignature::TSPropertySignature(p) = member else {
+            return None;
+        };
+        let PropertyKey::StaticIdentifier(key) = &p.key else {
+            return None;
+        };
+        if p.computed || p.optional || p.readonly {
+            return None;
+        }
+        asserted.insert(
+            key.name.to_string(),
+            keyword(&p.type_annotation.as_ref()?.type_annotation)?,
+        );
+    }
+    let mut conflict = false;
+    for element in &class_node.body.body {
+        match element {
+            ClassElement::PropertyDefinition(p) => {
+                if p.computed || p.r#static {
+                    return None;
+                }
+                let PropertyKey::StaticIdentifier(key) = &p.key else {
+                    return None;
+                };
+                let kind = match p.type_annotation.as_ref() {
+                    Some(t) => keyword(&t.type_annotation),
+                    // A mutable field widens its literal initializer to the primitive type.
+                    None if !p.readonly && !p.declare => match p.value.as_ref() {
+                        Some(Expression::NumericLiteral(_)) => Some(2),
+                        Some(Expression::StringLiteral(_)) => Some(1),
+                        Some(Expression::BooleanLiteral(_)) => Some(3),
+                        _ => None,
+                    },
+                    None => None,
+                };
+                if let Some(theirs) = asserted.get(key.name.as_str()) {
+                    match kind {
+                        Some(k) if k != *theirs && !p.readonly => conflict = true,
+                        Some(_) => {}
+                        None => return None,
+                    }
+                }
+            }
+            ClassElement::MethodDefinition(m) if !m.computed && !m.r#static => {}
+            _ => return None,
+        }
+    }
+    if !conflict {
+        return None;
+    }
+    let owner = TYPE_LITERALS.with(|t| t.borrow().get(&literal.span.start).copied())?;
+    Some((class, owner))
+}
+
 fn exact_guard_target(
     semantic: &oxc_semantic::Semantic<'_>,
     target: SymbolId,
@@ -5111,6 +5370,15 @@ fn members(semantic: &oxc_semantic::Semantic<'_>, module: &mut Module, injectors
             }
             AstKind::StaticMemberExpression(access) => {
                 module.property_names.insert(intern(&access.property.name));
+                // After an assertion proven to intersect the narrowed class (see
+                // `assertion_intersection`): each constituent's declaration is referenced.
+                if let Some((class, literal)) =
+                    assertion_intersection(semantic, node.id(), &access.object)
+                {
+                    module
+                        .proven_union_sites
+                        .insert(access.property.span.start, vec![class, literal]);
+                }
                 let write = match nodes.parent_kind(node.id()) {
                     AstKind::AssignmentExpression(assign) => assign.left.span() == access.span,
                     AstKind::UpdateExpression(update) => update.argument.span() == access.span,
