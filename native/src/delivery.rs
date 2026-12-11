@@ -537,12 +537,24 @@ pub fn choose_delivery(
             _ => 0.0,
         };
         let mut predicted = expected_cost(scope, kind, t, penalty, recalled);
-        // A learned policy entry (mana learn promote, confirmed on a holdout, enabled) lowers
-        // the predicted cost of its engine by the measured saving per run; audited.
+        // A learned policy entry (promoted, explicitly enabled, current generation) lowers the
+        // predicted cost of its engine by the measured saving per run. The audit records the
+        // adjustment only; the final strategy and its outcome are read from the result later.
         if let Some((key, engine, saving)) = learned_entry {
             if engine == kind {
+                crate::learn::audit(
+                    home,
+                    &crate::learn::Adjustment {
+                        policy: learned.id(),
+                        result: &anchor_id,
+                        key,
+                        recommended: engine,
+                        saving,
+                        predicted_before: predicted,
+                        incumbent: choice.score,
+                    },
+                );
                 predicted -= saving;
-                crate::learn::audit(home, &anchor_id, key, engine, saving);
             }
         }
         if predicted < choice.score {

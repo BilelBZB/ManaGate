@@ -38,6 +38,37 @@ pub struct Sample {
     pub project: String,
     pub tool: String,
     pub reducer_ms: f64,
+    /// `observationVersion` of the stored result (0 when absent): samples of another version are
+    /// not comparable and never support a promotion.
+    pub observation: f64,
+}
+
+/// Generation of the delivery decision semantics a learned policy was measured against. Bump it
+/// whenever `delivery.rs` or `engine_cost.rs` change how engines are offered or scored: a policy
+/// of another generation is reported `stale` and never applied (drift guard).
+pub const ENGINE_GENERATION: &str = "delivery-2026-12-11";
+/// Observation version written by the current reducers (`execute.rs`).
+pub const OBSERVATION_VERSION: f64 = 2.0;
+
+/// Thresholds that may turn a measured verdict into a promotable policy entry. The experimental
+/// `--min` (default 5) only drives the advisory report; promotion always also needs these.
+pub const PROMOTION_MIN_SAMPLES: usize = 20;
+/// Minimum measured saving on the holdout, as a fraction of the arbiter's mean cost.
+pub const PROMOTION_MIN_SAVING: f64 = 0.05;
+/// Maximum total-variation distance between the tool/project mixes of the candidate's and the
+/// arbiter's holdout samples: above it the two engines did not serve comparable work.
+pub const PROMOTION_MAX_MIX_DISTANCE: f64 = 0.5;
+
+/// How much of the output an engine hands over by construction (recall rate is only a proxy: an
+/// agent that did not recall may still have missed something). A candidate less complete than
+/// the arbiter is never promotable, whatever its recall rate.
+pub fn completeness(engine: &str) -> u8 {
+    match engine {
+        "raw" | "unchanged" => 3,
+        "full" | "table" => 2,
+        "diagnostics" | "pack" | "spans" => 1,
+        _ => 0,
+    }
 }
 
 /// Language of a tool, for the per-language contexts (empty when unknown).
@@ -62,6 +93,24 @@ struct Stat {
     recalled: usize,
     chosen: usize,
     reducer_ms: f64,
+    /// Samples per `tool|project` (comparability of two engines' work).
+    mix: BTreeMap<String, usize>,
+}
+
+/// Total-variation distance between two sample mixes (0 identical, 1 disjoint).
+fn mix_distance(a: &Stat, b: &Stat) -> f64 {
+    if a.n == 0 || b.n == 0 {
+        return 1.0;
+    }
+    let keys: std::collections::BTreeSet<&String> = a.mix.keys().chain(b.mix.keys()).collect();
+    keys.into_iter()
+        .map(|k| {
+            let pa = *a.mix.get(k).unwrap_or(&0) as f64 / a.n as f64;
+            let pb = *b.mix.get(k).unwrap_or(&0) as f64 / b.n as f64;
+            (pa - pb).abs()
+        })
+        .sum::<f64>()
+        / 2.0
 }
 
 impl Stat {
@@ -103,6 +152,9 @@ fn stats(samples: &[&Sample]) -> BTreeMap<String, BTreeMap<String, Stat>> {
         st.recalled += usize::from(s.recalled);
         st.chosen += usize::from(!s.exploring);
         st.reducer_ms += s.reducer_ms;
+        *st.mix
+            .entry(format!("{}|{}", s.tool, s.project))
+            .or_default() += 1;
     }
     out
 }
@@ -167,6 +219,7 @@ fn evaluate_level(mut samples: Vec<Sample>, holdout: f64, min: usize) -> Value {
             .filter(|(_, s)| s.n >= min && s.recall_rate() <= base.recall_rate())
             .min_by(|a, b| a.1.mean().total_cmp(&b.1.mean()).then_with(|| a.0.cmp(b.0)))
             .map(|(e, _)| e.clone());
+        let mut promotion: Vec<&str> = Vec::new();
         let (verdict, saving) = match candidate
             .as_ref()
             .filter(|c| **c != arbiter && base.n >= min)
@@ -181,6 +234,24 @@ fn evaluate_level(mut samples: Vec<Sample>, holdout: f64, min: usize) -> Value {
                     (Some(hc), Some(ha)) if hc.n >= min && ha.n >= min => {
                         if hc.mean() < ha.mean() && hc.recall_rate() <= ha.recall_rate() {
                             confirmed += 1;
+                            // Experimental confirmation; promotion needs stronger evidence.
+                            let tc = &engines[c];
+                            if tc.n.min(base.n).min(hc.n).min(ha.n) < PROMOTION_MIN_SAMPLES {
+                                promotion.push("fewer than the promotion minimum of samples");
+                            }
+                            if (ha.mean() - hc.mean()) < PROMOTION_MIN_SAVING * ha.mean() {
+                                promotion.push("saving below the promotion threshold");
+                            }
+                            if completeness(c) < completeness(&arbiter) {
+                                promotion.push(
+                                    "candidate hands over less than the arbiter by construction",
+                                );
+                            }
+                            if mix_distance(hc, ha) > PROMOTION_MAX_MIX_DISTANCE {
+                                promotion.push(
+                                    "candidate and arbiter served different tool/project mixes",
+                                );
+                            }
                             (
                                 "confirmed",
                                 json!(((ha.mean() - hc.mean()) * 10.0).round() / 10.0),
@@ -203,6 +274,8 @@ fn evaluate_level(mut samples: Vec<Sample>, holdout: f64, min: usize) -> Value {
             "candidate": candidate,
             "verdict": verdict,
             "measuredSavingPerRun": saving,
+            "promotable": verdict == "confirmed" && promotion.is_empty(),
+            "promotionBlockers": promotion,
             "tuning": engines.iter().map(|(e, s)| (e.clone(), s.json())).collect::<serde_json::Map<_, _>>(),
             "holdout": test.get(group).map(|h| h.iter().map(|(e, s)| (e.clone(), s.json())).collect::<serde_json::Map<_, _>>()),
         }));
@@ -213,12 +286,16 @@ fn evaluate_level(mut samples: Vec<Sample>, holdout: f64, min: usize) -> Value {
         "applied": false,
         "samples": {"tuning": tuning.len(), "holdout": checking.len()},
         "split": {"holdoutFraction": holdout, "minSamples": min, "order": "chronological"},
+        "promotionThresholds": {"minSamples": PROMOTION_MIN_SAMPLES, "minSavingFraction": PROMOTION_MIN_SAVING,
+            "maxMixDistance": PROMOTION_MAX_MIX_DISTANCE, "completeness": "candidate >= arbiter", "observationVersion": OBSERVATION_VERSION},
         "summary": {"families": families.len(), "confirmed": confirmed, "rejected": rejected, "insufficient": insufficient},
         "families": families,
         "notes": [
             "cost = delivered body + headers + later recalls of the same result (measured tokens)",
             "a candidate never has a higher recall rate than the arbiter (critical-information guard)",
-            "confirmed only on holdout observations; nothing is changed automatically"
+            "confirmed only on holdout observations; nothing is changed automatically",
+            "no recall does not prove no loss: promotion also requires a candidate at least as complete as the arbiter by construction",
+            "confirmed is experimental (--min); promotable additionally meets the promotion thresholds"
         ],
     })
 }
@@ -309,39 +386,153 @@ pub fn samples(home: &Path) -> Vec<Sample> {
                     .unwrap_or(false),
                 cost: body + header + recall.unwrap_or(0.0),
                 recalled: recall.is_some(),
+                observation: result
+                    .get("observationVersion")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0),
             });
         }
     }
     out
 }
 
-/// Learned policy (`<home>/learned/policy.json`): the strategies `mana learn promote` confirmed
-/// on the holdout, with their evidence. It is applied by delivery only while `enabled`; `disable`
-/// keeps it, `reset` retires it to `learned/retired/` (nothing is deleted, evidence included).
-/// Each entry key is a family (`<kind>:<size>:<source>`) optionally refined by one context
-/// (`|tool=…`, `|language=…`, `|project=…`); delivery uses the most specific matching entry.
+/// Learned policy (`<home>/learned/policy.json`): the entries `mana learn promote` found
+/// promotable, with their evidence. Lifecycle:
+///
+/// - `promote` writes a **disabled** policy with a content id; it never replaces a valid policy
+///   by an empty one (nothing promotable keeps the current policy untouched);
+/// - `enable <id>` is the explicit authorization: it must name the id of the policy on disk, so
+///   a policy that changed after review is never enabled by mistake;
+/// - delivery applies a policy only while enabled and of the current `ENGINE_GENERATION`;
+/// - `disable` keeps it; `reset` retires it to `learned/retired/`; `rollback` restores the most
+///   recently retired policy, disabled. Nothing is deleted, evidence included.
+///
+/// Every change takes `learned/.lock` and writes through a unique temporary file, flushed, then
+/// renamed over the target (atomic on the same volume); an interrupted write leaves either the
+/// old or the new file, never a partial one. Each entry key is a family (`<kind>:<size>:<source>`)
+/// optionally refined by one context (`|tool=…`, `|language=…`, `|project=…`).
 pub fn policy_path(home: &Path) -> std::path::PathBuf {
     home.join("learned").join("policy.json")
 }
 
-fn write_policy(home: &Path, policy: &Value) -> std::io::Result<()> {
-    let path = policy_path(home);
-    std::fs::create_dir_all(path.parent().unwrap_or(home))?;
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(
-        &tmp,
-        format!(
-            "{}\n",
-            serde_json::to_string_pretty(policy).unwrap_or_default()
-        ),
-    )?;
-    std::fs::rename(tmp, path)
+fn learned_dir(home: &Path) -> std::path::PathBuf {
+    home.join("learned")
 }
 
-/// `promote`: confirmed verdicts only (families and contexts), never `insufficient` or
-/// `rejected`; an existing policy is retired first, so its history stays readable.
+fn locked<T>(home: &Path, f: impl FnOnce() -> std::io::Result<T>) -> std::io::Result<T> {
+    std::fs::create_dir_all(learned_dir(home))?;
+    crate::file_lock::with_file_lock(
+        &learned_dir(home).join(".lock"),
+        crate::file_lock::LockOptions::default(),
+        f,
+    )
+}
+
+/// Write `value` to `path` atomically: unique temporary file, flush to disk, rename.
+fn write_atomic(path: &Path, value: &Value) -> std::io::Result<()> {
+    use std::io::Write;
+    let dir = path.parent().unwrap_or(Path::new("."));
+    std::fs::create_dir_all(dir)?;
+    let tmp = dir.join(format!(
+        ".{}.{}.{}.tmp",
+        path.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("policy"),
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let result = (|| {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(
+            format!(
+                "{}\n",
+                serde_json::to_string_pretty(value).unwrap_or_default()
+            )
+            .as_bytes(),
+        )?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
+/// Canonical JSON (object keys sorted at every level), so the id does not depend on key order.
+fn canonical(v: &Value) -> String {
+    match v {
+        Value::Object(m) => {
+            let mut keys: Vec<&String> = m.keys().collect();
+            keys.sort();
+            let parts: Vec<String> = keys
+                .into_iter()
+                .map(|k| format!("{}:{}", Value::String(k.clone()), canonical(&m[k])))
+                .collect();
+            format!("{{{}}}", parts.join(","))
+        }
+        Value::Array(a) => format!(
+            "[{}]",
+            a.iter().map(canonical).collect::<Vec<_>>().join(",")
+        ),
+        other => other.to_string(),
+    }
+}
+
+/// Content id of a policy: SHA-256 (first 16 hex) of the canonical JSON of its entries,
+/// generation and samples.
+pub fn policy_id(policy: &Value) -> String {
+    use sha2::{Digest, Sha256};
+    let basis = json!({"entries": policy["entries"], "generation": policy["generation"], "samples": policy["samples"]});
+    let digest = Sha256::digest(canonical(&basis).as_bytes());
+    digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// Policy validity, independent of `enabled`: format, generation, id, entries.
+fn policy_state(policy: &Value) -> &'static str {
+    if policy["format"] != "mana.learned-policy.v2"
+        || policy["id"].as_str() != Some(&policy_id(policy))
+    {
+        "invalid"
+    } else if policy["generation"] != ENGINE_GENERATION {
+        "stale"
+    } else if policy["entries"].as_array().is_none_or(|e| e.is_empty()) {
+        "empty"
+    } else {
+        "valid"
+    }
+}
+
+/// Copy the current policy to `learned/retired/policy-<ms>.json` (kept as is).
+fn retire_copy(home: &Path) -> std::io::Result<Option<std::path::PathBuf>> {
+    let Some(current) = read_json(&policy_path(home)) else {
+        return Ok(None);
+    };
+    let dir = learned_dir(home).join("retired");
+    std::fs::create_dir_all(&dir)?;
+    let mut ms = crate::runtime::now_ms() as u64;
+    let mut to = dir.join(format!("policy-{ms}.json"));
+    while to.exists() {
+        ms += 1;
+        to = dir.join(format!("policy-{ms}.json"));
+    }
+    write_atomic(&to, &current)?;
+    Ok(Some(to))
+}
+
+/// `promote`: promotable entries only (confirmed on the holdout, current observation version,
+/// promotion thresholds met). The new policy is written disabled; an existing policy is copied to
+/// `retired/` first. When nothing is promotable the current policy is kept and `promoted` is false.
 pub fn promote(home: &Path, holdout: f64, min: usize) -> std::io::Result<Value> {
-    let report = evaluate(samples(home), holdout, min);
+    let current: Vec<Sample> = samples(home)
+        .into_iter()
+        .filter(|s| s.observation == OBSERVATION_VERSION)
+        .collect();
+    let report = evaluate(current, holdout, min.max(PROMOTION_MIN_SAMPLES));
     let mut entries = Vec::new();
     for f in report["families"]
         .as_array()
@@ -349,7 +540,7 @@ pub fn promote(home: &Path, holdout: f64, min: usize) -> std::io::Result<Value> 
         .flatten()
         .chain(report["contexts"].as_array().into_iter().flatten())
     {
-        if f["verdict"] == "confirmed" {
+        if f["promotable"] == true {
             entries.push(json!({
                 "key": f["family"], "engine": f["candidate"], "arbiter": f["arbiter"],
                 "savingPerRun": f["measuredSavingPerRun"],
@@ -357,43 +548,49 @@ pub fn promote(home: &Path, holdout: f64, min: usize) -> std::io::Result<Value> 
             }));
         }
     }
-    if policy_path(home).is_file() {
-        retire(home)?;
+    if entries.is_empty() {
+        return Ok(
+            json!({"promoted": false, "reason": "nothing promotable; the current policy is unchanged",
+            "summary": report["summary"], "samples": report["samples"]}),
+        );
     }
-    let policy = json!({
-        "format": "mana.learned-policy.v1",
-        "enabled": true,
+    let mut policy = json!({
+        "format": "mana.learned-policy.v2",
+        "enabled": false,
+        "generation": ENGINE_GENERATION,
         "createdAt": crate::runtime::now_ms(),
         "split": report["split"],
+        "thresholds": report["promotionThresholds"],
         "samples": report["samples"],
         "entries": entries,
     });
-    write_policy(home, &policy)?;
-    Ok(policy)
-}
-
-fn retire(home: &Path) -> std::io::Result<std::path::PathBuf> {
-    let dir = home.join("learned").join("retired");
-    std::fs::create_dir_all(&dir)?;
-    let to = dir.join(format!("policy-{}.json", crate::runtime::now_ms() as u64));
-    std::fs::rename(policy_path(home), &to)?;
-    Ok(to)
+    policy["id"] = json!(policy_id(&policy));
+    locked(home, || {
+        let retired = retire_copy(home)?;
+        write_atomic(&policy_path(home), &policy)?;
+        Ok(
+            json!({"promoted": true, "enabled": false, "id": policy["id"], "entries": policy["entries"].as_array().map_or(0, Vec::len),
+            "retired": retired.map(|p| p.to_string_lossy().into_owned()),
+            "next": format!("review with mana learn status, then authorize with mana learn enable {}", policy["id"].as_str().unwrap_or(""))}),
+        )
+    })
 }
 
 /// The policy as delivery applies it: saving per run of the most specific enabled entry for
 /// this family, context and engine (0 when none).
 #[derive(Debug, Default, Clone)]
 pub struct LearnedPolicy {
+    id: String,
     entries: Vec<(String, String, f64)>,
 }
 
 impl LearnedPolicy {
-    /// Load `<home>/learned/policy.json` when present, valid and enabled.
+    /// Load `<home>/learned/policy.json` when present, valid, of the current generation and enabled.
     pub fn load(home: &Path) -> Self {
         let Some(policy) = read_json(&policy_path(home)) else {
             return Self::default();
         };
-        if policy["format"] != "mana.learned-policy.v1" || policy["enabled"] != true {
+        if policy["enabled"] != true || policy_state(&policy) != "valid" {
             return Self::default();
         }
         let entries = policy["entries"]
@@ -410,7 +607,10 @@ impl LearnedPolicy {
                 ))
             })
             .collect();
-        Self { entries }
+        Self {
+            id: policy["id"].as_str().unwrap_or_default().to_owned(),
+            entries,
+        }
     }
 
     /// Most specific key first: tool, project, language, then the family alone.
@@ -432,44 +632,141 @@ impl LearnedPolicy {
         })
     }
 
+    /// Content id of the loaded policy (empty when none is applied).
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 }
 
-/// Append one audit line each time a learned entry lowers a candidate's predicted cost.
-pub fn audit(home: &Path, result: &str, key: &str, engine: &str, saving: f64) {
+/// One audit line per learned adjustment, kept apart from what happened next:
+/// - `recommended`: the engine the policy entry favours;
+/// - `predictedBefore`/`predictedAfter`: the candidate's score without and with the saving;
+/// - `decisive`: whether, at that point, the saving made this candidate beat the current choice;
+/// the strategy finally chosen and its observed outcome (later recalls) are read back from the
+/// result itself by `mana learn audit`, so the audit line never claims an outcome.
+pub struct Adjustment<'a> {
+    pub policy: &'a str,
+    pub result: &'a str,
+    pub key: &'a str,
+    pub recommended: &'a str,
+    pub saving: f64,
+    pub predicted_before: f64,
+    pub incumbent: f64,
+}
+
+pub fn audit(home: &Path, a: &Adjustment) {
     use std::io::Write;
-    let dir = home.join("learned");
+    let dir = learned_dir(home);
     if std::fs::create_dir_all(&dir).is_err() {
         return;
     }
+    let after = a.predicted_before - a.saving;
+    let line = json!({"format": "mana.learned-audit.v2", "at": crate::runtime::now_ms(), "policy": a.policy,
+        "result": a.result, "key": a.key, "recommended": a.recommended, "savingPerRun": a.saving,
+        "predictedBefore": a.predicted_before, "predictedAfter": after,
+        "decisive": after < a.incumbent && a.predicted_before >= a.incumbent});
+    // One write call per line keeps concurrent appends whole.
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(dir.join("applied.jsonl"))
     {
-        let _ = writeln!(
-            f,
-            "{}",
-            json!({"at": crate::runtime::now_ms(), "result": result, "key": key, "engine": engine, "savingPerRun": saving})
-        );
+        let _ = f.write_all(format!("{line}\n").as_bytes());
     }
 }
 
-/// `mana learn [promote|status|enable|disable|reset] [--holdout <0.1..0.9>] [--min <n>]`.
+/// `mana learn audit`: each adjustment joined with the strategy the result finally used and its
+/// observed outcome (recall tokens of that result), counted separately.
+pub fn audit_report(home: &Path) -> Value {
+    let text = std::fs::read_to_string(learned_dir(home).join("applied.jsonl")).unwrap_or_default();
+    let mut recalls: BTreeMap<String, f64> = BTreeMap::new();
+    let mut chosen: BTreeMap<String, String> = BTreeMap::new();
+    if let Ok(sessions) = std::fs::read_dir(home.join("sessions")) {
+        for session in sessions.flatten() {
+            let dir = session.path();
+            if let Ok(t) = std::fs::read_to_string(dir.join("retrievals.jsonl")) {
+                for row in t
+                    .lines()
+                    .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+                {
+                    if let Some(id) = row["resultId"].as_str() {
+                        *recalls.entry(id.to_owned()).or_default() +=
+                            row["tokens"].as_f64().unwrap_or(0.0);
+                    }
+                }
+            }
+            if let Ok(results) = std::fs::read_dir(dir.join("results")) {
+                for e in results.flatten() {
+                    if let Some(mode) = read_json(&e.path().join("reduced.json")).and_then(|r| {
+                        r.pointer("/delivery/mode")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned)
+                    }) {
+                        chosen.insert(e.file_name().to_string_lossy().into_owned(), mode);
+                    }
+                }
+            }
+        }
+    }
+    let (mut adjustments, mut decisive, mut followed, mut recalled, mut legacy) = (0, 0, 0, 0, 0);
+    for row in text
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+    {
+        if row["format"] != "mana.learned-audit.v2" {
+            legacy += 1;
+            continue;
+        }
+        adjustments += 1;
+        decisive += usize::from(row["decisive"] == true);
+        let id = row["result"].as_str().unwrap_or_default();
+        if chosen.get(id).map(String::as_str) == row["recommended"].as_str() {
+            followed += 1;
+            recalled += usize::from(recalls.contains_key(id));
+        }
+    }
+    json!({"format": "mana.learned-audit-report.v1", "adjustments": adjustments, "decisive": decisive,
+        "chosenAsRecommended": followed, "recalledAfterChosen": recalled, "legacyLines": legacy,
+        "notes": ["an adjustment lowers a predicted score; it is not a decision",
+                  "chosenAsRecommended reads the strategy stored with the result",
+                  "recalledAfterChosen counts results recalled later (observed outcome; no recall is not proof of no loss)"]})
+}
+
+/// `mana learn [audit|promote|status|enable <id>|disable|reset|rollback] [--holdout F] [--min N]`.
 pub fn run_cli(args: &[String]) -> Option<i32> {
     let (sub, rest) = args.split_first()?;
     if sub != "learn" {
         return None;
     }
-    let (action, rest) = match rest.first().map(String::as_str) {
-        Some(a @ ("promote" | "status" | "enable" | "disable" | "reset")) => (a, &rest[1..]),
+    let (action, mut rest) = match rest.first().map(String::as_str) {
+        Some(
+            a @ ("promote" | "status" | "enable" | "disable" | "reset" | "rollback" | "audit"),
+        ) => (a, &rest[1..]),
         _ => ("evaluate", rest),
     };
+    let mut authorized: Option<&str> = None;
+    if action == "enable" {
+        match rest.first() {
+            Some(id) if !id.starts_with("--") => {
+                authorized = Some(id.as_str());
+                rest = &rest[1..];
+            }
+            _ => {
+                eprintln!("Error: mana learn enable needs the policy id shown by mana learn status (explicit authorization)");
+                return Some(2);
+            }
+        }
+    }
     let (mut holdout, mut min) = (0.3, 5usize);
     let mut i = 0;
     while i < rest.len() {
+        if !matches!(action, "evaluate" | "promote") {
+            return Some(crate::usage_exit());
+        }
         let value = rest.get(i + 1);
         match rest[i].as_str() {
             "--holdout" => match value
@@ -496,40 +793,88 @@ pub fn run_cli(args: &[String]) -> Option<i32> {
         eprintln!("Error: learned policy: {e}");
         Some(1)
     };
-    match action {
-        "evaluate" => println!("{}", evaluate(samples(home), holdout, min)),
-        "promote" => match promote(home, holdout, min) {
-            Ok(p) => println!("{p}"),
-            Err(e) => return fail(e),
-        },
-        "status" => println!(
-            "{}",
-            read_json(&policy_path(home))
-                .unwrap_or_else(|| json!({"format": "mana.learned-policy.v1", "present": false}))
-        ),
-        "enable" | "disable" => {
+    let outcome: std::io::Result<Value> = match action {
+        "evaluate" => Ok(evaluate(samples(home), holdout, min)),
+        "audit" => Ok(audit_report(home)),
+        "promote" => promote(home, holdout, min),
+        "status" => Ok(match read_json(&policy_path(home)) {
+            None => json!({"present": false}),
+            Some(p) => {
+                json!({"present": true, "id": p["id"], "state": policy_state(&p), "enabled": p["enabled"] == true,
+                "applied": p["enabled"] == true && policy_state(&p) == "valid", "generation": p["generation"],
+                "currentGeneration": ENGINE_GENERATION, "createdAt": p["createdAt"], "entries": p["entries"], "thresholds": p["thresholds"]})
+            }
+        }),
+        "enable" | "disable" => locked(home, || {
             let Some(mut p) = read_json(&policy_path(home)) else {
-                eprintln!("Error: no learned policy (run mana learn promote)");
-                return Some(1);
+                return Err(std::io::Error::other(
+                    "no learned policy (run mana learn promote)",
+                ));
             };
-            p["enabled"] = json!(action == "enable");
-            if let Err(e) = write_policy(home, &p) {
-                return fail(e);
-            }
-            println!("{p}");
-        }
-        _ => {
-            if !policy_path(home).is_file() {
-                println!("{}", json!({"retired": null}));
-            } else {
-                match retire(home) {
-                    Ok(to) => println!("{}", json!({"retired": to.to_string_lossy()})),
-                    Err(e) => return fail(e),
+            if action == "enable" {
+                if authorized != p["id"].as_str() {
+                    return Err(std::io::Error::other("the id does not match the policy on disk; review it again with mana learn status"));
                 }
+                let state = policy_state(&p);
+                if state != "valid" {
+                    return Err(std::io::Error::other(format!(
+                        "the policy is {state}; it cannot be enabled"
+                    )));
+                }
+                p["enabledAt"] = json!(crate::runtime::now_ms());
             }
+            p["enabled"] = json!(action == "enable");
+            write_atomic(&policy_path(home), &p)?;
+            Ok(json!({"id": p["id"], "enabled": p["enabled"]}))
+        }),
+        "reset" => locked(home, || {
+            let retired = retire_copy(home)?;
+            if retired.is_some() {
+                std::fs::remove_file(policy_path(home))?;
+            }
+            Ok(json!({"retired": retired.map(|p| p.to_string_lossy().into_owned())}))
+        }),
+        _ => locked(home, || {
+            // rollback: the newest retired policy comes back, disabled; the current one is retired.
+            let dir = learned_dir(home).join("retired");
+            let mut retired: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+                .map(|d| {
+                    d.flatten()
+                        .map(|e| e.path())
+                        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+                        .collect()
+                })
+                .unwrap_or_default();
+            retired.sort_by_key(|p| {
+                p.file_stem()
+                    .and_then(|s| s.to_str())
+                    .and_then(|s| s.strip_prefix("policy-"))
+                    .and_then(|n| n.parse::<u64>().ok())
+                    .unwrap_or(0)
+            });
+            let current = read_json(&policy_path(home));
+            let Some((from, mut back)) = retired.iter().rev().find_map(|p| {
+                let v = read_json(p)?;
+                (current.as_ref().is_none_or(|c| c["id"] != v["id"])).then(|| (p.clone(), v))
+            }) else {
+                return Err(std::io::Error::other("no retired policy to restore"));
+            };
+            let moved = retire_copy(home)?;
+            back["enabled"] = json!(false);
+            write_atomic(&policy_path(home), &back)?;
+            Ok(
+                json!({"restored": from.to_string_lossy(), "id": back["id"], "state": policy_state(&back), "enabled": false,
+                "retired": moved.map(|p| p.to_string_lossy().into_owned())}),
+            )
+        }),
+    };
+    match outcome {
+        Ok(v) => {
+            println!("{v}");
+            Some(0)
         }
+        Err(e) => fail(e),
     }
-    Some(0)
 }
 
 #[cfg(test)]
@@ -547,6 +892,7 @@ mod tests {
             project: "p1".into(),
             tool: "mvn".into(),
             reducer_ms: 1.0,
+            observation: OBSERVATION_VERSION,
         }
     }
 
@@ -614,6 +960,7 @@ mod tests {
     #[test]
     fn policy_lookup_prefers_the_most_specific_entry() {
         let p = LearnedPolicy {
+            id: "x".into(),
             entries: vec![
                 ("G".into(), "compact".into(), 10.0),
                 ("G|language=java".into(), "reference".into(), 30.0),
@@ -633,21 +980,20 @@ mod tests {
     }
 
     #[test]
-    fn promote_disable_and_reset_keep_the_evidence() {
-        let home = std::env::temp_dir().join(format!("mana-learn-{}", crate::runtime::short_id(8)));
-        std::fs::create_dir_all(&home).unwrap();
-        let policy = promote(&home, 0.3, 5).unwrap();
-        assert_eq!(policy["entries"], json!([]));
-        assert!(LearnedPolicy::load(&home).is_empty());
-        let mut p = read_json(&policy_path(&home)).unwrap();
-        p["entries"] = json!([{"key": "G", "engine": "compact", "savingPerRun": 12.0}]);
-        write_policy(&home, &p).unwrap();
-        assert!(!LearnedPolicy::load(&home).is_empty());
-        p["enabled"] = json!(false);
-        write_policy(&home, &p).unwrap();
-        assert!(LearnedPolicy::load(&home).is_empty());
-        let retired = retire(&home).unwrap();
-        assert!(retired.is_file() && !policy_path(&home).exists());
+    fn promote_on_empty_history_writes_nothing_and_retire_keeps_a_copy() {
+        let home = temp_home("retire");
+        let r = promote(&home, 0.3, 5).unwrap();
+        assert_eq!(r["promoted"], false);
+        assert!(!policy_path(&home).exists());
+        let p = policy(
+            false,
+            ENGINE_GENERATION,
+            json!([{"key": "G", "engine": "unchanged", "savingPerRun": 9.0}]),
+        );
+        write_atomic(&policy_path(&home), &p).unwrap();
+        let copy = retire_copy(&home).unwrap().unwrap();
+        assert_eq!(read_json(&copy).unwrap(), p);
+        assert!(policy_path(&home).exists());
     }
 
     #[test]
@@ -661,5 +1007,124 @@ mod tests {
         let r = evaluate(v, 0.3, 5);
         assert_eq!(r["families"][0]["verdict"], "insufficient");
         assert_eq!(r["summary"]["insufficient"], 1);
+    }
+    fn many(arbiter: &str, candidate: &str, n: usize, tool_b: Option<&str>) -> Vec<Sample> {
+        let mut v = Vec::new();
+        for i in 0..n {
+            let t = i as f64;
+            v.push(s(t, arbiter, false, 400.0, false));
+            let mut c = s(t + 0.5, candidate, true, 120.0, false);
+            if let Some(tool) = tool_b {
+                c.tool = tool.into();
+            }
+            v.push(c);
+        }
+        v
+    }
+
+    #[test]
+    fn experimental_confirmation_is_not_promotion() {
+        // 20 pairs: confirmed at --min 5, but the holdout holds 6 per engine, below 20.
+        let r = evaluate(many("full", "unchanged", 20, None), 0.3, 5);
+        let f = &r["families"][0];
+        assert_eq!(f["verdict"], "confirmed");
+        assert_eq!(f["promotable"], false);
+        assert!(f["promotionBlockers"]
+            .to_string()
+            .contains("promotion minimum"));
+        // 100 pairs, a more complete and cheaper candidate on the same work: promotable.
+        let r = evaluate(many("full", "unchanged", 100, None), 0.3, 5);
+        assert_eq!(r["families"][0]["promotable"], true);
+    }
+
+    #[test]
+    fn a_less_complete_candidate_is_never_promotable() {
+        // No recall at all, yet "reference" hands over less than "raw" by construction.
+        let r = evaluate(many("raw", "reference", 100, None), 0.3, 5);
+        let f = &r["families"][0];
+        assert_eq!(f["verdict"], "confirmed");
+        assert_eq!(f["promotable"], false);
+        assert!(f["promotionBlockers"]
+            .to_string()
+            .contains("less than the arbiter"));
+    }
+
+    #[test]
+    fn engines_measured_on_different_work_are_not_comparable() {
+        let r = evaluate(many("full", "unchanged", 100, Some("npm")), 0.3, 5);
+        let f = &r["families"][0];
+        assert_eq!(f["promotable"], false);
+        assert!(f["promotionBlockers"]
+            .to_string()
+            .contains("different tool/project mixes"));
+    }
+
+    fn temp_home(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!(
+            "mana-learn-{tag}-{}-{}",
+            std::process::id(),
+            crate::runtime::now_ms() as u64
+        ));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn policy(enabled: bool, generation: &str, entries: Value) -> Value {
+        let mut p = json!({"format": "mana.learned-policy.v2", "enabled": enabled, "generation": generation,
+            "samples": {"tuning": 70, "holdout": 30}, "entries": entries});
+        p["id"] = json!(policy_id(&p));
+        p
+    }
+
+    #[test]
+    fn only_an_enabled_valid_current_policy_is_applied() {
+        let e = json!([{"key": "G", "engine": "unchanged", "savingPerRun": 9.0}]);
+        for (p, applied) in [
+            (policy(false, ENGINE_GENERATION, e.clone()), false),
+            (policy(true, "delivery-old", e.clone()), false),
+            (policy(true, ENGINE_GENERATION, json!([])), false),
+            (policy(true, ENGINE_GENERATION, e.clone()), true),
+        ] {
+            let home = temp_home("apply");
+            write_atomic(&policy_path(&home), &p).unwrap();
+            assert_eq!(!LearnedPolicy::load(&home).is_empty(), applied, "{p}");
+        }
+        // A tampered policy (entries changed after its id was computed) is invalid.
+        let home = temp_home("tamper");
+        let mut p = policy(true, ENGINE_GENERATION, e);
+        p["entries"][0]["savingPerRun"] = json!(900.0);
+        write_atomic(&policy_path(&home), &p).unwrap();
+        assert_eq!(policy_state(&p), "invalid");
+        assert!(LearnedPolicy::load(&home).is_empty());
+    }
+
+    #[test]
+    fn nothing_promotable_keeps_the_current_policy() {
+        let home = temp_home("keep");
+        let p = policy(
+            true,
+            ENGINE_GENERATION,
+            json!([{"key": "G", "engine": "unchanged", "savingPerRun": 9.0}]),
+        );
+        write_atomic(&policy_path(&home), &p).unwrap();
+        let r = promote(&home, 0.3, 5).unwrap();
+        assert_eq!(r["promoted"], false);
+        assert_eq!(read_json(&policy_path(&home)).unwrap(), p);
+        assert!(!learned_dir(&home).join("retired").exists());
+    }
+
+    #[test]
+    fn atomic_writes_leave_no_temporary_file() {
+        let home = temp_home("atomic");
+        let p = policy(false, ENGINE_GENERATION, json!([]));
+        for _ in 0..3 {
+            write_atomic(&policy_path(&home), &p).unwrap();
+        }
+        let names: Vec<String> = std::fs::read_dir(learned_dir(&home))
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["policy.json"]);
     }
 }
