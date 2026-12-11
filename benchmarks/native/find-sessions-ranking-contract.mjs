@@ -11,6 +11,10 @@
  *   English evidence and the reverse, the expansion is reported, an expression is not split into
  *   unrelated word senses, a negation crosses languages, and an exact match outranks a translation.
  * - Coverage: a line holding more of the question outranks a shorter line holding fewer terms.
+ * - Third correction: complementary passages (the first two hits cover different parts of a
+ *   question instead of repeating one), passage ranges (`from`/`to`) re-read exactly, compounds
+ *   (`A/B` is not the French `a`), opposite constraints (`after` against `before`), and framing
+ *   words (`retrouver la preuve`) that cannot outrank content terms.
  * Usage: node benchmarks/native/find-sessions-ranking-contract.mjs <native launcher> */
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
@@ -108,6 +112,45 @@ r = find("validation de chaque entrée du formulaire");
 assert.equal(prefix(r.hits[0]), "form-input");
 assert.ok(!(r.expanded ?? []).some(([, added]) => added.includes("entry point")), "entrée read as entry point");
 checks.push("expressions keep their sense");
+
+// 6f. Complementary passages: two parts of one question, one repeated elsewhere.
+store("trials-doc", here, [...filler("trials", 10), "Trials are stored as JSONL lines in the bench folder.", ...filler("trials", 25), "The summarizer requires at least three repetitions per condition.", ...filler("trials", 5)]);
+store("trials-echo", here, [...filler("echo", 10), "Stored trials: JSONL trials are stored as JSONL.", "Each JSONL trial is stored once."]);
+r = find("how are trials stored as JSONL and how many repetitions per condition are required");
+const firstTwo = r.hits.slice(0, 2).map((h) => plain(h.excerpt)).join(" ");
+assert.match(firstTwo, /JSONL/); assert.match(firstTwo, /repetitions/, "the second hit should add the missing part");
+checks.push("complementary passages");
+
+// 6g. A passage spans close lines answering together, and its range re-reads them.
+store("rotation", here, [...filler("rotation", 15), "Rotate the signing key every month.", "Keep the audit trail.", "Then revoke the previous signing certificate.", ...filler("rotation", 15)]);
+r = find("rotate the signing key and revoke the previous certificate");
+const span = r.hits[0];
+assert.equal(prefix(span), "rotation"); assert.ok(span.to > span.from, "a passage range");
+const ranged = mana(["recall", span.result, "--lines", span.stream, String(span.from), String(span.to - span.from + 1)], span.session);
+assert.equal(ranged.status, 0, ranged.stderr);
+assert.match(JSON.parse(ranged.stdout).text, /Rotate the signing key[\s\S]*revoke the previous signing certificate/);
+checks.push("passage range re-read");
+
+// 6h. Compound: `A/B` is not the French auxiliary `a`.
+store("french-a", here, [...filler("fra", 10), "Le déploiement a été lancé et le service a redémarré, il a fini."]);
+store("ab-test", here, [...filler("abt", 10), "The A/B rollout compares two variants on real traffic."]);
+r = find("A/B rollout");
+assert.equal(prefix(r.hits[0]), "ab-test");
+checks.push("compounds are phrases");
+
+// 6i. Opposite constraints: `after` does not want a line stating `before`.
+store("before-backup", here, [...filler("bb", 10), "Run the schema migration before the nightly backup."]);
+store("after-backup", here, [...filler("ab", 10), "Run the cleanup migration after the nightly backup completes."]);
+r = find("which migration runs after the nightly backup");
+assert.equal(prefix(r.hits[0]), "after-backup");
+checks.push("opposite constraint down-weighted");
+
+// 6j. Framing words do not outrank content terms.
+store("framing-noise", here, [...filler("fn", 10), "Pour retrouver une preuve, relisez la preuve et retrouvez la preuve."]);
+store("kestrel-lock", here, [...filler("kl", 10), "Le verrou Kestrel est libéré à la fin de la session."]);
+r = find("Retrouver la preuve qui décrit le verrou Kestrel");
+assert.equal(prefix(r.hits[0]), "kestrel-lock");
+checks.push("framing words stay weak");
 
 // 7. Provenance: re-read every hit through its own session and result.
 for (const h of [...everywhere.hits, ...local.hits]) {

@@ -29,12 +29,17 @@ const ids = {}, lines = {}, label = {};
 for (const [k, src] of Object.entries(corpus.sources)) {
   const text = spawnSync("git", ["show", `${corpus.revision}:${src.file}`], {encoding: "utf8", maxBuffer: 1 << 26}).stdout;
   lines[k] = text.split("\n");
+  // Stored id = the result directory this observation created (never read from the delivered
+  // text, which may itself contain `result=XXXXXXXX`).
+  const stored = () => new Set(fs.existsSync(path.join(home, "sessions")) ? fs.readdirSync(path.join(home, "sessions")).filter((d) => d.startsWith(src.session + "_"))
+    .flatMap((d) => fs.existsSync(path.join(home, "sessions", d, "results")) ? fs.readdirSync(path.join(home, "sessions", d, "results")) : []) : []);
+  const before = stored();
   const now = new Date().toISOString();
   const r = spawnSync(launcher, ["observe", "-"], {cwd: project, encoding: "utf8", input: JSON.stringify({executable: "cat", args: [src.file], stdout: text, stderr: "", exitCode: 0, signal: null, timedOut: false, startedAt: now, finishedAt: now}), env: {...env, MANA_SESSION_ID: src.session}});
   assert.equal(r.status, 0, r.stderr);
-  const dir = fs.readdirSync(path.join(home, "sessions")).find((d) => d.startsWith(src.session + "_"));
-  const results = path.join(home, "sessions", dir, "results");
-  ids[k] = r.stdout.match(/result=([A-Z0-9]{8})/)?.[1] ?? fs.readdirSync(results).filter((id) => !Object.hasOwn(label, id)).sort((a, b) => fs.statSync(path.join(results, b)).mtimeMs - fs.statSync(path.join(results, a)).mtimeMs)[0];
+  const created = [...stored()].filter((id) => !before.has(id));
+  assert.equal(created.length, 1, "one stored result per source");
+  ids[k] = created[0];
   label[ids[k]] = k;
 }
 const recency = [...new Set(fs.readdirSync(path.join(home, "sessions")).map((d) => [fs.statSync(path.join(home, "sessions", d, "results")).mtimeMs, d]).sort((a, b) => b[0] - a[0]).map(([, d]) => d.replace(/_[0-9a-f]+$/, "")))];
