@@ -964,27 +964,22 @@ pub fn project_root(dir: &Path) -> std::path::PathBuf {
 /// their weight as query terms. Identifiers never reach this list (see `pooled_terms`).
 const POOLED_STOP_WORDS: &str = "a an the and or of to in on at by is be it as do i for are but you all can how why its who did with this that from have which where what does when into about than then there their they them these those was were been being has had should would could will shall may might must so if such each other some any our your my we he she his her le la les un une des du de et ou que qu qui quoi dont où est sont été être avoir ai ont au aux ce ces cet cette se sa son ses leur leurs en il elle ils elles on nous vous je tu me te lui eux par sur sous pour dans avec entre vers chez comme mais donc ni car plus très tout tous toute toutes quel quelle quels quelles comment pourquoi quand après avant fait faire peut doit lorsque si aussi ainsi alors cela ça celle celui ceux celles même";
 
-/// One cross-session query term and its FTS5 expression.
+/// Weight of a match found only through a French/English translation, relative to a match of
+/// the words actually typed (exact matches are preferred).
+const TRANSLATED_WEIGHT: f64 = 0.8;
+
+/// One cross-session query term and the FTS5 expressions that match it.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PooledTerm {
-    /// The query word as written.
+    /// The query word, or technical expression, as written.
     pub word: String,
-    /// FTS5 expression: the exact token, or a prefix (`"stem"*`, 60 % of the word and at least
-    /// five characters) for an ordinary word of five characters or more, so inflections and close
-    /// English/French cognates (telemetry/télémétrie, copied/copié) meet while short stems such as
-    /// `veri` (verify/version) do not. The index folds case and diacritics.
-    pub expr: String,
-    /// The exact token as well, for a prefix term: an exact match is rarer, so it weighs more.
-    pub exact: Option<String>,
-}
-
-impl PooledTerm {
-    /// FTS5 expressions matched for this term (the prefix, then the exact token if any).
-    fn expressions(&self) -> Vec<String> {
-        std::iter::once(self.expr.clone())
-            .chain(self.exact.clone())
-            .collect()
-    }
+    /// FTS5 expressions with their weight factor: the typed form (a prefix, `"stem"*`, 60 % of
+    /// the word and at least five characters, for an ordinary word of five characters or more,
+    /// plus the exact token; an expression is a phrase), then its translations at
+    /// `TRANSLATED_WEIGHT`. The index folds case and diacritics.
+    pub exprs: Vec<(String, f64)>,
+    /// Translations added by `bilingual` (reported in the answer).
+    pub added: Vec<&'static str>,
 }
 
 /// A technical identifier: a digit or underscore, an inner capital, or two capitals or more.
@@ -995,46 +990,93 @@ fn identifier(word: &str) -> bool {
         || (chars.len() >= 2 && chars.iter().all(|c| c.is_uppercase()))
 }
 
-/// Terms of a cross-session query. Every word of the query is read (no cut before filtering);
-/// function words and lower-case single letters are dropped, identifiers and capital single
-/// letters are kept exact, duplicates are merged, then the first 12 terms are kept. A query made
-/// only of function words keeps its words.
+/// Expressions of one word or expression: an expression of several words is a phrase; a word
+/// is exact, plus a prefix when it is an ordinary word of five characters or more.
+fn forms(text: &str, as_identifier: bool, weight: f64) -> Vec<(String, f64)> {
+    let lower = text.to_lowercase();
+    let parts: Vec<&str> = lower
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .filter(|w| !w.is_empty())
+        .collect();
+    if parts.len() > 1 {
+        return vec![(quote(&parts.join(" ")), weight)];
+    }
+    let n = lower.chars().count();
+    if as_identifier || n < 5 {
+        vec![(quote(&lower), weight)]
+    } else {
+        let keep = ((n * 3).div_ceil(5)).max(5);
+        vec![
+            (
+                format!("{}*", quote(&lower.chars().take(keep).collect::<String>())),
+                weight,
+            ),
+            (quote(&lower), weight),
+        ]
+    }
+}
+
+/// Terms of a cross-session query. Every word of the query is read (no cut before filtering).
+/// Technical expressions of the bilingual table are recognised first, as one term. Function
+/// words and lower-case single letters are dropped, identifiers and capital single letters are
+/// kept exact and never translated, duplicates are merged, then the first 12 terms are kept. A
+/// query made only of function words keeps its words. Listed words and expressions add their
+/// French/English translations to the same term.
 pub(crate) fn pooled_terms(query: &str) -> Vec<PooledTerm> {
     static CELL: OnceLock<Regex> = OnceLock::new();
     let words: Vec<&str> = re(&CELL, r"[\p{L}\p{N}_]+")
         .find_iter(query)
         .map(|m| m.as_str())
         .collect();
+    let folded: Vec<String> = words.iter().map(|w| crate::bilingual::fold(w)).collect();
     let stop: Vec<&str> = POOLED_STOP_WORDS.split(' ').collect();
-    let term = |w: &str| {
-        let lower = w.to_lowercase();
-        let n = lower.chars().count();
-        let (expr, exact) = if identifier(w) || n < 5 {
-            (quote(&lower), None)
-        } else {
-            let keep = ((n * 3).div_ceil(5)).max(5);
-            (
-                format!("{}*", quote(&lower.chars().take(keep).collect::<String>())),
-                Some(quote(&lower)),
-            )
-        };
-        PooledTerm {
-            word: w.to_owned(),
-            expr,
-            exact,
+    let translated = |base: Vec<(String, f64)>, added: &[&'static str]| {
+        let mut exprs = base;
+        for t in added {
+            for e in forms(t, false, TRANSLATED_WEIGHT) {
+                if !exprs.iter().any(|(x, _)| *x == e.0) {
+                    exprs.push(e);
+                }
+            }
         }
+        exprs
     };
     let mut seen: Vec<String> = Vec::new();
-    let mut terms = Vec::new();
-    for w in &words {
+    let mut terms: Vec<PooledTerm> = Vec::new();
+    let mut i = 0;
+    while i < words.len() {
+        if let Some((n, added)) = crate::bilingual::expression_at(&folded, i) {
+            let text = words[i..i + n].join(" ");
+            let key = text.to_lowercase();
+            if !seen.contains(&key) {
+                seen.push(key);
+                terms.push(PooledTerm {
+                    exprs: translated(forms(&text, false, 1.0), &added),
+                    word: text,
+                    added,
+                });
+            }
+            i += n;
+            continue;
+        }
+        let w = words[i];
+        i += 1;
         let lower = w.to_lowercase();
         let single = lower.chars().count() == 1;
-        let keep = identifier(w)
-            || (single && *w != lower)
-            || (!single && !stop.contains(&lower.as_str()));
+        let id = identifier(w);
+        let keep = id || (single && w != lower) || (!single && !stop.contains(&lower.as_str()));
         if keep && !seen.contains(&lower) {
             seen.push(lower);
-            terms.push(term(w));
+            let added = if id || single {
+                Vec::new()
+            } else {
+                crate::bilingual::word_translations(w)
+            };
+            terms.push(PooledTerm {
+                exprs: translated(forms(w, id, 1.0), &added),
+                word: w.to_owned(),
+                added,
+            });
         }
     }
     if terms.is_empty() {
@@ -1042,7 +1084,11 @@ pub(crate) fn pooled_terms(query: &str) -> Vec<PooledTerm> {
             let lower = w.to_lowercase();
             if !seen.contains(&lower) {
                 seen.push(lower);
-                terms.push(term(w));
+                terms.push(PooledTerm {
+                    exprs: forms(w, identifier(w), 1.0),
+                    word: (*w).to_owned(),
+                    added: Vec::new(),
+                });
             }
         }
     }
@@ -1050,11 +1096,10 @@ pub(crate) fn pooled_terms(query: &str) -> Vec<PooledTerm> {
     terms
 }
 
-/// Statistics of one evidence for pooled ranking: line count, mean line length, per-term line
+/// Statistics of one evidence for pooled ranking: line count, per-expression line
 /// frequency, and its best candidate lines with the terms each holds.
 struct EvidenceScan {
     lines: f64,
-    mean_length: f64,
     frequency: Vec<f64>,
     candidates: Vec<Candidate>,
 }
@@ -1081,12 +1126,10 @@ fn scan_evidence(store: &Store, reference: &str, exprs: &[String]) -> Res<Eviden
         outcome = Some((|| {
             let db = Connection::open(directory.join("search.sqlite")).map_err(fatal)?;
             ensure_index(&db, Path::new(&paths.stdout), Path::new(&paths.stderr))?;
-            let (lines, mean_length): (f64, f64) = db
-                .query_row(
-                    "SELECT count(*),coalesce(avg(length(body)),0) FROM lines",
-                    [],
-                    |r| Ok((r.get::<_, i64>(0)? as f64, r.get(1)?)),
-                )
+            let lines: f64 = db
+                .query_row("SELECT count(*) FROM lines", [], |r| {
+                    Ok(r.get::<_, i64>(0)? as f64)
+                })
                 .map_err(fatal)?;
             let mut frequency = Vec::with_capacity(exprs.len());
             for e in exprs {
@@ -1153,7 +1196,6 @@ fn scan_evidence(store: &Store, reference: &str, exprs: &[String]) -> Res<Eviden
                 .collect();
             Ok(EvidenceScan {
                 lines,
-                mean_length,
                 frequency,
                 candidates,
             })
@@ -1164,32 +1206,19 @@ fn scan_evidence(store: &Store, reference: &str, exprs: &[String]) -> Res<Eviden
     outcome.unwrap_or_else(|| Err(SearchError::Fatal("lock".into())))
 }
 
-/// BM25 weight (term frequency 1) of a line holding `present` terms, with term rarity and mean
-/// line length pooled over every searched evidence, so scores compare across evidence.
-fn pooled_score(
-    present: &[bool],
-    idf: &[f64],
-    owner: &[usize],
-    terms: usize,
-    length: f64,
-    mean_length: f64,
-) -> f64 {
-    let (k1, b) = (1.2, 0.75);
-    let norm = if mean_length > 0.0 {
-        1.0 - b + b * length / mean_length
-    } else {
-        1.0
-    };
-    // A term counts once, with the weight of its rarest matching expression (exact over prefix).
+/// Weight of a line: the sum, over the query terms it holds, of each term's rarity (its best
+/// matching expression, typed forms before translations), with rarity pooled over every
+/// searched evidence. Matches are binary (a term counts once per line), so line length is not a
+/// factor here: a BM25 length normalisation would only reward short lines over lines that cover
+/// more of the question. Length breaks ties (shorter first).
+fn pooled_score(present: &[bool], weight: &[f64], owner: &[usize], terms: usize) -> f64 {
     let mut best = vec![0.0f64; terms];
-    for ((p, w), t) in present.iter().zip(idf).zip(owner) {
+    for ((p, w), t) in present.iter().zip(weight).zip(owner) {
         if *p && *w > best[*t] {
             best[*t] = *w;
         }
     }
-    best.iter()
-        .map(|w| w * (k1 + 1.0) / (1.0 + k1 * norm))
-        .sum()
+    best.iter().sum()
 }
 
 /// `mana context find --sessions [--here] <query>`: the same lexical search as `context find`,
@@ -1244,11 +1273,16 @@ pub fn find_across_sessions(
     // ties: it used to dominate, since each evidence's local rank restarted at 1. With
     // MANA_RETRIEVAL_MODE=hybrid the previous per-evidence ranking is kept unchanged.
     let terms = pooled_terms(query);
-    let (exprs, owner): (Vec<String>, Vec<usize>) = terms
-        .iter()
-        .enumerate()
-        .flat_map(|(k, t)| t.expressions().into_iter().map(move |e| (e, k)))
-        .unzip();
+    let mut exprs: Vec<String> = Vec::new();
+    let mut owner: Vec<usize> = Vec::new();
+    let mut factor: Vec<f64> = Vec::new();
+    for (k, t) in terms.iter().enumerate() {
+        for (e, f) in &t.exprs {
+            exprs.push(e.clone());
+            owner.push(k);
+            factor.push(*f);
+        }
+    }
     let mut scans: Vec<(String, String, usize, usize, EvidenceScan)> = Vec::new();
     for (rank, (_, sid)) in sessions.iter().enumerate() {
         let other = Store::new(&store.home, sid);
@@ -1311,26 +1345,18 @@ pub fn find_across_sessions(
     }
     if mode != Mode::Hybrid && !terms.is_empty() {
         let total: f64 = scans.iter().map(|s| s.4.lines).sum();
-        let mean_length = if total > 0.0 {
-            scans
-                .iter()
-                .map(|s| s.4.lines * s.4.mean_length)
-                .sum::<f64>()
-                / total
-        } else {
-            0.0
-        };
-        let idf: Vec<f64> = (0..exprs.len())
+        let weight: Vec<f64> = (0..exprs.len())
             .map(|k| {
                 let df: f64 = scans.iter().map(|s| s.4.frequency[k]).sum();
-                (1.0 + (total - df + 0.5) / (df + 0.5)).ln()
+                factor[k] * (1.0 + (total - df + 0.5) / (df + 0.5)).ln()
             })
             .collect();
-        let mut pooled: Vec<(f64, usize, usize, Hit)> = Vec::new();
+        let mut pooled: Vec<(f64, f64, usize, usize, Hit)> = Vec::new();
         for (sid, id, age, rank, scan) in &scans {
             for c in &scan.candidates {
                 pooled.push((
-                    pooled_score(&c.present, &idf, &owner, terms.len(), c.length, mean_length),
+                    pooled_score(&c.present, &weight, &owner, terms.len()),
+                    c.length,
                     *age,
                     *rank,
                     Hit {
@@ -1349,12 +1375,13 @@ pub fn find_across_sessions(
         pooled.sort_by(|a, b| {
             b.0.partial_cmp(&a.0)
                 .unwrap_or(std::cmp::Ordering::Equal)
+                .then(a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+                .then(a.3.cmp(&b.3))
                 .then(a.2.cmp(&b.2))
-                .then(a.1.cmp(&b.1))
         });
         hits = pooled
             .into_iter()
-            .map(|(score, _, _, mut h)| {
+            .map(|(score, _, _, _, mut h)| {
                 h.score = (score * 1e6).round() / 1e6;
                 h
             })
@@ -1392,6 +1419,27 @@ pub fn find_across_sessions(
         ("searched".into(), num(searched)),
         ("outsideProject".into(), num(skipped)),
         (
+            // Translations added to the query (traceability of the bilingual expansion).
+            "expanded".into(),
+            JsValue::Array(
+                terms
+                    .iter()
+                    .filter(|t| !t.added.is_empty() && mode != Mode::Hybrid)
+                    .map(|t| {
+                        JsValue::Array(vec![
+                            JsValue::String(t.word.clone()),
+                            JsValue::Array(
+                                t.added
+                                    .iter()
+                                    .map(|a| JsValue::String((*a).into()))
+                                    .collect(),
+                            ),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        (
             "hits".into(),
             JsValue::Array(
                 hits.iter()
@@ -1410,6 +1458,16 @@ pub fn find_across_sessions(
             ),
         ),
     ]);
+    // `expanded` only appears when a translation was added.
+    let result = match result {
+        JsValue::Object(mut fields) => {
+            fields.retain(|(k, v)| {
+                !(k == "expanded" && matches!(v, JsValue::Array(a) if a.is_empty()))
+            });
+            JsValue::Object(fields)
+        }
+        other => other,
+    };
     store
         .record(
             None,
@@ -1474,7 +1532,7 @@ mod tests {
         let expr = |q: &str| {
             pooled_terms(q)
                 .into_iter()
-                .map(|t| t.expressions())
+                .map(|t| t.exprs.into_iter().map(|(e, _)| e).collect::<Vec<_>>())
                 .collect::<Vec<_>>()
         };
         // Identifiers and short words are exact; longer words are a prefix (60 %, at least 5
@@ -1484,26 +1542,85 @@ mod tests {
             [["\"cli\""], ["\"io_uring\""], ["\"node\""], ["\"gain\""]]
         );
         assert_eq!(
-            expr("telemetry copié verify"),
+            expr("telemetry"),
+            [[
+                "\"teleme\"*",
+                "\"telemetry\"",
+                "\"télémé\"*",
+                "\"télémétrie\""
+            ]]
+        );
+        assert_eq!(
+            expr("verify"),
+            [["\"verif\"*", "\"verify\"", "\"vérif\"*", "\"vérifier\""]]
+        );
+    }
+
+    #[test]
+    fn pooled_terms_translate_with_lower_weight() {
+        let t = pooled_terms("protection des clés privées coupées entre deux fragments de sortie");
+        let words: Vec<&str> = t.iter().map(|t| t.word.as_str()).collect();
+        assert_eq!(
+            words,
             [
-                ["\"teleme\"*", "\"telemetry\""],
-                ["\"copié\"*", "\"copié\""],
-                ["\"verif\"*", "\"verify\""]
+                "protection",
+                "clés privées",
+                "coupées",
+                "deux",
+                "fragments",
+                "sortie"
+            ]
+        );
+        let keys = &t[1];
+        assert_eq!(keys.added, ["private key"]);
+        assert_eq!(
+            keys.exprs,
+            [
+                ("\"clés privées\"".to_owned(), 1.0),
+                ("\"private key\"".to_owned(), TRANSLATED_WEIGHT)
+            ]
+        );
+        assert_eq!(t[4].added, ["chunk"]);
+        assert_eq!(t[5].added, ["output"]);
+        // An expression is one term: `point d'entrée` does not translate `entrée` as input, and
+        // saves a place under the 12-term cap.
+        let t = pooled_terms("l'ancien point d'entrée de la CLI n'est pas copié");
+        let words: Vec<&str> = t.iter().map(|t| t.word.as_str()).collect();
+        assert_eq!(words, ["ancien", "point d entrée", "CLI", "pas", "copié"]);
+        assert_eq!(t[1].added, ["entry point", "entrypoint"]);
+        assert!(t[2].added.is_empty(), "identifiers are not translated");
+        assert_eq!(t[3].added, ["not"], "the negation crosses languages");
+        // Alone, `entrée` is input; unknown words get nothing.
+        assert_eq!(pooled_terms("entrée kestrelctl")[0].added, ["input"]);
+        assert!(pooled_terms("entrée kestrelctl")[1].added.is_empty());
+        // English to French, constraints kept.
+        let t = pooled_terms("overwriting managed files without user edits");
+        let added: Vec<Vec<&str>> = t.iter().map(|t| t.added.clone()).collect();
+        assert_eq!(
+            added,
+            [
+                vec!["écrasement"],
+                vec!["géré"],
+                vec!["fichier"],
+                vec!["sans"],
+                vec!["utilisateur"],
+                vec!["modification"]
             ]
         );
     }
 
     #[test]
-    fn pooled_score_prefers_rare_terms_and_ignores_absent_ones() {
-        let (idf, owner) = ([3.0, 0.1], [0, 1]);
-        let score = |p: &[bool], len: f64| pooled_score(p, &idf, &owner, 2, len, 10.0);
-        assert!(score(&[true, false], 10.0) > score(&[false, true], 10.0));
-        assert_eq!(score(&[false, false], 10.0), 0.0);
-        // Same terms: the shorter line weighs more.
-        assert!(score(&[true, true], 5.0) > score(&[true, true], 40.0));
+    fn pooled_score_counts_each_term_once_and_prefers_coverage() {
+        let (weight, owner) = ([3.0, 0.1], [0, 1]);
+        let score = |p: &[bool]| pooled_score(p, &weight, &owner, 2);
+        assert!(score(&[true, false]) > score(&[false, true]));
+        assert_eq!(score(&[false, false]), 0.0);
+        assert_eq!(
+            score(&[true, true]),
+            3.1,
+            "binary coverage: no length factor"
+        );
         // One term matched by its prefix (0.5) and its exact token (2.0) counts once, at 2.0.
-        let both = pooled_score(&[true, true], &[0.5, 2.0], &[0, 0], 1, 10.0, 10.0);
-        let exact = pooled_score(&[false, true], &[0.5, 2.0], &[0, 0], 1, 10.0, 10.0);
-        assert_eq!(both, exact);
+        assert_eq!(pooled_score(&[true, true], &[0.5, 2.0], &[0, 0], 1), 2.0);
     }
 }

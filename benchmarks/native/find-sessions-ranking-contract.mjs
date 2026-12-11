@@ -7,6 +7,10 @@
  * - `--here` keeps only the current project even when another project's evidence ranks first.
  * - Provenance: each hit's session and result re-read the line it shows; a tampered evidence is
  *   never served.
+ * - Bounded French/English expansion (second correction): a French technical expression finds
+ *   English evidence and the reverse, the expansion is reported, an expression is not split into
+ *   unrelated word senses, a negation crosses languages, and an exact match outranks a translation.
+ * - Coverage: a line holding more of the question outranks a shorter line holding fewer terms.
  * Usage: node benchmarks/native/find-sessions-ranking-contract.mjs <native launcher> */
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
@@ -72,6 +76,38 @@ assert.ok(local.outsideProject >= 1 && local.hits.length > 0);
 assert.ok(local.hits.every((h) => prefix(h) !== "other-project"), "--here served another project");
 assert.equal(prefix(local.hits[0]), "old-relevant");
 checks.push("--here keeps the current project");
+
+// 6b. Coverage: more of the question beats a shorter line with fewer (common) terms.
+store("coverage-short", here, [...filler("short", 20), "Client profile.", ...Array.from({length: 20}, (_, i) => `client ${i} profile note`)]);
+store("coverage-long", here, [...filler("long", 20), "To switch the client profile safely, first deactivate the profile that is currently active, then activate the new one; any managed file edited in the meantime is reported as a conflict and kept, never silently replaced, and the previous bytes are restored exactly as they were before activation."]);
+r = find("switch client profile");
+assert.equal(prefix(r.hits[0]), "coverage-long");
+checks.push("coverage outranks short lines");
+
+// 6c. French expression finds English evidence; reported; exact outranks translation.
+store("english-redactor", here, [...filler("redactor", 20), "The redactor uses a private-key state machine so credentials split across chunks never leak."]);
+store("english-keys", here, [...filler("keys", 20), "Rotate every public key weekly; the key list is in the vault."]);
+r = find("clés privées coupées entre deux fragments");
+assert.equal(prefix(r.hits[0]), "english-redactor");
+assert.deepEqual(r.expanded.find(([w]) => w === "clés privées"), ["clés privées", ["private key"]]);
+store("french-keys", here, [...filler("cles", 20), "Les clés privées coupées entre deux fragments sont reconstituées avant expurgation."]);
+r = find("clés privées coupées entre deux fragments");
+assert.equal(prefix(r.hits[0]), "french-keys", "an exact match outranks its translation");
+checks.push("French expression finds English evidence, exact first");
+
+// 6d. English query finds French evidence; a negation crosses languages.
+store("french-archive", here, [...filler("archive", 20), "L'archive native fonctionne sans Node.js : le point d'entrée historique n'est pas copié."]);
+r = find("native archive without Node.js where the old entry point is not copied");
+assert.equal(prefix(r.hits[0]), "french-archive");
+checks.push("English query finds French evidence");
+
+// 6e. Counter-example: `entrée` alone is input, not an entry point.
+store("entry-point", here, [...filler("entry", 20), "The legacy entry point of the CLI is not shipped."]);
+store("form-input", here, [...filler("input", 20), "Each form input is validated before submission."]);
+r = find("validation de chaque entrée du formulaire");
+assert.equal(prefix(r.hits[0]), "form-input");
+assert.ok(!(r.expanded ?? []).some(([, added]) => added.includes("entry point")), "entrée read as entry point");
+checks.push("expressions keep their sense");
 
 // 7. Provenance: re-read every hit through its own session and result.
 for (const h of [...everywhere.hits, ...local.hits]) {

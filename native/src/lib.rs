@@ -1,3 +1,4 @@
+pub mod bilingual;
 pub mod bridge;
 mod bridge_markdown;
 pub mod capture;
