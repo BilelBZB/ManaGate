@@ -250,13 +250,19 @@ function main() {
     const text = r0.stdout;
     lines[label] = text.split("\n");
     sources[label] = {file: src.file, session: src.session, sha256: createHash("sha256").update(text).digest("hex"), bytes: Buffer.byteLength(text)};
+    // The stored result id is the one result directory this observation created. It is never
+    // read from the delivered text: a small output is delivered raw, and its own content may
+    // contain `result=XXXXXXXX` (README examples did; corrected 11 December 2026).
+    const stored = () => new Set(fs.existsSync(path.join(home, "sessions")) ? fs.readdirSync(path.join(home, "sessions"))
+      .filter((d) => d === src.session || d.startsWith(src.session + "_"))
+      .flatMap((d) => fs.existsSync(path.join(home, "sessions", d, "results")) ? fs.readdirSync(path.join(home, "sessions", d, "results")) : []) : []);
+    const before = stored();
     const now = new Date().toISOString();
     const r = run(["observe", "-"], src.session, JSON.stringify({executable: "cat", args: [src.file], stdout: text, stderr: "", exitCode: 0, signal: null, timedOut: false, startedAt: now, finishedAt: now}));
     assert.equal(r.status, 0, r.err);
-    const newest = () => fs.readdirSync(path.join(home, "sessions")).filter((d) => d === src.session || d.startsWith(src.session + "_"))
-      .flatMap((d) => fs.readdirSync(path.join(home, "sessions", d, "results")).map((id) => [fs.statSync(path.join(home, "sessions", d, "results", id)).mtimeMs, id]))
-      .sort((a, b) => b[0] - a[0])[0]?.[1];
-    ids[label] = r.out.match(/result=([A-Z0-9]{8})/)?.[1] ?? newest();
+    const created = [...stored()].filter((id) => !before.has(id));
+    assert.equal(created.length, 1, `expected one stored result for ${label}, got ${created.length}`);
+    ids[label] = created[0];
     assert.ok(ids[label], "no result id for " + label);
     sessionOfSource[label] = src.session;
     sources[label].resultId = ids[label];
