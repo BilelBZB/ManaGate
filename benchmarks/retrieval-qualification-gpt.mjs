@@ -21,7 +21,12 @@
  * JSON), `incomplete`, `complete`. A failed re-read is recorded separately and contributes
  * nothing. Completeness requires every required element in text from the expected evidence.
  *
- * Usage: node benchmarks/retrieval-qualification-gpt.mjs <mana-launcher> <corpus.json> --out=<dir>
+ * Retrieval mode: the default parcours, or `--retrieval-mode=hybrid` (MANA_RETRIEVAL_MODE=hybrid
+ * for every call). An inherited MANA_RETRIEVAL_MODE is ignored, so the two are never mixed.
+ * The `expanded` field of a cross-session answer (bilingual expansion) is reported per row; its
+ * tokens are part of the delivered text and therefore of every token count.
+ *
+ * Usage: node benchmarks/retrieval-qualification-gpt.mjs <mana-launcher> <corpus.json> --out=<dir> [--retrieval-mode=default|hybrid]
  */
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
@@ -168,7 +173,8 @@ export function grade(q, t, ctx) {
   } else if (!firstTechnical && t.kind === "grep") {
     located = firstElements.some((e) => e.correctProvenance);
   }
-  return {id: q.id, language: q.language, source: q.source, expect: q.expect ?? null, mode: t.mode,
+  const expanded = firstParsed?.ok && Array.isArray(firstParsed.top.expanded) ? firstParsed.top.expanded : null;
+  return {id: q.id, language: q.language, source: q.source, expect: q.expect ?? null, mode: t.mode, expanded,
     verdict: firstTechnical ? "technical-failure" : (completeAfter ? "complete" : "incomplete"),
     firstCall: {args: t.first.args, status: t.first.status, technical: firstTechnical},
     located, completeFirst, completeAfter,
@@ -219,6 +225,11 @@ function main() {
   const outDir = process.argv.find((a) => a.startsWith("--out="))?.slice(6);
   assert.ok(fs.existsSync(launcher) && corpusFile && fs.existsSync(corpusFile) && outDir, "Usage: retrieval-qualification-gpt.mjs <mana> <corpus.json> --out=<dir>");
   fs.mkdirSync(outDir, {recursive: true});
+  const retrievalMode = process.argv.find((a) => a.startsWith("--retrieval-mode="))?.slice(17) ?? "default";
+  assert.ok(["default", "hybrid"].includes(retrievalMode), "--retrieval-mode=default|hybrid");
+  const baseEnv = {...process.env};
+  delete baseEnv.MANA_RETRIEVAL_MODE;
+  if (retrievalMode === "hybrid") baseEnv.MANA_RETRIEVAL_MODE = "hybrid";
   const corpusBytes = fs.readFileSync(corpusFile);
   const corpus = JSON.parse(corpusBytes);
   const repo = process.cwd();
@@ -228,7 +239,7 @@ function main() {
   spawnSync("git", ["init", "--quiet", project]);
   const run = (args, session, input) => {
     const t = process.hrtime.bigint();
-    const r = spawnSync(launcher, args, {cwd: project, encoding: "utf8", input, maxBuffer: 1 << 26, env: {...process.env, MANA_HOME: home, MANA_SESSION_ID: session}});
+    const r = spawnSync(launcher, args, {cwd: project, encoding: "utf8", input, maxBuffer: 1 << 26, env: {...baseEnv, MANA_HOME: home, MANA_SESSION_ID: session}});
     return {status: r.status, out: r.stdout ?? "", err: r.stderr ?? "", ms: Number(process.hrtime.bigint() - t) / 1e6};
   };
   // Lab setup: one observed `cat` per source, in its own session (as retrieval-eval.mjs).
@@ -266,7 +277,7 @@ function main() {
   attachTokens(rows, transcripts, counts.length === texts.length ? counts : []);
   const launcherSha = createHash("sha256").update(fs.readFileSync(launcher)).digest("hex");
   const benchSha = createHash("sha256").update(fs.readFileSync(fileURLToPath(import.meta.url))).digest("hex");
-  const report = {format: "mana.retrieval-qualification-gpt.v1", platform: process.platform, launcher, launcherSha256: launcherSha, adapterSha256: benchSha,
+  const report = {format: "mana.retrieval-qualification-gpt.v1", platform: process.platform, retrievalMode, launcher, launcherSha256: launcherSha, adapterSha256: benchSha,
     corpus: {file: corpusFile, role: corpus.role, revision: corpus.revision, sha256: createHash("sha256").update(corpusBytes).digest("hex"), questions: corpus.questions.length},
     plan: {maxHits: MAX_HITS, maxLines: MAX_LINES, blindFields: BLIND_FIELDS}, tokenCount: {status: counted.status, texts: texts.length, counts: counts.length},
     sources, work, summary: summarize(rows), rows};

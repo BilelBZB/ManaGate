@@ -125,4 +125,14 @@ check("incomplete cost is never zero", () => {
   attachTokens(rows, [t, t], [5, "x", 3, 4].map(Number)); assert.equal(rows[0].costComplete, false);
 });
 
+check("expanded is reported and counted in the delivered text", () => {
+  const out = JSON.stringify({scope: "sessions", expanded: [["clés", ["key"]]], hits: [{session: "syn-alpha_x", result: ids.alpha, stream: "stdout", line: 2, excerpt: "the gate stays closed"}]});
+  const t = readQuestion(blindView(cross), "find --sessions", modes(cross, ids)["find --sessions"], ctx, recallRun(ok(out)));
+  const r = grade(cross, t, gctx);
+  assert.deepEqual(r.expanded, [["clés", ["key"]]]);
+  assert.ok(deliveredTexts(t)[0].includes('"expanded"'), "expanded is part of what is counted");
+  const plain = readQuestion(blindView(cross), "find --sessions", modes(cross, ids)["find --sessions"], ctx, recallRun(ok(JSON.stringify({hits: []}))));
+  assert.equal(grade(cross, plain, gctx).expanded, null);
+});
+
 console.log(JSON.stringify({format: "mana.retrieval-qualification-gpt-selftest.v1", cases: results.length, passed: results}));
