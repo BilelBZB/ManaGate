@@ -1,0 +1,3335 @@
+{
+ "env": {
+  "MANA_RETRIEVAL_MODE": null,
+  "effectiveMode": "line (MANA_RETRIEVAL_MODE unset)"
+ },
+ "sessionRecency": [
+  "gpt-v2-locking",
+  "gpt-v2-readme",
+  "gpt-v2-mission",
+  "gpt-v2-freeze",
+  "gpt-v2-daily",
+  "gpt-v2-benchmark"
+ ],
+ "questions": [
+  {
+   "id": "gptv2q19",
+   "language": "fr",
+   "expect": "benchmark",
+   "words": 27,
+   "cutAt12": [
+    "sortie",
+    "rapportés",
+    "par",
+    "le",
+    "fournisseur",
+    "les",
+    "estimations",
+    "de",
+    "Mana",
+    "et",
+    "la",
+    "latence",
+    "murale",
+    "à",
+    "mesurer"
+   ],
+   "keptOf12": [
+    "Retrouver",
+    "la",
+    "preuve",
+    "qui",
+    "nomme",
+    "séparément",
+    "jetons",
+    "entrée",
+    "et",
+    "de"
+   ],
+   "droppedStop": [
+    "les",
+    "d"
+   ],
+   "keptIfNoCut": [
+    "Retrouver",
+    "la",
+    "preuve",
+    "qui",
+    "nomme",
+    "séparément",
+    "jetons",
+    "entrée",
+    "et",
+    "de",
+    "sortie",
+    "rapportés",
+    "par",
+    "le",
+    "fournisseur",
+    "estimations",
+    "de",
+    "Mana",
+    "et",
+    "la",
+    "latence",
+    "murale",
+    "mesurer"
+   ],
+   "expectedLines": [
+    56,
+    57,
+    60
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "daily": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.775914289820706,
+     "top": [
+      "23:| Relire une [preuve] | `mana recall last --lines stdout 1 5",
+      "21:| Lancer une commande avec Adaptive [et] obtenir un identifi"
+     ]
+    },
+    "freeze": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "mission": {
+     "hits": 6,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.0833526252923975,
+     "top": [
+      "11:> Identifier [la] contrainte SQL [qui] bloque [la] fixture [",
+      "20:- [La] contrainte fautive [et] son SQLSTATE sont identifiés "
+     ]
+    },
+    "readme": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -9.365243160278018,
+     "top": [
+      "216:- `mana run -- liquibase status` conserve les diagnostics [e",
+      "5:[La] compilation, [la] qualification [et] [la] distribution "
+     ]
+    },
+    "locking": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "daily",
+     "line": 26,
+     "allTerms": false,
+     "score": 17.07148,
+     "expectedLine": false
+    },
+    {
+     "rank": 2,
+     "source": "benchmark",
+     "line": 56,
+     "allTerms": false,
+     "score": 16.69916,
+     "expectedLine": true
+    },
+    {
+     "rank": 3,
+     "source": "benchmark",
+     "line": 57,
+     "allTerms": false,
+     "score": 15.3609,
+     "expectedLine": true
+    },
+    {
+     "rank": 4,
+     "source": "daily",
+     "line": 23,
+     "allTerms": false,
+     "score": 12.28438,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "readme",
+     "line": 216,
+     "allTerms": false,
+     "score": 11.94791,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "readme",
+     "line": 217,
+     "allTerms": false,
+     "score": 11.69659,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "benchmark",
+     "line": 76,
+     "allTerms": false,
+     "score": 9.56447,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "readme",
+     "line": 13,
+     "allTerms": false,
+     "score": 9.20288,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q20",
+   "language": "en",
+   "expect": "mission",
+   "words": 19,
+   "cutAt12": [
+    "credential",
+    "or",
+    "a",
+    "per",
+    "establishment",
+    "billing",
+    "invariant"
+   ],
+   "keptOf12": [
+    "Find",
+    "invoice",
+    "mission",
+    "uniqueness",
+    "decision",
+    "key",
+    "cryptographic"
+   ],
+   "droppedStop": [
+    "the",
+    "s",
+    "is",
+    "its",
+    "a"
+   ],
+   "keptIfNoCut": [
+    "Find",
+    "invoice",
+    "mission",
+    "uniqueness",
+    "decision",
+    "key",
+    "cryptographic",
+    "credential",
+    "per",
+    "establishment",
+    "billing",
+    "invariant"
+   ],
+   "expectedLines": [
+    14
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "daily": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "freeze": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -2.1256488625317274,
+     "top": [
+      "2: * Rust is the only maintained application engine ([decision"
+     ]
+    },
+    "mission": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -2.4121968350615814,
+     "top": [
+      "2:schema: mana.[mission].v1"
+     ]
+    },
+    "readme": {
+     "hits": 2,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.292426457827215,
+     "top": [
+      "25:- private-[key] and split-token redaction protection;",
+      "217:- [Mana Bridge](docs/mana-bridge.md) transfère une [mission]"
+     ]
+    },
+    "locking": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "mission",
+     "line": 14,
+     "allTerms": false,
+     "score": 9.53919,
+     "expectedLine": true
+    },
+    {
+     "rank": 2,
+     "source": "readme",
+     "line": 25,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "freeze",
+     "line": 2,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "mission",
+     "line": 13,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "mission",
+     "line": 2,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "readme",
+     "line": 217,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "locking",
+     "line": 217,
+     "allTerms": false,
+     "score": 5.06259,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "readme",
+     "line": 28,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q21",
+   "language": "fr",
+   "expect": "locking",
+   "words": 23,
+   "cutAt12": [
+    "qui",
+    "considère",
+    "néanmoins",
+    "EPERM",
+    "comme",
+    "un",
+    "processus",
+    "encore",
+    "vivant",
+    "sous",
+    "Unix"
+   ],
+   "keptOf12": [
+    "Retrouver",
+    "le",
+    "code",
+    "qui",
+    "rejette",
+    "un",
+    "PID",
+    "nul",
+    "ou",
+    "hors",
+    "plage",
+    "et"
+   ],
+   "droppedStop": [],
+   "keptIfNoCut": [
+    "Retrouver",
+    "le",
+    "code",
+    "qui",
+    "rejette",
+    "un",
+    "PID",
+    "nul",
+    "ou",
+    "hors",
+    "plage",
+    "et",
+    "qui",
+    "considère",
+    "néanmoins",
+    "EPERM",
+    "comme",
+    "un",
+    "processus",
+    "encore",
+    "vivant",
+    "sous",
+    "Unix"
+   ],
+   "expectedLines": [
+    47,
+    64
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.864045647852368,
+     "top": [
+      "14:├── exit_[code]"
+     ]
+    },
+    "daily": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -5.669399159030252,
+     "top": [
+      "9:| Claude [Code] avec MCP [et] hooks | `mana activate claude`",
+      "42:Pour une question [qui] porte sur plusieurs sections d’[un] "
+     ]
+    },
+    "freeze": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "mission": {
+     "hits": 3,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -2.484368546295122,
+     "top": [
+      "20:- La contrainte fautive [et] son SQLSTATE sont identifiés da",
+      "23:- Relire [le] diagnostic existant avant de relancer [le] tes"
+     ]
+    },
+    "readme": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -6.05445142372276,
+     "top": [
+      "3:[Activer Mana sur [un] projet, consulter ses statistiques [e",
+      "216:- `mana run -- liquibase status` conserve les diagnostics [e"
+     ]
+    },
+    "locking": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": 4,
+     "firstExpectedAllTerms": 0,
+     "topRank": -4.754225220541761,
+     "top": [
+      "82:        let mut [code] = 0u32;",
+      "85:        !ok || [code] == STILL_ACTIVE"
+     ]
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "daily",
+     "line": 9,
+     "allTerms": false,
+     "score": 8.87535,
+     "expectedLine": false
+    },
+    {
+     "rank": 2,
+     "source": "locking",
+     "line": 63,
+     "allTerms": false,
+     "score": 8.74401,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "locking",
+     "line": 46,
+     "allTerms": false,
+     "score": 6.63988,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "locking",
+     "line": 116,
+     "allTerms": false,
+     "score": 6.63988,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "locking",
+     "line": 78,
+     "allTerms": false,
+     "score": 6.63988,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "locking",
+     "line": 45,
+     "allTerms": false,
+     "score": 6.63988,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "benchmark",
+     "line": 62,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "daily",
+     "line": 30,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q22",
+   "language": "en",
+   "expect": "daily",
+   "words": 22,
+   "cutAt12": [
+    "how",
+    "can",
+    "the",
+    "call",
+    "s",
+    "origin",
+    "be",
+    "labelled",
+    "just",
+    "once"
+   ],
+   "keptOf12": [
+    "daily",
+    "use",
+    "guide",
+    "retain",
+    "unclassified",
+    "client",
+    "call"
+   ],
+   "droppedStop": [
+    "Where",
+    "does",
+    "the",
+    "an",
+    "and"
+   ],
+   "keptIfNoCut": [
+    "daily",
+    "use",
+    "guide",
+    "retain",
+    "unclassified",
+    "client",
+    "call",
+    "call",
+    "origin",
+    "labelled",
+    "just",
+    "once"
+   ],
+   "expectedLines": [
+    40
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -1.5420158767353114,
+     "top": [
+      "43:The final product benchmark must [use] 5–8 closed, scriptabl"
+     ]
+    },
+    "daily": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": 1,
+     "firstExpectedAllTerms": 0,
+     "topRank": -1.7829263019355774,
+     "top": [
+      "40:...Le marqueur confirme que le [client] a su restituer le [g",
+      "5:| [Client] | Activation | Vérification |"
+     ]
+    },
+    "freeze": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "mission": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "readme": {
+     "hits": 2,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -2.8287862833840087,
+     "top": [
+      "213:- `mana session hook` identifie une session à partir de l’év",
+      "124:The MCP adapter contains no reducer/business logic. CLI and "
+     ]
+    },
+    "locking": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.152765146297292,
+     "top": [
+      "239:    [use] super::*;",
+      "20:[use] std::path::Path;"
+     ]
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "daily",
+     "line": 40,
+     "allTerms": false,
+     "score": 20.60569,
+     "expectedLine": true
+    },
+    {
+     "rank": 2,
+     "source": "daily",
+     "line": 38,
+     "allTerms": false,
+     "score": 8.61885,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "readme",
+     "line": 124,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "locking",
+     "line": 254,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "locking",
+     "line": 97,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "readme",
+     "line": 11,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "locking",
+     "line": 6,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "locking",
+     "line": 94,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q23",
+   "language": "fr",
+   "expect": "readme",
+   "words": 25,
+   "cutAt12": [
+    "commande",
+    "qui",
+    "relit",
+    "seulement",
+    "le",
+    "voisinage",
+    "d",
+    "OrderSchedulerTest",
+    "avec",
+    "une",
+    "borne",
+    "de",
+    "25"
+   ],
+   "keptOf12": [
+    "Retrouver",
+    "la",
+    "commande",
+    "de",
+    "débogage",
+    "qui",
+    "ouvre",
+    "le",
+    "RAW",
+    "intégral",
+    "et",
+    "la"
+   ],
+   "droppedStop": [],
+   "keptIfNoCut": [
+    "Retrouver",
+    "la",
+    "commande",
+    "de",
+    "débogage",
+    "qui",
+    "ouvre",
+    "le",
+    "RAW",
+    "intégral",
+    "et",
+    "la",
+    "commande",
+    "qui",
+    "relit",
+    "seulement",
+    "le",
+    "voisinage",
+    "OrderSchedulerTest",
+    "borne",
+    "de",
+    "25"
+   ],
+   "expectedLines": [
+    76,
+    82
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 3,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.6591340801497836,
+     "top": [
+      "12:├── [raw].stdout",
+      "13:├── [raw].stderr"
+     ]
+    },
+    "daily": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -5.344496976212314,
+     "top": [
+      "42:...tests unitaires ? Quels contrôles CI ?\"` rend les passage",
+      "11:Pour changer [de] profil Codex, désactivez d’abord celui en "
+     ]
+    },
+    "freeze": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "mission": {
+     "hits": 6,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.153415797700605,
+     "top": [
+      "11:> Identifier [la] contrainte SQL [qui] bloque [la] fixture [",
+      "20:- [La] contrainte fautive [et] son SQLSTATE sont identifiés "
+     ]
+    },
+    "readme": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": 3,
+     "firstExpectedAllTerms": 0,
+     "topRank": -14.032627257520787,
+     "top": [
+      "5:[La] compilation, [la] qualification [et] [la] distribution ",
+      "216:- `mana run -- liquibase status` conserve les diagnostics [e"
+     ]
+    },
+    "locking": {
+     "hits": 3,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -5.395057371633148,
+     "top": [
+      "61:    match kill(Pid::from_[raw]([raw]), None) {",
+      "58:    let Ok([raw]) = i32::try_from(pid) else {"
+     ]
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "readme",
+     "line": 76,
+     "allTerms": false,
+     "score": 9.25484,
+     "expectedLine": true
+    },
+    {
+     "rank": 2,
+     "source": "readme",
+     "line": 145,
+     "allTerms": false,
+     "score": 6.95236,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "daily",
+     "line": 42,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "locking",
+     "line": 217,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "daily",
+     "line": 3,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "daily",
+     "line": 14,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "readme",
+     "line": 179,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "locking",
+     "line": 39,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q24",
+   "language": "en",
+   "expect": "freeze",
+   "words": 23,
+   "cutAt12": [
+    "reference",
+    "and",
+    "which",
+    "categories",
+    "of",
+    "scripts",
+    "outside",
+    "it",
+    "may",
+    "still",
+    "evolve"
+   ],
+   "keptOf12": [
+    "Find",
+    "freeze",
+    "check",
+    "scope",
+    "directory",
+    "compared",
+    "against"
+   ],
+   "droppedStop": [
+    "the",
+    "s",
+    "which",
+    "is",
+    "the"
+   ],
+   "keptIfNoCut": [
+    "Find",
+    "freeze",
+    "check",
+    "scope",
+    "directory",
+    "compared",
+    "against",
+    "reference",
+    "categories",
+    "scripts",
+    "outside",
+    "may",
+    "still",
+    "evolve"
+   ],
+   "expectedLines": [
+    5,
+    6,
+    20
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.265285885336305,
+     "top": [
+      "7:Each deterministic reducer fixture is a [directory]:"
+     ]
+    },
+    "daily": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -2.227402128667158,
+     "top": [
+      "36:...Dans cette même session, demandez un appel à `mana_lookup"
+     ]
+    },
+    "freeze": {
+     "hits": 5,
+     "allTermsHits": 0,
+     "firstExpectedRank": 4,
+     "firstExpectedAllTerms": 0,
+     "topRank": -1.901424298973528,
+     "top": [
+      "3: * The historical TypeScript runtime under src/ is frozen at",
+      "8: * Usage: node scripts/verify-ts-[freeze].mjs"
+     ]
+    },
+    "mission": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "readme": {
+     "hits": 3,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -5.635835197137061,
+     "top": [
+      "57:Full [check]:",
+      "17:## Current v0.1 [scope]"
+     ]
+    },
+    "locking": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "freeze",
+     "line": 5,
+     "allTerms": false,
+     "score": 15.78377,
+     "expectedLine": true
+    },
+    {
+     "rank": 2,
+     "source": "freeze",
+     "line": 8,
+     "allTerms": false,
+     "score": 9.87388,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "readme",
+     "line": 17,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "benchmark",
+     "line": 7,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "readme",
+     "line": 104,
+     "allTerms": false,
+     "score": 5.06259,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "readme",
+     "line": 57,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "readme",
+     "line": 60,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "locking",
+     "line": 131,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q25",
+   "language": "fr",
+   "expect": "benchmark",
+   "words": 26,
+   "cutAt12": [
+    "agent",
+    "ainsi",
+    "que",
+    "l",
+    "obligation",
+    "de",
+    "comparer",
+    "des",
+    "médianes",
+    "plutôt",
+    "que",
+    "des",
+    "lancements",
+    "isolés"
+   ],
+   "keptOf12": [
+    "Retrouver",
+    "paramètres",
+    "qui",
+    "doivent",
+    "rester",
+    "identiques",
+    "un",
+    "A",
+    "B"
+   ],
+   "droppedStop": [
+    "les",
+    "dans",
+    "d"
+   ],
+   "keptIfNoCut": [
+    "Retrouver",
+    "paramètres",
+    "qui",
+    "doivent",
+    "rester",
+    "identiques",
+    "un",
+    "A",
+    "B",
+    "agent",
+    "ainsi",
+    "que",
+    "obligation",
+    "de",
+    "comparer",
+    "médianes",
+    "plutôt",
+    "que",
+    "lancements",
+    "isolés"
+   ],
+   "expectedLines": [
+    50
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 5,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -5.513589680690364,
+     "top": [
+      "41:## Real agent [A]/[B] benchmark",
+      "66:The repeated [A]/[B] benchmark can be stored as JSONL and su"
+     ]
+    },
+    "daily": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -2.633641986705799,
+     "top": [
+      "42:Pour une question [qui] porte sur plusieurs sections d’[un] ",
+      "8:| Codex avec MCP | `mana activate codex` | `codex mcp get ma"
+     ]
+    },
+    "freeze": {
+     "hits": 2,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -1.6407011945681753,
+     "top": [
+      "4: * file under src/ differs from that revision, unless it is ",
+      "3: * The historical TypeScript runtime under src/ is frozen at"
+     ]
+    },
+    "mission": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -1.499796054432603,
+     "top": [
+      "11:> Identifier la contrainte SQL [qui] bloque la fixture de mi"
+     ]
+    },
+    "readme": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.9514151210474617,
+     "top": [
+      "98:Repeated real-agent [A]/[B] benchmark summary (after collect",
+      "223:[Activation Windows, limites des hooks et résultats du pilot"
+     ]
+    },
+    "locking": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.710532260225373,
+     "top": [
+      "146:        Some([b]'-') => (-1, &text[1..]),",
+      "147:        Some([b]'+') => (1, &text[1..]),"
+     ]
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "benchmark",
+     "line": 50,
+     "allTerms": false,
+     "score": 13.97366,
+     "expectedLine": true
+    },
+    {
+     "rank": 2,
+     "source": "daily",
+     "line": 40,
+     "allTerms": false,
+     "score": 11.3285,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "benchmark",
+     "line": 41,
+     "allTerms": false,
+     "score": 10.95014,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "readme",
+     "line": 98,
+     "allTerms": false,
+     "score": 10.95014,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "benchmark",
+     "line": 79,
+     "allTerms": false,
+     "score": 10.00968,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "daily",
+     "line": 23,
+     "allTerms": false,
+     "score": 8.98657,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "readme",
+     "line": 13,
+     "allTerms": false,
+     "score": 7.15321,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "daily",
+     "line": 26,
+     "allTerms": false,
+     "score": 7.15321,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q26",
+   "language": "en",
+   "expect": "mission",
+   "words": 15,
+   "cutAt12": [
+    "s",
+    "acceptance",
+    "criterion"
+   ],
+   "keptOf12": [
+    "exactly",
+    "must",
+    "sample",
+    "migration",
+    "report",
+    "identify",
+    "invoice",
+    "mission"
+   ],
+   "droppedStop": [
+    "What",
+    "the",
+    "for",
+    "the"
+   ],
+   "keptIfNoCut": [
+    "exactly",
+    "must",
+    "sample",
+    "migration",
+    "report",
+    "identify",
+    "invoice",
+    "mission",
+    "acceptance",
+    "criterion"
+   ],
+   "expectedLines": [
+    20
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 6,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -2.73502518406541,
+     "top": [
+      "24:[must]_include:",
+      "29:[must]_match:"
+     ]
+    },
+    "daily": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -2.8515933106325986,
+     "top": [
+      "38:...Depuis la recette, exécutez `node ./mana.mjs adoption [re"
+     ]
+    },
+    "freeze": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "mission": {
+     "hits": 2,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -2.4121968350615814,
+     "top": [
+      "2:schema: mana.[mission].v1",
+      "11:> Identifier la contrainte SQL qui bloque la fixture de [mig"
+     ]
+    },
+    "readme": {
+     "hits": 3,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.581666036710428,
+     "top": [
+      "35:- Maven/Surefire/Failsafe reducer with stale-[report] protec",
+      "217:- [Mana Bridge](docs/mana-bridge.md) transfère une [mission]"
+     ]
+    },
+    "locking": {
+     "hits": 3,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.556210783408465,
+     "top": [
+      "10://!   normally [must] never cost the next owner its lock;",
+      "3://! Same protocol, so Rust and TypeScript processes can hold"
+     ]
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "mission",
+     "line": 19,
+     "allTerms": false,
+     "score": 10.46166,
+     "expectedLine": false
+    },
+    {
+     "rank": 2,
+     "source": "mission",
+     "line": 11,
+     "allTerms": false,
+     "score": 9.57436,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "daily",
+     "line": 40,
+     "allTerms": false,
+     "score": 9.57436,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "benchmark",
+     "line": 39,
+     "allTerms": false,
+     "score": 8.47575,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "benchmark",
+     "line": 43,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "mission",
+     "line": 2,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "readme",
+     "line": 182,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "readme",
+     "line": 23,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q27",
+   "language": "fr",
+   "expect": "locking",
+   "words": 26,
+   "cutAt12": [
+    "pause",
+    "est",
+    "insérée",
+    "et",
+    "comment",
+    "une",
+    "mise",
+    "à",
+    "jour",
+    "perdue",
+    "se",
+    "manifeste",
+    "t",
+    "elle"
+   ],
+   "keptOf12": [
+    "la",
+    "sonde",
+    "de",
+    "contention",
+    "quelle",
+    "valeur",
+    "remplace",
+    "un",
+    "compteur",
+    "absent",
+    "quelle"
+   ],
+   "droppedStop": [
+    "Dans"
+   ],
+   "keptIfNoCut": [
+    "la",
+    "sonde",
+    "de",
+    "contention",
+    "quelle",
+    "valeur",
+    "remplace",
+    "un",
+    "compteur",
+    "absent",
+    "quelle",
+    "pause",
+    "est",
+    "insérée",
+    "et",
+    "comment",
+    "mise",
+    "jour",
+    "perdue",
+    "se",
+    "manifeste",
+    "elle"
+   ],
+   "expectedLines": [
+    217,
+    218
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "daily": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -1.9280695408008053,
+     "top": [
+      "36:...Dans une session [de] travail Codex à [la] racine [de] [l",
+      "24:| Consulter les compteurs locaux [de] [la] session | `mana g"
+     ]
+    },
+    "freeze": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "mission": {
+     "hits": 6,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -1.5835565708597947,
+     "top": [
+      "11:> Identifier [la] contrainte SQL qui bloque [la] fixture [de",
+      "17:- Utiliser uniquement les données synthétiques [de] [la] fix"
+     ]
+    },
+    "readme": {
+     "hits": 8,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -6.472649444775511,
+     "top": [
+      "5:[La] compilation, [la] qualification et [la] distribution se",
+      "216:- `mana run -- liquibase status` conserve les diagnostics et"
+     ]
+    },
+    "locking": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.3340803529277774,
+     "top": [
+      "216:/// `mana internal lock-increment <lock> <counter> <times>`:"
+     ]
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "locking",
+     "line": 29,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 2,
+     "source": "daily",
+     "line": 24,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "locking",
+     "line": 184,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "locking",
+     "line": 216,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "daily",
+     "line": 23,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "locking",
+     "line": 98,
+     "allTerms": false,
+     "score": 4.31925,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "locking",
+     "line": 218,
+     "allTerms": false,
+     "score": 4.31925,
+     "expectedLine": true
+    },
+    {
+     "rank": 8,
+     "source": "locking",
+     "line": 109,
+     "allTerms": false,
+     "score": 4.30046,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q28",
+   "language": "en",
+   "expect": "daily",
+   "words": 21,
+   "cutAt12": [
+    "about",
+    "loading",
+    "the",
+    "guide",
+    "and",
+    "the",
+    "model",
+    "s",
+    "intention"
+   ],
+   "keptOf12": [
+    "Find",
+    "Guide",
+    "check",
+    "marker",
+    "actually",
+    "establishes",
+    "remains",
+    "unobservable"
+   ],
+   "droppedStop": [
+    "what",
+    "the",
+    "and",
+    "what"
+   ],
+   "keptIfNoCut": [
+    "Find",
+    "Guide",
+    "check",
+    "marker",
+    "actually",
+    "establishes",
+    "remains",
+    "unobservable",
+    "about",
+    "loading",
+    "guide",
+    "model",
+    "intention"
+   ],
+   "expectedLines": [
+    40
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "daily": {
+     "hits": 5,
+     "allTermsHits": 0,
+     "firstExpectedRank": 5,
+     "firstExpectedAllTerms": 0,
+     "topRank": -3.3575229445489256,
+     "top": [
+      "36:...Dans cette même session, demandez un appel à `mana_lookup",
+      "37:...Demandez le même appel avec le marqueur de son [guide]. A"
+     ]
+    },
+    "freeze": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -1.901424298973528,
+     "top": [
+      "3: * The historical TypeScript runtime under src/ is frozen at"
+     ]
+    },
+    "mission": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "readme": {
+     "hits": 2,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -5.635835197137061,
+     "top": [
+      "57:Full [check]:",
+      "60:npm run [check]"
+     ]
+    },
+    "locking": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "daily",
+     "line": 40,
+     "allTerms": false,
+     "score": 14.48449,
+     "expectedLine": true
+    },
+    {
+     "rank": 2,
+     "source": "daily",
+     "line": 36,
+     "allTerms": false,
+     "score": 9.42189,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "readme",
+     "line": 156,
+     "allTerms": false,
+     "score": 9.36305,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "daily",
+     "line": 28,
+     "allTerms": false,
+     "score": 9.05417,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "readme",
+     "line": 147,
+     "allTerms": false,
+     "score": 5.06259,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "readme",
+     "line": 57,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "readme",
+     "line": 60,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "freeze",
+     "line": 3,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q29",
+   "language": "fr",
+   "expect": "readme",
+   "words": 26,
+   "cutAt12": [
+    "inventés",
+    "et",
+    "le",
+    "taux",
+    "de",
+    "récupération",
+    "et",
+    "quel",
+    "minimum",
+    "de",
+    "rappel",
+    "critique",
+    "est",
+    "exigé"
+   ],
+   "keptOf12": [
+    "critères",
+    "GO",
+    "historiques",
+    "du",
+    "README",
+    "quels",
+    "plafonds",
+    "concernent",
+    "identifiants"
+   ],
+   "droppedStop": [
+    "Dans",
+    "les",
+    "les"
+   ],
+   "keptIfNoCut": [
+    "critères",
+    "GO",
+    "historiques",
+    "du",
+    "README",
+    "quels",
+    "plafonds",
+    "concernent",
+    "identifiants",
+    "inventés",
+    "et",
+    "le",
+    "taux",
+    "de",
+    "récupération",
+    "et",
+    "quel",
+    "minimum",
+    "de",
+    "rappel",
+    "critique",
+    "est",
+    "exigé"
+   ],
+   "expectedLines": [
+    177,
+    178,
+    179
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "daily": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.463403927587815,
+     "top": [
+      "42:Pour une question qui porte sur plusieurs sections d’un skil",
+      "36:...Dans cette même session, demandez un appel à `mana_lookup"
+     ]
+    },
+    "freeze": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "mission": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -2.684369486805256,
+     "top": [
+      "19:## [Critères] d’acceptation"
+     ]
+    },
+    "readme": {
+     "hits": 3,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.589240917461843,
+     "top": [
+      "174:The v0.1 [GO] criteria are:",
+      "219:### Optimisation [du] contexte et mesures"
+     ]
+    },
+    "locking": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "readme",
+     "line": 174,
+     "allTerms": false,
+     "score": 10.97249,
+     "expectedLine": false
+    },
+    {
+     "rank": 2,
+     "source": "readme",
+     "line": 178,
+     "allTerms": false,
+     "score": 10.08518,
+     "expectedLine": true
+    },
+    {
+     "rank": 3,
+     "source": "daily",
+     "line": 23,
+     "allTerms": false,
+     "score": 8.22537,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "benchmark",
+     "line": 39,
+     "allTerms": false,
+     "score": 8.22537,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "mission",
+     "line": 19,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "freeze",
+     "line": 3,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "daily",
+     "line": 26,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "daily",
+     "line": 30,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q30",
+   "language": "en",
+   "expect": "freeze",
+   "words": 20,
+   "cutAt12": [
+    "files",
+    "are",
+    "not",
+    "included",
+    "in",
+    "the",
+    "exemption",
+    "set"
+   ],
+   "keptOf12": [
+    "Find",
+    "TypeScript",
+    "freeze",
+    "checker",
+    "chooses",
+    "exit",
+    "status",
+    "changed"
+   ],
+   "droppedStop": [
+    "how",
+    "the",
+    "its",
+    "when"
+   ],
+   "keptIfNoCut": [
+    "Find",
+    "TypeScript",
+    "freeze",
+    "checker",
+    "chooses",
+    "exit",
+    "status",
+    "changed",
+    "files",
+    "included",
+    "exemption",
+    "set"
+   ],
+   "expectedLines": [
+    24,
+    26
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.864045647852368,
+     "top": [
+      "14:├── [exit]_code"
+     ]
+    },
+    "daily": {
+     "hits": 2,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.3643167568742105,
+     "top": [
+      "20:| Réduire une sortie Git | `mana reduce -- git [status]` |",
+      "30:Pour observer la rentabilité d’une commande sans ajouter de "
+     ]
+    },
+    "freeze": {
+     "hits": 8,
+     "allTermsHits": 0,
+     "firstExpectedRank": 4,
+     "firstExpectedAllTerms": 0,
+     "topRank": -3.022867358192925,
+     "top": [
+      "25:console.log(JSON.stringify({format: \"mana.ts-[freeze].v1\", f",
+      "16:  if (r.[status] !== 0) throw Error(\"git \" + args.join(\" \") "
+     ]
+    },
+    "mission": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "readme": {
+     "hits": 4,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.93015316411285,
+     "top": [
+      "23:- exact [exit]-code/signal preservation;",
+      "21:- [TypeScript] / Node.js 22;"
+     ]
+    },
+    "locking": {
+     "hits": 2,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -2.600373793515085,
+     "top": [
+      "3://! Same protocol, so Rust and [TypeScript] processes can ho",
+      "15://! `benchmarks/native/file-lock-parity.mjs` runs [TypeScrip"
+     ]
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "readme",
+     "line": 15,
+     "allTerms": false,
+     "score": 10.00968,
+     "expectedLine": false
+    },
+    {
+     "rank": 2,
+     "source": "freeze",
+     "line": 25,
+     "allTerms": false,
+     "score": 9.87388,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "freeze",
+     "line": 3,
+     "allTerms": false,
+     "score": 9.05417,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "benchmark",
+     "line": 14,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "benchmark",
+     "line": 24,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "readme",
+     "line": 23,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "freeze",
+     "line": 24,
+     "allTerms": false,
+     "score": 5.06259,
+     "expectedLine": true
+    },
+    {
+     "rank": 8,
+     "source": "freeze",
+     "line": 20,
+     "allTerms": false,
+     "score": 5.06259,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q31",
+   "language": "fr",
+   "expect": "benchmark",
+   "words": 23,
+   "cutAt12": [
+    "synthèse",
+    "et",
+    "le",
+    "minimum",
+    "de",
+    "répétitions",
+    "exigé",
+    "par",
+    "tâche",
+    "et",
+    "condition"
+   ],
+   "keptOf12": [
+    "Retrouver",
+    "le",
+    "format",
+    "de",
+    "stockage",
+    "essais",
+    "A",
+    "B",
+    "la",
+    "commande",
+    "de"
+   ],
+   "droppedStop": [
+    "des"
+   ],
+   "keptIfNoCut": [
+    "Retrouver",
+    "le",
+    "format",
+    "de",
+    "stockage",
+    "essais",
+    "A",
+    "B",
+    "la",
+    "commande",
+    "de",
+    "synthèse",
+    "et",
+    "le",
+    "minimum",
+    "de",
+    "répétitions",
+    "exigé",
+    "par",
+    "tâche",
+    "et",
+    "condition"
+   ],
+   "expectedLines": [
+    66,
+    69,
+    79
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 6,
+     "allTermsHits": 0,
+     "firstExpectedRank": 3,
+     "firstExpectedAllTerms": 0,
+     "topRank": -5.513589680690364,
+     "top": [
+      "41:## Real agent [A]/[B] benchmark",
+      "64:## Agent-run record [format]"
+     ]
+    },
+    "daily": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.3575891270619946,
+     "top": [
+      "36:...Dans une session [de] travail Codex [à] [la] racine [de] ",
+      "11:Pour changer [de] profil Codex, désactivez d’abord celui en "
+     ]
+    },
+    "freeze": {
+     "hits": 3,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -1.6407011945681753,
+     "top": [
+      "4: * file under src/ differs from that revision, unless it is ",
+      "25:console.log(JSON.stringify({[format]: \"mana.ts-freeze.v1\", f"
+     ]
+    },
+    "mission": {
+     "hits": 6,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -2.9649551806446777,
+     "top": [
+      "23:- Relire [le] diagnostic existant avant [de] relancer [le] t",
+      "11:> Identifier [la] contrainte SQL qui bloque [la] fixture [de"
+     ]
+    },
+    "readme": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -10.569165525911542,
+     "top": [
+      "5:[La] compilation, [la] qualification et [la] distribution se",
+      "216:- `mana run -- liquibase status` conserve les diagnostics et"
+     ]
+    },
+    "locking": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.710532260225373,
+     "top": [
+      "146:        Some([b]'-') => (-1, &text[1..]),",
+      "147:        Some([b]'+') => (1, &text[1..]),"
+     ]
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "daily",
+     "line": 7,
+     "allTerms": false,
+     "score": 8.57459,
+     "expectedLine": false
+    },
+    {
+     "rank": 2,
+     "source": "daily",
+     "line": 34,
+     "allTerms": false,
+     "score": 7.35388,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "daily",
+     "line": 30,
+     "allTerms": false,
+     "score": 7.35388,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "benchmark",
+     "line": 41,
+     "allTerms": false,
+     "score": 6.98615,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "benchmark",
+     "line": 66,
+     "allTerms": false,
+     "score": 6.98615,
+     "expectedLine": true
+    },
+    {
+     "rank": 6,
+     "source": "readme",
+     "line": 98,
+     "allTerms": false,
+     "score": 6.98615,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "readme",
+     "line": 223,
+     "allTerms": false,
+     "score": 6.98615,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "readme",
+     "line": 65,
+     "allTerms": false,
+     "score": 6.05459,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q32",
+   "language": "en",
+   "expect": "mission",
+   "words": 16,
+   "cutAt12": [
+    "must",
+    "be",
+    "consulted",
+    "first"
+   ],
+   "keptOf12": [
+    "Before",
+    "rerunning",
+    "failing",
+    "fixture",
+    "invoice",
+    "mission",
+    "existing",
+    "material"
+   ],
+   "droppedStop": [
+    "the",
+    "in",
+    "the",
+    "what"
+   ],
+   "keptIfNoCut": [
+    "Before",
+    "rerunning",
+    "failing",
+    "fixture",
+    "invoice",
+    "mission",
+    "existing",
+    "material",
+    "must",
+    "consulted",
+    "first"
+   ],
+   "expectedLines": [
+    23
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 4,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.2904431141279553,
+     "top": [
+      "11:├── [fixture].yaml",
+      "5:## [Fixture] truth harness"
+     ]
+    },
+    "daily": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "freeze": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "mission": {
+     "hits": 3,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -2.4121968350615814,
+     "top": [
+      "2:schema: mana.[mission].v1",
+      "17:- Utiliser uniquement les données synthétiques de la [fixtur"
+     ]
+    },
+    "readme": {
+     "hits": 3,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.076999051601976,
+     "top": [
+      "24:- streaming stdout/stderr redaction [before] storage;",
+      "209:Stored command output is redacted [before] persistence."
+     ]
+    },
+    "locking": {
+     "hits": 2,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.0040933279965087,
+     "top": [
+      "12://!   are retried for at most 250 ms, [before] the protected",
+      "8://!   never broken, however long its critical section takes."
+     ]
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "mission",
+     "line": 2,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 2,
+     "source": "locking",
+     "line": 145,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "locking",
+     "line": 9,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "readme",
+     "line": 217,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "locking",
+     "line": 217,
+     "allTerms": false,
+     "score": 5.06259,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "readme",
+     "line": 24,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "readme",
+     "line": 209,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "daily",
+     "line": 24,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q33",
+   "language": "fr",
+   "expect": "locking",
+   "words": 24,
+   "cutAt12": [
+    "confirmer",
+    "que",
+    "sa",
+    "suppression",
+    "ne",
+    "remplace",
+    "pas",
+    "le",
+    "résultat",
+    "de",
+    "l",
+    "opération"
+   ],
+   "keptOf12": [
+    "Après",
+    "opération",
+    "protégée",
+    "retrouver",
+    "ordre",
+    "de",
+    "libération",
+    "du",
+    "verrou",
+    "et"
+   ],
+   "droppedStop": [
+    "l",
+    "l"
+   ],
+   "keptIfNoCut": [
+    "Après",
+    "opération",
+    "protégée",
+    "retrouver",
+    "ordre",
+    "de",
+    "libération",
+    "du",
+    "verrou",
+    "et",
+    "confirmer",
+    "que",
+    "sa",
+    "suppression",
+    "ne",
+    "remplace",
+    "pas",
+    "le",
+    "résultat",
+    "de",
+    "opération"
+   ],
+   "expectedLines": [
+    210,
+    211,
+    212
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "daily": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.28723273373869,
+     "top": [
+      "9:| Claude Code avec MCP [et] hooks | `mana activate claude` |",
+      "38:...node ./mana.mjs adoption report --verify`. [Après] les de"
+     ]
+    },
+    "freeze": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "mission": {
+     "hits": 6,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -1.4108546605069485,
+     "top": [
+      "20:- La contrainte fautive [et] son SQLSTATE sont identifiés da",
+      "8:> Rapprochement des factures [de] test"
+     ]
+    },
+    "readme": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -7.176223666652799,
+     "top": [
+      "219:### Optimisation [du] contexte [et] mesures",
+      "216:- `mana run -- liquibase status` conserve les diagnostics [e"
+     ]
+    },
+    "locking": {
+     "hits": 5,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.663213239728309,
+     "top": [
+      "209:            .and_then(|()| [operation]());",
+      "168:    [operation]: impl FnOnce() -> io::Result<T>,"
+     ]
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "daily",
+     "line": 23,
+     "allTerms": false,
+     "score": 16.12024,
+     "expectedLine": false
+    },
+    {
+     "rank": 2,
+     "source": "locking",
+     "line": 12,
+     "allTerms": false,
+     "score": 9.6732,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "locking",
+     "line": 168,
+     "allTerms": false,
+     "score": 7.95555,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "locking",
+     "line": 164,
+     "allTerms": false,
+     "score": 6.55764,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "locking",
+     "line": 157,
+     "allTerms": false,
+     "score": 5.99711,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "locking",
+     "line": 11,
+     "allTerms": false,
+     "score": 5.99711,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "locking",
+     "line": 97,
+     "allTerms": false,
+     "score": 5.99711,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "daily",
+     "line": 40,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q34",
+   "language": "en",
+   "expect": "daily",
+   "words": 18,
+   "cutAt12": [
+    "used",
+    "to",
+    "close",
+    "the",
+    "interface",
+    "afterwards"
+   ],
+   "keptOf12": [
+    "Find",
+    "interactive",
+    "terminal",
+    "sequence",
+    "opening",
+    "Token",
+    "Analytics",
+    "key"
+   ],
+   "droppedStop": [
+    "the",
+    "for",
+    "and",
+    "the"
+   ],
+   "keptIfNoCut": [
+    "Find",
+    "interactive",
+    "terminal",
+    "sequence",
+    "opening",
+    "Token",
+    "Analytics",
+    "key",
+    "used",
+    "close",
+    "interface",
+    "afterwards"
+   ],
+   "expectedLines": [
+    26
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 2,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.4646511447993262,
+     "top": [
+      "57:- Mana output-[token] estimates;",
+      "62:A [token] reduction accompanied by more model turns is consi"
+     ]
+    },
+    "daily": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": 1,
+     "firstExpectedAllTerms": 0,
+     "topRank": -6.45897199739156,
+     "top": [
+      "26:Dans un [terminal] interactif, tapez **`mana`**, puis **`4`*"
+     ]
+    },
+    "freeze": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "mission": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "readme": {
+     "hits": 6,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -8.105740884412512,
+     "top": [
+      "25:- private-[key] and split-[token] redaction protection;",
+      "133:- rejects sensitive/[interactive]/streaming commands;"
+     ]
+    },
+    "locking": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "daily",
+     "line": 26,
+     "allTerms": false,
+     "score": 26.55559,
+     "expectedLine": true
+    },
+    {
+     "rank": 2,
+     "source": "readme",
+     "line": 25,
+     "allTerms": false,
+     "score": 10.5205,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "locking",
+     "line": 76,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "readme",
+     "line": 133,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "readme",
+     "line": 221,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "readme",
+     "line": 143,
+     "allTerms": false,
+     "score": 5.06259,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "readme",
+     "line": 7,
+     "allTerms": false,
+     "score": 5.06259,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "locking",
+     "line": 84,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q35",
+   "language": "fr",
+   "expect": "readme",
+   "words": 21,
+   "cutAt12": [
+    "l",
+    "assurance",
+    "que",
+    "les",
+    "sorties",
+    "sont",
+    "expurgées",
+    "avant",
+    "persistance"
+   ],
+   "keptOf12": [
+    "Retrouver",
+    "emplacement",
+    "de",
+    "cache",
+    "par",
+    "défaut",
+    "sa",
+    "surcharge",
+    "environnement",
+    "et"
+   ],
+   "droppedStop": [
+    "l",
+    "d"
+   ],
+   "keptIfNoCut": [
+    "Retrouver",
+    "emplacement",
+    "de",
+    "cache",
+    "par",
+    "défaut",
+    "sa",
+    "surcharge",
+    "environnement",
+    "et",
+    "assurance",
+    "que",
+    "sorties",
+    "sont",
+    "expurgées",
+    "avant",
+    "persistance"
+   ],
+   "expectedLines": [
+    192,
+    198,
+    209
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "daily": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.3725319402541185,
+     "top": [
+      "23:| Relire une preuve | `mana recall last --lines stdout 1 5`.",
+      "30:...sans ajouter [de] texte à [sa] sortie, utilisez `mana run"
+     ]
+    },
+    "freeze": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "mission": {
+     "hits": 6,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -1.4108546605069485,
+     "top": [
+      "20:- La contrainte fautive [et] son SQLSTATE sont identifiés da",
+      "8:> Rapprochement des factures [de] test"
+     ]
+    },
+    "readme": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": 2,
+     "firstExpectedAllTerms": 0,
+     "topRank": -6.740318833124822,
+     "top": [
+      "216:- `mana run -- liquibase status` conserve les diagnostics [e",
+      "192:~/.[cache]/mana/"
+     ]
+    },
+    "locking": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "readme",
+     "line": 209,
+     "allTerms": false,
+     "score": 13.64846,
+     "expectedLine": true
+    },
+    {
+     "rank": 2,
+     "source": "readme",
+     "line": 216,
+     "allTerms": false,
+     "score": 9.87388,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "readme",
+     "line": 189,
+     "allTerms": false,
+     "score": 9.46313,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "readme",
+     "line": 13,
+     "allTerms": false,
+     "score": 7.73856,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "daily",
+     "line": 30,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "readme",
+     "line": 192,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": true
+    },
+    {
+     "rank": 7,
+     "source": "daily",
+     "line": 20,
+     "allTerms": false,
+     "score": 5.06259,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "daily",
+     "line": 8,
+     "allTerms": false,
+     "score": 4.81128,
+     "expectedLine": false
+    }
+   ]
+  },
+  {
+   "id": "gptv2q36",
+   "language": "en",
+   "expect": "freeze",
+   "words": 22,
+   "cutAt12": [
+    "included",
+    "in",
+    "the",
+    "exception",
+    "rather",
+    "than",
+    "silently",
+    "accepting",
+    "the",
+    "check"
+   ],
+   "keptOf12": [
+    "Git",
+    "subprocess",
+    "fails",
+    "inside",
+    "freeze",
+    "verifier",
+    "information"
+   ],
+   "droppedStop": [
+    "When",
+    "a",
+    "the",
+    "which",
+    "is"
+   ],
+   "keptIfNoCut": [
+    "Git",
+    "subprocess",
+    "fails",
+    "inside",
+    "freeze",
+    "verifier",
+    "information",
+    "included",
+    "exception",
+    "rather",
+    "than",
+    "silently",
+    "accepting",
+    "check"
+   ],
+   "expectedLines": [
+    16
+   ],
+   "perSource": {
+    "benchmark": {
+     "hits": 1,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -1.5420158767353114,
+     "top": [
+      "39:CI [fails] when critical recall is below 99% or when identif"
+     ]
+    },
+    "daily": {
+     "hits": 3,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -3.4685183384100275,
+     "top": [
+      "20:| Réduire une sortie [Git] | `mana reduce -- [git] status` |",
+      "21:| Lancer une commande avec Adaptive et obtenir un identifian"
+     ]
+    },
+    "freeze": {
+     "hits": 10,
+     "allTermsHits": 0,
+     "firstExpectedRank": 8,
+     "firstExpectedAllTerms": 0,
+     "topRank": -1.901424298973528,
+     "top": [
+      "3: * The historical TypeScript runtime under src/ is frozen at",
+      "14:const [git] = (...args) => {"
+     ]
+    },
+    "mission": {
+     "hits": 0,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": null,
+     "top": []
+    },
+    "readme": {
+     "hits": 4,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.731326441959173,
+     "top": [
+      "42:- [Git]/`rg` specialized reducers;",
+      "104:The coverage metric counts shell/Mana **tool calls**, not in"
+     ]
+    },
+    "locking": {
+     "hits": 2,
+     "allTermsHits": 0,
+     "firstExpectedRank": null,
+     "firstExpectedAllTerms": null,
+     "topRank": -4.356971537458803,
+     "top": [
+      "73:        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMIT",
+      "78:        let handle = OpenProcess(PROCESS_QUERY_LIMITED_[INFO"
+     ]
+    }
+   },
+   "findSessions": [
+    {
+     "rank": 1,
+     "source": "freeze",
+     "line": 21,
+     "allTerms": false,
+     "score": 9.62256,
+     "expectedLine": false
+    },
+    {
+     "rank": 2,
+     "source": "freeze",
+     "line": 5,
+     "allTerms": false,
+     "score": 9.62256,
+     "expectedLine": false
+    },
+    {
+     "rank": 3,
+     "source": "readme",
+     "line": 15,
+     "allTerms": false,
+     "score": 9.36305,
+     "expectedLine": false
+    },
+    {
+     "rank": 4,
+     "source": "freeze",
+     "line": 8,
+     "allTerms": false,
+     "score": 9.13053,
+     "expectedLine": false
+    },
+    {
+     "rank": 5,
+     "source": "readme",
+     "line": 104,
+     "allTerms": false,
+     "score": 5.90989,
+     "expectedLine": false
+    },
+    {
+     "rank": 6,
+     "source": "benchmark",
+     "line": 24,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 7,
+     "source": "mission",
+     "line": 19,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    },
+    {
+     "rank": 8,
+     "source": "readme",
+     "line": 182,
+     "allTerms": false,
+     "score": 5.39907,
+     "expectedLine": false
+    }
+   ]
+  }
+ ]
+}
