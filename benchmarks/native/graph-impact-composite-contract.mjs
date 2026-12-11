@@ -81,6 +81,9 @@ export function read(a:[number,string], b:[number?], c:readonly [number,string],
 `}},
 ];
 let positions=0, identical=0, refused=0, required=0;
+// Optional per-position record (MANA_IMPACT_DUMP=<file.jsonl>) for graph-impact-diff.mjs between
+// candidates; it does not change any assertion. A refusal is recorded as REFUSED.
+const dump=process.env.MANA_IMPACT_DUMP?[]:null;
 for(const scenario of cases){
   const work=fs.mkdtempSync(path.join(process.env.MANA_VALIDATION_DIR??os.tmpdir(),"impact-composite-"));
   const root=path.join(work,"ws");fs.mkdirSync(root,{recursive:true});
@@ -103,6 +106,7 @@ for(const scenario of cases){
       :spawnSync(process.execPath,[cli,"graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_HOME:path.join(work,"o")}}));
     const oracle=ask("oracle"),native=ask("native"),label=`${scenario.name}:${f}:${l}:${c}`;
     positions++;
+    dump?.push(JSON.stringify({key:label,oracle:oracle??"REFUSED",native:native??"REFUSED"}));
     if(mustAnswer){required++;assert.notEqual(oracle,null,`${label}: positive oracle`);assert.notEqual(native,null,`${label}: missing native answer`);}
     if(native===null&&oracle!==null){refused++;continue;}
     assert.equal(native,oracle,`${label}: divergent answer`);
@@ -111,4 +115,5 @@ for(const scenario of cases){
   // The caller can preserve synthetic receipts for independent inspection.
   if(!process.env.MANA_KEEP_BENCH_EVIDENCE)fs.rmSync(work,{recursive:true,force:true});
 }
+if(dump)fs.writeFileSync(process.env.MANA_IMPACT_DUMP,dump.join("\n")+"\n");
 console.log(JSON.stringify({format:"mana.graph-impact-composite.v1",platform:process.platform,positions,required,identical,refused,divergent:0}));
