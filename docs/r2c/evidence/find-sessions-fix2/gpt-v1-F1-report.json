@@ -1,0 +1,7059 @@
+{
+  "format": "mana.retrieval-qualification-gpt.v1",
+  "platform": "linux",
+  "launcher": "/home/claude/dev/find-fix/mana-final",
+  "launcherSha256": "7863fde32e24b1d9a457dfb13cca3a7219a8dbc9e45bccd97154482a49133305",
+  "adapterSha256": "bc26995493b0701e577d45793aef774c6eef0197f9b91eb2c6075773eea37cf2",
+  "corpus": {
+    "file": "benchmarks/retrieval/qualification-gpt-v1.json",
+    "role": "qualification-gpt-holdout-v1",
+    "revision": "ec3a0230f2634d92ba9d3c133667c74aefcc6975",
+    "sha256": "565d44e302ef0f4c91db86ba1e026d85baca90fe250811e4b76a9813a0473c29",
+    "questions": 24
+  },
+  "plan": {
+    "maxHits": 2,
+    "maxLines": 40,
+    "blindFields": [
+      "id",
+      "source",
+      "language",
+      "query",
+      "terms"
+    ]
+  },
+  "tokenCount": {
+    "status": 0,
+    "texts": 236,
+    "counts": 236
+  },
+  "sources": {
+    "adoption": {
+      "file": "docs/adoption-claude-codex.md",
+      "session": "gpt-qual-adoption",
+      "sha256": "2ddca1735305aa9eb862cff2e4f6480029363b9d368014effa04c1f5a14929dd",
+      "bytes": 6268,
+      "resultId": "QPC5TY4T"
+    },
+    "security": {
+      "file": "docs/security.md",
+      "session": "gpt-qual-security",
+      "sha256": "e787f7d7d1b6d67f742d6cc5639d8a0e4859c970c5a986e81ee7203281f70c24",
+      "bytes": 1613,
+      "resultId": "7MDYYYMV"
+    },
+    "calibration": {
+      "file": "docs/r2c/BENCH_AGENT_R3_ETALONNAGE.md",
+      "session": "gpt-qual-calibration",
+      "sha256": "61dcb93f05ea977e791742592d4d263a9313f31541274a121eecf14773bdbb65",
+      "bytes": 4084,
+      "resultId": "5TGED9FP"
+    },
+    "package": {
+      "file": "scripts/package-native.mjs",
+      "session": "gpt-qual-package",
+      "sha256": "decbf774c8ca9e0202955ffd49a81cb85d378b7f798e9a5c6e794643aa596e12",
+      "bytes": 7432,
+      "resultId": "SUH5UWMM"
+    }
+  },
+  "work": "/home/claude/dev/find-fix/retrieval-qualif-VUoVlD",
+  "summary": {
+    "byMode": [
+      {
+        "value": "line",
+        "rows": 18,
+        "technicalFailures": 0,
+        "located": 16,
+        "completeFirst": 5,
+        "completeAfter": 9,
+        "requiredFound": 31,
+        "requiredExpected": 42,
+        "calls": 50,
+        "costIncomplete": 0,
+        "tokensFirst": 8032,
+        "tokensCumulative": 9936
+      },
+      {
+        "value": "passage",
+        "rows": 18,
+        "technicalFailures": 0,
+        "located": 17,
+        "completeFirst": 15,
+        "completeAfter": 15,
+        "requiredFound": 38,
+        "requiredExpected": 42,
+        "calls": 54,
+        "costIncomplete": 0,
+        "tokensFirst": 16207,
+        "tokensCumulative": 20364
+      },
+      {
+        "value": "hybrid",
+        "rows": 18,
+        "technicalFailures": 0,
+        "located": 17,
+        "completeFirst": 15,
+        "completeAfter": 15,
+        "requiredFound": 38,
+        "requiredExpected": 42,
+        "calls": 54,
+        "costIncomplete": 0,
+        "tokensFirst": 16179,
+        "tokensCumulative": 20474
+      },
+      {
+        "value": "grep",
+        "rows": 18,
+        "technicalFailures": 0,
+        "located": 18,
+        "completeFirst": 17,
+        "completeAfter": 17,
+        "requiredFound": 41,
+        "requiredExpected": 42,
+        "calls": 36,
+        "costIncomplete": 0,
+        "tokensFirst": 2430,
+        "tokensCumulative": 3976
+      },
+      {
+        "value": "find (session)",
+        "rows": 6,
+        "technicalFailures": 0,
+        "located": 0,
+        "completeFirst": 0,
+        "completeAfter": 0,
+        "requiredFound": 0,
+        "requiredExpected": 12,
+        "calls": 6,
+        "costIncomplete": 0,
+        "tokensFirst": 108,
+        "tokensCumulative": 108
+      },
+      {
+        "value": "find --sessions",
+        "rows": 6,
+        "technicalFailures": 0,
+        "located": 4,
+        "completeFirst": 1,
+        "completeAfter": 3,
+        "requiredFound": 6,
+        "requiredExpected": 12,
+        "calls": 18,
+        "costIncomplete": 0,
+        "tokensFirst": 4175,
+        "tokensCumulative": 4873
+      },
+      {
+        "value": "find --sessions --here",
+        "rows": 6,
+        "technicalFailures": 0,
+        "located": 4,
+        "completeFirst": 1,
+        "completeAfter": 3,
+        "requiredFound": 6,
+        "requiredExpected": 12,
+        "calls": 18,
+        "costIncomplete": 0,
+        "tokensFirst": 4187,
+        "tokensCumulative": 4885
+      }
+    ],
+    "byModeAndLanguage": [
+      {
+        "value": "line | fr",
+        "rows": 9,
+        "technicalFailures": 0,
+        "located": 9,
+        "completeFirst": 2,
+        "completeAfter": 4,
+        "requiredFound": 18,
+        "requiredExpected": 23,
+        "calls": 25,
+        "costIncomplete": 0,
+        "tokensFirst": 4436,
+        "tokensCumulative": 5373
+      },
+      {
+        "value": "passage | fr",
+        "rows": 9,
+        "technicalFailures": 0,
+        "located": 8,
+        "completeFirst": 6,
+        "completeAfter": 6,
+        "requiredFound": 19,
+        "requiredExpected": 23,
+        "calls": 27,
+        "costIncomplete": 0,
+        "tokensFirst": 9618,
+        "tokensCumulative": 11809
+      },
+      {
+        "value": "hybrid | fr",
+        "rows": 9,
+        "technicalFailures": 0,
+        "located": 8,
+        "completeFirst": 6,
+        "completeAfter": 6,
+        "requiredFound": 19,
+        "requiredExpected": 23,
+        "calls": 27,
+        "costIncomplete": 0,
+        "tokensFirst": 9590,
+        "tokensCumulative": 11689
+      },
+      {
+        "value": "grep | fr",
+        "rows": 9,
+        "technicalFailures": 0,
+        "located": 9,
+        "completeFirst": 8,
+        "completeAfter": 8,
+        "requiredFound": 22,
+        "requiredExpected": 23,
+        "calls": 18,
+        "costIncomplete": 0,
+        "tokensFirst": 1521,
+        "tokensCumulative": 2333
+      },
+      {
+        "value": "line | en",
+        "rows": 9,
+        "technicalFailures": 0,
+        "located": 7,
+        "completeFirst": 3,
+        "completeAfter": 5,
+        "requiredFound": 13,
+        "requiredExpected": 19,
+        "calls": 25,
+        "costIncomplete": 0,
+        "tokensFirst": 3596,
+        "tokensCumulative": 4563
+      },
+      {
+        "value": "passage | en",
+        "rows": 9,
+        "technicalFailures": 0,
+        "located": 9,
+        "completeFirst": 9,
+        "completeAfter": 9,
+        "requiredFound": 19,
+        "requiredExpected": 19,
+        "calls": 27,
+        "costIncomplete": 0,
+        "tokensFirst": 6589,
+        "tokensCumulative": 8555
+      },
+      {
+        "value": "hybrid | en",
+        "rows": 9,
+        "technicalFailures": 0,
+        "located": 9,
+        "completeFirst": 9,
+        "completeAfter": 9,
+        "requiredFound": 19,
+        "requiredExpected": 19,
+        "calls": 27,
+        "costIncomplete": 0,
+        "tokensFirst": 6589,
+        "tokensCumulative": 8785
+      },
+      {
+        "value": "grep | en",
+        "rows": 9,
+        "technicalFailures": 0,
+        "located": 9,
+        "completeFirst": 9,
+        "completeAfter": 9,
+        "requiredFound": 19,
+        "requiredExpected": 19,
+        "calls": 18,
+        "costIncomplete": 0,
+        "tokensFirst": 909,
+        "tokensCumulative": 1643
+      },
+      {
+        "value": "find (session) | en",
+        "rows": 3,
+        "technicalFailures": 0,
+        "located": 0,
+        "completeFirst": 0,
+        "completeAfter": 0,
+        "requiredFound": 0,
+        "requiredExpected": 6,
+        "calls": 3,
+        "costIncomplete": 0,
+        "tokensFirst": 54,
+        "tokensCumulative": 54
+      },
+      {
+        "value": "find --sessions | en",
+        "rows": 3,
+        "technicalFailures": 0,
+        "located": 3,
+        "completeFirst": 0,
+        "completeAfter": 2,
+        "requiredFound": 4,
+        "requiredExpected": 6,
+        "calls": 9,
+        "costIncomplete": 0,
+        "tokensFirst": 2117,
+        "tokensCumulative": 2485
+      },
+      {
+        "value": "find --sessions --here | en",
+        "rows": 3,
+        "technicalFailures": 0,
+        "located": 3,
+        "completeFirst": 0,
+        "completeAfter": 2,
+        "requiredFound": 4,
+        "requiredExpected": 6,
+        "calls": 9,
+        "costIncomplete": 0,
+        "tokensFirst": 2123,
+        "tokensCumulative": 2491
+      },
+      {
+        "value": "find (session) | fr",
+        "rows": 3,
+        "technicalFailures": 0,
+        "located": 0,
+        "completeFirst": 0,
+        "completeAfter": 0,
+        "requiredFound": 0,
+        "requiredExpected": 6,
+        "calls": 3,
+        "costIncomplete": 0,
+        "tokensFirst": 54,
+        "tokensCumulative": 54
+      },
+      {
+        "value": "find --sessions | fr",
+        "rows": 3,
+        "technicalFailures": 0,
+        "located": 1,
+        "completeFirst": 1,
+        "completeAfter": 1,
+        "requiredFound": 2,
+        "requiredExpected": 6,
+        "calls": 9,
+        "costIncomplete": 0,
+        "tokensFirst": 2058,
+        "tokensCumulative": 2388
+      },
+      {
+        "value": "find --sessions --here | fr",
+        "rows": 3,
+        "technicalFailures": 0,
+        "located": 1,
+        "completeFirst": 1,
+        "completeAfter": 1,
+        "requiredFound": 2,
+        "requiredExpected": 6,
+        "calls": 9,
+        "costIncomplete": 0,
+        "tokensFirst": 2064,
+        "tokensCumulative": 2394
+      }
+    ]
+  },
+  "rows": [
+    {
+      "id": "gptq01",
+      "language": "fr",
+      "source": "adoption",
+      "expect": null,
+      "mode": "line",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "QPC5TY4T",
+          "Dans le diagnostic d'adoption, que distinguent l'installation, la reconnaissance du client et l'utilisation MCP réussie ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 1,
+      "requiredFound": 2,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "les fichiers gérés par Mana sont en place",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "le verdict du client",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "un appel MCP réussi de ce client a été observé dans ce projet",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "6",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "13",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 37,
+      "costComplete": true,
+      "tokensFirst": 644,
+      "tokensCumulative": 719
+    },
+    {
+      "id": "gptq01",
+      "language": "fr",
+      "source": "adoption",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "QPC5TY4T",
+          "--passages",
+          "Dans le diagnostic d'adoption, que distinguent l'installation, la reconnaissance du client et l'utilisation MCP réussie ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "les fichiers gérés par Mana sont en place",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "le verdict du client",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "un appel MCP réussi de ce client a été observé dans ce projet",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "4",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "47",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 41,
+      "costComplete": true,
+      "tokensFirst": 1076,
+      "tokensCumulative": 1290
+    },
+    {
+      "id": "gptq01",
+      "language": "fr",
+      "source": "adoption",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "QPC5TY4T",
+          "--hybrid",
+          "Dans le diagnostic d'adoption, que distinguent l'installation, la reconnaissance du client et l'utilisation MCP réussie ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "les fichiers gérés par Mana sont en place",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "le verdict du client",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "un appel MCP réussi de ce client a été observé dans ce projet",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "1",
+            "6"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "6",
+            "5"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 40,
+      "costComplete": true,
+      "tokensFirst": 1087,
+      "tokensCumulative": 1271
+    },
+    {
+      "id": "gptq01",
+      "language": "fr",
+      "source": "adoption",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "QPC5TY4T",
+          "installed",
+          "recognition",
+          "successfulMcpUse"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 3,
+      "requiredFound": 3,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "les fichiers gérés par Mana sont en place",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "le verdict du client",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "un appel MCP réussi de ce client a été observé dans ce projet",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "QPC5TY4T",
+            "installed",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 17,
+      "costComplete": true,
+      "tokensFirst": 71,
+      "tokensCumulative": 153
+    },
+    {
+      "id": "gptq02",
+      "language": "en",
+      "source": "adoption",
+      "expect": null,
+      "mode": "line",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "QPC5TY4T",
+          "How should an active client profile be changed, and what happens when a managed file was edited in the meantime?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": false,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 0,
+      "requiredFound": 0,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "désactivez d'abord le profil en cours",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "le conflit est signalé au lieu d'être écrasé",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "44",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "79",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 28,
+      "costComplete": true,
+      "tokensFirst": 551,
+      "tokensCumulative": 635
+    },
+    {
+      "id": "gptq02",
+      "language": "en",
+      "source": "adoption",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "QPC5TY4T",
+          "--passages",
+          "How should an active client profile be changed, and what happens when a managed file was edited in the meantime?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "désactivez d'abord le profil en cours",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "le conflit est signalé au lieu d'être écrasé",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "42",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "77",
+            "6"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 34,
+      "costComplete": true,
+      "tokensFirst": 1085,
+      "tokensCumulative": 1238
+    },
+    {
+      "id": "gptq02",
+      "language": "en",
+      "source": "adoption",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "QPC5TY4T",
+          "--hybrid",
+          "How should an active client profile be changed, and what happens when a managed file was edited in the meantime?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "désactivez d'abord le profil en cours",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "le conflit est signalé au lieu d'être écrasé",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "42",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "77",
+            "6"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 36,
+      "costComplete": true,
+      "tokensFirst": 1085,
+      "tokensCumulative": 1238
+    },
+    {
+      "id": "gptq02",
+      "language": "en",
+      "source": "adoption",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "QPC5TY4T",
+          "profil",
+          "conflit"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "désactivez d'abord le profil en cours",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "le conflit est signalé au lieu d'être écrasé",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "QPC5TY4T",
+            "profil",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 17,
+      "costComplete": true,
+      "tokensFirst": 119,
+      "tokensCumulative": 161
+    },
+    {
+      "id": "gptq03",
+      "language": "fr",
+      "source": "adoption",
+      "expect": null,
+      "mode": "line",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "QPC5TY4T",
+          "Quel mode Claude observe la rentabilité sans modifier la sortie, et quel mécanisme utilise-t-il ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "mana activate claude --observe",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "hook seul",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "25",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "103",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 31,
+      "costComplete": true,
+      "tokensFirst": 666,
+      "tokensCumulative": 859
+    },
+    {
+      "id": "gptq03",
+      "language": "fr",
+      "source": "adoption",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "QPC5TY4T",
+          "--passages",
+          "Quel mode Claude observe la rentabilité sans modifier la sortie, et quel mécanisme utilise-t-il ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "mana activate claude --observe",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "hook seul",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "23",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "14",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 36,
+      "costComplete": true,
+      "tokensFirst": 1449,
+      "tokensCumulative": 1764
+    },
+    {
+      "id": "gptq03",
+      "language": "fr",
+      "source": "adoption",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "QPC5TY4T",
+          "--hybrid",
+          "Quel mode Claude observe la rentabilité sans modifier la sortie, et quel mécanisme utilise-t-il ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "mana activate claude --observe",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "hook seul",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "23",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "14",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 41,
+      "costComplete": true,
+      "tokensFirst": 1449,
+      "tokensCumulative": 1764
+    },
+    {
+      "id": "gptq03",
+      "language": "fr",
+      "source": "adoption",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "QPC5TY4T",
+          "rentabilité",
+          "observe"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "mana activate claude --observe",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "hook seul",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "QPC5TY4T",
+            "rentabilité",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 17,
+      "costComplete": true,
+      "tokensFirst": 27,
+      "tokensCumulative": 190
+    },
+    {
+      "id": "gptq04",
+      "language": "en",
+      "source": "adoption",
+      "expect": null,
+      "mode": "line",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "QPC5TY4T",
+          "The client reports that this workspace has no Graph index. What is the documented cause and recovery action?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": true,
+      "requiredFoundFirst": 1,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Pas encore d'index Graph pour ce dépôt",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "`mana graph index` à la racine",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "100",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "101",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 31,
+      "costComplete": true,
+      "tokensFirst": 585,
+      "tokensCumulative": 788
+    },
+    {
+      "id": "gptq04",
+      "language": "en",
+      "source": "adoption",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "QPC5TY4T",
+          "--passages",
+          "The client reports that this workspace has no Graph index. What is the documented cause and recovery action?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Pas encore d'index Graph pour ce dépôt",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "`mana graph index` à la racine",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "98",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "60",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 36,
+      "costComplete": true,
+      "tokensFirst": 1203,
+      "tokensCumulative": 1632
+    },
+    {
+      "id": "gptq04",
+      "language": "en",
+      "source": "adoption",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "QPC5TY4T",
+          "--hybrid",
+          "The client reports that this workspace has no Graph index. What is the documented cause and recovery action?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Pas encore d'index Graph pour ce dépôt",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "`mana graph index` à la racine",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "98",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "60",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 37,
+      "costComplete": true,
+      "tokensFirst": 1203,
+      "tokensCumulative": 1632
+    },
+    {
+      "id": "gptq04",
+      "language": "en",
+      "source": "adoption",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "QPC5TY4T",
+          "No Graph index",
+          "racine"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Pas encore d'index Graph pour ce dépôt",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "`mana graph index` à la racine",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "QPC5TY4T",
+            "No Graph index",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 17,
+      "costComplete": true,
+      "tokensFirst": 212,
+      "tokensCumulative": 327
+    },
+    {
+      "id": "gptq05",
+      "language": "fr",
+      "source": "adoption",
+      "expect": null,
+      "mode": "line",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "QPC5TY4T",
+          "Après le premier appel du client, quelle vérification confirme la lecture du guide et quelles traces sont exclues du rapport ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "mana adoption report --verify",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "guideConfirmed",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "jamais les transcriptions du client",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "36",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "38",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 30,
+      "costComplete": true,
+      "tokensFirst": 655,
+      "tokensCumulative": 754
+    },
+    {
+      "id": "gptq05",
+      "language": "fr",
+      "source": "adoption",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "QPC5TY4T",
+          "--passages",
+          "Après le premier appel du client, quelle vérification confirme la lecture du guide et quelles traces sont exclues du rapport ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "mana adoption report --verify",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "guideConfirmed",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "jamais les transcriptions du client",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "34",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "47",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 38,
+      "costComplete": true,
+      "tokensFirst": 1078,
+      "tokensCumulative": 1317
+    },
+    {
+      "id": "gptq05",
+      "language": "fr",
+      "source": "adoption",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "QPC5TY4T",
+          "--hybrid",
+          "Après le premier appel du client, quelle vérification confirme la lecture du guide et quelles traces sont exclues du rapport ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "mana adoption report --verify",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "guideConfirmed",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "jamais les transcriptions du client",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "34",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "47",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 43,
+      "costComplete": true,
+      "tokensFirst": 1078,
+      "tokensCumulative": 1317
+    },
+    {
+      "id": "gptq05",
+      "language": "fr",
+      "source": "adoption",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "QPC5TY4T",
+          "guide",
+          "report"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "mana adoption report --verify",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "guideConfirmed",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "jamais les transcriptions du client",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "QPC5TY4T",
+            "guide",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 18,
+      "costComplete": true,
+      "tokensFirst": 195,
+      "tokensCumulative": 315
+    },
+    {
+      "id": "gptq06",
+      "language": "en",
+      "source": "security",
+      "expect": null,
+      "mode": "line",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "7MDYYYMV",
+          "Which four command classes does the security model refuse over MCP, and where must refused commands be handled?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 1,
+      "requiredFound": 1,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "refuses `DESTRUCTIVE`, `SENSITIVE`, `INTERACTIVE` and `STREAMING` commands over MCP",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "sends refused commands back to the coding agent's normal shell path",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "1",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "9",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 24,
+      "costComplete": true,
+      "tokensFirst": 530,
+      "tokensCumulative": 625
+    },
+    {
+      "id": "gptq06",
+      "language": "en",
+      "source": "security",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "7MDYYYMV",
+          "--passages",
+          "Which four command classes does the security model refuse over MCP, and where must refused commands be handled?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "refuses `DESTRUCTIVE`, `SENSITIVE`, `INTERACTIVE` and `STREAMING` commands over MCP",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "sends refused commands back to the coding agent's normal shell path",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "1",
+            "4"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "8",
+            "6"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 22,
+      "costComplete": true,
+      "tokensFirst": 561,
+      "tokensCumulative": 704
+    },
+    {
+      "id": "gptq06",
+      "language": "en",
+      "source": "security",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "7MDYYYMV",
+          "--hybrid",
+          "Which four command classes does the security model refuse over MCP, and where must refused commands be handled?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "refuses `DESTRUCTIVE`, `SENSITIVE`, `INTERACTIVE` and `STREAMING` commands over MCP",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "sends refused commands back to the coding agent's normal shell path",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "1",
+            "4"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "8",
+            "6"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 30,
+      "costComplete": true,
+      "tokensFirst": 561,
+      "tokensCumulative": 704
+    },
+    {
+      "id": "gptq06",
+      "language": "en",
+      "source": "security",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "7MDYYYMV",
+          "refuses",
+          "refused commands"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "refuses `DESTRUCTIVE`, `SENSITIVE`, `INTERACTIVE` and `STREAMING` commands over MCP",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "sends refused commands back to the coding agent's normal shell path",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "7MDYYYMV",
+            "refuses",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 12,
+      "costComplete": true,
+      "tokensFirst": 38,
+      "tokensCumulative": 113
+    },
+    {
+      "id": "gptq07",
+      "language": "fr",
+      "source": "security",
+      "expect": null,
+      "mode": "line",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "7MDYYYMV",
+          "Pourquoi autoriser une commande Maven ne suffit-il pas à isoler un dépôt non fiable, et dans quel environnement l'exécuter ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": true,
+      "requiredFoundFirst": 1,
+      "requiredFound": 3,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "build tools such as Maven can execute project code and plugins",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "does not isolate an untrusted repository",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "workspaces you trust, or inside an external sandbox/container supplied by your environment",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "14",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 13,
+      "costComplete": true,
+      "tokensFirst": 79,
+      "tokensCumulative": 154
+    },
+    {
+      "id": "gptq07",
+      "language": "fr",
+      "source": "security",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "7MDYYYMV",
+          "--passages",
+          "Pourquoi autoriser une commande Maven ne suffit-il pas à isoler un dépôt non fiable, et dans quel environnement l'exécuter ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 3,
+      "requiredFound": 3,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "build tools such as Maven can execute project code and plugins",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "does not isolate an untrusted repository",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "workspaces you trust, or inside an external sandbox/container supplied by your environment",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "10",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "20",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 24,
+      "costComplete": true,
+      "tokensFirst": 633,
+      "tokensCumulative": 831
+    },
+    {
+      "id": "gptq07",
+      "language": "fr",
+      "source": "security",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "7MDYYYMV",
+          "--hybrid",
+          "Pourquoi autoriser une commande Maven ne suffit-il pas à isoler un dépôt non fiable, et dans quel environnement l'exécuter ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 3,
+      "requiredFound": 3,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "build tools such as Maven can execute project code and plugins",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "does not isolate an untrusted repository",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "workspaces you trust, or inside an external sandbox/container supplied by your environment",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "12",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "18",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 27,
+      "costComplete": true,
+      "tokensFirst": 596,
+      "tokensCumulative": 796
+    },
+    {
+      "id": "gptq07",
+      "language": "fr",
+      "source": "security",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "7MDYYYMV",
+          "Maven",
+          "untrusted",
+          "sandbox"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 3,
+      "requiredFound": 3,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "build tools such as Maven can execute project code and plugins",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "does not isolate an untrusted repository",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "workspaces you trust, or inside an external sandbox/container supplied by your environment",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "7MDYYYMV",
+            "Maven",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 14,
+      "costComplete": true,
+      "tokensFirst": 125,
+      "tokensCumulative": 200
+    },
+    {
+      "id": "gptq08",
+      "language": "en",
+      "source": "security",
+      "expect": null,
+      "mode": "line",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "7MDYYYMV",
+          "How does streaming redaction protect credentials that are split between output chunks?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 3,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "retains overlap across chunks",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "uses a private-key state machine",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "credentials split across stream boundaries",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "18",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "2",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 21,
+      "costComplete": true,
+      "tokensFirst": 296,
+      "tokensCumulative": 380
+    },
+    {
+      "id": "gptq08",
+      "language": "en",
+      "source": "security",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "7MDYYYMV",
+          "--passages",
+          "How does streaming redaction protect credentials that are split between output chunks?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 3,
+      "requiredFound": 3,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "retains overlap across chunks",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "uses a private-key state machine",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "credentials split across stream boundaries",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "16",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "1",
+            "6"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 22,
+      "costComplete": true,
+      "tokensFirst": 322,
+      "tokensCumulative": 441
+    },
+    {
+      "id": "gptq08",
+      "language": "en",
+      "source": "security",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "7MDYYYMV",
+          "--hybrid",
+          "How does streaming redaction protect credentials that are split between output chunks?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 3,
+      "requiredFound": 3,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "retains overlap across chunks",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "uses a private-key state machine",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "credentials split across stream boundaries",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "16",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "1",
+            "6"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 24,
+      "costComplete": true,
+      "tokensFirst": 322,
+      "tokensCumulative": 441
+    },
+    {
+      "id": "gptq08",
+      "language": "en",
+      "source": "security",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "7MDYYYMV",
+          "streaming redactor",
+          "chunks"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 3,
+      "requiredFound": 3,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "retains overlap across chunks",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "uses a private-key state machine",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "credentials split across stream boundaries",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "7MDYYYMV",
+            "streaming redactor",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 14,
+      "costComplete": true,
+      "tokensFirst": 36,
+      "tokensCumulative": 93
+    },
+    {
+      "id": "gptq09",
+      "language": "fr",
+      "source": "security",
+      "expect": null,
+      "mode": "line",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "7MDYYYMV",
+          "La récupération RAW illimitée est-elle proposée à l'agent par MCP ou réservée à une autre interface ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": true,
+      "requiredFoundFirst": 1,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Unbounded raw dumping is intentionally absent from MCP",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "Full raw access remains a human/debug CLI operation",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "26",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "24",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 20,
+      "costComplete": true,
+      "tokensFirst": 485,
+      "tokensCumulative": 554
+    },
+    {
+      "id": "gptq09",
+      "language": "fr",
+      "source": "security",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "7MDYYYMV",
+          "--passages",
+          "La récupération RAW illimitée est-elle proposée à l'agent par MCP ou réservée à une autre interface ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Unbounded raw dumping is intentionally absent from MCP",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "Full raw access remains a human/debug CLI operation",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "4",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "24",
+            "5"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 26,
+      "costComplete": true,
+      "tokensFirst": 624,
+      "tokensCumulative": 792
+    },
+    {
+      "id": "gptq09",
+      "language": "fr",
+      "source": "security",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "7MDYYYMV",
+          "--hybrid",
+          "La récupération RAW illimitée est-elle proposée à l'agent par MCP ou réservée à une autre interface ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Unbounded raw dumping is intentionally absent from MCP",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "Full raw access remains a human/debug CLI operation",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "4",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "24",
+            "5"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 26,
+      "costComplete": true,
+      "tokensFirst": 624,
+      "tokensCumulative": 792
+    },
+    {
+      "id": "gptq09",
+      "language": "fr",
+      "source": "security",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "7MDYYYMV",
+          "RAW",
+          "MCP",
+          "CLI"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Unbounded raw dumping is intentionally absent from MCP",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "Full raw access remains a human/debug CLI operation",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "7MDYYYMV",
+            "RAW",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 13,
+      "costComplete": true,
+      "tokensFirst": 195,
+      "tokensCumulative": 236
+    },
+    {
+      "id": "gptq10",
+      "language": "en",
+      "source": "security",
+      "expect": null,
+      "mode": "line",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "7MDYYYMV",
+          "Does redaction apply only to command output, or also to persisted arguments containing database credentials?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Command arguments stored in metadata are redacted as well",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "including common database URI credentials",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "20",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "18",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 22,
+      "costComplete": true,
+      "tokensFirst": 247,
+      "tokensCumulative": 332
+    },
+    {
+      "id": "gptq10",
+      "language": "en",
+      "source": "security",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "7MDYYYMV",
+          "--passages",
+          "Does redaction apply only to command output, or also to persisted arguments containing database credentials?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Command arguments stored in metadata are redacted as well",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "including common database URI credentials",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "16",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "1",
+            "6"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 25,
+      "costComplete": true,
+      "tokensFirst": 489,
+      "tokensCumulative": 608
+    },
+    {
+      "id": "gptq10",
+      "language": "en",
+      "source": "security",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "7MDYYYMV",
+          "--hybrid",
+          "Does redaction apply only to command output, or also to persisted arguments containing database credentials?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Command arguments stored in metadata are redacted as well",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "including common database URI credentials",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "16",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "1",
+            "6"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 27,
+      "costComplete": true,
+      "tokensFirst": 489,
+      "tokensCumulative": 608
+    },
+    {
+      "id": "gptq10",
+      "language": "en",
+      "source": "security",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "7MDYYYMV",
+          "arguments",
+          "database"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Command arguments stored in metadata are redacted as well",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "including common database URI credentials",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "7MDYYYMV",
+            "arguments",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 12,
+      "costComplete": true,
+      "tokensFirst": 17,
+      "tokensCumulative": 90
+    },
+    {
+      "id": "gptq11",
+      "language": "fr",
+      "source": "calibration",
+      "expect": null,
+      "mode": "line",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "5TGED9FP",
+          "Quels plafonds faut-il définir avant l'étalonnage et que prévoit le protocole pour une session échouée ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 1,
+      "requiredFound": 1,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "un par session, un pour l'étalonnage entier",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "aucune relance automatique d'une session échouée",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "51",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "60",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 39,
+      "costComplete": true,
+      "tokensFirst": 619,
+      "tokensCumulative": 731
+    },
+    {
+      "id": "gptq11",
+      "language": "fr",
+      "source": "calibration",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "5TGED9FP",
+          "--passages",
+          "Quels plafonds faut-il définir avant l'étalonnage et que prévoit le protocole pour une session échouée ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "un par session, un pour l'étalonnage entier",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "aucune relance automatique d'une session échouée",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "49",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "58",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 44,
+      "costComplete": true,
+      "tokensFirst": 1204,
+      "tokensCumulative": 1450
+    },
+    {
+      "id": "gptq11",
+      "language": "fr",
+      "source": "calibration",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "5TGED9FP",
+          "--hybrid",
+          "Quels plafonds faut-il définir avant l'étalonnage et que prévoit le protocole pour une session échouée ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "un par session, un pour l'étalonnage entier",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "aucune relance automatique d'une session échouée",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "53",
+            "6"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "49",
+            "5"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 49,
+      "costComplete": true,
+      "tokensFirst": 1203,
+      "tokensCumulative": 1433
+    },
+    {
+      "id": "gptq11",
+      "language": "fr",
+      "source": "calibration",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "5TGED9FP",
+          "Plafond",
+          "session échouée"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "un par session, un pour l'étalonnage entier",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "aucune relance automatique d'une session échouée",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "5TGED9FP",
+            "Plafond",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 20,
+      "costComplete": true,
+      "tokensFirst": 85,
+      "tokensCumulative": 164
+    },
+    {
+      "id": "gptq12",
+      "language": "en",
+      "source": "calibration",
+      "expect": null,
+      "mode": "line",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "5TGED9FP",
+          "Why must the plausible absolute-value fix fail the Spring verifier when reserved stock exceeds on-hand stock?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Math.abs(onHand - reserved)",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "donne 3 au lieu de 0 pour 2 en stock et 5 réservés",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "23",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "25",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 33,
+      "costComplete": true,
+      "tokensFirst": 483,
+      "tokensCumulative": 637
+    },
+    {
+      "id": "gptq12",
+      "language": "en",
+      "source": "calibration",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "5TGED9FP",
+          "--passages",
+          "Why must the plausible absolute-value fix fail the Spring verifier when reserved stock exceeds on-hand stock?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Math.abs(onHand - reserved)",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "donne 3 au lieu de 0 pour 2 en stock et 5 réservés",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "21",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "6",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 39,
+      "costComplete": true,
+      "tokensFirst": 964,
+      "tokensCumulative": 1215
+    },
+    {
+      "id": "gptq12",
+      "language": "en",
+      "source": "calibration",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "5TGED9FP",
+          "--hybrid",
+          "Why must the plausible absolute-value fix fail the Spring verifier when reserved stock exceeds on-hand stock?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Math.abs(onHand - reserved)",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "donne 3 au lieu de 0 pour 2 en stock et 5 réservés",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "21",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "6",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 41,
+      "costComplete": true,
+      "tokensFirst": 964,
+      "tokensCumulative": 1215
+    },
+    {
+      "id": "gptq12",
+      "language": "en",
+      "source": "calibration",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "5TGED9FP",
+          "Spring",
+          "Math.abs"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Math.abs(onHand - reserved)",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "donne 3 au lieu de 0 pour 2 en stock et 5 réservés",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "5TGED9FP",
+            "Spring",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 23,
+      "costComplete": true,
+      "tokensFirst": 171,
+      "tokensCumulative": 232
+    },
+    {
+      "id": "gptq13",
+      "language": "fr",
+      "source": "calibration",
+      "expect": null,
+      "mode": "line",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "5TGED9FP",
+          "Sur quels bras et combien de sessions porte le petit étalonnage proposé, avant la campagne réelle ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 3,
+      "requiredFound": 3,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "A (agent seul), C (Mana Gate, profil MCP `mana mcp`) et G (Context Mode seul)",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "une session chacun",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "**3 sessions**",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "64",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "31",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 34,
+      "costComplete": true,
+      "tokensFirst": 675,
+      "tokensCumulative": 811
+    },
+    {
+      "id": "gptq13",
+      "language": "fr",
+      "source": "calibration",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "5TGED9FP",
+          "--passages",
+          "Sur quels bras et combien de sessions porte le petit étalonnage proposé, avant la campagne réelle ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 3,
+      "requiredFound": 3,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "A (agent seul), C (Mana Gate, profil MCP `mana mcp`) et G (Context Mode seul)",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "une session chacun",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "**3 sessions**",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "62",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "29",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 46,
+      "costComplete": true,
+      "tokensFirst": 1201,
+      "tokensCumulative": 1427
+    },
+    {
+      "id": "gptq13",
+      "language": "fr",
+      "source": "calibration",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "5TGED9FP",
+          "--hybrid",
+          "Sur quels bras et combien de sessions porte le petit étalonnage proposé, avant la campagne réelle ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 3,
+      "requiredFound": 3,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "A (agent seul), C (Mana Gate, profil MCP `mana mcp`) et G (Context Mode seul)",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "une session chacun",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "**3 sessions**",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "53",
+            "6"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "62",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 49,
+      "costComplete": true,
+      "tokensFirst": 1200,
+      "tokensCumulative": 1378
+    },
+    {
+      "id": "gptq13",
+      "language": "fr",
+      "source": "calibration",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "5TGED9FP",
+          "bras",
+          "sessions"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 3,
+      "requiredFound": 3,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "A (agent seul), C (Mana Gate, profil MCP `mana mcp`) et G (Context Mode seul)",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "une session chacun",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "**3 sessions**",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "5TGED9FP",
+            "bras",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 24,
+      "costComplete": true,
+      "tokensFirst": 211,
+      "tokensCumulative": 353
+    },
+    {
+      "id": "gptq14",
+      "language": "en",
+      "source": "calibration",
+      "expect": null,
+      "mode": "line",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "5TGED9FP",
+          "Where should calibration token measurements come from, and which token categories have to be collected?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": false,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 0,
+      "requiredFound": 0,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "dans la télémétrie du client uniquement, jamais estimées",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "tokens d'entrée, en cache, de sortie et de raisonnement",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [],
+      "skipped": [
+        "no hit"
+      ],
+      "calls": 1,
+      "ms": 7,
+      "costComplete": true,
+      "tokensFirst": 12,
+      "tokensCumulative": 12
+    },
+    {
+      "id": "gptq14",
+      "language": "en",
+      "source": "calibration",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "5TGED9FP",
+          "--passages",
+          "Where should calibration token measurements come from, and which token categories have to be collected?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "dans la télémétrie du client uniquement, jamais estimées",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "tokens d'entrée, en cache, de sortie et de raisonnement",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "39",
+            "6"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "49",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 35,
+      "costComplete": true,
+      "tokensFirst": 231,
+      "tokensCumulative": 486
+    },
+    {
+      "id": "gptq14",
+      "language": "en",
+      "source": "calibration",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "5TGED9FP",
+          "--hybrid",
+          "Where should calibration token measurements come from, and which token categories have to be collected?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "dans la télémétrie du client uniquement, jamais estimées",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "tokens d'entrée, en cache, de sortie et de raisonnement",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "39",
+            "6"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "49",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 37,
+      "costComplete": true,
+      "tokensFirst": 231,
+      "tokensCumulative": 486
+    },
+    {
+      "id": "gptq14",
+      "language": "en",
+      "source": "calibration",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "5TGED9FP",
+          "télémétrie",
+          "tokens"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "dans la télémétrie du client uniquement, jamais estimées",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "tokens d'entrée, en cache, de sortie et de raisonnement",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "5TGED9FP",
+            "télémétrie",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 21,
+      "costComplete": true,
+      "tokensFirst": 140,
+      "tokensCumulative": 234
+    },
+    {
+      "id": "gptq15",
+      "language": "fr",
+      "source": "package",
+      "expect": null,
+      "mode": "line",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "SUH5UWMM",
+          "Le script de packaging natif compile-t-il le lanceur et peut-il réutiliser un dossier de sortie déjà présent ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "The launcher must already be built",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "this script never compiles",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "The output directory must not exist yet",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "7",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 13,
+      "costComplete": true,
+      "tokensFirst": 68,
+      "tokensCumulative": 130
+    },
+    {
+      "id": "gptq15",
+      "language": "fr",
+      "source": "package",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "SUH5UWMM",
+          "--passages",
+          "Le script de packaging natif compile-t-il le lanceur et peut-il réutiliser un dossier de sortie déjà présent ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 3,
+      "requiredFound": 3,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "The launcher must already be built",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "this script never compiles",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "The output directory must not exist yet",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "5",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "114",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 33,
+      "costComplete": true,
+      "tokensFirst": 1154,
+      "tokensCumulative": 1480
+    },
+    {
+      "id": "gptq15",
+      "language": "fr",
+      "source": "package",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "SUH5UWMM",
+          "--hybrid",
+          "Le script de packaging natif compile-t-il le lanceur et peut-il réutiliser un dossier de sortie déjà présent ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 3,
+      "requiredFound": 3,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "The launcher must already be built",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "this script never compiles",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "The output directory must not exist yet",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "5",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "114",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 36,
+      "costComplete": true,
+      "tokensFirst": 1154,
+      "tokensCumulative": 1480
+    },
+    {
+      "id": "gptq15",
+      "language": "fr",
+      "source": "package",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "SUH5UWMM",
+          "launcher",
+          "output directory"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 3,
+      "requiredFound": 3,
+      "requiredExpected": 3,
+      "elements": [
+        {
+          "required": "The launcher must already be built",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "this script never compiles",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "The output directory must not exist yet",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "SUH5UWMM",
+            "launcher",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 14,
+      "costComplete": true,
+      "tokensFirst": 242,
+      "tokensCumulative": 287
+    },
+    {
+      "id": "gptq16",
+      "language": "en",
+      "source": "package",
+      "expect": null,
+      "mode": "line",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "SUH5UWMM",
+          "What integrity metadata does the native package manifest contain, and does it cover the executable too?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 1,
+      "requiredFound": 1,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "MANIFEST.json",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "size and SHA-256 of every file, launcher included",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "71",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "5",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 20,
+      "costComplete": true,
+      "tokensFirst": 568,
+      "tokensCumulative": 703
+    },
+    {
+      "id": "gptq16",
+      "language": "en",
+      "source": "package",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "SUH5UWMM",
+          "--passages",
+          "What integrity metadata does the native package manifest contain, and does it cover the executable too?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "MANIFEST.json",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "size and SHA-256 of every file, launcher included",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "69",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "74",
+            "5"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 24,
+      "costComplete": true,
+      "tokensFirst": 1161,
+      "tokensCumulative": 1432
+    },
+    {
+      "id": "gptq16",
+      "language": "en",
+      "source": "package",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "SUH5UWMM",
+          "--hybrid",
+          "What integrity metadata does the native package manifest contain, and does it cover the executable too?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "MANIFEST.json",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "size and SHA-256 of every file, launcher included",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "69",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "74",
+            "5"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 25,
+      "costComplete": true,
+      "tokensFirst": 1161,
+      "tokensCumulative": 1432
+    },
+    {
+      "id": "gptq16",
+      "language": "en",
+      "source": "package",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "SUH5UWMM",
+          "MANIFEST.json",
+          "SHA-256"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "MANIFEST.json",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "size and SHA-256 of every file, launcher included",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "SUH5UWMM",
+            "MANIFEST.json",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 13,
+      "costComplete": true,
+      "tokensFirst": 53,
+      "tokensCumulative": 171
+    },
+    {
+      "id": "gptq17",
+      "language": "fr",
+      "source": "package",
+      "expect": null,
+      "mode": "line",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "SUH5UWMM",
+          "Quelles protections le smoke test utilise-t-il pour vérifier que le paquet fonctionne sans runtime Node ou Python ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 1,
+      "requiredFound": 1,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "restricted PATH, no discoverable Node",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "or Python, and a deliberately invalid Node preload as an additional guard",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "29",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "76",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 18,
+      "costComplete": true,
+      "tokensFirst": 545,
+      "tokensCumulative": 661
+    },
+    {
+      "id": "gptq17",
+      "language": "fr",
+      "source": "package",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "SUH5UWMM",
+          "--passages",
+          "Quelles protections le smoke test utilise-t-il pour vérifier que le paquet fonctionne sans runtime Node ou Python ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": false,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 0,
+      "requiredFound": 0,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "restricted PATH, no discoverable Node",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "or Python, and a deliberately invalid Node preload as an additional guard",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "121",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "44",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 24,
+      "costComplete": true,
+      "tokensFirst": 1199,
+      "tokensCumulative": 1458
+    },
+    {
+      "id": "gptq17",
+      "language": "fr",
+      "source": "package",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "SUH5UWMM",
+          "--hybrid",
+          "Quelles protections le smoke test utilise-t-il pour vérifier que le paquet fonctionne sans runtime Node ou Python ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": false,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 0,
+      "requiredFound": 0,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "restricted PATH, no discoverable Node",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "or Python, and a deliberately invalid Node preload as an additional guard",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "121",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "44",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 27,
+      "costComplete": true,
+      "tokensFirst": 1199,
+      "tokensCumulative": 1458
+    },
+    {
+      "id": "gptq17",
+      "language": "fr",
+      "source": "package",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "SUH5UWMM",
+          "smoke",
+          "PATH",
+          "preload"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "restricted PATH, no discoverable Node",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "or Python, and a deliberately invalid Node preload as an additional guard",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "SUH5UWMM",
+            "smoke",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 11,
+      "costComplete": true,
+      "tokensFirst": 370,
+      "tokensCumulative": 435
+    },
+    {
+      "id": "gptq18",
+      "language": "en",
+      "source": "package",
+      "expect": null,
+      "mode": "line",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "SUH5UWMM",
+          "How does the documented hook behavior differ between invalid inputs and valid events that the product intentionally ignores?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Refused variants and invalid hook inputs return a nonzero exit",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "hook events answer `{}`",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "13",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "14",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 17,
+      "costComplete": true,
+      "tokensFirst": 324,
+      "tokensCumulative": 451
+    },
+    {
+      "id": "gptq18",
+      "language": "en",
+      "source": "package",
+      "expect": null,
+      "mode": "passage",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "SUH5UWMM",
+          "--passages",
+          "How does the documented hook behavior differ between invalid inputs and valid events that the product intentionally ignores?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Refused variants and invalid hook inputs return a nonzero exit",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "hook events answer `{}`",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "11",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "16",
+            "5"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 22,
+      "costComplete": true,
+      "tokensFirst": 573,
+      "tokensCumulative": 799
+    },
+    {
+      "id": "gptq18",
+      "language": "en",
+      "source": "package",
+      "expect": null,
+      "mode": "hybrid",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "search",
+          "SUH5UWMM",
+          "--hybrid",
+          "How does the documented hook behavior differ between invalid inputs and valid events that the product intentionally ignores?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Refused variants and invalid hook inputs return a nonzero exit",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "hook events answer `{}`",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "108",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "SUH5UWMM",
+            "--lines",
+            "stdout",
+            "11",
+            "7"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 22,
+      "costComplete": true,
+      "tokensFirst": 573,
+      "tokensCumulative": 1029
+    },
+    {
+      "id": "gptq18",
+      "language": "en",
+      "source": "package",
+      "expect": null,
+      "mode": "grep",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "result",
+          "grep",
+          "SUH5UWMM",
+          "hook",
+          "nonzero",
+          "ignored"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Refused variants and invalid hook inputs return a nonzero exit",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "hook events answer `{}`",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "result",
+            "around",
+            "SUH5UWMM",
+            "hook",
+            "2"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 2,
+      "ms": 11,
+      "costComplete": true,
+      "tokensFirst": 123,
+      "tokensCumulative": 222
+    },
+    {
+      "id": "gptq19",
+      "language": "en",
+      "source": "*",
+      "expect": "adoption",
+      "mode": "find (session)",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "Find the saved guidance for changing an active client profile without overwriting user edits to managed files."
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": false,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 0,
+      "requiredFound": 0,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "désactivez d'abord le profil en cours",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "le conflit est signalé au lieu d'être écrasé",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [],
+      "skipped": [
+        "no hit"
+      ],
+      "calls": 1,
+      "ms": 4,
+      "costComplete": true,
+      "tokensFirst": 18,
+      "tokensCumulative": 18
+    },
+    {
+      "id": "gptq19",
+      "language": "en",
+      "source": "*",
+      "expect": "adoption",
+      "mode": "find --sessions",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "--sessions",
+          "Find the saved guidance for changing an active client profile without overwriting user edits to managed files."
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 0,
+      "requiredFound": 0,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "désactivez d'abord le profil en cours",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "le conflit est signalé au lieu d'être écrasé",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "44",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "25",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 38,
+      "costComplete": true,
+      "tokensFirst": 695,
+      "tokensCumulative": 820
+    },
+    {
+      "id": "gptq19",
+      "language": "en",
+      "source": "*",
+      "expect": "adoption",
+      "mode": "find --sessions --here",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "--sessions",
+          "--here",
+          "Find the saved guidance for changing an active client profile without overwriting user edits to managed files."
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 0,
+      "requiredFound": 0,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "désactivez d'abord le profil en cours",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "le conflit est signalé au lieu d'être écrasé",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "44",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "25",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 41,
+      "costComplete": true,
+      "tokensFirst": 697,
+      "tokensCumulative": 822
+    },
+    {
+      "id": "gptq20",
+      "language": "fr",
+      "source": "*",
+      "expect": "security",
+      "mode": "find (session)",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "Retrouver la preuve qui explique la protection des clés privées coupées entre deux fragments de sortie."
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": false,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 0,
+      "requiredFound": 0,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "retains overlap across chunks",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "uses a private-key state machine",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [],
+      "skipped": [
+        "no hit"
+      ],
+      "calls": 1,
+      "ms": 4,
+      "costComplete": true,
+      "tokensFirst": 18,
+      "tokensCumulative": 18
+    },
+    {
+      "id": "gptq20",
+      "language": "fr",
+      "source": "*",
+      "expect": "security",
+      "mode": "find --sessions",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "--sessions",
+          "Retrouver la preuve qui explique la protection des clés privées coupées entre deux fragments de sortie."
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": false,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 0,
+      "requiredFound": 0,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "retains overlap across chunks",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "uses a private-key state machine",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "59",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "4",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 39,
+      "costComplete": true,
+      "tokensFirst": 731,
+      "tokensCumulative": 861
+    },
+    {
+      "id": "gptq20",
+      "language": "fr",
+      "source": "*",
+      "expect": "security",
+      "mode": "find --sessions --here",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "--sessions",
+          "--here",
+          "Retrouver la preuve qui explique la protection des clés privées coupées entre deux fragments de sortie."
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": false,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 0,
+      "requiredFound": 0,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "retains overlap across chunks",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "uses a private-key state machine",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "59",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "4",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 38,
+      "costComplete": true,
+      "tokensFirst": 733,
+      "tokensCumulative": 863
+    },
+    {
+      "id": "gptq21",
+      "language": "en",
+      "source": "*",
+      "expect": "calibration",
+      "mode": "find (session)",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "Find the stop conditions for a calibration run when provider telemetry is unavailable or the reference verifier fails."
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": false,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 0,
+      "requiredFound": 0,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "arrêt immédiat si la télémétrie fournisseur manque",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "un vérificateur de référence échoue",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [],
+      "skipped": [
+        "no hit"
+      ],
+      "calls": 1,
+      "ms": 4,
+      "costComplete": true,
+      "tokensFirst": 18,
+      "tokensCumulative": 18
+    },
+    {
+      "id": "gptq21",
+      "language": "en",
+      "source": "*",
+      "expect": "calibration",
+      "mode": "find --sessions",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "--sessions",
+          "Find the stop conditions for a calibration run when provider telemetry is unavailable or the reference verifier fails."
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": true,
+      "requiredFoundFirst": 0,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "arrêt immédiat si la télémétrie fournisseur manque",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "un vérificateur de référence échoue",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "48",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "6",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 43,
+      "costComplete": true,
+      "tokensFirst": 673,
+      "tokensCumulative": 780
+    },
+    {
+      "id": "gptq21",
+      "language": "en",
+      "source": "*",
+      "expect": "calibration",
+      "mode": "find --sessions --here",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "--sessions",
+          "--here",
+          "Find the stop conditions for a calibration run when provider telemetry is unavailable or the reference verifier fails."
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": true,
+      "requiredFoundFirst": 0,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "arrêt immédiat si la télémétrie fournisseur manque",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "un vérificateur de référence échoue",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "48",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "6",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 40,
+      "costComplete": true,
+      "tokensFirst": 675,
+      "tokensCumulative": 782
+    },
+    {
+      "id": "gptq22",
+      "language": "fr",
+      "source": "*",
+      "expect": "package",
+      "mode": "find (session)",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "Quelle preuve décrit une archive sans JavaScript d'exécution et confirme que l'ancien point d'entrée de la CLI n'est pas copié ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": false,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 0,
+      "requiredFound": 0,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "without `dist/`, Node.js or Python",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "No `dist/cli/index.js` is copied",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [],
+      "skipped": [
+        "no hit"
+      ],
+      "calls": 1,
+      "ms": 4,
+      "costComplete": true,
+      "tokensFirst": 18,
+      "tokensCumulative": 18
+    },
+    {
+      "id": "gptq22",
+      "language": "fr",
+      "source": "*",
+      "expect": "package",
+      "mode": "find --sessions",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "--sessions",
+          "Quelle preuve décrit une archive sans JavaScript d'exécution et confirme que l'ancien point d'entrée de la CLI n'est pas copié ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": false,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 0,
+      "requiredFound": 0,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "without `dist/`, Node.js or Python",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "No `dist/cli/index.js` is copied",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "84",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "4",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 34,
+      "costComplete": true,
+      "tokensFirst": 638,
+      "tokensCumulative": 745
+    },
+    {
+      "id": "gptq22",
+      "language": "fr",
+      "source": "*",
+      "expect": "package",
+      "mode": "find --sessions --here",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "--sessions",
+          "--here",
+          "Quelle preuve décrit une archive sans JavaScript d'exécution et confirme que l'ancien point d'entrée de la CLI n'est pas copié ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": false,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 0,
+      "requiredFound": 0,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "without `dist/`, Node.js or Python",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "No `dist/cli/index.js` is copied",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "84",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "7MDYYYMV",
+            "--lines",
+            "stdout",
+            "4",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 37,
+      "costComplete": true,
+      "tokensFirst": 640,
+      "tokensCumulative": 747
+    },
+    {
+      "id": "gptq23",
+      "language": "en",
+      "source": "*",
+      "expect": "calibration",
+      "mode": "find (session)",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "Find the rule separating calibration sessions from measured A–G campaign results and claimed gains."
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": false,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 0,
+      "requiredFound": 0,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "aucun gain n'en sera tiré",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "ses sessions ne comptent pas dans les résultats A–G",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [],
+      "skipped": [
+        "no hit"
+      ],
+      "calls": 1,
+      "ms": 4,
+      "costComplete": true,
+      "tokensFirst": 18,
+      "tokensCumulative": 18
+    },
+    {
+      "id": "gptq23",
+      "language": "en",
+      "source": "*",
+      "expect": "calibration",
+      "mode": "find --sessions",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "--sessions",
+          "Find the rule separating calibration sessions from measured A–G campaign results and claimed gains."
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": true,
+      "requiredFoundFirst": 1,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "aucun gain n'en sera tiré",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "ses sessions ne comptent pas dans les résultats A–G",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "64",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "31",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 44,
+      "costComplete": true,
+      "tokensFirst": 749,
+      "tokensCumulative": 885
+    },
+    {
+      "id": "gptq23",
+      "language": "en",
+      "source": "*",
+      "expect": "calibration",
+      "mode": "find --sessions --here",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "--sessions",
+          "--here",
+          "Find the rule separating calibration sessions from measured A–G campaign results and claimed gains."
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": false,
+      "completeAfter": true,
+      "requiredFoundFirst": 1,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "aucun gain n'en sera tiré",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "ses sessions ne comptent pas dans les résultats A–G",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "64",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "5TGED9FP",
+            "--lines",
+            "stdout",
+            "31",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 45,
+      "costComplete": true,
+      "tokensFirst": 751,
+      "tokensCumulative": 887
+    },
+    {
+      "id": "gptq24",
+      "language": "fr",
+      "source": "*",
+      "expect": "adoption",
+      "mode": "find (session)",
+      "verdict": "incomplete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "Après désactivation et retour à une ancienne version, que deviennent les preuves et qui décide de leur suppression ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": false,
+      "completeFirst": false,
+      "completeAfter": false,
+      "requiredFoundFirst": 0,
+      "requiredFound": 0,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Les preuves et l'historique local sont conservés",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        },
+        {
+          "required": "Leur suppression est une opération séparée, faite seulement à votre demande",
+          "found": false,
+          "correctProvenance": false,
+          "provenance": []
+        }
+      ],
+      "rereads": [],
+      "skipped": [
+        "no hit"
+      ],
+      "calls": 1,
+      "ms": 4,
+      "costComplete": true,
+      "tokensFirst": 18,
+      "tokensCumulative": 18
+    },
+    {
+      "id": "gptq24",
+      "language": "fr",
+      "source": "*",
+      "expect": "adoption",
+      "mode": "find --sessions",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "--sessions",
+          "Après désactivation et retour à une ancienne version, que deviennent les preuves et qui décide de leur suppression ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Les preuves et l'historique local sont conservés",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "Leur suppression est une opération séparée, faite seulement à votre demande",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "94",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "9",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 37,
+      "costComplete": true,
+      "tokensFirst": 689,
+      "tokensCumulative": 782
+    },
+    {
+      "id": "gptq24",
+      "language": "fr",
+      "source": "*",
+      "expect": "adoption",
+      "mode": "find --sessions --here",
+      "verdict": "complete",
+      "firstCall": {
+        "args": [
+          "context",
+          "find",
+          "--sessions",
+          "--here",
+          "Après désactivation et retour à une ancienne version, que deviennent les preuves et qui décide de leur suppression ?"
+        ],
+        "status": 0,
+        "technical": null
+      },
+      "located": true,
+      "completeFirst": true,
+      "completeAfter": true,
+      "requiredFoundFirst": 2,
+      "requiredFound": 2,
+      "requiredExpected": 2,
+      "elements": [
+        {
+          "required": "Les preuves et l'historique local sont conservés",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        },
+        {
+          "required": "Leur suppression est une opération séparée, faite seulement à votre demande",
+          "found": true,
+          "correctProvenance": true,
+          "provenance": [
+            "expected"
+          ]
+        }
+      ],
+      "rereads": [
+        {
+          "call": 1,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "94",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        },
+        {
+          "call": 2,
+          "args": [
+            "recall",
+            "QPC5TY4T",
+            "--lines",
+            "stdout",
+            "9",
+            "3"
+          ],
+          "status": 0,
+          "verdict": "ok",
+          "cut": false
+        }
+      ],
+      "skipped": [],
+      "calls": 3,
+      "ms": 36,
+      "costComplete": true,
+      "tokensFirst": 691,
+      "tokensCumulative": 784
+    }
+  ]
+}
