@@ -959,6 +959,239 @@ pub fn project_root(dir: &Path) -> std::path::PathBuf {
     dir.to_path_buf()
 }
 
+/// Function words dropped from cross-session queries, English and French (accented forms
+/// included). Constraint words (negations, exclusions, "only") are deliberately absent: they keep
+/// their weight as query terms. Identifiers never reach this list (see `pooled_terms`).
+const POOLED_STOP_WORDS: &str = "a an the and or of to in on at by is be it as do i for are but you all can how why its who did with this that from have which where what does when into about than then there their they them these those was were been being has had should would could will shall may might must so if such each other some any our your my we he she his her le la les un une des du de et ou que qu qui quoi dont où est sont été être avoir ai ont au aux ce ces cet cette se sa son ses leur leurs en il elle ils elles on nous vous je tu me te lui eux par sur sous pour dans avec entre vers chez comme mais donc ni car plus très tout tous toute toutes quel quelle quels quelles comment pourquoi quand après avant fait faire peut doit lorsque si aussi ainsi alors cela ça celle celui ceux celles même";
+
+/// One cross-session query term and its FTS5 expression.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PooledTerm {
+    /// The query word as written.
+    pub word: String,
+    /// FTS5 expression: the exact token, or a prefix (`"stem"*`, 60 % of the word and at least
+    /// five characters) for an ordinary word of five characters or more, so inflections and close
+    /// English/French cognates (telemetry/télémétrie, copied/copié) meet while short stems such as
+    /// `veri` (verify/version) do not. The index folds case and diacritics.
+    pub expr: String,
+    /// The exact token as well, for a prefix term: an exact match is rarer, so it weighs more.
+    pub exact: Option<String>,
+}
+
+impl PooledTerm {
+    /// FTS5 expressions matched for this term (the prefix, then the exact token if any).
+    fn expressions(&self) -> Vec<String> {
+        std::iter::once(self.expr.clone())
+            .chain(self.exact.clone())
+            .collect()
+    }
+}
+
+/// A technical identifier: a digit or underscore, an inner capital, or two capitals or more.
+fn identifier(word: &str) -> bool {
+    let chars: Vec<char> = word.chars().collect();
+    chars.iter().any(|c| c.is_ascii_digit() || *c == '_')
+        || chars.iter().skip(1).any(|c| c.is_uppercase())
+        || (chars.len() >= 2 && chars.iter().all(|c| c.is_uppercase()))
+}
+
+/// Terms of a cross-session query. Every word of the query is read (no cut before filtering);
+/// function words and lower-case single letters are dropped, identifiers and capital single
+/// letters are kept exact, duplicates are merged, then the first 12 terms are kept. A query made
+/// only of function words keeps its words.
+pub(crate) fn pooled_terms(query: &str) -> Vec<PooledTerm> {
+    static CELL: OnceLock<Regex> = OnceLock::new();
+    let words: Vec<&str> = re(&CELL, r"[\p{L}\p{N}_]+")
+        .find_iter(query)
+        .map(|m| m.as_str())
+        .collect();
+    let stop: Vec<&str> = POOLED_STOP_WORDS.split(' ').collect();
+    let term = |w: &str| {
+        let lower = w.to_lowercase();
+        let n = lower.chars().count();
+        let (expr, exact) = if identifier(w) || n < 5 {
+            (quote(&lower), None)
+        } else {
+            let keep = ((n * 3).div_ceil(5)).max(5);
+            (
+                format!("{}*", quote(&lower.chars().take(keep).collect::<String>())),
+                Some(quote(&lower)),
+            )
+        };
+        PooledTerm {
+            word: w.to_owned(),
+            expr,
+            exact,
+        }
+    };
+    let mut seen: Vec<String> = Vec::new();
+    let mut terms = Vec::new();
+    for w in &words {
+        let lower = w.to_lowercase();
+        let single = lower.chars().count() == 1;
+        let keep = identifier(w)
+            || (single && *w != lower)
+            || (!single && !stop.contains(&lower.as_str()));
+        if keep && !seen.contains(&lower) {
+            seen.push(lower);
+            terms.push(term(w));
+        }
+    }
+    if terms.is_empty() {
+        for w in &words {
+            let lower = w.to_lowercase();
+            if !seen.contains(&lower) {
+                seen.push(lower);
+                terms.push(term(w));
+            }
+        }
+    }
+    terms.truncate(12);
+    terms
+}
+
+/// Statistics of one evidence for pooled ranking: line count, mean line length, per-term line
+/// frequency, and its best candidate lines with the terms each holds.
+struct EvidenceScan {
+    lines: f64,
+    mean_length: f64,
+    frequency: Vec<f64>,
+    candidates: Vec<Candidate>,
+}
+
+struct Candidate {
+    stream: String,
+    line: f64,
+    excerpt: String,
+    length: f64,
+    present: Vec<bool>,
+}
+
+/// Candidate lines read per evidence before pooled ranking (internal; the answer stays at 8 hits).
+const POOL_CANDIDATES: i64 = 32;
+
+/// Scan one evidence under its index lock (same integrity check and index as `search_evidence`).
+fn scan_evidence(store: &Store, reference: &str, exprs: &[String]) -> Res<EvidenceScan> {
+    let id = store.resolve(reference).map_err(from_store)?;
+    verify_raw(store, &id)?;
+    let paths = store.paths(&id);
+    let directory = Path::new(&paths.directory);
+    let mut outcome: Option<Res<EvidenceScan>> = None;
+    let locked = with_file_lock(&directory.join(".fts.lock"), LockOptions::default(), || {
+        outcome = Some((|| {
+            let db = Connection::open(directory.join("search.sqlite")).map_err(fatal)?;
+            ensure_index(&db, Path::new(&paths.stdout), Path::new(&paths.stderr))?;
+            let (lines, mean_length): (f64, f64) = db
+                .query_row(
+                    "SELECT count(*),coalesce(avg(length(body)),0) FROM lines",
+                    [],
+                    |r| Ok((r.get::<_, i64>(0)? as f64, r.get(1)?)),
+                )
+                .map_err(fatal)?;
+            let mut frequency = Vec::with_capacity(exprs.len());
+            for e in exprs {
+                let n: i64 = db
+                    .query_row("SELECT count(*) FROM lines WHERE lines MATCH ?", [e], |r| {
+                        r.get(0)
+                    })
+                    .map_err(fatal)?;
+                frequency.push(n as f64);
+            }
+            let any = exprs.join(" OR ");
+            let mut stmt = db
+                .prepare_cached(
+                    "SELECT rowid,stream,line,snippet(lines,0,'[',']','...',24),length(body) FROM lines WHERE lines MATCH ? ORDER BY bm25(lines),rowid LIMIT ?",
+                )
+                .map_err(fatal)?;
+            let rows: Vec<(i64, Value, Value, String, f64)> = stmt
+                .query_map(params![any, POOL_CANDIDATES], |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get::<_, i64>(4)? as f64,
+                    ))
+                })
+                .map_err(fatal)?
+                .collect::<Result<_, _>>()
+                .map_err(fatal)?;
+            let rowids = rows
+                .iter()
+                .map(|r| r.0.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
+            let mut present = vec![vec![false; exprs.len()]; rows.len()];
+            if !rows.is_empty() {
+                for (k, e) in exprs.iter().enumerate() {
+                    let sql = format!(
+                        "SELECT rowid FROM lines WHERE lines MATCH ? AND rowid IN ({rowids})"
+                    );
+                    let mut q = db.prepare(&sql).map_err(fatal)?;
+                    let hit: Vec<i64> = q
+                        .query_map([e], |r| r.get(0))
+                        .map_err(fatal)?
+                        .collect::<Result<_, _>>()
+                        .map_err(fatal)?;
+                    for (i, r) in rows.iter().enumerate() {
+                        if hit.contains(&r.0) {
+                            present[i][k] = true;
+                        }
+                    }
+                }
+            }
+            let candidates = rows
+                .into_iter()
+                .zip(present)
+                .map(|((_, stream, line, excerpt, length), present)| Candidate {
+                    stream: js_string(&js(stream)),
+                    line: number(&js(line)),
+                    excerpt,
+                    length,
+                    present,
+                })
+                .collect();
+            Ok(EvidenceScan {
+                lines,
+                mean_length,
+                frequency,
+                candidates,
+            })
+        })());
+        Ok(())
+    });
+    locked.map_err(fatal)?;
+    outcome.unwrap_or_else(|| Err(SearchError::Fatal("lock".into())))
+}
+
+/// BM25 weight (term frequency 1) of a line holding `present` terms, with term rarity and mean
+/// line length pooled over every searched evidence, so scores compare across evidence.
+fn pooled_score(
+    present: &[bool],
+    idf: &[f64],
+    owner: &[usize],
+    terms: usize,
+    length: f64,
+    mean_length: f64,
+) -> f64 {
+    let (k1, b) = (1.2, 0.75);
+    let norm = if mean_length > 0.0 {
+        1.0 - b + b * length / mean_length
+    } else {
+        1.0
+    };
+    // A term counts once, with the weight of its rarest matching expression (exact over prefix).
+    let mut best = vec![0.0f64; terms];
+    for ((p, w), t) in present.iter().zip(idf).zip(owner) {
+        if *p && *w > best[*t] {
+            best[*t] = *w;
+        }
+    }
+    best.iter()
+        .map(|w| w * (k1 + 1.0) / (1.0 + k1 * norm))
+        .sum()
+}
+
 /// `mana context find --sessions [--here] <query>`: the same lexical search as `context find`,
 /// across the recent evidence of the 16 most recently active sessions of this Mana home (memory
 /// across sessions and agents). `--here` keeps only results produced inside the current project.
@@ -1005,6 +1238,18 @@ pub fn find_across_sessions(
     }
     let mut hits: Vec<Hit> = Vec::new();
     let (mut searched, mut skipped) = (0usize, 0usize);
+    // Default line mode (Rust-only, 11 December 2026): one term list for the whole query (no
+    // cut before stop-word filtering), and lines ranked across evidence by a BM25 weight whose
+    // term rarity and line length are pooled over every searched evidence. Recency only breaks
+    // ties: it used to dominate, since each evidence's local rank restarted at 1. With
+    // MANA_RETRIEVAL_MODE=hybrid the previous per-evidence ranking is kept unchanged.
+    let terms = pooled_terms(query);
+    let (exprs, owner): (Vec<String>, Vec<usize>) = terms
+        .iter()
+        .enumerate()
+        .flat_map(|(k, t)| t.expressions().into_iter().map(move |e| (e, k)))
+        .unzip();
+    let mut scans: Vec<(String, String, usize, usize, EvidenceScan)> = Vec::new();
     for (rank, (_, sid)) in sessions.iter().enumerate() {
         let other = Store::new(&store.home, sid);
         let Ok(state) = crate::session_state::Ledger::new(&store.home, sid).read() else {
@@ -1033,6 +1278,14 @@ pub fn find_across_sessions(
                     continue;
                 }
             }
+            if mode != Mode::Hybrid {
+                // Default line mode: pooled ranking below.
+                if let Ok(scan) = scan_evidence(&other, id, &exprs) {
+                    searched += 1;
+                    scans.push((sid.clone(), id.clone(), age, rank, scan));
+                }
+                continue;
+            }
             let Ok(answer) = search_evidence(&other, id, query, 6, "internal", mode) else {
                 continue;
             };
@@ -1056,13 +1309,65 @@ pub fn find_across_sessions(
             }
         }
     }
-    hits.sort_by(|a, b| {
-        b.all_terms.cmp(&a.all_terms).then(
-            b.score
-                .partial_cmp(&a.score)
-                .unwrap_or(std::cmp::Ordering::Equal),
-        )
-    });
+    if mode != Mode::Hybrid && !terms.is_empty() {
+        let total: f64 = scans.iter().map(|s| s.4.lines).sum();
+        let mean_length = if total > 0.0 {
+            scans
+                .iter()
+                .map(|s| s.4.lines * s.4.mean_length)
+                .sum::<f64>()
+                / total
+        } else {
+            0.0
+        };
+        let idf: Vec<f64> = (0..exprs.len())
+            .map(|k| {
+                let df: f64 = scans.iter().map(|s| s.4.frequency[k]).sum();
+                (1.0 + (total - df + 0.5) / (df + 0.5)).ln()
+            })
+            .collect();
+        let mut pooled: Vec<(f64, usize, usize, Hit)> = Vec::new();
+        for (sid, id, age, rank, scan) in &scans {
+            for c in &scan.candidates {
+                pooled.push((
+                    pooled_score(&c.present, &idf, &owner, terms.len(), c.length, mean_length),
+                    *age,
+                    *rank,
+                    Hit {
+                        session: sid.clone(),
+                        result: id.clone(),
+                        stream: c.stream.clone(),
+                        line: c.line,
+                        excerpt: c.excerpt.clone(),
+                        all_terms: (0..terms.len())
+                            .all(|t| owner.iter().zip(&c.present).any(|(o, p)| *o == t && *p)),
+                        score: 0.0,
+                    },
+                ));
+            }
+        }
+        pooled.sort_by(|a, b| {
+            b.0.partial_cmp(&a.0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(a.2.cmp(&b.2))
+                .then(a.1.cmp(&b.1))
+        });
+        hits = pooled
+            .into_iter()
+            .map(|(score, _, _, mut h)| {
+                h.score = (score * 1e6).round() / 1e6;
+                h
+            })
+            .collect();
+    } else {
+        hits.sort_by(|a, b| {
+            b.all_terms.cmp(&a.all_terms).then(
+                b.score
+                    .partial_cmp(&a.score)
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
+        });
+    }
     let mut seen: Vec<String> = Vec::new();
     hits.retain(|h| {
         let fresh = !seen.contains(&h.excerpt);
@@ -1131,5 +1436,74 @@ mod tests {
         assert!(narrative("OÙ est l'erreur"));
         assert!(!narrative("whyever"));
         assert_eq!(readline_lines("a\r\nb\rc\n"), ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn pooled_terms_filter_before_the_cut() {
+        let words = |q: &str| {
+            pooled_terms(q)
+                .into_iter()
+                .map(|t| t.word)
+                .collect::<Vec<_>>()
+        };
+        // The decisive last word survives: function words are dropped before the 12-term cap.
+        let long = "Quelle est la procédure documentée pour redémarrer le service après une panne sur le serveur Kestrel";
+        assert_eq!(words(long).last().map(String::as_str), Some("Kestrel"));
+        assert!(!words(long)
+            .iter()
+            .any(|w| ["est", "la", "le", "sur", "une", "pour"].contains(&w.as_str())));
+        // Identifiers, numbers, a capital single letter and constraint words are kept.
+        let tech = "why is the CLI not using io_uring without Node 24 on drive C";
+        assert_eq!(
+            words(tech),
+            ["CLI", "not", "using", "io_uring", "without", "Node", "24", "drive", "C"]
+        );
+        assert_eq!(
+            words("archive sans JavaScript, pas de copie"),
+            ["archive", "sans", "JavaScript", "pas", "copie"]
+        );
+        // Only function words: they are kept rather than an empty query.
+        assert_eq!(words("what is the"), ["what", "is", "the"]);
+        // Never more than 12 terms; duplicates merged case-insensitively.
+        assert_eq!(pooled_terms(&"alpha Alpha beta gamma delta epsilon zeta theta iota kappa lambda omicron sigma tau upsilon").len(), 12);
+        assert_eq!(words("Rollback rollback"), ["Rollback"]);
+    }
+
+    #[test]
+    fn pooled_term_expressions() {
+        let expr = |q: &str| {
+            pooled_terms(q)
+                .into_iter()
+                .map(|t| t.expressions())
+                .collect::<Vec<_>>()
+        };
+        // Identifiers and short words are exact; longer words are a prefix (60 %, at least 5
+        // characters) plus their exact token.
+        assert_eq!(
+            expr("CLI io_uring Node gain"),
+            [["\"cli\""], ["\"io_uring\""], ["\"node\""], ["\"gain\""]]
+        );
+        assert_eq!(
+            expr("telemetry copié verify"),
+            [
+                ["\"teleme\"*", "\"telemetry\""],
+                ["\"copié\"*", "\"copié\""],
+                ["\"verif\"*", "\"verify\""]
+            ]
+        );
+    }
+
+    #[test]
+    fn pooled_score_prefers_rare_terms_and_ignores_absent_ones() {
+        let (idf, owner) = ([3.0, 0.1], [0, 1]);
+        let score = |p: &[bool], len: f64| pooled_score(p, &idf, &owner, 2, len, 10.0);
+        assert!(score(&[true, false], 10.0) > score(&[false, true], 10.0));
+        assert_eq!(score(&[false, false], 10.0), 0.0);
+        // Same terms: the shorter line weighs more.
+        assert!(score(&[true, true], 5.0) > score(&[true, true], 40.0));
+        // One term matched by its prefix (0.5) and its exact token (2.0) counts once, at 2.0.
+        let both = pooled_score(&[true, true], &[0.5, 2.0], &[0, 0], 1, 10.0, 10.0);
+        let exact = pooled_score(&[false, true], &[0.5, 2.0], &[0, 0], 1, 10.0, 10.0);
+        assert_eq!(both, exact);
     }
 }
