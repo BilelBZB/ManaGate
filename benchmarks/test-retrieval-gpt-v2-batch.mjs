@@ -1,0 +1,21 @@
+/** Synthetic harness tests only. Never executes Mana or a holdout query. */
+import assert from 'node:assert/strict';
+import {aggregate, compareRows} from './run-retrieval-gpt-v2.mjs';
+const base={id:'synthetic-1',mode:'line',verdict:'complete',firstCall:{status:0},rereads:[],located:true,completeFirst:true,completeAfter:true,requiredFound:2,requiredExpected:2,calls:1,costComplete:true,tokensFirst:7,tokensCumulative:7};
+const cases=[];
+const check=(name,fn)=>{fn();cases.push(name);};
+check('one complete response',()=>{const r=aggregate([base]);assert.equal(r.completeAfter,1);assert.equal(r.requiredFound,2);assert.equal(r.tokensCumulative,7);});
+check('unknown cost is not zero',()=>{const r=aggregate([{...base,costComplete:false,tokensCumulative:null}]);assert.equal(r.tokensCumulative,null);assert.equal(r.costComplete,false);});
+check('technical failure never a success',()=>{const r=aggregate([{...base,verdict:'technical-failure',firstCall:{status:1}}]);assert.equal(r.completeAfter,0);assert.equal(r.requiredFound,0);assert.equal(r.technicalFailures,1);});
+check('bad exit cannot be a complete response',()=>{assert.equal(aggregate([{...base,firstCall:{status:2}}]).completeAfter,0);});
+check('reread error remains counted',()=>{assert.equal(aggregate([{...base,rereads:[{status:1,verdict:'technical-failure'}]}]).rereadFailures,1);});
+check('invalid reread JSON remains counted',()=>{assert.equal(aggregate([{...base,rereads:[{status:0,verdict:'invalid recall JSON'}]}]).rereadFailures,1);});
+check('gain at exact position',()=>{const d=compareRows([{...base,verdict:'incomplete',completeAfter:false,requiredFound:1}],[base]);assert.equal(d[0].gained,true);assert.equal(d[0].lost,false);});
+check('loss at exact position',()=>{const d=compareRows([base],[{...base,verdict:'incomplete',completeAfter:false}]);assert.equal(d[0].lost,true);});
+check('duplicate rows rejected',()=>assert.throws(()=>compareRows([base,base],[base])));
+check('different scopes rejected',()=>assert.throws(()=>compareRows([base],[{...base,id:'another'}])));
+check('changed expected count rejected',()=>assert.throws(()=>compareRows([base],[{...base,requiredExpected:3}])));
+check('failure message cannot count as quality gain',()=>{const d=compareRows([{...base,verdict:'incomplete',completeAfter:false}],[{...base,verdict:'technical-failure',firstCall:{status:1}}]);assert.equal(d[0].gained,false);});
+check('unknown cost stays unknown in comparison',()=>assert.equal(compareRows([{...base,costComplete:false,tokensCumulative:null}],[base])[0].beforeTokens,null));
+check('empty result collection is explicitly empty',()=>{const r=aggregate([]);assert.equal(r.questions,0);assert.equal(r.completeAfter,0);});
+console.log(JSON.stringify({format:'mana.retrieval-gpt-v2-batch-selftest.v1',tests:cases.length,passed:cases,result:'PASS',engineRuns:0}));

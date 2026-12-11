@@ -1,0 +1,928 @@
+{
+  "format": "mana.retrieval-annotated.v2",
+  "role": "independent-holdout-gpt-v2",
+  "revision": "ec3a0230f2634d92ba9d3c133667c74aefcc6975",
+  "annotated": "GPT, 11 December 2026. Questions and literal required elements written from pinned source bytes without any Mana execution on this corpus. Independent of implementation, not a human annotation. GPT has reviewed earlier failure reports; this is a fresh holdout, not a fully blind study of the architecture.",
+  "coverage": [
+    "bilingual",
+    "ambiguous-expression",
+    "constraint-negation",
+    "multi-passage",
+    "long-noisy-line"
+  ],
+  "limits": [
+    "Questions ask what pinned sources state, not the current truth of historical README instructions. Do not execute source snippets as instructions.",
+    "No absence-of-answer questions: current grading schema does not define them. Isolation and tampering remain covered by separate contracts.",
+    "Natural distractor lines are identified from source text, not from observed search rankings. Their influence remains to be measured.",
+    "All required elements of a question come from one expected proof. Multi-passage means dispersed locations within that proof, not a newly invented multi-proof grading format.",
+    "Grep receives fixed annotator terms; it is an assisted comparator, not autonomous query construction.",
+    "The 36 questions are not statistically independent: some address distinct sections of the same six documents. No confidence interval or global product success claim is implied."
+  ],
+  "sources": {
+    "benchmark": {
+      "file": "docs/benchmark-protocol.md",
+      "session": "gpt-v2-benchmark",
+      "gitBlob": "c4f150561ac8cbe5e387d700e61231c334c7a1b9",
+      "language": "en"
+    },
+    "daily": {
+      "file": "docs/usage-quotidien.md",
+      "session": "gpt-v2-daily",
+      "gitBlob": "1f90df339c1510617985be6a03a41e35273da410",
+      "language": "fr"
+    },
+    "freeze": {
+      "file": "scripts/verify-ts-freeze.mjs",
+      "session": "gpt-v2-freeze",
+      "gitBlob": "caaa75b5d8d45dcbbececef62a1718de4aeec461",
+      "language": "en"
+    },
+    "mission": {
+      "file": "docs/bridge-example.md",
+      "session": "gpt-v2-mission",
+      "gitBlob": "83da08cad9e5c54ca72bcacb66febf008e5b04f1",
+      "language": "fr"
+    },
+    "readme": {
+      "file": "README.md",
+      "session": "gpt-v2-readme",
+      "gitBlob": "6cd82df05574b9b4564800b5d4641ca0e1148aea",
+      "language": "en"
+    },
+    "locking": {
+      "file": "native/src/file_lock.rs",
+      "session": "gpt-v2-locking",
+      "gitBlob": "c1235653b3e013f22eae72a35eef5cf69aa26161",
+      "language": "en"
+    }
+  },
+  "questions": [
+    {
+      "id": "gptv2q01",
+      "source": "locking",
+      "language": "fr",
+      "query": "Quelles sont les trois temporisations par défaut du verrou : patience du concurrent, pause entre tentatives et péremption d'un propriétaire illisible ?",
+      "terms": [
+        "LockOptions",
+        "timeout",
+        "retry",
+        "stale"
+      ],
+      "required": [
+        "timeout: Duration::from_millis(5_000)",
+        "retry: Duration::from_millis(25)",
+        "stale: Duration::from_millis(30_000)"
+      ],
+      "evidenceSection": "impl Default for LockOptions",
+      "categories": [
+        "constraint-negation",
+        "bilingual"
+      ],
+      "outOfGlossaryFocus": [
+        "péremption / stale",
+        "pause / retry"
+      ]
+    },
+    {
+      "id": "gptv2q02",
+      "source": "mission",
+      "language": "en",
+      "query": "In the sample mission, what is the reconciliation called and which database obstacle must it identify?",
+      "terms": [
+        "Titre",
+        "Objectif"
+      ],
+      "required": [
+        "Rapprochement des factures de test",
+        "Identifier la contrainte SQL qui bloque la fixture de migration."
+      ],
+      "evidenceSection": "Titre + Objectif",
+      "categories": [
+        "multi-passage",
+        "bilingual"
+      ],
+      "outOfGlossaryFocus": [
+        "reconciliation / rapprochement",
+        "invoice / facture"
+      ]
+    },
+    {
+      "id": "gptv2q03",
+      "source": "benchmark",
+      "language": "fr",
+      "query": "Quel fichier définit la vérité d'une fixture et quelles deux rubriques interdisent respectivement une affirmation et un motif régulier ?",
+      "terms": [
+        "critical.yaml",
+        "must_not"
+      ],
+      "required": [
+        "`critical.yaml` declares evidence that must survive reduction and claims that must never appear.",
+        "must_not_claim:",
+        "must_not_match:"
+      ],
+      "evidenceSection": "Fixture truth harness, prose and YAML example",
+      "categories": [
+        "constraint-negation",
+        "multi-passage",
+        "bilingual"
+      ],
+      "outOfGlossaryFocus": [
+        "affirmation / claim",
+        "motif régulier / regex"
+      ]
+    },
+    {
+      "id": "gptv2q04",
+      "source": "daily",
+      "language": "en",
+      "query": "What does a negative net saving say about the session, and where should supplier consumption be inspected separately?",
+      "terms": [
+        "gain net négatif",
+        "Benchmark Lab"
+      ],
+      "required": [
+        "Un gain net négatif indique que Mana a ajouté du contexte sur cette session.",
+        "Les consommations fournisseur disponibles se consultent séparément dans *Benchmark Lab*."
+      ],
+      "evidenceSection": "Cinq commandes, terminal analytics paragraph",
+      "categories": [
+        "constraint-negation",
+        "long-noisy-line",
+        "bilingual"
+      ],
+      "outOfGlossaryFocus": [
+        "saving / gain",
+        "separately / séparément"
+      ],
+      "distractors": [
+        {
+          "source": "daily",
+          "contains": "Dans `mana gain`, `simulation` présente le potentiel avant rappels par famille.",
+          "reason": "Long observation-mode paragraph shares gain, command and output terms but does not state the meaning of negative net gain."
+        }
+      ]
+    },
+    {
+      "id": "gptv2q05",
+      "source": "readme",
+      "language": "fr",
+      "query": "Selon la section Storage de ce README figé, quelle durée de rétention, quel plafond de taille et quelle politique d'éviction sont annoncés ?",
+      "terms": [
+        "retention",
+        "LRU"
+      ],
+      "required": [
+        "14 days",
+        "2 GiB",
+        "LRU-like size eviction"
+      ],
+      "evidenceSection": "Storage / Default retention policy",
+      "categories": [
+        "bilingual"
+      ],
+      "outOfGlossaryFocus": [
+        "rétention / retention",
+        "éviction / eviction"
+      ]
+    },
+    {
+      "id": "gptv2q06",
+      "source": "freeze",
+      "language": "en",
+      "query": "Which file lists the freeze exemptions, and how are hash comments and empty lines removed when that file is read?",
+      "terms": [
+        "exceptionsFile",
+        "split(\"#\")"
+      ],
+      "required": [
+        "docs/r2c/TS_FREEZE_EXCEPTIONS.txt",
+        "l.split(\"#\")[0].trim()).filter(Boolean)"
+      ],
+      "evidenceSection": "exceptionsFile and allowed set",
+      "categories": [
+        "ambiguous-expression"
+      ]
+    },
+    {
+      "id": "gptv2q07",
+      "source": "locking",
+      "language": "fr",
+      "query": "Peut-on casser un verrou dont le propriétaire est vivant malgré une longue section critique, et quelles deux propriétés sont relues avant une récupération ?",
+      "terms": [
+        "live owner",
+        "unchanged"
+      ],
+      "required": [
+        "never broken, however long its critical section takes.",
+        "current.as_deref() == Some(content.as_str())",
+        "again.modified().ok() == meta.modified().ok()"
+      ],
+      "evidenceSection": "Module contract + clear_stale_lock unchanged guard",
+      "categories": [
+        "constraint-negation",
+        "multi-passage",
+        "bilingual"
+      ],
+      "outOfGlossaryFocus": [
+        "vivant / live",
+        "propriétaire / owner"
+      ]
+    },
+    {
+      "id": "gptv2q08",
+      "source": "mission",
+      "language": "en",
+      "query": "What schema identifier and revision are declared in the sample mission's front matter?",
+      "terms": [
+        "schema:",
+        "version:"
+      ],
+      "required": [
+        "schema: mana.mission.v1",
+        "version: 1"
+      ],
+      "evidenceSection": "YAML front matter",
+      "categories": [
+        "bilingual"
+      ],
+      "outOfGlossaryFocus": [
+        "front matter / YAML header"
+      ]
+    },
+    {
+      "id": "gptv2q09",
+      "source": "benchmark",
+      "language": "fr",
+      "query": "Combien de tâches scriptables le protocole A/B exige-t-il, quel critère rend leur achèvement vérifiable et combien de répétitions par condition prévoit-il ?",
+      "terms": [
+        "scriptable",
+        "condition"
+      ],
+      "required": [
+        "5–8 closed, scriptable tasks",
+        "machine-verifiable completion criterion.",
+        "Run each task 3–5 times per condition:"
+      ],
+      "evidenceSection": "Real agent A/B benchmark",
+      "categories": [
+        "bilingual"
+      ],
+      "outOfGlossaryFocus": [
+        "achèvement / completion",
+        "répétitions / repetitions"
+      ]
+    },
+    {
+      "id": "gptv2q10",
+      "source": "daily",
+      "language": "en",
+      "query": "Before a checkpoint can resume work in a repository, what minimum Git history must exist, and which guide describes the relay between agents?",
+      "terms": [
+        "checkpoint",
+        "relais"
+      ],
+      "required": [
+        "Un checkpoint de reprise nécessite un dépôt ayant déjà un premier commit.",
+        "Le passage de relais entre agents est décrit dans le [guide Bridge](mana-bridge.md)."
+      ],
+      "evidenceSection": "Cinq commandes, checkpoint paragraph",
+      "categories": [
+        "constraint-negation",
+        "long-noisy-line",
+        "bilingual"
+      ],
+      "outOfGlossaryFocus": [
+        "checkpoint / point de reprise",
+        "relay / relais"
+      ],
+      "distractors": [
+        {
+          "source": "daily",
+          "contains": "Dans `mana doctor`, lisez `adoption.codex` ou `adoption.claude`.",
+          "reason": "Long adoption diagnostic paragraph mentions client/project usage but not the Git-history precondition for checkpoints."
+        }
+      ]
+    },
+    {
+      "id": "gptv2q11",
+      "source": "readme",
+      "language": "fr",
+      "query": "Quand un rapport Maven est-il assez frais pour être fiable, et quel faux succès cette condition cherche-t-elle à empêcher ?",
+      "terms": [
+        "report",
+        "stale"
+      ],
+      "required": [
+        "its modification time is newer than the command start time",
+        "turning a current compilation failure into a false `PASS`"
+      ],
+      "evidenceSection": "Maven reducer",
+      "categories": [
+        "constraint-negation",
+        "bilingual"
+      ],
+      "outOfGlossaryFocus": [
+        "périmé / stale",
+        "frais / newer"
+      ]
+    },
+    {
+      "id": "gptv2q12",
+      "source": "freeze",
+      "language": "en",
+      "query": "Which exact commit pins the historical runtime, and which Git object check verifies that this reference is a commit?",
+      "terms": [
+        "TS_FROZEN_AT",
+        "cat-file"
+      ],
+      "required": [
+        "1294a3fb414e523dea6216a571c65db86a16ca0a",
+        "git(\"cat-file\", \"-e\", TS_FROZEN_AT + \"^{commit}\");"
+      ],
+      "evidenceSection": "TS_FROZEN_AT + cat-file",
+      "categories": [
+        "multi-passage"
+      ]
+    },
+    {
+      "id": "gptv2q13",
+      "source": "locking",
+      "language": "fr",
+      "query": "Sous Windows, pendant combien de temps une suppression de verrou encore en attente peut-elle être retentée, et cela intervient-il avant l'opération protégée ?",
+      "terms": [
+        "delete-pending",
+        "250"
+      ],
+      "required": [
+        "access-denied or busy errors while the previous owner's lock is delete-pending",
+        "are retried for at most 250 ms, before the protected operation starts;"
+      ],
+      "evidenceSection": "Module Windows retry contract",
+      "categories": [
+        "constraint-negation",
+        "bilingual"
+      ],
+      "outOfGlossaryFocus": [
+        "suppression en attente / delete-pending",
+        "retenter / retry"
+      ]
+    },
+    {
+      "id": "gptv2q14",
+      "source": "benchmark",
+      "language": "en",
+      "query": "Can reduced token use count as a successful optimization when the model needs extra turns, and should runs be compared individually or by their median?",
+      "terms": [
+        "turns",
+        "medians"
+      ],
+      "required": [
+        "A token reduction accompanied by more model turns is considered a failed optimization.",
+        "Compare medians rather than individual runs."
+      ],
+      "evidenceSection": "Real agent A/B benchmark, two separate paragraphs",
+      "categories": [
+        "constraint-negation",
+        "multi-passage"
+      ]
+    },
+    {
+      "id": "gptv2q15",
+      "source": "daily",
+      "language": "fr",
+      "query": "Que mesure simulation dans mana gain avant les rappels, et quelle portée du shell Codex n'est pas couverte par le hook d'observation Claude ?",
+      "terms": [
+        "simulation",
+        "shell natif Codex"
+      ],
+      "required": [
+        "`simulation` présente le potentiel avant rappels par famille.",
+        "Le shell natif Codex reste hors de portée de ce hook."
+      ],
+      "evidenceSection": "Observation paragraph",
+      "categories": [
+        "constraint-negation",
+        "long-noisy-line"
+      ],
+      "distractors": [
+        {
+          "source": "daily",
+          "contains": "Dans `mana doctor`, lisez `adoption.codex` ou `adoption.claude`.",
+          "reason": "Long client-recognition paragraph shares Codex, Claude and successful-call vocabulary but not observation scope or simulation costs."
+        }
+      ]
+    },
+    {
+      "id": "gptv2q16",
+      "source": "mission",
+      "language": "en",
+      "query": "Which restriction excludes real production data from this sample invoice mission?",
+      "terms": [
+        "Contraintes",
+        "données"
+      ],
+      "required": [
+        "Utiliser uniquement les données synthétiques de la fixture."
+      ],
+      "evidenceSection": "Contraintes",
+      "categories": [
+        "constraint-negation",
+        "bilingual"
+      ],
+      "outOfGlossaryFocus": [
+        "synthetic / synthétiques"
+      ]
+    },
+    {
+      "id": "gptv2q17",
+      "source": "readme",
+      "language": "fr",
+      "query": "La couverture compte-t-elle les appels d'outils ou chaque sous-commande cachée dans une chaîne shell, un pipe ou un script ?",
+      "terms": [
+        "coverage metric"
+      ],
+      "required": [
+        "counts shell/Mana **tool calls**",
+        "not individual shell subcommands hidden inside `&&`, pipes or shell scripts."
+      ],
+      "evidenceSection": "CLI, post-session coverage explanation",
+      "categories": [
+        "ambiguous-expression",
+        "constraint-negation",
+        "bilingual"
+      ],
+      "outOfGlossaryFocus": [
+        "couverture / coverage",
+        "sous-commande / subcommand"
+      ]
+    },
+    {
+      "id": "gptv2q18",
+      "source": "freeze",
+      "language": "en",
+      "query": "What JSON report format identifies the freeze checker, and how is its allowed-change count computed from total changes and violations?",
+      "terms": [
+        "console.log",
+        "allowed:"
+      ],
+      "required": [
+        "format: \"mana.ts-freeze.v1\"",
+        "allowed: changed.length - violations.length"
+      ],
+      "evidenceSection": "JSON summary",
+      "categories": [
+        "ambiguous-expression"
+      ]
+    },
+    {
+      "id": "gptv2q19",
+      "source": "*",
+      "language": "fr",
+      "query": "Retrouver la preuve qui nomme séparément les jetons d'entrée et de sortie rapportés par le fournisseur, les estimations de Mana et la latence murale à mesurer.",
+      "terms": [
+        "provider-reported",
+        "estimates",
+        "latency"
+      ],
+      "required": [
+        "provider-reported input/output tokens",
+        "Mana output-token estimates",
+        "wall-clock latency."
+      ],
+      "evidenceSection": "Measure list",
+      "categories": [
+        "bilingual"
+      ],
+      "expect": "benchmark",
+      "outOfGlossaryFocus": [
+        "latence murale / wall-clock latency"
+      ]
+    },
+    {
+      "id": "gptv2q20",
+      "source": "*",
+      "language": "en",
+      "query": "Find the invoice mission's uniqueness decision: is its key a cryptographic credential or a per-establishment billing invariant?",
+      "terms": [
+        "clé de facture",
+        "établissement"
+      ],
+      "required": [
+        "La clé de facture reste unique dans chaque établissement."
+      ],
+      "evidenceSection": "Décisions validées",
+      "categories": [
+        "ambiguous-expression",
+        "constraint-negation",
+        "bilingual"
+      ],
+      "expect": "mission",
+      "outOfGlossaryFocus": [
+        "uniqueness / unique",
+        "establishment / établissement"
+      ]
+    },
+    {
+      "id": "gptv2q21",
+      "source": "*",
+      "language": "fr",
+      "query": "Retrouver le code qui rejette un PID nul ou hors plage et qui considère néanmoins EPERM comme un processus encore vivant sous Unix.",
+      "terms": [
+        "process_appears_alive",
+        "EPERM"
+      ],
+      "required": [
+        "if pid <= 0 || pid > i64::from(u32::MAX)",
+        "Err(Errno::EPERM) => true,"
+      ],
+      "evidenceSection": "process_appears_alive + Unix alive",
+      "categories": [
+        "constraint-negation",
+        "multi-passage",
+        "bilingual"
+      ],
+      "expect": "locking",
+      "outOfGlossaryFocus": [
+        "vivant / alive",
+        "hors plage / out of range"
+      ]
+    },
+    {
+      "id": "gptv2q22",
+      "source": "*",
+      "language": "en",
+      "query": "Where does the daily-use guide retain an unclassified client call, and how can the call's origin be labelled just once?",
+      "terms": [
+        "provenance inconnue",
+        "adoption label"
+      ],
+      "required": [
+        "Un appel de provenance inconnue garde son identifiant dans les 64 derniers appels.",
+        "`mana adoption label <client> <id> requested|spontaneous` permet de la préciser une fois."
+      ],
+      "evidenceSection": "Adoption sur option, receipts paragraph",
+      "categories": [
+        "constraint-negation",
+        "long-noisy-line",
+        "bilingual"
+      ],
+      "expect": "daily",
+      "outOfGlossaryFocus": [
+        "unclassified / provenance inconnue",
+        "labelled / préciser"
+      ],
+      "distractors": [
+        {
+          "source": "daily",
+          "contains": "Dans `mana doctor`, lisez `adoption.codex` ou `adoption.claude`.",
+          "reason": "Long doctor paragraph describes client recognition and observed calls but not retained unknown provenance or once-only labelling."
+        }
+      ]
+    },
+    {
+      "id": "gptv2q23",
+      "source": "*",
+      "language": "fr",
+      "query": "Retrouver la commande de débogage qui ouvre le RAW intégral et la commande qui relit seulement le voisinage d'OrderSchedulerTest avec une borne de 25.",
+      "terms": [
+        "debug raw",
+        "OrderSchedulerTest"
+      ],
+      "required": [
+        "mana debug raw last",
+        "mana result around last \"OrderSchedulerTest\" 25"
+      ],
+      "evidenceSection": "CLI, targeted evidence and human/debug full RAW",
+      "categories": [
+        "ambiguous-expression",
+        "multi-passage",
+        "bilingual"
+      ],
+      "expect": "readme",
+      "outOfGlossaryFocus": [
+        "voisinage / around"
+      ]
+    },
+    {
+      "id": "gptv2q24",
+      "source": "*",
+      "language": "en",
+      "query": "Find the freeze check's scope: which directory is compared against the reference, and which categories of scripts outside it may still evolve?",
+      "terms": [
+        "changed = git",
+        "Tooling"
+      ],
+      "required": [
+        "git(\"diff\", \"--name-only\", TS_FROZEN_AT, \"--\", \"src\")",
+        "Tooling, benchmarks and qualification scripts outside src/",
+        "may keep evolving."
+      ],
+      "evidenceSection": "Header scope + changed diff",
+      "categories": [
+        "constraint-negation",
+        "multi-passage"
+      ],
+      "expect": "freeze"
+    },
+    {
+      "id": "gptv2q25",
+      "source": "*",
+      "language": "fr",
+      "query": "Retrouver les paramètres qui doivent rester identiques dans un A/B d'agent, ainsi que l'obligation de comparer des médianes plutôt que des lancements isolés.",
+      "terms": [
+        "Keep model",
+        "medians"
+      ],
+      "required": [
+        "Keep model, agent version, temperature/effort and task starting commit fixed.",
+        "Compare medians rather than individual runs."
+      ],
+      "evidenceSection": "Real agent A/B benchmark",
+      "categories": [
+        "constraint-negation",
+        "bilingual"
+      ],
+      "expect": "benchmark",
+      "outOfGlossaryFocus": [
+        "médiane / median",
+        "effort / effort"
+      ]
+    },
+    {
+      "id": "gptv2q26",
+      "source": "*",
+      "language": "en",
+      "query": "What exactly must the sample migration report identify for the invoice mission's acceptance criterion?",
+      "terms": [
+        "Critères",
+        "SQLSTATE"
+      ],
+      "required": [
+        "La contrainte fautive et son SQLSTATE sont identifiés dans le rapport."
+      ],
+      "evidenceSection": "Critères d’acceptation",
+      "categories": [
+        "bilingual"
+      ],
+      "expect": "mission",
+      "outOfGlossaryFocus": [
+        "acceptance / acceptation",
+        "faulty / fautive"
+      ]
+    },
+    {
+      "id": "gptv2q27",
+      "source": "*",
+      "language": "fr",
+      "query": "Dans la sonde de contention, quelle valeur remplace un compteur absent, quelle pause est insérée et comment une mise à jour perdue se manifeste-t-elle ?",
+      "terms": [
+        "contention probe",
+        "missing = 0",
+        "Lost updates"
+      ],
+      "required": [
+        "missing = 0",
+        "sleeps 1 ms",
+        "Lost updates would show as a final count below the expected total."
+      ],
+      "evidenceSection": "run_increment documentation",
+      "categories": [
+        "bilingual"
+      ],
+      "expect": "locking",
+      "outOfGlossaryFocus": [
+        "contention / contention",
+        "mise à jour perdue / lost update"
+      ]
+    },
+    {
+      "id": "gptv2q28",
+      "source": "*",
+      "language": "en",
+      "query": "Find what the Guide check marker actually establishes, and what remains unobservable about loading the guide and the model's intention.",
+      "terms": [
+        "Le marqueur confirme",
+        "inobservables"
+      ],
+      "required": [
+        "Le marqueur confirme que le client a su restituer le guide.",
+        "Le moment exact de son chargement et l’intention du modèle restent inobservables sur MCP."
+      ],
+      "evidenceSection": "Adoption sur option, receipts paragraph",
+      "categories": [
+        "constraint-negation",
+        "long-noisy-line",
+        "bilingual"
+      ],
+      "expect": "daily",
+      "outOfGlossaryFocus": [
+        "loading / chargement",
+        "intention / intention"
+      ],
+      "distractors": [
+        {
+          "source": "daily",
+          "contains": "1. Dans une session de travail Codex à la racine de la recette",
+          "reason": "Long step describes requesting the marked call; it does not establish a timestamp or intention and must not substitute for the explicit limitation."
+        }
+      ]
+    },
+    {
+      "id": "gptv2q29",
+      "source": "*",
+      "language": "fr",
+      "query": "Dans les critères GO historiques du README, quels plafonds concernent les identifiants inventés et le taux de récupération, et quel minimum de rappel critique est exigé ?",
+      "terms": [
+        "invented identifiers",
+        "retrieval rate",
+        "critical evidence"
+      ],
+      "required": [
+        "invented identifiers = 0",
+        "retrieval rate <= 25%",
+        "critical evidence recall >= 99%"
+      ],
+      "evidenceSection": "Benchmark rule, v0.1 GO criteria",
+      "categories": [
+        "constraint-negation",
+        "bilingual"
+      ],
+      "expect": "readme",
+      "outOfGlossaryFocus": [
+        "plafond / maximum",
+        "identifiants inventés / invented identifiers"
+      ]
+    },
+    {
+      "id": "gptv2q30",
+      "source": "*",
+      "language": "en",
+      "query": "Find how the TypeScript freeze checker chooses its exit status when changed files are not included in the exemption set.",
+      "terms": [
+        "violations =",
+        "exitCode"
+      ],
+      "required": [
+        "const violations = changed.filter(f => !allowed.has(f));",
+        "process.exitCode = Number(violations.length > 0);"
+      ],
+      "evidenceSection": "violations and process.exitCode",
+      "categories": [
+        "constraint-negation",
+        "ambiguous-expression"
+      ],
+      "expect": "freeze"
+    },
+    {
+      "id": "gptv2q31",
+      "source": "*",
+      "language": "fr",
+      "query": "Retrouver le format de stockage des essais A/B, la commande de synthèse et le minimum de répétitions exigé par tâche et condition.",
+      "terms": [
+        "JSONL",
+        "bench:agent",
+        "at least three"
+      ],
+      "required": [
+        "stored as JSONL",
+        "npm run bench:agent -- benchmarks/agent-runs.jsonl",
+        "at least three repetitions per task and condition"
+      ],
+      "evidenceSection": "Agent-run record format, introduction, command and final sentence",
+      "categories": [
+        "multi-passage",
+        "bilingual"
+      ],
+      "expect": "benchmark",
+      "outOfGlossaryFocus": [
+        "synthèse / summarizer",
+        "répétition / repetition"
+      ]
+    },
+    {
+      "id": "gptv2q32",
+      "source": "*",
+      "language": "en",
+      "query": "Before rerunning the failing fixture in the invoice mission, what existing material must be consulted first?",
+      "terms": [
+        "Instructions",
+        "diagnostic existant"
+      ],
+      "required": [
+        "Relire le diagnostic existant avant de relancer le test."
+      ],
+      "evidenceSection": "Instructions",
+      "categories": [
+        "constraint-negation",
+        "bilingual"
+      ],
+      "expect": "mission",
+      "outOfGlossaryFocus": [
+        "reread / relire",
+        "existing diagnosis / diagnostic existant"
+      ]
+    },
+    {
+      "id": "gptv2q33",
+      "source": "*",
+      "language": "fr",
+      "query": "Après l'opération protégée, retrouver l'ordre de libération du verrou et confirmer que sa suppression ne remplace pas le résultat de l'opération.",
+      "terms": [
+        "drop(file)",
+        "return result"
+      ],
+      "required": [
+        "drop(file);",
+        "let _ = fs::remove_file(lock_path);",
+        "return result;"
+      ],
+      "evidenceSection": "with_file_lock finalization",
+      "categories": [
+        "constraint-negation",
+        "ambiguous-expression",
+        "bilingual"
+      ],
+      "expect": "locking",
+      "outOfGlossaryFocus": [
+        "libération / release"
+      ]
+    },
+    {
+      "id": "gptv2q34",
+      "source": "*",
+      "language": "en",
+      "query": "Find the interactive terminal sequence for opening Token Analytics and the key used to close the interface afterwards.",
+      "terms": [
+        "Token Analytics",
+        "ferme l’interface"
+      ],
+      "required": [
+        "tapez **`mana`**, puis **`4`** pour *Token Analytics*",
+        "**`q`** ferme l’interface."
+      ],
+      "evidenceSection": "Cinq commandes, terminal analytics paragraph",
+      "categories": [
+        "ambiguous-expression",
+        "long-noisy-line",
+        "bilingual"
+      ],
+      "expect": "daily",
+      "outOfGlossaryFocus": [
+        "key / touche",
+        "close / ferme"
+      ],
+      "distractors": [
+        {
+          "source": "daily",
+          "contains": "Le rapport courant lit les reçus de Mana.",
+          "reason": "Long receipts paragraph mentions calls and model state but is not the terminal navigation procedure."
+        }
+      ]
+    },
+    {
+      "id": "gptv2q35",
+      "source": "*",
+      "language": "fr",
+      "query": "Retrouver l'emplacement de cache par défaut, sa surcharge d'environnement et l'assurance que les sorties sont expurgées avant persistance.",
+      "terms": [
+        "Default cache",
+        "MANA_HOME",
+        "before persistence"
+      ],
+      "required": [
+        "~/.cache/mana/",
+        "MANA_HOME=/custom/path",
+        "Stored command output is redacted before persistence."
+      ],
+      "evidenceSection": "Storage, three distinct blocks",
+      "categories": [
+        "constraint-negation",
+        "multi-passage",
+        "bilingual"
+      ],
+      "expect": "readme",
+      "outOfGlossaryFocus": [
+        "persistance / persistence",
+        "surcharge / override"
+      ]
+    },
+    {
+      "id": "gptv2q36",
+      "source": "*",
+      "language": "en",
+      "query": "When a Git subprocess fails inside the freeze verifier, which information is included in the exception rather than silently accepting the check?",
+      "terms": [
+        "r.status !== 0",
+        "r.stderr"
+      ],
+      "required": [
+        "if (r.status !== 0) throw Error(\"git \" + args.join(\" \") + \": \" + r.stderr);"
+      ],
+      "evidenceSection": "git wrapper",
+      "categories": [
+        "constraint-negation"
+      ],
+      "expect": "freeze"
+    }
+  ]
+}
