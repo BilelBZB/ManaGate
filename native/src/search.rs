@@ -962,11 +962,19 @@ pub fn project_root(dir: &Path) -> std::path::PathBuf {
 /// Function words dropped from cross-session queries, English and French (accented forms
 /// included). Constraint words (negations, exclusions, "only") are deliberately absent: they keep
 /// their weight as query terms. Identifiers never reach this list (see `pooled_terms`).
-const POOLED_STOP_WORDS: &str = "a an the and or of to in on at by is be it as do i for are but you all can how why its who did with this that from have which where what does when into about than then there their they them these those was were been being has had should would could will shall may might must so if such each other some any our your my we he she his her le la les un une des du de et ou que qu qui quoi dont où est sont été être avoir ai ont au aux ce ces cet cette se sa son ses leur leurs en il elle ils elles on nous vous je tu me te lui eux par sur sous pour dans avec entre vers chez comme mais donc ni car plus très tout tous toute toutes quel quelle quels quelles comment pourquoi quand après avant fait faire peut doit lorsque si aussi ainsi alors cela ça celle celui ceux celles même";
+const POOLED_STOP_WORDS: &str = "a an the and or of to in on at by is be it as do i for are but you all can how why its who did with this that from have which where what does when into about than then there their they them these those was were been being has had should would could will shall may might must so if such each other some any our your my we he she his her le la les un une des du de et ou que qu qui quoi dont où est sont été être avoir ai ont au aux ce ces cet cette se sa son ses leur leurs en il elle ils elles on nous vous je tu me te lui eux par sur sous pour dans avec entre vers chez comme mais donc ni car plus très tout tous toute toutes quel quelle quels quelles comment pourquoi quand fait faire peut doit lorsque si aussi ainsi alors cela ça celle celui ceux celles même";
 
 /// Weight of a match found only through a French/English translation, relative to a match of
 /// the words actually typed (exact matches are preferred).
 const TRANSLATED_WEIGHT: f64 = 0.8;
+
+/// Weight of a query-framing word (a verb or noun that asks for something rather than naming
+/// it: retrouver, find, preuve, evidence…). It still counts, but cannot dominate content terms,
+/// and it is the first to give way under the 12-term cap.
+const FRAMING_WEIGHT: f64 = 0.25;
+
+/// Query-framing words, English and French (folded comparisons are not needed: listed as typed).
+const FRAMING_WORDS: &str = "find finds retrieve locate search look show give tell retrouver trouver chercher rechercher localiser montrer indiquer donner preuve preuves evidence proof document";
 
 /// One cross-session query term and the FTS5 expressions that match it.
 #[derive(Debug, Clone, PartialEq)]
@@ -1024,11 +1032,25 @@ fn forms(text: &str, as_identifier: bool, weight: f64) -> Vec<(String, f64)> {
 /// French/English translations to the same term.
 pub(crate) fn pooled_terms(query: &str) -> Vec<PooledTerm> {
     static CELL: OnceLock<Regex> = OnceLock::new();
-    let words: Vec<&str> = re(&CELL, r"[\p{L}\p{N}_]+")
+    let spans: Vec<(usize, usize)> = re(&CELL, r"[\p{L}\p{N}_]+")
         .find_iter(query)
-        .map(|m| m.as_str())
+        .map(|m| (m.start(), m.end()))
         .collect();
+    let words: Vec<&str> = spans.iter().map(|(a, b)| &query[*a..*b]).collect();
     let folded: Vec<String> = words.iter().map(|w| crate::bilingual::fold(w)).collect();
+    // Words joined by `/` or `-` without spaces (`A/B`, `input/output`, `wall-clock`) form one
+    // compound, matched as a phrase: its parts alone may mean something else (`A` is also the
+    // French `a`).
+    static COMPOUND: OnceLock<Regex> = OnceLock::new();
+    let compounds: Vec<(usize, usize)> = re(&COMPOUND, r"[\p{L}\p{N}_]+(?:[/-][\p{L}\p{N}_]+)+")
+        .find_iter(query)
+        .map(|m| (m.start(), m.end()))
+        .collect();
+    let compound_at = |i: usize| -> Option<usize> {
+        let (start, _) = spans[i];
+        let (_, end) = *compounds.iter().find(|(a, _)| *a == start)?;
+        Some(spans[i..].iter().take_while(|(_, b)| *b <= end).count())
+    };
     let stop: Vec<&str> = POOLED_STOP_WORDS.split(' ').collect();
     let translated = |base: Vec<(String, f64)>, added: &[&'static str]| {
         let mut exprs = base;
@@ -1041,8 +1063,10 @@ pub(crate) fn pooled_terms(query: &str) -> Vec<PooledTerm> {
         }
         exprs
     };
+    let framing_words: Vec<&str> = FRAMING_WORDS.split(' ').collect();
     let mut seen: Vec<String> = Vec::new();
     let mut terms: Vec<PooledTerm> = Vec::new();
+    let mut weak: Vec<PooledTerm> = Vec::new();
     let mut i = 0;
     while i < words.len() {
         if let Some((n, added)) = crate::bilingual::expression_at(&folded, i) {
@@ -1059,6 +1083,22 @@ pub(crate) fn pooled_terms(query: &str) -> Vec<PooledTerm> {
             i += n;
             continue;
         }
+        if let Some(n) = compound_at(i).filter(|n| *n > 1) {
+            let (start, _) = spans[i];
+            let (_, end) = spans[i + n - 1];
+            let text = &query[start..end];
+            let key = text.to_lowercase();
+            if !seen.contains(&key) {
+                seen.push(key);
+                terms.push(PooledTerm {
+                    exprs: forms(text, false, 1.0),
+                    word: text.to_owned(),
+                    added: Vec::new(),
+                });
+            }
+            i += n;
+            continue;
+        }
         let w = words[i];
         i += 1;
         let lower = w.to_lowercase();
@@ -1066,19 +1106,23 @@ pub(crate) fn pooled_terms(query: &str) -> Vec<PooledTerm> {
         let id = identifier(w);
         let keep = id || (single && w != lower) || (!single && !stop.contains(&lower.as_str()));
         if keep && !seen.contains(&lower) {
+            let framing = !id && framing_words.contains(&lower.as_str());
             seen.push(lower);
-            let added = if id || single {
+            let added = if id || single || framing {
                 Vec::new()
             } else {
                 crate::bilingual::word_translations(w)
             };
-            terms.push(PooledTerm {
-                exprs: translated(forms(w, id, 1.0), &added),
+            let base = forms(w, id, if framing { FRAMING_WEIGHT } else { 1.0 });
+            (if framing { &mut weak } else { &mut terms }).push(PooledTerm {
+                exprs: translated(base, &added),
                 word: w.to_owned(),
                 added,
             });
         }
     }
+    // Framing words come after content terms, so the 12-term cap drops them first.
+    terms.extend(weak);
     if terms.is_empty() {
         for w in &words {
             let lower = w.to_lowercase();
@@ -1116,7 +1160,12 @@ struct Candidate {
 const POOL_CANDIDATES: i64 = 32;
 
 /// Scan one evidence under its index lock (same integrity check and index as `search_evidence`).
-fn scan_evidence(store: &Store, reference: &str, exprs: &[String]) -> Res<EvidenceScan> {
+fn scan_evidence(
+    store: &Store,
+    reference: &str,
+    exprs: &[String],
+    searched: usize,
+) -> Res<EvidenceScan> {
     let id = store.resolve(reference).map_err(from_store)?;
     verify_raw(store, &id)?;
     let paths = store.paths(&id);
@@ -1140,7 +1189,9 @@ fn scan_evidence(store: &Store, reference: &str, exprs: &[String]) -> Res<Eviden
                     .map_err(fatal)?;
                 frequency.push(n as f64);
             }
-            let any = exprs.join(" OR ");
+            // Candidate lines come from the query expressions only; the remaining expressions
+            // (opposite constraints) are only checked on those lines.
+            let any = exprs[..searched].join(" OR ");
             let mut stmt = db
                 .prepare_cached(
                     "SELECT rowid,stream,line,snippet(lines,0,'[',']','...',24),length(body) FROM lines WHERE lines MATCH ? ORDER BY bm25(lines),rowid LIMIT ?",
@@ -1211,14 +1262,238 @@ fn scan_evidence(store: &Store, reference: &str, exprs: &[String]) -> Res<Eviden
 /// searched evidence. Matches are binary (a term counts once per line), so line length is not a
 /// factor here: a BM25 length normalisation would only reward short lines over lines that cover
 /// more of the question. Length breaks ties (shorter first).
+#[cfg(test)]
 fn pooled_score(present: &[bool], weight: &[f64], owner: &[usize], terms: usize) -> f64 {
+    term_cover(present, weight, owner, terms).iter().sum()
+}
+
+/// Best weight of each query term on one line (0 for a term the line does not hold).
+fn term_cover(present: &[bool], weight: &[f64], owner: &[usize], terms: usize) -> Vec<f64> {
     let mut best = vec![0.0f64; terms];
     for ((p, w), t) in present.iter().zip(weight).zip(owner) {
         if *p && *w > best[*t] {
             best[*t] = *w;
         }
     }
-    best.iter().sum()
+    best
+}
+
+/// Temporal and frequency constraints and their opposites (English and French). A query that
+/// asks for one (`after`, `après`) does not want a line stating the other (`before`, `avant`):
+/// such a line keeps `CONTRADICTION_WEIGHT` of its weight. Negations themselves stay query terms.
+const OPPOSITES: &[(&str, &[&str])] = &[
+    ("after", &["before", "avant"]),
+    ("après", &["avant", "before"]),
+    ("before", &["after", "après"]),
+    ("avant", &["après", "after"]),
+    ("never", &["always", "toujours"]),
+    ("jamais", &["toujours", "always"]),
+    ("always", &["never", "jamais"]),
+    ("toujours", &["jamais", "never"]),
+];
+
+/// Weight kept by a line that states the opposite of a constraint of the query.
+const CONTRADICTION_WEIGHT: f64 = 0.5;
+
+/// Opposite constraint words of a query: those of `OPPOSITES` for each constraint word it
+/// contains, unless the query also contains one of the opposites (both sides asked).
+fn opposite_words(query: &str) -> Vec<&'static str> {
+    let words: Vec<String> = query
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    let mut out: Vec<&'static str> = Vec::new();
+    for (word, opposite) in OPPOSITES {
+        // A query asking for both sides of a pair constrains neither.
+        if words.iter().any(|w| w == word) && !opposite.iter().any(|o| words.iter().any(|w| w == o))
+        {
+            for o in *opposite {
+                if !out.contains(o) {
+                    out.push(o);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Largest gap, in lines, between two candidate lines of one passage (same evidence and stream).
+const PASSAGE_GAP: f64 = 3.0;
+
+/// Largest span of one passage, in lines (`to - from`), so a passage stays a short excerpt.
+const PASSAGE_SPAN: f64 = 6.0;
+
+/// Weight kept for a term already covered by an earlier selected passage: a passage that only
+/// repeats what is selected ranks below one that adds a missing part of the question.
+const REPEAT_WEIGHT: f64 = 0.5;
+
+/// Hits returned by a cross-session search.
+const FIND_HITS: usize = 8;
+
+/// One passage proposed by `select_passages`: consecutive candidate lines of one evidence and
+/// stream, read as one range.
+#[derive(Debug, Clone, PartialEq)]
+struct Passage {
+    /// Index in the scans.
+    scan: usize,
+    /// Index of the anchor candidate (best line of the passage), whose excerpt is shown.
+    anchor: usize,
+    /// First and last candidate line of the passage.
+    from: f64,
+    to: f64,
+    /// Best weight per query term over the passage's lines.
+    cover: Vec<f64>,
+    /// Marginal value when selected.
+    value: f64,
+}
+
+/// Group candidate lines into passages: sorted by line within each stream, a line joins the
+/// current passage when it is at most `PASSAGE_GAP` lines after the previous one and the span
+/// stays within `PASSAGE_SPAN`. Passages are disjoint. Returns `(stream, members)` lists.
+fn passage_groups(candidates: &[Candidate]) -> Vec<Vec<usize>> {
+    let mut order: Vec<usize> = (0..candidates.len()).collect();
+    order.sort_by(|a, b| {
+        candidates[*a].stream.cmp(&candidates[*b].stream).then(
+            candidates[*a]
+                .line
+                .partial_cmp(&candidates[*b].line)
+                .unwrap_or(std::cmp::Ordering::Equal),
+        )
+    });
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for i in order {
+        let c = &candidates[i];
+        let join = groups.last().is_some_and(|g| {
+            let first = &candidates[g[0]];
+            let last = &candidates[*g.last().unwrap_or(&g[0])];
+            last.stream == c.stream
+                && c.line - last.line <= PASSAGE_GAP
+                && c.line - first.line <= PASSAGE_SPAN
+        });
+        if join {
+            if let Some(g) = groups.last_mut() {
+                g.push(i);
+            }
+        } else {
+            groups.push(vec![i]);
+        }
+    }
+    groups
+}
+
+/// Complementary passage selection across evidence. Candidate lines are grouped into short
+/// disjoint passages (`passage_groups`); a passage covers the best weight of each query term over
+/// its lines. Passages are chosen greedily by the weight of the terms they add, a term already
+/// covered counting `REPEAT_WEIGHT`, so the next result covers another part of the question
+/// rather than repeat the first. Text, coordinates and provenance stay those of the source lines:
+/// nothing is merged or rewritten; the excerpt is the anchor line's. Ties: fewer lines, shorter
+/// anchor, more recent session, more recent evidence.
+fn select_passages(
+    scans: &[(String, String, usize, usize, EvidenceScan)],
+    weight: &[f64],
+    owner: &[usize],
+    terms: usize,
+    opposite_from: usize,
+) -> Vec<Passage> {
+    let mut pool: Vec<(Passage, f64, usize, usize)> = Vec::new();
+    for (k, (_, _, age, rank, scan)) in scans.iter().enumerate() {
+        let covers: Vec<Vec<f64>> = scan
+            .candidates
+            .iter()
+            .map(|c| {
+                let cover = term_cover(
+                    &c.present[..opposite_from],
+                    &weight[..opposite_from],
+                    &owner[..opposite_from],
+                    terms,
+                );
+                if c.present[opposite_from..].iter().any(|p| *p) {
+                    cover.iter().map(|w| w * CONTRADICTION_WEIGHT).collect()
+                } else {
+                    cover
+                }
+            })
+            .collect();
+        for members in passage_groups(&scan.candidates) {
+            let mut cover = vec![0.0f64; terms];
+            for i in &members {
+                for (t, w) in covers[*i].iter().enumerate() {
+                    cover[t] = cover[t].max(*w);
+                }
+            }
+            let anchor = *members
+                .iter()
+                .max_by(|x, y| {
+                    let (sx, sy) = (
+                        covers[**x].iter().sum::<f64>(),
+                        covers[**y].iter().sum::<f64>(),
+                    );
+                    sx.partial_cmp(&sy)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                        .then(
+                            scan.candidates[**y]
+                                .length
+                                .partial_cmp(&scan.candidates[**x].length)
+                                .unwrap_or(std::cmp::Ordering::Equal),
+                        )
+                })
+                .unwrap_or(&members[0]);
+            let lines: Vec<f64> = members.iter().map(|i| scan.candidates[*i].line).collect();
+            pool.push((
+                Passage {
+                    scan: k,
+                    anchor,
+                    from: lines.iter().copied().fold(f64::MAX, f64::min),
+                    to: lines.iter().copied().fold(f64::MIN, f64::max),
+                    cover,
+                    value: 0.0,
+                },
+                scan.candidates[anchor].length,
+                *rank,
+                *age,
+            ));
+        }
+    }
+    let mut covered = vec![0.0f64; terms];
+    let mut chosen: Vec<Passage> = Vec::new();
+    let mut taken = vec![false; pool.len()];
+    while chosen.len() < FIND_HITS {
+        let value = |p: &Passage| -> f64 {
+            p.cover
+                .iter()
+                .zip(&covered)
+                .map(|(w, c)| if *c > 0.0 { REPEAT_WEIGHT * w } else { *w })
+                .sum()
+        };
+        let best = pool
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !taken[*i])
+            .map(|(i, (p, len, rank, age))| (value(p), i, p, *len, *rank, *age))
+            .filter(|(v, ..)| *v > 0.0)
+            .max_by(|a, b| {
+                a.0.partial_cmp(&b.0)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then(
+                        (b.2.to - b.2.from)
+                            .partial_cmp(&(a.2.to - a.2.from))
+                            .unwrap_or(std::cmp::Ordering::Equal),
+                    )
+                    .then(b.3.partial_cmp(&a.3).unwrap_or(std::cmp::Ordering::Equal))
+                    .then(b.4.cmp(&a.4))
+                    .then(b.5.cmp(&a.5))
+            })
+            .map(|(v, i, p, ..)| (v, i, p.clone()));
+        let Some((v, i, mut p)) = best else { break };
+        taken[i] = true;
+        for (c, w) in covered.iter_mut().zip(&p.cover) {
+            *c = c.max(*w);
+        }
+        p.value = v;
+        chosen.push(p);
+    }
+    chosen
 }
 
 /// `mana context find --sessions [--here] <query>`: the same lexical search as `context find`,
@@ -1261,6 +1536,9 @@ pub fn find_across_sessions(
         result: String,
         stream: String,
         line: f64,
+        /// Passage range (`from`..=`to`) when the hit spans several lines, else both `line`.
+        from: f64,
+        to: f64,
         excerpt: String,
         all_terms: bool,
         score: f64,
@@ -1282,6 +1560,12 @@ pub fn find_across_sessions(
             owner.push(k);
             factor.push(*f);
         }
+    }
+    let searched_exprs = exprs.len();
+    for o in opposite_words(query) {
+        exprs.push(quote(o));
+        owner.push(usize::MAX);
+        factor.push(0.0);
     }
     let mut scans: Vec<(String, String, usize, usize, EvidenceScan)> = Vec::new();
     for (rank, (_, sid)) in sessions.iter().enumerate() {
@@ -1314,7 +1598,7 @@ pub fn find_across_sessions(
             }
             if mode != Mode::Hybrid {
                 // Default line mode: pooled ranking below.
-                if let Ok(scan) = scan_evidence(&other, id, &exprs) {
+                if let Ok(scan) = scan_evidence(&other, id, &exprs, searched_exprs) {
                     searched += 1;
                     scans.push((sid.clone(), id.clone(), age, rank, scan));
                 }
@@ -1327,11 +1611,14 @@ pub fn find_across_sessions(
             if let Some(JsValue::Array(list)) = answer.get("hits") {
                 for (index, hit) in list.iter().enumerate() {
                     let field = |k: &str| hit.get(k).cloned().unwrap_or(JsValue::Null);
+                    let line = number(&field("line"));
                     hits.push(Hit {
                         session: sid.clone(),
                         result: id.clone(),
                         stream: js_string(&field("stream")),
-                        line: number(&field("line")),
+                        line,
+                        from: line,
+                        to: line,
                         excerpt: js_string(&field("excerpt")),
                         all_terms: field("allTerms") == JsValue::Number(1.0)
                             || field("allTerms") == JsValue::Bool(true),
@@ -1351,39 +1638,22 @@ pub fn find_across_sessions(
                 factor[k] * (1.0 + (total - df + 0.5) / (df + 0.5)).ln()
             })
             .collect();
-        let mut pooled: Vec<(f64, f64, usize, usize, Hit)> = Vec::new();
-        for (sid, id, age, rank, scan) in &scans {
-            for c in &scan.candidates {
-                pooled.push((
-                    pooled_score(&c.present, &weight, &owner, terms.len()),
-                    c.length,
-                    *age,
-                    *rank,
-                    Hit {
-                        session: sid.clone(),
-                        result: id.clone(),
-                        stream: c.stream.clone(),
-                        line: c.line,
-                        excerpt: c.excerpt.clone(),
-                        all_terms: (0..terms.len())
-                            .all(|t| owner.iter().zip(&c.present).any(|(o, p)| *o == t && *p)),
-                        score: 0.0,
-                    },
-                ));
-            }
-        }
-        pooled.sort_by(|a, b| {
-            b.0.partial_cmp(&a.0)
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then(a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
-                .then(a.3.cmp(&b.3))
-                .then(a.2.cmp(&b.2))
-        });
-        hits = pooled
+        hits = select_passages(&scans, &weight, &owner, terms.len(), searched_exprs)
             .into_iter()
-            .map(|(score, _, _, _, mut h)| {
-                h.score = (score * 1e6).round() / 1e6;
-                h
+            .map(|p| {
+                let (sid, id, _, _, scan) = &scans[p.scan];
+                let anchor = &scan.candidates[p.anchor];
+                Hit {
+                    session: sid.clone(),
+                    result: id.clone(),
+                    stream: anchor.stream.clone(),
+                    line: anchor.line,
+                    from: p.from,
+                    to: p.to,
+                    excerpt: anchor.excerpt.clone(),
+                    all_terms: p.cover.iter().all(|w| *w > 0.0),
+                    score: (p.value * 1e6).round() / 1e6,
+                }
             })
             .collect();
     } else {
@@ -1401,7 +1671,7 @@ pub fn find_across_sessions(
         seen.push(h.excerpt.clone());
         fresh
     });
-    hits.truncate(8);
+    hits.truncate(FIND_HITS);
     let num = |x: usize| JsValue::Number(x as f64);
     let result = JsValue::Object(vec![
         (
@@ -1444,7 +1714,7 @@ pub fn find_across_sessions(
             JsValue::Array(
                 hits.iter()
                     .map(|h| {
-                        JsValue::Object(vec![
+                        let mut fields: Vec<(String, JsValue)> = vec![
                             ("session".into(), JsValue::String(h.session.clone())),
                             ("result".into(), JsValue::String(h.result.clone())),
                             ("stream".into(), JsValue::String(h.stream.clone())),
@@ -1452,7 +1722,13 @@ pub fn find_across_sessions(
                             ("excerpt".into(), JsValue::String(h.excerpt.clone())),
                             ("allTerms".into(), JsValue::Bool(h.all_terms)),
                             ("score".into(), JsValue::Number(h.score)),
-                        ])
+                        ];
+                        if h.to > h.from {
+                            // A passage: re-read `from`..=`to` (both within the same stream).
+                            fields.insert(3, ("from".into(), JsValue::Number(h.from)));
+                            fields.insert(4, ("to".into(), JsValue::Number(h.to)));
+                        }
+                        JsValue::Object(fields)
                     })
                     .collect(),
             ),
@@ -1622,5 +1898,139 @@ mod tests {
         );
         // One term matched by its prefix (0.5) and its exact token (2.0) counts once, at 2.0.
         assert_eq!(pooled_score(&[true, true], &[0.5, 2.0], &[0, 0], 1), 2.0);
+    }
+
+    #[test]
+    fn framing_words_are_weak_and_give_way_first() {
+        let t = pooled_terms("Retrouver la preuve qui décrit le verrou de session");
+        let words: Vec<&str> = t.iter().map(|t| t.word.as_str()).collect();
+        // Content terms first; framing words last, without translation and at low weight.
+        assert_eq!(
+            words,
+            ["décrit", "verrou", "session", "Retrouver", "preuve"]
+        );
+        assert!(t[3].added.is_empty() && t[4].added.is_empty());
+        assert!(t[4].exprs.iter().all(|(_, w)| *w == FRAMING_WEIGHT));
+        // Under the cap, framing words are dropped before content terms.
+        let long = pooled_terms(
+            "find evidence alpha beta gamma delta epsilon zeta theta iota kappa lambda omicron sigma",
+        );
+        assert!(long
+            .iter()
+            .all(|t| t.word != "find" && t.word != "evidence"));
+        assert_eq!(long.len(), 12);
+        // A query made only of framing words still searches them.
+        assert_eq!(pooled_terms("find evidence").len(), 2);
+    }
+
+    #[test]
+    fn compounds_are_phrases() {
+        let t = pooled_terms("compare A/B runs and input/output tokens of wall-clock latency");
+        let words: Vec<&str> = t.iter().map(|t| t.word.as_str()).collect();
+        assert_eq!(
+            words,
+            [
+                "compare",
+                "A/B",
+                "runs",
+                "input/output",
+                "tokens",
+                "wall-clock",
+                "latency"
+            ]
+        );
+        assert_eq!(
+            t[1].exprs,
+            [("\"a b\"".to_owned(), 1.0)],
+            "A/B is not the French a"
+        );
+        assert_eq!(t[3].exprs, [("\"input output\"".to_owned(), 1.0)]);
+        // A table expression written with a hyphen stays an expression with its translation.
+        let t = pooled_terms("private-key redaction");
+        assert_eq!(t[0].added, ["clé privée"]);
+    }
+
+    #[test]
+    fn opposite_constraints() {
+        assert_eq!(
+            opposite_words("Après l'opération protégée"),
+            ["avant", "before"]
+        );
+        assert_eq!(
+            opposite_words("what runs before the build"),
+            ["after", "après"]
+        );
+        assert_eq!(
+            opposite_words("before and after the build"),
+            Vec::<&str>::new(),
+            "both asked"
+        );
+        assert_eq!(opposite_words("ne jamais écraser"), ["toujours", "always"]);
+        assert!(opposite_words("le verrou de session").is_empty());
+    }
+
+    fn candidate(line: f64, present: Vec<bool>) -> Candidate {
+        Candidate {
+            stream: "stdout".into(),
+            line,
+            excerpt: format!("line {line}"),
+            length: 10.0,
+            present,
+        }
+    }
+
+    #[test]
+    fn passages_group_close_lines_only() {
+        let c = vec![
+            candidate(10.0, vec![true]),
+            candidate(12.0, vec![true]),
+            candidate(16.0, vec![true]),
+            candidate(17.0, vec![true]),
+            candidate(30.0, vec![true]),
+        ];
+        // 10, 12 (gap 2); 16 joins (gap 4 > 3: no) → new group; 17 joins 16; 30 alone.
+        assert_eq!(passage_groups(&c), vec![vec![0, 1], vec![2, 3], vec![4]]);
+        // The span cap splits a long run of close lines.
+        let run: Vec<Candidate> = (0..10)
+            .map(|i| candidate(i as f64 * 2.0, vec![true]))
+            .collect();
+        assert!(passage_groups(&run)
+            .iter()
+            .all(|g| run[*g.last().unwrap()].line - run[g[0]].line <= PASSAGE_SPAN));
+    }
+
+    #[test]
+    fn selection_prefers_complementary_passages() {
+        // Terms: 0, 1, 2. Evidence lines: 5 holds 0+1, 6 holds 0 (same passage), 40 holds 1
+        // again (redundant), 60 holds 2 (the missing part).
+        let scan = EvidenceScan {
+            lines: 100.0,
+            frequency: vec![3.0, 3.0, 1.0],
+            candidates: vec![
+                candidate(5.0, vec![true, true, false]),
+                candidate(6.0, vec![true, false, false]),
+                candidate(40.0, vec![false, true, false]),
+                candidate(60.0, vec![false, false, true]),
+            ],
+        };
+        let scans = vec![("s".to_owned(), "R".to_owned(), 0, 0, scan)];
+        let chosen = select_passages(&scans, &[3.0, 2.0, 2.6], &[0, 1, 2], 3, 3);
+        let lines: Vec<(f64, f64)> = chosen.iter().map(|p| (p.from, p.to)).collect();
+        // First the 5–6 passage, then the complementary line 60, then the redundant one.
+        assert_eq!(lines, [(5.0, 6.0), (60.0, 60.0), (40.0, 40.0)]);
+        assert_eq!(chosen[2].value, 1.0, "a repeated term keeps REPEAT_WEIGHT");
+        // A line stating the opposite constraint keeps CONTRADICTION_WEIGHT.
+        let scan = EvidenceScan {
+            lines: 10.0,
+            frequency: vec![1.0, 1.0],
+            candidates: vec![
+                candidate(1.0, vec![true, true]),
+                candidate(9.0, vec![true, false]),
+            ],
+        };
+        let scans = vec![("s".to_owned(), "R".to_owned(), 0, 0, scan)];
+        let chosen = select_passages(&scans, &[4.0, 0.0], &[0, usize::MAX], 1, 1);
+        assert_eq!((chosen[0].from, chosen[0].value), (9.0, 4.0));
+        assert_eq!(chosen[1].value, 4.0 * CONTRADICTION_WEIGHT * REPEAT_WEIGHT);
     }
 }

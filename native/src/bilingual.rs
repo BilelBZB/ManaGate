@@ -52,6 +52,8 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("machine à états", "state machine"),
     // Constraints and negations.
     ("sans", "without"),
+    ("avant", "before"),
+    ("après", "after"),
     ("pas", "not"),
     ("aucun", "none"),
     ("jamais", "never"),
