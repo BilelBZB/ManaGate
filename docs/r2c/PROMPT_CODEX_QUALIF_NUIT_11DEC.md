@@ -137,6 +137,20 @@ Reprends les points G, I et J de `PROMPT_CODEX_QUALIF_CONSOLIDEE.md`, sans chang
 - la mesure MCP persistante en release, dans les deux ordres de passage ;
 - la comparaison avec la référence Linux : démarrage 11–13 ms, mémoire 20,6 Mio.
 
+## Précisions de Bilel (11 décembre, après le dossier de clôture)
+
+1. **Matrice R6 :** **23 lignes** sont à confirmer en tout ou partie sous Windows. Ce sont les 3 lignes mixtes (seule leur partie modifiée est à confirmer), les 13 lignes modifiées, les 6 nouvelles et la ligne de code Windows seul (décodage console). Rapporte un verdict par ligne. Une ligne non exécutée reste ouverte.
+2. **`skills compose` :** contrôle **chaque réponse complète** telle que l'agent la reçoit, enveloppe, séparateurs et ligne de fin compris. Pour chaque appel, relève :
+   - le budget demandé ;
+   - la somme annoncée des parties (`tokens=` de la ligne de fin) ;
+   - le coût exact de la réponse complète, mesuré par `mana internal token-count` sur toute la sortie.
+
+   Distingue le budget des parties du coût total délivré. **Ne déclare jamais le budget respecté sur la seule somme des parties** : indique, pour chaque réponse, si son coût total dépasse le budget demandé. La preuve R2 (`2c97d2f`) donne les totaux agrégés (5 615 annoncés, 6 365 délivrés sur 36 cas sous Linux) ; le relevé par réponse est à produire dans ton rapport.
+
+## Verdicts après la campagne
+
+Bilel prononcera un verdict séparé pour R0, R6 et R2. Tout échec obligatoire, ou tout contrôle obligatoire non exécuté, reste ouvert. Le périmètre ne sera pas élargi pour le fermer. La fusion dans `main` reste soumise à un accord séparé de Bilel.
+
 ## Rapport attendu
 
 - Écris `docs/r2c/QUALIF_WINDOWS_11DEC.md` sur une branche `codex/qualif-11dec` issue du SHA qualifié. Ajoute uniquement ce fichier.

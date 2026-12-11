@@ -145,8 +145,8 @@ Ces chiffres sont publiés tels quels. Ils n'entrent pas dans la porte de sortie
 |---|---|---|---|
 | 1 | Reçu `validate release --keep-going` sur `ec3a023` sous Windows, avec `file-lock-parity` (condition du report de `File::lock`) | R0, R6 | Codex, après GO |
 | 2 | Paquet autonome construit avec ce binaire release, et `self-install-contract` | R6 | Codex |
-| 3 | Lignes **L**, **N** et **W\*** de la matrice : profil C, encodage (H), différentiel Graph, tokenizer, profil de lancement, MCP release, bras Context Mode (E, I, J) | R6 | Codex |
-| 4 | R2 sous Windows : `skill-selection-v3`, `skill-multi-control` et la preuve `skill-closure-native` (script de `2c97d2f`, binaire de `ec3a023`) | R2 | Codex |
+| 3 | Les **23 lignes** de la matrice à confirmer en tout ou partie (3 mixtes, 13 **L**, 6 **N**, 1 **W\***) : profil C, encodage (H), différentiel Graph, tokenizer, profil de lancement, MCP release, bras Context Mode (E, I, J) | R6 | Codex |
+| 4 | R2 sous Windows : `skill-selection-v3`, `skill-multi-control` et la preuve `skill-closure-native` ; pour `compose`, coût de chaque réponse complète (enveloppe comprise) relevé contre son budget, distinct de la somme des parties (script de `2c97d2f`, binaire de `ec3a023`) | R2 | Codex |
 | 5 | Fusion dans `main` : après le rapport Windows et un accord séparé de Bilel | R0 | Bilel |
 
 **Décisions consignées (Bilel, 11 décembre) :**
@@ -166,3 +166,7 @@ Il ne remplace ni ne supprime aucun critère engagé :
 ## En cas de blocage externe
 
 Si la recette Windows ou une approbation tarde, le prochain jalon réalisable sans Windows ni approbation est la préparation documentaire de **R4a/R4b** (installation, mise à jour, retour arrière, désinstallation, diagnostic). Elle ne se lance qu'une fois R0/R6 et R2 consignés, et pas en parallèle de tous les R.
+
+**Références conservées pour la recette :** produit `ec3a0230f2634d92ba9d3c133667c74aefcc6975`, preuve R2 `2c97d2fb257d160be553b1b9a04fd31f78fd2ef1`, documentation de clôture `c9a4e93`. Ce commit n'y ajoute que les précisions de Bilel destinées à Codex.
+
+**Verdicts :** un verdict séparé pour R0, R6 et R2 après la campagne. Tout échec obligatoire, ou tout contrôle obligatoire non exécuté, reste ouvert, sans élargissement du périmètre.
