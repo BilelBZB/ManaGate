@@ -41,6 +41,7 @@ pub mod lookup;
 pub mod maven;
 pub mod maven_run;
 pub mod mcp;
+pub mod memory;
 mod metadata_yaml;
 pub mod metrics_cli;
 pub mod novelty;

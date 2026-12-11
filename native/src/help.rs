@@ -47,6 +47,9 @@ Usage:
   mana learn reset                     retire the policy to learned/retired/
   mana learn rollback                  restore the last retired policy, disabled
   mana learn audit                     adjustments, strategies chosen and observed outcomes
+  mana memory resume [--goal <text>] [--budget <tokens>]  smart resumption by goal and project
+  mana memory handoff [--goal <text>] [--budget <tokens>]  the same, as text for another agent
+  mana memory workflows [--min <n>]    command sequences repeated across sessions
   mana self status [--root <dir>]
   mana self verify <dir> [--root <dir>]
   mana self install <dir> [--root <dir>]
@@ -115,6 +118,7 @@ pub const TOPICS: &[(&str, &str)] = &[
     ("repeats", "Repeated commands observed across results (advisory)."),
     ("reuse", "Whether an identical earlier result can be reused for a command (advisory, runs nothing)."),
     ("learn", "Offline evaluation of delivery strategies on your own history (advisory, writes nothing),\nand the learned policy lifecycle:\n  promote   keeps only entries confirmed on the holdout that meet the promotion thresholds\n            (20 samples per engine, 5 % saving, candidate at least as complete as the arbiter,\n            comparable tool/project mix); writes the policy DISABLED; nothing promotable keeps\n            the current policy unchanged\n  status    shows the policy id, its state (valid, stale, empty, invalid), enabled and applied\n  enable    needs the policy id shown by status: the explicit authorization\n  disable   keeps the policy; reset retires it; rollback restores the last retired one, disabled\n  audit     separates adjustments of a predicted score, strategies finally chosen and outcomes\nA policy of another engine generation is stale and never applied."),
+    ("memory", "Memory across sessions, by goal and project (advisory). resume: current goal and checkpoint\n(stale files, failures still open), earlier sessions of this project with a related goal, and the\nmost relevant evidence, each item with its relevance and exact token cost within --budget\n(default 1200; what does not fit is counted as omitted). handoff: the same as text for another\nagent, ending with its token cost. workflows: command sequences repeated across sessions,\ncandidates for a skill or a script."),
     ("self", "Installation of the native binary: status, verify, install, update with a SHA-256,\nrollback to the previous version, cleanup, uninstall."),
     ("activate", "Installs Mana Gate in one project for a client (files restorable byte for byte).\nProfiles: --minimal, --adoption (one MCP tool, short guide), --observe (Claude hook only)."),
     ("deactivate", "Restores the files Mana Gate changed for a client; a conflicting edit is reported, not overwritten."),
