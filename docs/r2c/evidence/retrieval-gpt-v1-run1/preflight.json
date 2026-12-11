@@ -1,0 +1,479 @@
+{
+  "format": "mana.retrieval-gpt-preflight.v1",
+  "corpusSha256": "565d44e302ef0f4c91db86ba1e026d85baca90fe250811e4b76a9813a0473c29",
+  "structure": {
+    "questions": 24,
+    "singleSource": 18,
+    "crossSession": 6,
+    "fr": 12,
+    "en": 12,
+    "requiredElements": 54
+  },
+  "sourceCheck": "PASS",
+  "sourceDetails": {
+    "sources": {
+      "adoption": {
+        "file": "docs/adoption-claude-codex.md",
+        "gitBlob": "4d859cb56e6b9461b5555c29796c9c3e1d6e5582",
+        "sha256": "2ddca1735305aa9eb862cff2e4f6480029363b9d368014effa04c1f5a14929dd",
+        "bytes": 6268
+      },
+      "security": {
+        "file": "docs/security.md",
+        "gitBlob": "e6134b274470cc7bfe7fddf3f7e644e83146949d",
+        "sha256": "e787f7d7d1b6d67f742d6cc5639d8a0e4859c970c5a986e81ee7203281f70c24",
+        "bytes": 1613
+      },
+      "calibration": {
+        "file": "docs/r2c/BENCH_AGENT_R3_ETALONNAGE.md",
+        "gitBlob": "4775b2c0aceff040d56f44c0567a3df6080bb7df",
+        "sha256": "61dcb93f05ea977e791742592d4d263a9313f31541274a121eecf14773bdbb65",
+        "bytes": 4084
+      },
+      "package": {
+        "file": "scripts/package-native.mjs",
+        "gitBlob": "b14e5957dfe6d7d74621fd44dba2c456be95daaf",
+        "sha256": "decbf774c8ca9e0202955ffd49a81cb85d378b7f798e9a5c6e794643aa596e12",
+        "bytes": 7432
+      }
+    },
+    "evidence": [
+      {
+        "id": "gptq01",
+        "source": "adoption",
+        "required": "les fichiers gérés par Mana sont en place",
+        "sourceLines": [
+          15
+        ]
+      },
+      {
+        "id": "gptq01",
+        "source": "adoption",
+        "required": "le verdict du client",
+        "sourceLines": [
+          16
+        ]
+      },
+      {
+        "id": "gptq01",
+        "source": "adoption",
+        "required": "un appel MCP réussi de ce client a été observé dans ce projet",
+        "sourceLines": [
+          17
+        ]
+      },
+      {
+        "id": "gptq02",
+        "source": "adoption",
+        "required": "désactivez d'abord le profil en cours",
+        "sourceLines": [
+          28
+        ]
+      },
+      {
+        "id": "gptq02",
+        "source": "adoption",
+        "required": "le conflit est signalé au lieu d'être écrasé",
+        "sourceLines": [
+          28
+        ]
+      },
+      {
+        "id": "gptq03",
+        "source": "adoption",
+        "required": "mana activate claude --observe",
+        "sourceLines": [
+          26
+        ]
+      },
+      {
+        "id": "gptq03",
+        "source": "adoption",
+        "required": "hook seul",
+        "sourceLines": [
+          26
+        ]
+      },
+      {
+        "id": "gptq04",
+        "source": "adoption",
+        "required": "Pas encore d'index Graph pour ce dépôt",
+        "sourceLines": [
+          101
+        ]
+      },
+      {
+        "id": "gptq04",
+        "source": "adoption",
+        "required": "`mana graph index` à la racine",
+        "sourceLines": [
+          101
+        ]
+      },
+      {
+        "id": "gptq05",
+        "source": "adoption",
+        "required": "mana adoption report --verify",
+        "sourceLines": [
+          42
+        ]
+      },
+      {
+        "id": "gptq05",
+        "source": "adoption",
+        "required": "guideConfirmed",
+        "sourceLines": [
+          48
+        ]
+      },
+      {
+        "id": "gptq05",
+        "source": "adoption",
+        "required": "jamais les transcriptions du client",
+        "sourceLines": [
+          50
+        ]
+      },
+      {
+        "id": "gptq06",
+        "source": "security",
+        "required": "refuses `DESTRUCTIVE`, `SENSITIVE`, `INTERACTIVE` and `STREAMING` commands over MCP",
+        "sourceLines": [
+          10
+        ]
+      },
+      {
+        "id": "gptq06",
+        "source": "security",
+        "required": "sends refused commands back to the coding agent's normal shell path",
+        "sourceLines": [
+          12
+        ]
+      },
+      {
+        "id": "gptq07",
+        "source": "security",
+        "required": "build tools such as Maven can execute project code and plugins",
+        "sourceLines": [
+          15
+        ]
+      },
+      {
+        "id": "gptq07",
+        "source": "security",
+        "required": "does not isolate an untrusted repository",
+        "sourceLines": [
+          15
+        ]
+      },
+      {
+        "id": "gptq07",
+        "source": "security",
+        "required": "workspaces you trust, or inside an external sandbox/container supplied by your environment",
+        "sourceLines": [
+          15
+        ]
+      },
+      {
+        "id": "gptq08",
+        "source": "security",
+        "required": "retains overlap across chunks",
+        "sourceLines": [
+          19
+        ]
+      },
+      {
+        "id": "gptq08",
+        "source": "security",
+        "required": "uses a private-key state machine",
+        "sourceLines": [
+          19
+        ]
+      },
+      {
+        "id": "gptq08",
+        "source": "security",
+        "required": "credentials split across stream boundaries",
+        "sourceLines": [
+          19
+        ]
+      },
+      {
+        "id": "gptq09",
+        "source": "security",
+        "required": "Unbounded raw dumping is intentionally absent from MCP",
+        "sourceLines": [
+          27
+        ]
+      },
+      {
+        "id": "gptq09",
+        "source": "security",
+        "required": "Full raw access remains a human/debug CLI operation",
+        "sourceLines": [
+          27
+        ]
+      },
+      {
+        "id": "gptq10",
+        "source": "security",
+        "required": "Command arguments stored in metadata are redacted as well",
+        "sourceLines": [
+          21
+        ]
+      },
+      {
+        "id": "gptq10",
+        "source": "security",
+        "required": "including common database URI credentials",
+        "sourceLines": [
+          21
+        ]
+      },
+      {
+        "id": "gptq11",
+        "source": "calibration",
+        "required": "un par session, un pour l'étalonnage entier",
+        "sourceLines": [
+          52
+        ]
+      },
+      {
+        "id": "gptq11",
+        "source": "calibration",
+        "required": "aucune relance automatique d'une session échouée",
+        "sourceLines": [
+          50
+        ]
+      },
+      {
+        "id": "gptq12",
+        "source": "calibration",
+        "required": "Math.abs(onHand - reserved)",
+        "sourceLines": [
+          24
+        ]
+      },
+      {
+        "id": "gptq12",
+        "source": "calibration",
+        "required": "donne 3 au lieu de 0 pour 2 en stock et 5 réservés",
+        "sourceLines": [
+          24
+        ]
+      },
+      {
+        "id": "gptq13",
+        "source": "calibration",
+        "required": "A (agent seul), C (Mana Gate, profil MCP `mana mcp`) et G (Context Mode seul)",
+        "sourceLines": [
+          36
+        ]
+      },
+      {
+        "id": "gptq13",
+        "source": "calibration",
+        "required": "une session chacun",
+        "sourceLines": [
+          36,
+          65
+        ]
+      },
+      {
+        "id": "gptq13",
+        "source": "calibration",
+        "required": "**3 sessions**",
+        "sourceLines": [
+          36
+        ]
+      },
+      {
+        "id": "gptq14",
+        "source": "calibration",
+        "required": "dans la télémétrie du client uniquement, jamais estimées",
+        "sourceLines": [
+          40
+        ]
+      },
+      {
+        "id": "gptq14",
+        "source": "calibration",
+        "required": "tokens d'entrée, en cache, de sortie et de raisonnement",
+        "sourceLines": [
+          41
+        ]
+      },
+      {
+        "id": "gptq15",
+        "source": "package",
+        "required": "The launcher must already be built",
+        "sourceLines": [
+          8
+        ]
+      },
+      {
+        "id": "gptq15",
+        "source": "package",
+        "required": "this script never compiles",
+        "sourceLines": [
+          8
+        ]
+      },
+      {
+        "id": "gptq15",
+        "source": "package",
+        "required": "The output directory must not exist yet",
+        "sourceLines": [
+          19
+        ]
+      },
+      {
+        "id": "gptq16",
+        "source": "package",
+        "required": "MANIFEST.json",
+        "sourceLines": [
+          12,
+          72
+        ]
+      },
+      {
+        "id": "gptq16",
+        "source": "package",
+        "required": "size and SHA-256 of every file, launcher included",
+        "sourceLines": [
+          12
+        ]
+      },
+      {
+        "id": "gptq17",
+        "source": "package",
+        "required": "restricted PATH, no discoverable Node",
+        "sourceLines": [
+          16
+        ]
+      },
+      {
+        "id": "gptq17",
+        "source": "package",
+        "required": "or Python, and a deliberately invalid Node preload as an additional guard",
+        "sourceLines": [
+          17
+        ]
+      },
+      {
+        "id": "gptq18",
+        "source": "package",
+        "required": "Refused variants and invalid hook inputs return a nonzero exit",
+        "sourceLines": [
+          14
+        ]
+      },
+      {
+        "id": "gptq18",
+        "source": "package",
+        "required": "hook events answer `{}`",
+        "sourceLines": [
+          15
+        ]
+      },
+      {
+        "id": "gptq19",
+        "source": "adoption",
+        "required": "désactivez d'abord le profil en cours",
+        "sourceLines": [
+          28
+        ]
+      },
+      {
+        "id": "gptq19",
+        "source": "adoption",
+        "required": "le conflit est signalé au lieu d'être écrasé",
+        "sourceLines": [
+          28
+        ]
+      },
+      {
+        "id": "gptq20",
+        "source": "security",
+        "required": "retains overlap across chunks",
+        "sourceLines": [
+          19
+        ]
+      },
+      {
+        "id": "gptq20",
+        "source": "security",
+        "required": "uses a private-key state machine",
+        "sourceLines": [
+          19
+        ]
+      },
+      {
+        "id": "gptq21",
+        "source": "calibration",
+        "required": "arrêt immédiat si la télémétrie fournisseur manque",
+        "sourceLines": [
+          49
+        ]
+      },
+      {
+        "id": "gptq21",
+        "source": "calibration",
+        "required": "un vérificateur de référence échoue",
+        "sourceLines": [
+          49
+        ]
+      },
+      {
+        "id": "gptq22",
+        "source": "package",
+        "required": "without `dist/`, Node.js or Python",
+        "sourceLines": [
+          4
+        ]
+      },
+      {
+        "id": "gptq22",
+        "source": "package",
+        "required": "No `dist/cli/index.js` is copied",
+        "sourceLines": [
+          13
+        ]
+      },
+      {
+        "id": "gptq23",
+        "source": "calibration",
+        "required": "aucun gain n'en sera tiré",
+        "sourceLines": [
+          32
+        ]
+      },
+      {
+        "id": "gptq23",
+        "source": "calibration",
+        "required": "ses sessions ne comptent pas dans les résultats A–G",
+        "sourceLines": [
+          32
+        ]
+      },
+      {
+        "id": "gptq24",
+        "source": "adoption",
+        "required": "Les preuves et l'historique local sont conservés",
+        "sourceLines": [
+          95
+        ]
+      },
+      {
+        "id": "gptq24",
+        "source": "adoption",
+        "required": "Leur suppression est une opération séparée, faite seulement à votre demande",
+        "sourceLines": [
+          95
+        ]
+      }
+    ],
+    "priorSourceAndQueryOverlap": false
+  },
+  "engineRuns": 0
+}
