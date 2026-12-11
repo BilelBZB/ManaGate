@@ -72,20 +72,16 @@ Ces lots ne sont pas qualifiés sous Windows :
 |---|---|---|---|---|---|---|
 | Archive sans Node | Paquet release autonome qualifié (smoke, empreintes, confidentialité, parcours sans Node) | `98fd5c3` | Windows | Qualifié sur `98fd5c3` | Requalifier le paquet construit avec le binaire release de `ec3a023`, même SHA-256 (prompt D) | Codex |
 | Le produit ne dépend pas d'un `dist/` présent par hasard | Marqueur `.mana-hybrid` ; 14 contrats hybrides verts sans marqueur ; `native-only-refusal` PASS | `ec3a023` | Linux | PASS sous Linux | Confirmation dans le paquet Windows (prompt D) | Codex |
-| Matrice entièrement « qualifié » | La matrice de `MIGRATION_RUST_ONLY.md` est restée à son « état au démarrage ». Elle ne reflète ni la qualification de `98fd5c3`, ni la décision Rust seul | — | — | **Manquant (documentaire)** | Mettre la matrice à jour module par module, chaque statut adossé à un contrat du rapport `8588ca9` ou au profil de `ec3a023`. Aucun statut « qualifié » sans preuve Windows | Claude, puis Codex pour ce qui reste à qualifier |
-| Banc A/B/C/D publié | Rapport `8588ca9` : A, B, C et D (RTK 0.49.0) publiés. Le bras Context Mode est NON EXÉCUTÉ (paquet 2.2.11 non mis en cache hors ligne, Node < 24) | `98fd5c3` | Windows | Publié, avec un bras tiers manquant | Context Mode, si la comparaison est retenue : fournir le paquet 2.2.11 et un Node 24 portable vérifiés par empreinte (prompt J) | Bilel (fourniture), puis Codex |
+| Matrice entièrement « qualifié » | Matrice de clôture par module dans `MIGRATION_RUST_ONLY.md` (`2c97d2f`), sur 34 lignes : 11 qualifiées sous Windows sur `98fd5c3` avec un code inchangé, 3 mixtes, 13 modifiées et testées sous Linux, 6 nouvelles, 1 de code Windows seul (décodage console). Aucune qualification n'est reportée sur du code modifié | `ec3a023` (Linux) ; `98fd5c3` (Windows) | Linux + Windows | Ouvert jusqu'au rapport Windows | Qualifier sous Windows les lignes **L**, **N** et **W\*** (prompt C à J) | Codex |
+| Banc A/B/C/D publié | Rapport `8588ca9` : A, B, C et D (RTK 0.49.0) publiés. Bras Context Mode NON EXÉCUTÉ sur `98fd5c3`. **Décision de Bilel** : Context Mode reste dans la campagne ; la récupération ponctuelle et isolée de Node portable et du paquet 2.2.11 est autorisée sous Windows, sans installation globale | `98fd5c3` | Windows | Publié, un bras tiers à exécuter | Bras Context Mode sur `ec3a023` (prompt J) | Codex |
 | Mesure MCP persistante en release | Référence Linux, avant les lots de la nuit : démarrage 11–13 ms, 20,6 Mio. Mesure release après les lots NON EXÉCUTÉE (disque < 25 Gio) | `1294a3f` | Linux | Partiel | Mesure release sous Windows (prompt J) | Codex |
 | Graph sans régression | Contrat complet : 1 687/1 728 identiques, 41 refus, 0 divergence, obligations complètes | `76a840d` (code identique à `ec3a023`) | Linux | PASS sous Linux | Différentiel contre `98fd5c3` (`lost`, `newRefusals` et `divergent` à 0) et valeurs absolues sous Windows (prompts E et I) | Codex |
 | Tokenizer inchangé | `token-count-diff` : 140 textes, 0 différence avec le binaire release du 10 décembre | `ec3a023` | Linux | PASS sous Linux | Même comparaison avec le binaire `98fd5c3` conservé de sa qualification (prompt E) | Codex |
 | Lancement Windows profilé | `launch-phases.mjs` existe ; dernière mesure Windows sur `98fd5c3` (`PERFORMANCE_LANCEMENT.md`) | `98fd5c3` | Windows | Qualifié sur `98fd5c3` | Profil sur `ec3a023` (prompt E) | Codex |
-| Bascule L8 : archive distribuée sans Node | La décision du 11 décembre fait de Rust le seul moteur ; le paquet hybride reste produit pour les références | — | — | **En attente d'approbation** | Bilel confirme que l'archive distribuée est le paquet natif seul, et que le paquet hybride n'est plus qu'une référence | Bilel |
-| Point reporté à L8 : verrou système | `file_lock.rs` qualifié (0 perte sur 6 200 incréments, Windows). Le remplacement par `File::lock` est inscrit « Report à L8 » | — | — | Ouvert | Bilel décide s'il est obligatoire pour la sortie R6 ou s'il passe au backlog post-1.0. Proposition : backlog, puisque le verrou actuel est qualifié | Bilel |
+| Bascule L8 : archive distribuée sans Node | **Décision de Bilel, 11 décembre** : l'archive d'utilisation est le paquet Rust autonome ; l'hybride reste une référence de qualification | — | — | Décidé | Qualifier le paquet autonome de `ec3a023` (prompt D) | Codex |
+| Verrou système | **Décision de Bilel, 11 décembre** : `File::lock` est reporté après la 1.0, à deux conditions : le verrou actuel est revalidé sur le candidat, et aucun défaut de concurrence n'est ouvert. Sous Linux, `file-lock-parity` (stress compris) est PASS sur `ec3a023`, et aucun défaut n'est connu | `ec3a023` | Linux | Condition Linux remplie | `file-lock-parity` sous Windows (profil C). Tout défaut annule le report | Codex |
 
-**Verdict R6 :**
-- côté technique, **prêt pour qualification** ;
-- côté jalon, **en attente d'approbation** (bascule L8 et statut du verrou système).
-
-Un seul manquant interne : la mise à jour de la matrice, qui relève de moi, avant le GO Codex.
+**Verdict R6 : prêt pour qualification.** Les décisions de périmètre sont prises ; la matrice est à jour ; il ne reste que la recette Windows.
 
 ---
 
@@ -101,7 +97,14 @@ Un seul manquant interne : la mise à jour de la matrice, qui relève de moi, av
 
 **Objectif atteint et conservé :** 29,12 %, 13/13 faits critiques. Je ne fais aucune nouvelle optimisation.
 
-**Nouvelle preuve, produit natif :** `node benchmarks/skill-closure-native.mjs <mana> --out=…`. Rapport : `benchmarks/reports/r2-closure-native-linux.json`.
+**Nouvelle preuve, produit natif (v2) :** `node benchmarks/skill-closure-native.mjs <mana> --out=…`, script pris au commit `2c97d2f` (`2c97d2fb257d160be553b1b9a04fd31f78fd2ef1`). Rapport : `benchmarks/reports/r2-closure-native-linux.json`.
+
+La preuve échoue si le corpus de sortie passe sous 90 % de rappel, sous 100 % de faits critiques ou au-dessus de 30 % de coût. Ses contrôles négatifs vérifient que les mêmes fonctions détectent :
+- un passage inventé, dans l'envoi compact comme dans la réponse JSON ;
+- un fait critique supprimé ;
+- chaque dépassement de seuil, la limite exacte de 30 % restant acceptée.
+
+Une réponse « document complet » est comparée au document source réel.
 
 Elle mesure le binaire Rust lui-même, depuis un paquet qui ne contient que le lanceur et les skills embarqués, et avec les définitions exactes des bancs officiels. Les chiffres officiels, eux, étaient mesurés sur la référence TypeScript figée.
 
@@ -114,43 +117,50 @@ Elle mesure le binaire Rust lui-même, depuis un paquet qui ne contient que le l
 | Aucun passage inventé | Chaque passage livré est le texte exact des lignes annoncées du skill (11 + 23 + 7 passages) ; une réponse « document complet » vaut le corps entier | `ec3a023` | Linux | PASS | Rejouer sous Windows | Codex |
 | Produit natif identique à la référence | Envoi compact identique octet pour octet sur les 8 questions de v3 ; réponses identiques sur les 20 du contrôle multi (mode simple et mode multi) et sur les 10 du contrôle de section ; `skills-parity` 201/0 | `ec3a023` | Linux | PASS | Rejouer sous Windows | Codex |
 | Cas multi-sections et document complet publiés | Contrôle multi : 1 réponse « document complet », des cas multi-sections, publiés dans le rapport | `ec3a023` | Linux | PASS | — | — |
-| Composition (`skills compose`) | 36 compositions : chaque partie est l'envoi compact verbatim du skill, le budget est toujours respecté, les skills omis ou abstenus sont nommés, rien n'est coupé. `skills-compose-contract` PASS | `ec3a023` | Linux | PASS, avec un point mineur | Voir point 2 ci-dessous ; rejouer sous Windows | Codex ; Bilel pour le point 2 |
+| Composition (`skills compose`) | 36 compositions : chaque partie est l'envoi compact verbatim du skill, le budget est respecté, les skills omis ou abstenus sont nommés, rien n'est coupé. **Coût :** la ligne `tokens=` additionne les coûts des envois `select` de chaque skill (5 615 sur les 36 cas). Ce n'est **pas** le coût exact de la réponse finale : texte livré complet, enveloppe, séparateurs et ligne de fin compris, celle-ci coûte **6 365** tokens. Les parties insérées coûtent 7 tokens de moins que leurs coûts annoncés (retour à la ligne final retiré) | `ec3a023` | Linux | PASS, écart documenté | Rejouer sous Windows | Codex |
 
-**Points à trancher par Bilel, sans développement sur le candidat :**
-1. **Corpus de référence de la sortie R2.** Le corpus figé `oj4-control-v3` satisfait tous les seuils. Les deux contrôles antérieurs, utilisés pendant la mise au point, restent sous les seuils :
-   - contrôle multi-sections : rappel des sections 12/14 (85,7 %), coût simulé 46 %, critiques 23/23 ;
-   - contrôle de section simple : rappel 87,5 %.
+**Corpus de sortie : `oj4-control-v3`, provenance et chronologie de gel** (décision de Bilel : corpus de sortie prévu) :
+- **9 décembre 2026, 17 h 37** : le corpus et son empreinte `382b4983…` sont commités ensemble (`6c03b21`). Il compte 8 questions, 10 sections attendues et 13 faits critiques annotés. Il n'a plus changé depuis.
+- **10 décembre, `19803f1`** : changement du sélecteur (choix de section tenant compte des titres), **réglé sur `oj4-multi-control` seulement**, comme le consigne le message du commit. Sur `oj4-control-v3`, la sélection reste identique ; le coût passe de 33,0 % à 30,09 % par l'enveloppe `mana.skill.v2` seule, approuvée par Bilel.
+- **10 décembre, `22f7d41`** : `fullCommand` implicite omis de l'enveloppe, approuvé par Bilel, sans changement de sélection. Le coût passe de 30,09 % à **29,12 %**, avec 13/13 faits critiques.
+- **11 décembre, `75f576b`** (`compose`) : aucun effet sur `select`. La parité octet pour octet sur `oj4-control-v3` le confirme.
 
-   Je propose de confirmer `oj4-control-v3` comme corpus de sortie, conformément à la règle « corpus indépendant figé avant tout réglage », et de publier les deux autres comme contrôles.
-2. **Formulation du coût dans `compose`.** Le coût annoncé par skill est celui de son envoi compact, tel que `select` le produit avec son retour à la ligne final. Le texte inséré, lui, perd ce retour à la ligne : 7 tokens d'écart au total sur 16 parties. L'aide dit « coût exact ». Je propose de documenter ce sens, puis de décider après la qualification s'il faut l'aligner dans une version suivante. Aucun changement sur `ec3a023`.
+**Anciens contrôles, publiés avec leurs limites** (non contraignants pour la sortie, définitions officielles) :
 
-**Verdict R2 : prêt pour qualification**, sous réserve de la décision 1.
+| Contrôle | Mode | Rappel des sections | Faits critiques | Coût | Limite |
+|---|---|---|---|---|---|
+| `oj4-multi-control` (corpus de réglage de `19803f1`) | sélection simple | 8/14 (57 %) | 12/23 | 81 % simulé | rappel et critiques insuffisants en sélection simple |
+| `oj4-multi-control` | `--multi` | 12/14 (85,7 %), plus 2 sections couvertes par 1 réponse « document complet » | 23/23 | 46 % simulé | rappel sous 90 %, coût au-dessus de 30 % |
+| `oj4-section-control` | sélection simple | 7/8 (87,5 %) | — | — | rappel sous 90 % |
+
+Ces chiffres sont publiés tels quels. Ils n'entrent pas dans la porte de sortie, qui s'applique au corpus indépendant figé avant tout réglage.
+
+**Verdict R2 : prêt pour qualification.**
 
 ---
 
 ## Éléments manquants, et seulement eux
 
-| # | Élément | Jalon | Responsable | Type |
-|---|---|---|---|---|
-| 1 | Reçu `validate release --keep-going` sur `ec3a023` sous Windows | R0, R6 | Codex, après GO | Qualification |
-| 2 | Paquet natif construit avec ce binaire release, et `self-install-contract` | R6 | Codex | Qualification |
-| 3 | Différentiel Graph contre `98fd5c3`, comparaison du tokenizer, profil de lancement, mesure MCP release | R6 | Codex | Qualification |
-| 4 | R2 sous Windows : `skill-selection-v3`, `skill-multi-control` et `skill-closure-native` | R2 | Codex | Qualification |
-| 5 | Mise à jour de la matrice R6, adossée aux preuves | R6 | Claude | Documentaire, interne |
-| 6 | Bascule L8 : l'archive distribuée est le paquet natif seul | R6 | Bilel | Approbation |
-| 7 | Verrou système : obligatoire pour R6 ou backlog post-1.0 | R6 | Bilel | Approbation |
-| 8 | Bras Context Mode du banc D : fournir paquet et Node 24, ou l'écarter | R6 | Bilel | Approbation ou fourniture |
-| 9 | Corpus de sortie R2 = `oj4-control-v3` | R2 | Bilel | Approbation |
-| 10 | Fusion dans `main` après la qualification | R0 | Bilel | Approbation |
+| # | Élément | Jalon | Responsable |
+|---|---|---|---|
+| 1 | Reçu `validate release --keep-going` sur `ec3a023` sous Windows, avec `file-lock-parity` (condition du report de `File::lock`) | R0, R6 | Codex, après GO |
+| 2 | Paquet autonome construit avec ce binaire release, et `self-install-contract` | R6 | Codex |
+| 3 | Lignes **L**, **N** et **W\*** de la matrice : profil C, encodage (H), différentiel Graph, tokenizer, profil de lancement, MCP release, bras Context Mode (E, I, J) | R6 | Codex |
+| 4 | R2 sous Windows : `skill-selection-v3`, `skill-multi-control` et la preuve `skill-closure-native` (script de `2c97d2f`, binaire de `ec3a023`) | R2 | Codex |
+| 5 | Fusion dans `main` : après le rapport Windows et un accord séparé de Bilel | R0 | Bilel |
 
-**Points 1 à 4 :** ce sont les points C, D, E, I et J du prompt unique `PROMPT_CODEX_QUALIF_NUIT_11DEC.md`, auquel j'ajoute la preuve R2 native. Rien n'est lancé avant ton GO.
+**Décisions consignées (Bilel, 11 décembre) :**
+- archive d'utilisation : le paquet Rust autonome ;
+- `File::lock` reporté après la 1.0, sous conditions ;
+- Context Mode maintenu, avec une récupération isolée autorisée ;
+- `oj4-control-v3` comme corpus de sortie R2.
 
 ## Backlog post-1.0
 
 Il ne remplace ni ne supprime aucun critère engagé :
 - exposition MCP de `mana memory` ;
-- alignement du coût annoncé par `compose` sur le texte inséré ;
-- verrou système `File::lock`, si Bilel ne le retient pas pour R6 ;
+- coût annoncé par `compose` : afficher le coût exact de la réponse finale, en plus de la somme par skill ;
+- verrou système `File::lock` (report décidé, sous conditions) ;
 - les 7 refus Graph historiques restants (assertions, tuples), qui relèvent de R2b et non de R6.
 
 ## En cas de blocage externe

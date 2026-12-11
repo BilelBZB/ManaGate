@@ -6,7 +6,7 @@ Ce prompt **remplace** `PROMPT_CODEX_QUALIF_CONSOLIDEE.md` (candidat `429bb02`, 
 
 ---
 
-Tu qualifies sous Windows le candidat **`ec3a0230f2634d92ba9d3c133667c74aefcc6975`** de la branche `claude/r1-r5-next`. Les commits suivants de la branche ne touchent que la documentation : qualifie ce SHA.
+Tu qualifies sous Windows le candidat **`ec3a0230f2634d92ba9d3c133667c74aefcc6975`** de la branche `claude/r1-r5-next`. **L'arbre qualifié reste `ec3a023`** : construis le binaire depuis ce SHA, dans un worktree détaché propre. Les commits suivants ne contiennent que de la documentation et des scripts de preuve. Le script de preuve R2 est pris au commit **`2c97d2fb257d160be553b1b9a04fd31f78fd2ef1`** (`git show 2c97d2f:benchmarks/skill-closure-native.mjs > <dossier temporaire>\skill-closure-native.mjs`, ou un second worktree à ce SHA) et exécuté contre le binaire de `ec3a023`, sans modifier l'arbre qualifié.
 - **Références figées, n'y touche pas :** `a84b90a` (candidat de la nuit), `429bb02` (candidat stable R1–R5), `98fd5c3` (candidat R6 qualifié), `main` (`5d34160`), `mana-hybrid-reference` (`987de55`).
 
 ## Règles
@@ -47,7 +47,8 @@ Rapporte les valeurs ; ne déplace et ne supprime rien. Sous 25 Gio libres, aucu
    - `ts-freeze` (aucun fichier de `src/` différent de `1294a3f`) ;
    - les contrats fonctionnels Rust-only : `learn-contract` v3, `context-find-sessions-contract`, `memory-contract`, `skills-compose-contract`, `repeats`, `repeats-reuse-mcp`, `value-report`, `delivery-digest`, `graph-default-backend`, `hard-delivery-quality` (corpus `regression` et `qualification`) ;
    - l'aide native (`cli-usage-parity`, devenu fonctionnel) ;
-   - les contrats qui construisent un paquet hybride écrivent `.mana-hybrid`.
+   - les contrats qui construisent un paquet hybride écrivent `.mana-hybrid` ;
+   - `file-lock-parity`, stress compris : c'est la condition du report de `File::lock` après la 1.0. Tout défaut de concurrence est rapporté comme ÉCHEC et annule ce report.
 3. Rapporte :
    - le chemin du reçu ;
    - chaque étape, son verdict et sa durée ;
@@ -56,7 +57,7 @@ Rapporte les valeurs ; ne déplace et ne supprime rien. Sous 25 Gio libres, aucu
 ## D. Paquet natif, avec ce même binaire release
 
 1. `node scripts/package-native.mjs <mana.exe release> <dossier neuf hors dépôt> --smoke`.
-2. Vérifie :
+2. C'est l'archive d'utilisation retenue (le paquet hybride n'est qu'une référence). Vérifie :
    - que le binaire du paquet a la même SHA-256 que celui de C ;
    - les empreintes du `MANIFEST.json`, l'absence de chemin local, les licences et notices ;
    - un parcours sans Node ni Python.
@@ -80,7 +81,7 @@ Rapporte les valeurs ; ne déplace et ne supprime rien. Sous 25 Gio libres, aucu
 | Recherche annotée, corpus de réglage | `node benchmarks/retrieval-eval.mjs <mana.exe> benchmarks/retrieval/tuning-v1.json --out=…` | Ligne 9, passages 11, hybride 11, grep 14 sur 14 ; `find --sessions` 4/4 |
 | Graph, différentiel contre R6 | `graph-impact-diff.mjs`, binaire `98fd5c3` contre candidat | `lost` 0, `newRefusals` 0, `divergent` 0 |
 | Skills (référence) | `node benchmarks/skill-selection-v3.mjs` | 2 138 tokens nets sur 7 341 (29,12 %), 13/13 critiques |
-| Skills, preuve de clôture R2 sur le produit natif | `node benchmarks/skill-closure-native.mjs <mana.exe> --out=…` (script pris sur la tête de branche, binaire de `ec3a023`) | PASS : parité octet pour octet, passages verbatim, 29,12 %, 13/13, rappel 10/10, multi 23/23, composition dans le budget (voir `CLOTURE_R0_R6_R2.md`) |
+| Skills, preuve de clôture R2 sur le produit natif | `node skill-closure-native.mjs <mana.exe> --out=…`, script de `2c97d2f` lancé depuis un worktree à ce SHA (il lit `dist/` et `references/`), binaire de `ec3a023` | PASS. Porte du corpus de sortie : rappel 10/10, 13/13, 29,12 %. Contrôles négatifs détectés. Composition : somme annoncée 5 615, réponse finale 6 365 tokens. Anciens contrôles publiés avec leurs limites (voir `CLOTURE_R0_R6_R2.md`) |
 
 Tout écart est listé question par question ou position par position.
 
@@ -129,6 +130,8 @@ Valeurs à retrouver par ailleurs :
 Les 7 refus historiques restants (assertions, tuples) restent des refus : jamais une réponse approchée.
 
 ## J. `mana self` sous Windows, Node 24 portable et Context Mode 2.2.11, MCP persistant
+
+**Décision de Bilel :** Context Mode reste dans la campagne. Tu peux récupérer ponctuellement le paquet Context Mode 2.2.11 et un Node 24 portable dans un dossier isolé, en vérifiant leurs empreintes. Aucune installation globale, aucune modification du PATH.
 
 Reprends les points G, I et J de `PROMPT_CODEX_QUALIF_CONSOLIDEE.md`, sans changement. Fais en plus :
 - la mesure MCP persistante en release, dans les deux ordres de passage ;

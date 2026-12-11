@@ -162,6 +162,14 @@ Aucune période d'attente sans développement : pendant que l'usage quotidien al
 
 **Décisions réservées à Bilel :** le téléchargement des nouvelles crates et la bascule L8 (retrait de Node de l'archive).
 
+**Décisions de clôture (Bilel, 11 décembre 2026)**, détaillées dans `docs/r2c/CLOTURE_R0_R6_R2.md` et `docs/r2c/MIGRATION_RUST_ONLY.md` :
+- l'archive d'utilisation est le paquet Rust autonome, l'hybride reste une référence de qualification ;
+- `File::lock` est reporté après la 1.0, si le verrou actuel est revalidé sur le candidat et qu'aucun défaut de concurrence n'est ouvert ;
+- Context Mode est maintenu dans la campagne ;
+- aucune fusion dans `main` avant le rapport Windows et un accord séparé.
+
+Le candidat de qualification est `ec3a023`, figé.
+
 ## R3 — Rentabilité et attribution
 
 - Trois niveaux séparés : économie locale observée, potentiel simulé (mode observation), consommation fournisseur rapportée. Le premier ne permet pas de déduire le troisième.
