@@ -324,7 +324,7 @@ pub fn critical_digest(stdout: &str, stderr: &str, critical: &[(&str, usize)]) -
             continue;
         }
         let mut keep = vec![false; n + 1];
-        let mut mark = |keep: &mut Vec<bool>, a: usize, b: usize| {
+        let mark = |keep: &mut Vec<bool>, a: usize, b: usize| {
             for k in a.max(1)..=b.min(n) {
                 keep[k] = true;
             }

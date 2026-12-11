@@ -192,3 +192,23 @@ pub fn node_readdir(dir: &Path) -> std::io::Result<Vec<std::fs::DirEntry>> {
     #[cfg(not(unix))]
     Ok(entries)
 }
+
+/// Marker file that makes a package hybrid: written by the hybrid alpha packaging
+/// (`benchmarks/native/alpha-package.mjs`) next to the launcher, never by the native package.
+pub const HYBRID_MARKER: &str = ".mana-hybrid";
+
+/// The historical TypeScript entry the launcher may delegate to, only in a package explicitly
+/// marked hybrid (`.mana-hybrid` next to the launcher) that also ships `dist/cli/index.js`.
+///
+/// Rust is the only maintained engine: a `dist` folder or a Node installation that merely
+/// happens to be present never changes the product's behaviour.
+pub fn hybrid_entry(package: &std::path::Path) -> Option<std::path::PathBuf> {
+    let entry = package.join("dist").join("cli").join("index.js");
+    (package.join(HYBRID_MARKER).is_file() && entry.is_file()).then_some(entry)
+}
+
+/// [`hybrid_entry`] for the running launcher.
+pub fn current_hybrid_entry() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
+    hybrid_entry(exe.parent()?)
+}

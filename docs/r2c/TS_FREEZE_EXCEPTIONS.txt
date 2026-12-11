@@ -1,0 +1,3 @@
+# Files under src/ allowed to differ from the frozen TypeScript reference (scripts/verify-ts-freeze.mjs).
+# One path per line, followed by "# reason". Keep this list empty unless Bilel approves a change
+# to the historical runtime (for example a security fix that the hybrid alpha still needs).

@@ -246,9 +246,12 @@ impl App {
         if let Some((i, enable)) = self.pending {
             if code == KeyCode::Enter {
                 let client = if i == 0 { "codex" } else { "claude" };
-                let mut node = Command::new("node");
-                node.arg(package.join("dist/cli/index.js"))
-                    .arg(if enable { "activate" } else { "deactivate" })
+                // Activation is native: run this launcher itself, never Node.
+                let launcher = std::env::current_exe().unwrap_or_else(|_| {
+                    package.join(if cfg!(windows) { "mana.exe" } else { "mana" })
+                });
+                let mut node = Command::new(launcher);
+                node.arg(if enable { "activate" } else { "deactivate" })
                     .arg(client);
                 if enable && i == 0 {
                     node.arg("--minimal");

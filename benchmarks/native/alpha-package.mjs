@@ -27,6 +27,9 @@ async function link(src,dst){
 const [{files}]=JSON.parse((await fs.readFile(packlist,"utf8")).replace(/^\uFEFF/,""));
 for(const {path:rel} of files)await link(path.join(root,safe(rel)),path.join(stage,rel));
 await link(binary,path.join(stage,launcher));
+// The hybrid alpha is the only package allowed to delegate to the historical TypeScript runtime;
+// the launcher requires this marker (native/src/runtime.rs, hybrid_entry).
+await fs.writeFile(path.join(stage,".mana-hybrid"),"Mana Gate hybrid alpha: delegation to dist/ allowed\n");
 // Lockfile ownership includes nested and platform-optional dependencies. Keep existing install contents.
 const lock=JSON.parse(await fs.readFile("package-lock.json","utf8"));
 async function packageFiles(dir,rel){

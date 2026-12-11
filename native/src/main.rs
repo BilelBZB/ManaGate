@@ -11,8 +11,8 @@ use mana_core::trace;
 /// A delegated command whose TypeScript runtime cannot start: say so, not an OS debug dump.
 fn node_error(e: std::io::Error) -> Box<dyn std::error::Error> {
     if e.kind() == std::io::ErrorKind::NotFound {
-        "Node.js was not found: this command is delegated to the TypeScript runtime (dist/) of \
-         this package; install Node.js 22 or later"
+        "Node.js was not found: this hybrid package (.mana-hybrid) delegates this command to the \
+         historical TypeScript runtime (dist/); install Node.js 22 or later, or use the native package"
             .into()
     } else {
         format!("Node.js could not be started for a delegated command: {e}").into()
@@ -409,7 +409,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
-    let entry = package.join("dist/cli/index.js");
+    // Delegation exists only in a package explicitly marked hybrid; otherwise every refusal is
+    // native, whatever `dist/` or Node installation happens to be present.
+    let hybrid = mana_core::runtime::hybrid_entry(package);
+    let entry = hybrid
+        .clone()
+        .unwrap_or_else(|| package.join("dist/cli/index.js"));
     // Claude Code runs this hook after every Bash call: answer the common cases without Node.
     if let Some(outcome) = text.as_deref().and_then(hook_fast::handle) {
         match outcome {
@@ -427,7 +432,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 std::process::exit(1);
             }
             hook_fast::Outcome::Delegate(input) => {
-                if !entry.is_file() {
+                if hybrid.is_none() {
                     // Native-only package: every valid event is answered natively; what remains
                     // here is what TypeScript rejects (malformed JSON, invalid explicit session,
                     // a ledger it refuses). Same outcome: nothing on stdout, one `Error:` line,
@@ -464,7 +469,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
-    if !entry.is_file() {
+    if hybrid.is_none() {
         // Native-only package: the native routes refused this call (unported variant or an error
         // path whose exact TypeScript message is not reproduced). Same shape as the CLI's
         // top-level catch: one `Error: …` line on stderr, exit code 1. Arguments may carry

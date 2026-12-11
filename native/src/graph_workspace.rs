@@ -30,16 +30,9 @@ fn experimental_ast() -> bool {
 /// reads that index instead of rewriting it with its own extractor (`indexWorkspace`).
 const INDEX_FRESH: &str = "MANA_GRAPH_INDEX_FRESH";
 
-/// No TypeScript entry next to the launcher: nothing can be delegated.
+/// Not an explicitly hybrid package (`crate::runtime::hybrid_entry`): nothing can be delegated.
 pub fn native_only() -> bool {
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.canonicalize().ok())
-        .and_then(|exe| {
-            exe.parent()
-                .map(|dir| !dir.join("dist/cli/index.js").is_file())
-        })
-        .unwrap_or(false)
+    crate::runtime::current_hybrid_entry().is_none()
 }
 
 const MAX_SOURCE: u64 = 2 * 1024 * 1024;

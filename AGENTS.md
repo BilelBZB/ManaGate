@@ -1,16 +1,35 @@
 # Mana Gate development instructions
 
+## Single application engine: Rust (permanent decision, 11 December 2026)
+
+- Rust (`native/`) is the only maintained application engine. Every new feature and every
+  intentional improvement is developed in Rust only. No TypeScript twin is written any more.
+- The historical TypeScript runtime under `src/` is frozen at `1294a3fb414e523dea6216a571c65db86a16ca0a`
+  (`scripts/verify-ts-freeze.mjs`, run by `validate.mjs`). A change under `src/` needs Bilel's
+  approval and an entry in `docs/r2c/TS_FREEZE_EXCEPTIONS.txt`. The hybrid reference
+  `mana-hybrid-reference` (`987de55`) and every historical proof stay untouched.
+- Historical parity contracts stay for historical behaviour. New features and intentional
+  changes are covered by functional contracts with fixtures and explicit expected results
+  (for example `hard-delivery-quality.mjs`, `search-inventory-parity.mjs` functional checks).
+  A parity difference caused by an intentional Rust improvement is documented as such, never
+  hidden; any other difference is a regression.
+- The product never depends on Node or on a `dist/` folder that happens to be present: the
+  launcher delegates only in a package explicitly marked hybrid (`.mana-hybrid`, written by the
+  hybrid alpha packaging only). The native package refuses unported paths with one clear line.
+- JavaScript and TypeScript remain allowed for development, qualification and benchmark scripts;
+  they are never a runtime dependency of the product.
+
 ## Stack
 
-- Node.js 22+
-- TypeScript strict mode
-- ESM / NodeNext
-- Node built-ins first; add dependencies only when they remove meaningful implementation risk
+- Application engine: Rust (`native/`, `cargo` offline, locked dependencies).
+- Historical runtime and tooling: Node.js 22+, TypeScript strict mode, ESM / NodeNext.
+- Built-ins first; add dependencies only when they remove meaningful implementation risk.
 
 ## Architecture rules
 
-- Keep transport layers (`cli/`, `mcp/`) thin.
-- Business logic belongs in `src/core`, `src/strategies` or `src/reducers`.
+- Keep transport layers (CLI, MCP) thin.
+- Business logic belongs in the Rust engine (`native/src`); `src/core`, `src/strategies` and
+  `src/reducers` are the frozen historical reference.
 - Structured evidence is preferred over terminal-text parsing.
 - Never claim `PASS` without deterministic evidence.
 - Never expose unrestricted RAW as the easiest agent-facing retrieval path.
@@ -19,7 +38,7 @@
 
 ## Code style
 
-- Keep `strict` TypeScript clean.
+- Keep `cargo fmt` and `cargo test` clean; keep `strict` TypeScript clean for the tooling.
 - Add JSDoc to exported types, classes and functions, especially where invariants/safety behavior are non-obvious.
 - Prefer small domain-specific files over large utility grab-bags.
 - Preserve exact identifiers in reducer output.

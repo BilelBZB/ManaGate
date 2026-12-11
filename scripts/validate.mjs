@@ -153,6 +153,8 @@ try {
     sources(){
       if(fs.existsSync(".github/workflows")&&fs.readdirSync(".github/workflows").some(s=>/\.ya?ml$/i.test(s)))throw Error("Executable GitHub workflows are prohibited");
       node("filter-source",["scripts/compile-filter-profiles.mjs","--check"]);node("context-source",["scripts/verify-context-source.mjs"]);
+      // Rust is the only maintained application engine: src/ stays at the frozen reference.
+      node("ts-freeze",["scripts/verify-ts-freeze.mjs"]);
     },
     typescript(){
       node("typecheck",[tsc,"-p","tsconfig.dev.json","--incremental","--tsBuildInfoFile",path.join(scratch,"types.tsbuildinfo")]);
