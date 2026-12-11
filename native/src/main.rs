@@ -475,7 +475,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         // top-level catch: one `Error: …` line on stderr, exit code 1. Arguments may carry
         // secrets, so only a known subcommand name is ever echoed, never an argument value.
         eprintln!(
-            "Error: not available in the native-only package: {}",
+            "Error: not available in the native-only package: {} (unported variant, or stored data this version cannot read exactly; run mana doctor and report both)",
             native_only_label(&args)
         );
         trace::path("native-only-refused");

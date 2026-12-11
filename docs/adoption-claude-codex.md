@@ -101,4 +101,4 @@ Les preuves et l'historique local sont conservés. Leur suppression est une opé
 | `No Graph index for this workspace; run mana graph index from its root` | Pas encore d'index Graph pour ce dépôt | `mana graph index` à la racine |
 | `Graph index was built by another extractor; run mana graph index` | Index produit par une ancienne version hybride | Réindexer |
 | `Cannot read the API catalog …` | Catalogue d'outils absent du paquet | Passer un fichier catalogue ou définir `MANA_API_CATALOG` |
-| `Error: not available in the native-only package: …` | Chemin non porté, ou état stocké que le binaire ne sait pas lire exactement | Signaler la commande et la sortie de `mana doctor` |
+| `Error: not available in the native-only package: … (unported variant, or stored data …)` | Variante non portée, ou données stockées que cette version ne sait pas lire exactement | Signaler la commande et la sortie de `mana doctor` |
