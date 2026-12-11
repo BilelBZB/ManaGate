@@ -33,7 +33,10 @@ const firstResult=fs.readdirSync(path.join(home,"sessions",results.find(s=>fs.re
 assert.equal(run(alpha,"S-one",["recall",firstResult]).status,0);
 const gain=(cwd,s)=>JSON.parse(run(cwd,s,["gain"]).stdout);
 const g1=gain(alpha,"S-one"),g2=gain(beta,"S-two");
-const snapshot=()=>execFileSync("find",[home,"-type","f","-newer",path.join(work,"no-node.cjs")]).toString().split("\n").filter(Boolean).sort();
+// Portable (no find): every file of the Mana home modified after the marker file.
+const walk=dir=>fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(dir,e.name)):[path.join(dir,e.name)]);
+const marker=fs.statSync(path.join(work,"no-node.cjs")).mtimeMs;
+const snapshot=()=>walk(home).filter(f=>fs.statSync(f).mtimeMs>marker).sort();
 const before=snapshot().map(f=>[f,fs.statSync(f).mtimeMs]);
 const r=run(alpha,"S-one",["value"]);
 assert.equal(r.status,0,r.stderr);
