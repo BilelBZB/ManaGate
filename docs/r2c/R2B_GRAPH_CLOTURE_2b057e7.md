@@ -8,7 +8,7 @@ Candidat Graph **séparé**. Il ne remplace pas `ec3a023` dans le dossier R0/R6/
 | Branche | `claude/r2b-graph-closure`, partie de `ec3a023` |
 | Lot assertions | `366ce32` |
 | Lot tuples (moteur candidat) | `2b057e7` |
-| Outillage de preuve (aucun changement moteur) | commit suivant `2b057e7`, voir `git log` ; `git diff 2b057e7 HEAD -- native/` est vide |
+| Outillage de preuve (aucun changement moteur) | `a5de261` ; `git diff 2b057e7 HEAD -- native/` est vide |
 | Binaire Linux de référence `ec3a023` | sha256 `fa7a53b28a34ca57e87e13b51b5373d1fa2d67a77b9d111938789f1ecf04d733` |
 | Binaire Linux candidat `2b057e7` | sha256 `c84b2a4adef94d1498fab14156989041e42c760c50d43c98f6d161d95bea336f` |
 | Plateforme | Linux uniquement. Statut : **prêt pour qualification Windows**, non clôturé |
