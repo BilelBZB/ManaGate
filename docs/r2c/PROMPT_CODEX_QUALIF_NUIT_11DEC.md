@@ -79,7 +79,8 @@ Rapporte les valeurs ; ne déplace et ne supprime rien. Sous 25 Gio libres, aucu
 | Recherche annotée, corpus de référence | `node benchmarks/retrieval-eval.mjs <mana.exe> benchmarks/retrieval/annotated-v1.json --revision=b2677d9 --out=…` | Complètes après relecture : ligne 21, passages 21, hybride 21, grep 21 sur 24 |
 | Recherche annotée, corpus de réglage | `node benchmarks/retrieval-eval.mjs <mana.exe> benchmarks/retrieval/tuning-v1.json --out=…` | Ligne 9, passages 11, hybride 11, grep 14 sur 14 ; `find --sessions` 4/4 |
 | Graph, différentiel contre R6 | `graph-impact-diff.mjs`, binaire `98fd5c3` contre candidat | `lost` 0, `newRefusals` 0, `divergent` 0 |
-| Skills | `node benchmarks/skill-selection-v3.mjs` | 2 138 tokens nets sur 7 341 (29,12 %), 13/13 critiques |
+| Skills (référence) | `node benchmarks/skill-selection-v3.mjs` | 2 138 tokens nets sur 7 341 (29,12 %), 13/13 critiques |
+| Skills, preuve de clôture R2 sur le produit natif | `node benchmarks/skill-closure-native.mjs <mana.exe> --out=…` (script pris sur la tête de branche, binaire de `ec3a023`) | PASS : parité octet pour octet, passages verbatim, 29,12 %, 13/13, rappel 10/10, multi 23/23, composition dans le budget (voir `CLOTURE_R0_R6_R2.md`) |
 
 Tout écart est listé question par question ou position par position.
 

@@ -1,0 +1,64 @@
+{
+  "format": "mana.r2-closure-native.v1",
+  "platform": "linux",
+  "launcher": "fa7a53b28a34ca57e87e13b51b5373d1fa2d67a77b9d111938789f1ecf04d733",
+  "corpora": {
+    "oj4-control-v3": {
+      "sha256": "382b4983cb9907fbb6df193b0211ff89981f428baba2248a7e7455d0bfbedd68",
+      "questions": 8,
+      "parity": "byte-identical",
+      "verbatimPassages": 11,
+      "sectionRecall": [
+        10,
+        10
+      ],
+      "critical": [
+        13,
+        13
+      ],
+      "fullReplies": 0,
+      "abstentions": 1,
+      "netTokens": 2138,
+      "completeTokens": 7341,
+      "costRatio": 0.2912
+    },
+    "oj4-multi-control": {
+      "sha256": "398a85fef42b49314bf0f611aff28fa3f4fd980b4a4f93fe61d4d48d71b25246",
+      "questions": 10,
+      "single": {
+        "parity": "identical",
+        "criticalDirect": [
+          12,
+          23
+        ],
+        "fullReplies": 0,
+        "verbatimPassages": 8
+      },
+      "multi": {
+        "parity": "identical",
+        "criticalDirect": [
+          23,
+          23
+        ],
+        "fullReplies": 1,
+        "verbatimPassages": 15
+      }
+    },
+    "oj4-section-control": {
+      "sha256": "036f51d849ca46f6863c19cb085fc493304db6fc254c05a1be1ce28fe34264d3",
+      "questions": 10,
+      "parity": "identical",
+      "sectionMatched": 7,
+      "verbatimPassages": 7
+    }
+  },
+  "composition": {
+    "cases": 36,
+    "composedParts": 16,
+    "verbatim": true,
+    "withinBudget": true,
+    "statedCost": "compact wire of each skill as select produces it",
+    "insertedTextTokensBelowStated": 7
+  },
+  "result": "PASS"
+}
