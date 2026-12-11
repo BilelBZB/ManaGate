@@ -146,3 +146,39 @@ La qualification Windows de ces lots est regroupée dans `PROMPT_CODEX_QUALIF_CO
 
 La qualification Windows de l'ensemble est décrite dans `PROMPT_CODEX_QUALIF_CONSOLIDEE.md` (candidat `c8d496a`).
 | Condensat affiché sur 16 caractères (complet dans les preuves) ; inventaire robuste au texte `x.rs:3:` ; contrats d'inventaire (lignes, compteurs, récupération exacte), de condensat (collision forcée), de parité Unicode du tokenizer (62 162 textes) ; banc MCP avec récupération du texte des lignes | `429bb02` | Développé, testé, parité Rust/TypeScript. Candidat de la qualification consolidée |
+
+## Lots du 10 décembre (nuit) et du 11 décembre (branche `claude/r1-r5-next`)
+
+Base : candidat stable `429bb02`. Statuts mesurés sous Linux x64. Aucun de ces lots n'est encore qualifié sous Windows : la campagne unique est `PROMPT_CODEX_QUALIF_NUIT_11DEC.md`, à lancer après le GO de Bilel.
+
+| Lot | Commit | Statut |
+|---|---|---|
+| Grep groupé : plusieurs littéraux ou fichiers en un appel | `2af2c0a` | Développé, raccordé (CLI, MCP), testé |
+| `validate.mjs` : poursuite après échec, 25 Gio avant un build release, paquet natif, réutilisation de reçus vérifiée | `a251c6e`, `062f0c6` | Développé, testé |
+| Skills `mana.skill.v2` : condensat de 16 caractères, choix de section qui tient compte des titres, `fullCommand` implicite omis | `19803f1`, `22f7d41` | Testé : figé `oj4-control-v3` **29,12 %**, 13/13 critiques (re-mesuré le 11) ; `skills-parity` 201/0 |
+| Livraison : condensat critique, condensats de forme et de diff, valeurs numériques réelles (signe, décimales, exposant, unité), diagnostics récurrents, limites explicites, repli des diffs seulement à nombres inchangés | `6863bdd` à `1294a3f` | Testé : `hard-delivery-quality` sur `regression`, `regression2` et `qualification`, tous les faits critiques conservés. Le corpus `qualification` a servi au réglage du diff moyen ; il faut un nouveau corpus de qualification |
+| **Rust seul moteur maintenu** : TypeScript figé à `1294a3f` (`ts-freeze`) ; délégation seulement dans un paquet `.mana-hybrid` ; activation native depuis le tableau de bord | `a173629` | Testé : `cargo test` 115/115 ; 14 contrats hybrides verts sans marqueur |
+| **Apprentissage local R5** : contextes outil, langage et projet ; politique promue seulement si confirmée, appliquée par la livraison avec audit `applied.jsonl` ; `status`, `enable`, `disable`, `reset` vers `retired/` | `96c5d0a` | Testé : `learn-contract` v2 PASS, `cargo test` 118/118. Aucune promotion réelle (pas assez d'observations) |
+| **Benchmark agent R3, répétition à blanc** : vérificateurs SQL et Angular (contrôles positifs, négatifs, mauvaise correction plausible), comptabilité native des défaillances injectées, lanceur `check.mjs` sur le binaire Rust, bras G, profils isolés `arm-profile.mjs` | `b3c8e33` | PASS, 0 appel fournisseur. Spring NON EXÉCUTÉ (Maven Central inaccessible) ; plan de campagne et formule de budget, non lancée |
+| **Récupération R2/R2b, évaluation annotée** : 24 questions, gold figé avant passage | `b2677d9` | Ligne 22/24, passages 21/24, hybride 21/24, grep 20/24 (`RETRIEVAL_R2_EVALUATION.md`) |
+| **Erreurs natives explicites** : `graph validate`/`query` (fichier, JSON, graphe), `tools search` (catalogue), index Graph absent ; marqueur `.mana-hybrid` dans les 6 contrats qui construisent un paquet hybride | `a54d089` | Testé : `native-only-refusal-contract` PASS ; les 6 contrats verts (14/0, PASS, 188/0, 99/0, 52/0, 201/0) |
+| Guide d'adoption Claude/Codex (paquet natif) | `0f4f3f2` | Documentation (`docs/adoption-claude-codex.md`) |
+| Banc MCP persistant : référence avant les lots de la nuit | `4626d9a` | Démarrage 11–13 ms, 20,6 Mio, appels p50 4,5–14 ms. Mesure release après les lots NON EXÉCUTÉE (14 Gio libres < 25 Gio) |
+
+### Régressions : profil complet des contrats natifs (11 décembre, binaire de `a54d089`)
+
+- `validate.mjs full --debug-only` : sources, `ts-freeze`, typecheck, TypeScript, tests unitaires et fixtures PASS. L'étape `rust-tests` est **NON EXÉCUTÉE** dans ce bac à sable : le rustc 1.97 local est plus ancien que le minimum 1.98 des crates `oxc` verrouillées, et `validate.mjs` ne passe pas `--ignore-rust-version`. Windows dispose de 1.100.1.
+- Les 63 contrats natifs listés par `validate.mjs` ont été lancés un par un contre le même binaire :
+  - **54 PASS, 0 échec** ;
+  - `hook-windows` est réservé à Windows (validate ne le lance que sous `win32`) ;
+  - 8 demandent les binaires lab, exemple ou release, non construits ici (`native-policy`, `maven-liquibase`, `l8-storage-v2-copy-contract`, `fixture-home-normalization-contract`, `graph-impact-result-contract`, `tokenizer-comparison`, `bom-tokenizer-contract`, `package`).
+- `graph-impact-rules-contract` PASS (20 min) ; `graph-impact-scope`, `composite` et `batch-boundary` PASS.
+
+### Anomalies constatées cette nuit
+
+- **Corrigées** :
+  - les 6 contrats qui construisent un paquet hybride échouaient depuis `a173629`, faute de marqueur ;
+  - `graph map` et `graph search` hors d'un espace indexé affichaient `No such file or directory (os error 2)` ;
+  - trois commandes renvoyaient « not available in the native-only package » sur une entrée invalide.
+- **Ouverte** : un état stocké que le binaire natif ne sait pas reproduire exactement (des reçus d'adoption incohérents, par exemple) affiche encore « not available in the native-only package » dans le paquet natif. Le message est à remplacer par une erreur native explicite, famille par famille.
+- **Ouverte** : `src/cli/usage.ts` est figé. L'aide native ne mentionne donc pas les sous-commandes `mana learn promote|status|enable|disable|reset`. Décision de Bilel : exception de gel (`TS_FREEZE_EXCEPTIONS.txt`) ou aide native propre au binaire.
