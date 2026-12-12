@@ -1,0 +1,93 @@
+{
+  "format": "mana.r2-closure-native.v2",
+  "platform": "linux",
+  "launcher": "fa7a53b28a34ca57e87e13b51b5373d1fa2d67a77b9d111938789f1ecf04d733",
+  "corpora": {
+    "oj4-control-v3": {
+      "role": "exit corpus (gated)",
+      "sha256": "382b4983cb9907fbb6df193b0211ff89981f428baba2248a7e7455d0bfbedd68",
+      "questions": 8,
+      "parity": "byte-identical",
+      "sectionRecall": [
+        10,
+        10
+      ],
+      "critical": [
+        13,
+        13
+      ],
+      "netTokens": 2138,
+      "completeTokens": 7341,
+      "fullReplies": 0,
+      "abstentions": 1,
+      "verbatimPassages": 11,
+      "costRatio": 0.2912,
+      "gate": "PASS"
+    },
+    "oj4-multi-control": {
+      "role": "earlier control (published, not gated)",
+      "sha256": "398a85fef42b49314bf0f611aff28fa3f4fd980b4a4f93fe61d4d48d71b25246",
+      "questions": 10,
+      "single": {
+        "parity": "identical",
+        "sectionRecall": [
+          8,
+          14
+        ],
+        "critical": [
+          12,
+          23
+        ],
+        "fullReplies": 0,
+        "verbatimPassages": 8,
+        "limits": "section recall below 90 % (official definition)"
+      },
+      "multi": {
+        "parity": "identical",
+        "sectionRecall": [
+          12,
+          14
+        ],
+        "critical": [
+          23,
+          23
+        ],
+        "fullReplies": 1,
+        "verbatimPassages": 16,
+        "sectionsCoveredByFullReplies": 2,
+        "limits": "section recall below 90 % (official definition)"
+      }
+    },
+    "oj4-section-control": {
+      "role": "earlier control (published, not gated)",
+      "sha256": "036f51d849ca46f6863c19cb085fc493304db6fc254c05a1be1ce28fe34264d3",
+      "questions": 10,
+      "parity": "identical",
+      "sectionRecall": [
+        7,
+        8
+      ],
+      "verbatimPassages": 7,
+      "limits": "section recall below 90 %"
+    }
+  },
+  "composition": {
+    "cases": 36,
+    "composedParts": 16,
+    "verbatim": true,
+    "withinBudget": true,
+    "statedSum": 5615,
+    "finalDeliveredTokens": 6365,
+    "partsTextBelowStated": 7,
+    "note": "the trailer's tokens= is the sum of each skill's select-wire cost, not the exact cost of the final reply; the final reply (separators and trailer included) is measured as finalDeliveredTokens"
+  },
+  "negativeControls": {
+    "inventedPassageInWire": "detected",
+    "inventedPassageInReply": "detected",
+    "removedCriticalFact": "detected",
+    "recallBelow90": "detected",
+    "costAbove30": "detected",
+    "costAt30Accepted": true
+  },
+  "result": "PASS"
+}
