@@ -18,6 +18,7 @@
  * Needs `rg` on PATH (reported NOT EXECUTED otherwise). Local only, temporary folders, nothing deleted.
  */
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -104,7 +105,7 @@ function checkInventory(c,nat,ts){
   if(!header||Number(header[1])!==rawLines.length||Number(header[2])!==truth.size)problems.push("header");
   const listed=new Map(out.split("\n").map(l=>/^(.*) ((?:\d+,)*\d+|\(\d+\))$/.exec(l)).filter(Boolean).map(m=>[m[1],m[2]]));
   for(const [file,lines] of truth){
-    const got=listed.get(file);
+    const got=listed.get(c.relative?file.slice(2):file);
     if(got===undefined){problems.push("missing "+file);continue;}
     if(got.startsWith("(")?got!=="("+lines.length+")":got!==lines.join(","))problems.push("lines "+file);
   }
@@ -161,6 +162,57 @@ function checkInventory(c,nat,ts){
   return {exactFiles,matches:rawLines.length,rawTokens:tokens(rawLines.join("\n")+"\n"),
     contentRetrieval:{perFileGrep:{calls:grepCalls,tokens:grepTokens},batchedGrep:{calls:batchCalls,tokens:batchTokens,exactFiles:batchExact,cutCalls:batchCut},show:{calls:1,tokens:tokens(show),complete:showComplete}}};
 }
+// The frozen Windows oracle uses counts if the leading .\ costs one extra token per
+// file. Derive the entire new rendering from rg, and only the dependent ledger fields.
+// All other bytes (including evidence used for literal grep) still have to match.
+function relativeDetail(c,nat,ts){
+  const rg=spawnSync("rg",c.argv.slice(1),{cwd:c.cwd,encoding:"utf8",windowsHide:true});
+  assert.equal(rg.status,0);
+  const files=new Map();
+  for(const line of rg.stdout.trimEnd().split(/\r?\n/)){
+    const [,file,n]=/^(\.\\mod\d\\file_\d+\.rs):(\d+):/.exec(line);
+    if(!files.has(file))files.set(file,[]);
+    files.get(file).push(n);
+  }
+  assert.equal(files.size,60);
+  const render=(transform,detail)=>["matches=720 files=60",...[...files].map(([f,nums])=>
+    transform(f)+" "+(detail?nums.join(","):"("+nums.length+")"))].join("\n");
+  const detailed=render(f=>f,true),relative=render(f=>f.slice(2),true),counts=render(f=>f,false);
+  const projected=ts.stdout.replace(counts,relative);
+  assert.ok(ts.stdout.includes(counts));
+  assert.equal(nat.stdout,projected);
+  assert.equal(nat.status,0);assert.equal(ts.status,0);assert.equal(nat.stderr,ts.stderr);
+  const body=s=>s.replace(/\n$/,"");
+  const old=tokens(body(ts.stdout)),cost=tokens(body(projected));
+  const expected={...ts.files};
+  const find=suffix=>Object.keys(expected).find(k=>k.endsWith(suffix));
+  function update(suffix,fn){
+    const key=find(suffix),value=JSON.parse(expected[key]);
+    fn(value);expected[key]=JSON.stringify(value);
+  }
+  update("/reduced.json",({delivery:d})=>{
+    assert.equal(d.budget,652);assert.equal(d.tokens,old);
+    assert.ok(tokens(detailed)>3*d.budget && tokens(relative)<=3*d.budget);
+    d.tokens=cost;d.engine.estimatedNet-=cost-old;
+  });
+  update("/state.json",s=>{
+    const hash=t=>createHash("sha256").update(body(t)).digest("hex");
+    assert.equal(s.observations[0].textSha,hash(ts.stdout));
+    s.observations[0].textSha=hash(projected);
+  });
+  update("/engine-cost.json",s=>{
+    for(const entry of [s.rows[0],s.rows[0].recent[0]]){
+      assert.equal(entry.delivered,old);
+      entry.delivered=cost;
+    }
+  });
+  for(const key of new Set([...Object.keys(expected),...Object.keys(nat.files)])){
+    if(expected[key]!==nat.files[key])throw Error("Unexplained ledger or evidence difference "+key);
+  }
+  c.relative=true;
+  return {historicalParity:"FAIL",oracle:"counts",detail:tokens(detailed),relative:tokens(relative),
+    slash:tokens(render(f=>f.replaceAll("\\","/"),true)),cap:1956};
+}
 const rows=[],mismatches=[];
 let n=0;
 for(const c of cases){
@@ -175,7 +227,10 @@ for(const c of cases){
   };
   const nat=runOne("native"),ts=runOne("typescript");
   const same=nat.status===ts.status&&nat.stdout===ts.stdout&&nat.stderr===ts.stderr&&JSON.stringify(nat.files)===JSON.stringify(ts.files);
-  if(!same){
+  let change;
+  if(!same&&windows&&c.name==="error-words-in-matches"){
+    change=relativeDetail(c,nat,ts);
+  }else if(!same){
     const diff=Object.keys({...nat.files,...ts.files}).filter(k=>nat.files[k]!==ts.files[k]);
     mismatches.push({case:c.name,status:[nat.status,ts.status],stdoutEqual:nat.stdout===ts.stdout,files:diff.slice(0,5)});
   }
@@ -185,6 +240,7 @@ for(const c of cases){
   const everyFile=listed.every(f=>out.includes(f));
   const row={case:c.name,exit:nat.status,inventory:kind,expected:c.expect,files:listed.length,everyFile,deliveredTokens:tokens(nat.stdout)};
   if(kind!=="none")Object.assign(row,checkInventory(c,nat,ts));
+  if(change)row.change=change;
   rows.push(row);
   if(kind!==c.expect)mismatches.push({case:c.name,inventory:kind,expected:c.expect});
   if(c.expect!=="none"&&!everyFile)mismatches.push({case:c.name,missingFiles:true});

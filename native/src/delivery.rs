@@ -718,8 +718,9 @@ pub fn choose_delivery(
                     cwd.join(file).is_file()
                 })
                 .and_then(|inv| {
-                    [inv.detailed, inv.counts]
+                    [Some(inv.detailed), inv.relative, Some(inv.counts)]
                         .into_iter()
+                        .flatten()
                         .find(|text| tokens(text) <= 3.0 * budget)
                 })
             } else {

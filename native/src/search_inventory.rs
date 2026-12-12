@@ -11,6 +11,8 @@
 pub struct SearchInventory {
     /// One line per file: `path n1,n2,…`.
     pub detailed: String,
+    /// Only when every path starts with an unambiguous current-directory prefix.
+    pub relative: Option<String>,
     /// One line per file: `path (count)`.
     pub counts: String,
 }
@@ -45,12 +47,25 @@ pub fn search_inventory(stdout: &str, is_file: impl Fn(&str) -> bool) -> Option<
     }
     let header = format!("matches={matches} files={}", files.len());
     let mut detailed = header.clone();
+    let mut relative = (cfg!(windows)
+        && files.iter().all(|(f, _)| {
+            f.strip_prefix(".\\")
+                .is_some_and(|s| !s.is_empty() && !s.starts_with(['/', '\\']) && !s.contains(':'))
+        }))
+    .then(|| header.clone());
     let mut counts = header;
     for (file, lines) in &files {
         detailed.push_str(&format!("\n{file} {}", lines.join(",")));
+        if let Some(text) = &mut relative {
+            text.push_str(&format!("\n{} {}", &file[2..], lines.join(",")));
+        }
         counts.push_str(&format!("\n{file} ({})", lines.len()));
     }
-    Some(SearchInventory { detailed, counts })
+    Some(SearchInventory {
+        detailed,
+        relative,
+        counts,
+    })
 }
 
 #[cfg(test)]
