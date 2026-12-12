@@ -704,6 +704,37 @@ fn verify_raw(store: &Store, id: &str) -> Res<()> {
     Ok(())
 }
 
+// SQLite opens sibling files such as "search.sqlite-journal" during indexing. Even when
+// the database itself fits MAX_PATH, a sibling may not. Canonicalizing the existing parent
+// supplies an absolute extended Windows path. Keep the locking VFS and normal journaling.
+fn open_index(directory: &Path) -> Res<Connection> {
+    let file = directory.join("search.sqlite");
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        if std::path::absolute(&file)
+            .map_err(fatal)?
+            .as_os_str()
+            .encode_wide()
+            .count()
+            + 12
+            >= 260
+        {
+            let path = directory
+                .canonicalize()
+                .map_err(fatal)?
+                .join("search.sqlite");
+            return Connection::open_with_flags_and_vfs(
+                path,
+                rusqlite::OpenFlags::default(),
+                "win32-longpath",
+            )
+            .map_err(fatal);
+        }
+    }
+    Connection::open(file).map_err(fatal)
+}
+
 /// `searchEvidence(store, session, ref, query, limit, source, mode)`.
 pub fn search_evidence(
     store: &Store,
@@ -726,7 +757,7 @@ pub fn search_evidence(
     let mut outcome: Option<Res<Vec<JsValue>>> = None;
     let locked = with_file_lock(&directory.join(".fts.lock"), LockOptions::default(), || {
         outcome = Some((|| {
-            let db = Connection::open(directory.join("search.sqlite")).map_err(fatal)?;
+            let db = open_index(directory)?;
             ensure_index(&db, Path::new(&paths.stdout), Path::new(&paths.stderr))?;
             let passages = mode == Mode::Hybrid
                 || mode == Mode::Passage
