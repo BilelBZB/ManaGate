@@ -48,8 +48,8 @@ export function requirements(group,label,args) {
     "l8-storage-v2-probe":["native-policy","rust-version"],
     "l8-storage-v2-copy-contract":["l8-storage-v2-probe"],
     "package":["rust-build","packlist","typescript","token-index"],"native-package":["rust-build"],
-    "alternate-build":["native-policy","rust-version"],"prebuilt-build":["native-policy","rust-version"],
-    "tokenizer-comparison":["alternate-build","prebuilt-build"],"bom-tokenizer-contract":["alternate-build","prebuilt-build"],
+    "alternate-build":["native-policy","rust-version"],
+    "tokenizer-comparison":["alternate-build","rust-build"],"bom-tokenizer-contract":["alternate-build","rust-build"],
     "git-benchmark":["rtk-version","rust-build",...(process.platform==="win32"?["resource-sampler"]:[])],
   };
   if(Object.hasOwn(deps,label))return deps[label];

@@ -3,7 +3,7 @@ import {test} from "node:test";
 import path from "node:path";
 import fs from "node:fs";
 import {spawnSync} from "node:child_process";
-import {sha, snapshot, reuseReader} from "./validation-evidence.mjs";
+import {sha, snapshot, reuseReader, requirements} from "./validation-evidence.mjs";
 import {portableLinkFlags} from "./local-validation-env.mjs";
 
 function fixture(){
@@ -11,6 +11,11 @@ function fixture(){
   fs.mkdirSync(scratch,{recursive:true});
   return fs.mkdtempSync(path.join(scratch,"validation-contract-"));
 }
+
+test("the alternate tokenizer is compared with the pinned prebuilt from rust-build",()=>{
+  for(const label of ["tokenizer-comparison","bom-tokenizer-contract"])
+    assert.deepEqual(requirements("tokenizers",label,[]),["alternate-build","rust-build"]);
+});
 
 test("GNU defaults respect both host and explicit target/linker",()=>{
   const gnu="x86_64-pc-windows-gnu";
