@@ -281,7 +281,7 @@ try {
       node("command-route-parity",["benchmarks/native/command-route-parity.mjs",bin,"--cases=5000","--json"],"command-route-parity.json");
       node("session-resolve-parity",["benchmarks/native/session-resolve-parity.mjs",bin,"--rounds=45","--json"],"session-resolve-parity.json");
       node("run-parity",["benchmarks/native/run-parity.mjs",bin,"--scenarios=24","--json"],"run-parity.json");
-      node("output-encoding-contract",["benchmarks/native/output-encoding-contract.mjs",bin,"--json"],"output-encoding-contract.json");
+      if(process.platform==="win32")node("output-encoding-contract",["benchmarks/native/windows-streams-contract.mjs",bin,"--json"],"output-encoding-contract.json");
       node("status-short-parity",["benchmarks/native/status-short-parity.mjs",bin,"--json"],"status-short-parity.json");
       node("hot-path-profile",["benchmarks/native/hot-path-profile.mjs",bin,"15","--json"],"hot-path-profile.json");
       if(process.platform==="win32")node("hook-windows",["benchmarks/native/hook-windows.mjs",bin],"hook-windows.json");},

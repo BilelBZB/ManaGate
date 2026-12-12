@@ -60,6 +60,17 @@ test("old executable and failed build: no dependent test even with --keep-going"
   assert.equal(step("child-lifecycle").status,"blocked");
   assert.equal(step("l8-storage-v2-copy-contract").status,"blocked");
   assert.equal(step("run-parity").status,"blocked");
+  if(process.platform==="win32"){
+    const encoding=step("output-encoding-contract");
+    assert.equal(encoding.status,"blocked");
+    assert.equal(encoding.command[1],"benchmarks/native/windows-streams-contract.mjs");
+  }
+  // The fake process boundary cannot detect a typo in a real script path.
+  for(const item of report.steps){
+    const script=item.command[1];
+    if(script?.startsWith("benchmarks/")&&script.endsWith(".mjs"))
+      assert.ok(fs.statSync(path.resolve(import.meta.dirname,"..",script)).isFile(),item.label);
+  }
   assert.equal(report.status,"failed");
   assert.doesNotMatch(fs.readFileSync(path.join(dir,"calls"),"utf8"),/mana(?:-representation-lab)?(?:\.exe)?"|run-parity|lifecycle-contract/);
   assert.equal(fs.readFileSync(stale,"utf8"),"stale binary");
