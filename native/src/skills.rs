@@ -95,41 +95,15 @@ pub fn find_skills(query: &str) -> JsValue {
     JsValue::Array(ranked.into_iter().map(|i| entry(&meta[i])).collect())
 }
 
-/// `mana skills compose <goal> [--budget <tokens>]`: the skills ranked for the goal (at most 3),
-/// each reduced to its sections for the goal (`select --multi --compact`), kept in rank order while
-/// the exact token cost fits the budget; a skill that does not fit is named, never cut. The last
-/// line states the composition and its cost.
-pub fn compose(package: &Path, goal: &str, budget: usize) -> Option<String> {
-    let JsValue::Array(ranked) = find_skills(goal) else {
-        return None;
-    };
-    let (mut parts, mut used, mut kept, mut omitted, mut abstained) =
-        (Vec::new(), 0usize, Vec::new(), Vec::new(), Vec::new());
-    for entry in ranked.iter().take(3) {
-        let Some(JsValue::String(id)) = entry.get("id") else {
-            continue;
-        };
-        let Some(body) = read_skill(package, id) else {
-            continue;
-        };
-        let Some(selection) = select_skill_sections(id, &body, goal) else {
-            continue;
-        };
-        // A skill with no section for this goal abstains: named, not composed.
-        if selection.get("mode") == Some(&JsValue::String("abstain".into())) {
-            abstained.push(id.clone());
-            continue;
-        }
-        let text = compact_skill_selection(&selection);
-        let cost = crate::tokens(&text);
-        if used + cost <= budget {
-            used += cost;
-            kept.push(format!("{id}:{cost}"));
-            parts.push(text.trim_end().to_owned());
-        } else {
-            omitted.push(format!("{id}:{cost}"));
-        }
-    }
+struct ComposePart {
+    label: String,
+    text: String,
+    cost: usize,
+}
+
+/// Check whole replies in rank order, including all omission notices and the final LF.
+/// The highest bit represents the best match. At most three selections give eight subsets.
+fn fit_composition(parts: &[ComposePart], abstained: &[String], budget: usize) -> Option<String> {
     let list = |v: &[String]| {
         if v.is_empty() {
             "none".to_owned()
@@ -137,13 +111,80 @@ pub fn compose(package: &Path, goal: &str, budget: usize) -> Option<String> {
             v.join(",")
         }
     };
-    parts.push(format!(
-        "skills={} omitted={} abstained={} tokens={used} budget={budget}",
-        list(&kept),
-        list(&omitted),
-        list(&abstained)
-    ));
-    Some(format!("{}\n", parts.join("\n\n")))
+    for mask in (0..(1usize << parts.len())).rev() {
+        let (mut text, mut kept, mut omitted, mut used) =
+            (String::new(), Vec::new(), Vec::new(), 0);
+        for (i, part) in parts.iter().enumerate() {
+            if mask & (1 << (parts.len() - 1 - i)) == 0 {
+                omitted.push(part.label.clone());
+                continue;
+            }
+            used += part.cost;
+            kept.push(part.label.clone());
+            // The compact header declares byte lengths. Keep even trailing whitespace intact.
+            text.push_str(&part.text);
+            while !text.ends_with("\n\n") {
+                text.push('\n');
+            }
+        }
+        let summary = format!(
+            "skills={} omitted={} abstained={} tokens={used} budget={budget}",
+            list(&kept),
+            list(&omitted),
+            list(abstained)
+        );
+        // o200k splits decimal numbers every three digits. Up to 20,000, the count's
+        // own width can increase once. Always verify the actual string before returning.
+        let mut delivered = 0;
+        for _ in 0..3 {
+            let reply = format!("{text}{summary} delivered={delivered}\n");
+            let measured = crate::tokens(&reply);
+            if measured > budget {
+                break;
+            }
+            if measured == delivered {
+                return Some(reply);
+            }
+            delivered = measured;
+        }
+    }
+    None
+}
+
+/// Compose up to three complete compact selections. Return None if even the summary
+/// cannot fit or a ranked skill could not be read and selected.
+pub fn compose(package: &Path, goal: &str, budget: usize) -> Option<String> {
+    let JsValue::Array(ranked) = find_skills(goal) else {
+        return None;
+    };
+    let (mut parts, mut abstained) = (Vec::new(), Vec::new());
+    for entry in ranked.iter().take(3) {
+        let JsValue::String(id) = entry.get("id")? else {
+            return None;
+        };
+        let body = read_skill(package, id)?;
+        let selection = select_skill_sections(id, &body, goal)?;
+        // A skill with no section for this goal abstains: named, not composed.
+        if selection.get("mode") == Some(&JsValue::String("abstain".into())) {
+            abstained.push(id.clone());
+            continue;
+        }
+        let text = compact_skill_selection(&selection);
+        let cost = crate::tokens(&text);
+        parts.push(ComposePart {
+            label: format!("{id}:{cost}"),
+            text,
+            cost,
+        });
+    }
+    fit_composition(&parts, &abstained, budget)
+}
+
+#[test]
+fn composition_requires_space_for_the_summary_even_with_no_matches() {
+    assert!(fit_composition(&[], &[], 1).is_none());
+    let names = ["long-skill-name".repeat(64)];
+    assert!(fit_composition(&[], &names, 64).is_none());
 }
 
 /// `readSkill(id)` from the package's snapshots.
@@ -318,7 +359,12 @@ pub fn run_cli(args: &[String], package: &Path) -> Option<i32> {
             if js_json::js_trim(&goal).is_empty() || goal.encode_utf16().count() > 512 {
                 return Some(crate::error_exit("Supply a goal of 1..512 characters"));
             }
-            compose(package, &goal, budget)?
+            let Some(reply) = compose(package, &goal, budget) else {
+                return Some(crate::error_exit(
+                    "Cannot compose the ranked skills and their summary within this budget",
+                ));
+            };
+            reply
         }
         "sections" | "show" if id.is_some() && (op == "sections" || rest.len() > 2) => {
             match excerpt(id?) {

@@ -1,35 +1,83 @@
-/** `mana skills compose` contract (Rust-only, functional). From a package holding the launcher and
- * the bundled skills: the skills ranked for the goal come back reduced to their sections, in rank
- * order, within the budget; the last line states kept skills with their exact token cost, skills
- * omitted by the budget and skills abstaining; the stated total equals the sum and the exact cost
- * of the composed text; nothing is cut; invalid budgets exit 2.
- * Usage: node benchmarks/native/skills-compose-contract.mjs <native launcher> */
+/**
+ * Native-only skills composition contract. Expected selections come from fixed goals
+ * and whole per-skill compact replies. Count stdout separately with gpt-tokenizer.
+ * Usage: node benchmarks/native/skills-compose-contract.mjs <native launcher>
+ */
 import assert from "node:assert/strict";
-import {spawnSync} from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import {fileURLToPath} from "node:url";
+import {checkComposition, skillsFixture} from "./skills-compose-check.mjs";
+
 const launcher = path.resolve(process.argv[2] ?? "");
-assert.ok(fs.existsSync(launcher), "Usage: skills-compose-contract.mjs <launcher>");
-const repo = fileURLToPath(new URL("../..", import.meta.url));
-const pkg = fs.mkdtempSync(path.join(process.env.MANA_VALIDATION_DIR ?? os.tmpdir(), "skills-compose-"));
-const bin = path.join(pkg, path.basename(launcher));fs.copyFileSync(launcher, bin);fs.chmodSync(bin, 0o755);
-fs.symlinkSync(path.join(repo, "references"), path.join(pkg, "references"), process.platform === "win32" ? "junction" : "dir");
-const home = fs.mkdtempSync(path.join(os.tmpdir(), "skills-compose-home-"));
-const run = (args) => spawnSync(bin, args, {cwd: pkg, encoding: "utf8", env: {...process.env, MANA_HOME: home}});
-const goal = "spring service unit tests with postgresql migrations";
-const tally = (out) => { const last = out.trimEnd().split("\n").at(-1); const m = last.match(/^skills=(\S+) omitted=(\S+) abstained=(\S+) tokens=(\d+) budget=(\d+)$/); assert.ok(m, last);
-  const items = (s) => s === "none" ? [] : s.split(",").map((x) => { const [id, c] = x.split(":"); return {id, cost: Number(c)}; });
-  return {kept: items(m[1]), omitted: items(m[2]), abstained: m[3] === "none" ? [] : m[3].split(","), tokens: Number(m[4]), budget: Number(m[5]), body: out.trimEnd().split("\n").slice(0, -1).join("\n")}; };
-const full = tally(run(["skills", "compose", ...goal.split(" ")]).stdout);
-assert.deepEqual(full.kept.map((k) => k.id).slice(0, 2), ["springboot-tdd", "postgres-patterns"]);
-assert.equal(full.tokens, full.kept.reduce((n, k) => n + k.cost, 0));assert.ok(full.tokens <= full.budget);
-for (const k of full.kept) assert.ok(full.body.includes(k.id), "composed text names " + k.id);
-const small = tally(run(["skills", "compose", ...goal.split(" "), "--budget", "300"]).stdout);
-assert.ok(small.tokens <= 300);assert.ok(small.omitted.length > 0, "omitted skills are named");
-assert.deepEqual([...small.kept, ...small.omitted].map((k) => k.id).sort(), full.kept.map((k) => k.id).concat(full.omitted.map((k) => k.id)).sort());
-const none = tally(run(["skills", "compose", "zzz", "qqq"]).stdout);assert.equal(none.tokens, 0);assert.equal(none.kept.length, 0);
-for (const bad of [["skills", "compose", "x", "--budget", "5"], ["skills", "compose", "x", "--budget"], ["skills", "compose", "x", "--budget", "500", "y"]]) assert.equal(run(bad).status, 2, bad.join(" "));
+assert.ok(fs.statSync(launcher).isFile(), "Usage: skills-compose-contract.mjs <launcher>");
+const {run, mana, sha256} = skillsFixture(launcher, "skills-compose-");
+const spring = "springboot-tdd", web = "webapp-testing", sql = "postgres-patterns";
+const rows = [];
+
+function scenario(goal, ids) {
+  const words = goal.split(" ");
+  const ranked = ids.map((id) => {
+    const raw = mana(["skills", "select", id, "--multi", "--compact", ...words]);
+    const header = JSON.parse(raw.split("\n")[0]);
+    assert.equal(header.skill, id);
+    return {id, wire: header.mode === "abstain" ? null : raw};
+  });
+  return (expectedIds, budget) => {
+    const args = ["skills", "compose", ...words];
+    if (budget !== undefined) args.push("--budget", String(budget));
+    const out = mana(args);
+    const result = checkComposition(out, budget ?? 1500, ranked, expectedIds);
+    rows.push(result);
+    return {...result, out, ranked};
+  };
+}
+
+const regular = scenario("spring service unit tests with postgresql migrations", [spring, sql, web]);
+const full = regular([spring, sql]);
+assert.deepEqual(full.abstained, [web]);
+const small = regular([spring], 300);
+assert.deepEqual(small.omitted.map((k) => k.id), [sql]);
+regular([], 64);
+const none = scenario("zzz qqq", [])([]);
+assert.equal(none.tokens, 0);
+assert.ok(none.delivered > 0);
+
+// java-double, historical overflow: 297 for the first selection, 323 for the old complete reply.
+const java = scenario("Where should a test fix its application profile? How do I plan the red, green and refactor stages of the workflow?", [spring, web]);
+for (const budget of [299, 300, 301]) {
+  const row = java([], budget);
+  assert.deepEqual(row.omitted.map((k) => k.id), [spring, web]);
+  assert.equal(row.omitted[0].cost, 297);
+}
+const first = java([spring], 500);
+const both = java([spring, web], 1500);
+for (const [limit, below, fits] of [[first.delivered, [], [spring]], [both.delivered, [spring], [spring, web]]]) {
+  java(below, limit - 1);
+  const exact = java(fits, limit);
+  assert.equal(exact.delivered, limit);
+  assert.ok(exact.out.includes('@ActiveProfiles("test")') && exact.out.includes("Refactor"));
+  java(fits, limit + 1);
+  // A correct parts tally cannot excuse even a one-token overflow of the complete reply.
+  const overflow = exact.out.replace(" budget=" + limit + " ", " budget=" + (limit - 1) + " ");
+  assert.throws(() => checkComposition(overflow, limit - 1, exact.ranked, fits), /complete reply exceeds budget/);
+}
+java([spring, web], 20000);
+
+// A large first choice must not starve a lower-ranked skill that fits intact.
+const later = scenario("playwright test application profile and workflow", [web, spring])([spring], 300);
+assert.deepEqual(later.omitted.map((k) => k.id), [web]);
+const unicode = scenario("The page is an HTML file. Where should I get selectors before invoking Playwright? à 🦀", [web])([web], 1500);
+assert.match(unicode.out, /[^\x00-\x7f]/);
+assert.ok(unicode.out.includes("Read HTML file directly to identify selectors"));
+
+const help = mana(["help", "skills"]);
+for (const text of ["tokens=", "delivered=", "64..20000", "final newline", "exit 1"]) assert.ok(help.includes(text), text);
+for (const tail of [["5"], ["63"], ["20001"], [], ["500", "y"]]) {
+  const r = run(["skills", "compose", "x", "--budget", ...tail]);
+  assert.equal(r.status, 2, tail.join(" "));
+  assert.equal(r.stdout, "");
+}
 assert.equal(run(["skills", "compose"]).status, 1);
-console.log(JSON.stringify({format: "mana.skills-compose.v1", platform: process.platform, kept: full.kept.length, tokens: full.tokens, result: "PASS"}));
+console.log(JSON.stringify({format: "mana.skills-compose.v2", platform: process.platform, launcher: sha256,
+  kept: full.kept.length, tokens: full.tokens, delivered: full.delivered, cases: rows.length,
+  exactLimits: [first.delivered, both.delivered], overflowDetected: true, rows, result: "PASS"}));

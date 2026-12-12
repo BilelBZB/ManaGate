@@ -79,7 +79,7 @@ Usage:
   mana state resume
   mana skills search <terms>
   mana skills select <id> [--multi [--compact]] <goal>
-  mana skills compose <goal> [--budget <tokens>]  several skills for one goal, within a budget
+  mana skills compose <goal> [--budget <tokens>]  complete reply, 64..20000 tokens (default 1500)
   mana skills sections <id>
   mana skills show <id> [--section <line> <sha256>]
   mana skills discover <terms>
@@ -132,7 +132,7 @@ pub const TOPICS: &[(&str, &str)] = &[
     ("discover", "Finds Mana Gate opportunities in a client transcript."),
     ("coverage", "What share of command output went through Mana Gate (one result or transcripts)."),
     ("state", "Mission state: goal, checkpoints of files, resume summary."),
-    ("skills", "Project skills: search, select sections for a goal (--multi, --compact), compose several skills\nfor one goal within a token budget (a skill that does not fit is named, never cut), show,\ndiscover, open a local skill at a revision."),
+    ("skills", "Search project skills, select sections (--multi, --compact), compose, show, discover or open a local skill at a revision.\nCompose names each omitted skill and keeps selected passages intact. tokens= sums the selected\nparts. delivered= counts the complete reply including separators, summary and final newline.\n--budget limits delivered=. Invalid budgets exit 2. If the summary cannot fit, exit 1 with no reply."),
     ("bridge", "Mission relay between agents: import, export, diff, context, record, handoff, report, verify."),
     ("graph", "Code graph of the workspace: index, mission map and selection, TypeScript impact,\nsearch, validation and query of a graph file. Answers are exact or refused, never approximated."),
     ("tools", "Searches an API catalog for a tool."),
@@ -259,6 +259,7 @@ mod tests {
         "state resume",
         "skills search",
         "skills select",
+        "skills compose",
         "skills sections",
         "skills show",
         "skills discover",

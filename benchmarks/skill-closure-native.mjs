@@ -11,33 +11,33 @@
  *   3. Exit gate on the exit corpus `oj4-control-v3` (same definitions as skill-selection-v3.mjs):
  *      section recall >= 90 %, critical facts 100 %, cost <= 30 % — the proof FAILS otherwise.
  *      The two earlier controls are measured and published with their limits, not gated.
- *   4. Composition: each composed part is the verbatim compact wire of its skill; the budget holds;
- *      the stated per-skill costs are compared with the exact cost of the final delivered text
- *      (envelope, separators and trailer line included) — the gap is reported, never hidden.
+ *   4. Composition: check the whole reply against frozen compact wires and expected selections.
+ *      Verify every complete stdout with both gpt-tokenizer and native internal token-count,
+ *      including all separators, omissions, the cost announcement itself and the final LF.
  *   5. Negative controls: the same check functions must reject an invented passage, a removed
  *      critical fact and each threshold overrun (recall, critical facts, cost).
  * Usage: node benchmarks/skill-closure-native.mjs <native launcher> [--out=<report.json>]
  */
 import assert from "node:assert/strict";
-import {spawnSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {readSkill} from "../dist/core/tools/skills.js";
+import {findSkills, readSkill} from "../dist/core/tools/skills.js";
 import {selectSkillSection, selectSkillSections} from "../dist/core/tools/skill-sections.js";
 import {compactSkillSelection} from "../dist/core/tools/skill-envelope.js";
+import {checkComposition, skillsFixture} from "./native/skills-compose-check.mjs";
 
 const launcher = path.resolve(process.argv[2] ?? "");
 assert.ok(fs.existsSync(launcher), "Usage: skill-closure-native.mjs <native launcher>");
 const repo = fileURLToPath(new URL("..", import.meta.url));
-const pkg = fs.mkdtempSync(path.join(os.tmpdir(), "skill-closure-"));
-const bin = path.join(pkg, path.basename(launcher));fs.copyFileSync(launcher, bin);fs.chmodSync(bin, 0o755);
-fs.symlinkSync(path.join(repo, "references"), path.join(pkg, "references"), process.platform === "win32" ? "junction" : "dir");
-const home = fs.mkdtempSync(path.join(os.tmpdir(), "skill-closure-home-"));
-const mana = (args) => { const r = spawnSync(bin, args, {cwd: pkg, encoding: "utf8", env: {...process.env, MANA_HOME: home}, maxBuffer: 1 << 26}); assert.equal(r.status, 0, args.join(" ") + "\n" + r.stderr); return r.stdout; };
-const tokens = (texts) => { const r = spawnSync(bin, ["internal", "token-count"], {input: texts.map((t) => JSON.stringify(t)).join("\n") + "\n", encoding: "utf8", maxBuffer: 1 << 26}); assert.equal(r.status, 0, r.stderr); return r.stdout.trim().split("\n").map(Number); };
+const {mana, sha256: launcherDigest} = skillsFixture(launcher, "skill-closure-");
+const tokens = (texts) => {
+  const counts = mana(["internal", "token-count"], texts.map((t) => JSON.stringify(t)).join("\n") + "\n")
+    .trim().split("\n").map(Number);
+  assert.equal(counts.length, texts.length, "one count per text");
+  return counts;
+};
 const corpus = (name) => { const file = path.join(repo, "benchmarks", "fixtures", name + ".json"); const bytes = fs.readFileSync(file);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   assert.equal(sha256, fs.readFileSync(file + ".sha256", "utf8").split(/\s/)[0], name + " digest"); return {rows: JSON.parse(bytes), sha256}; };
@@ -81,7 +81,7 @@ function checkGate(m) {
 }
 const rejects = (f) => { try { f(); return false; } catch (e) { if (e instanceof assert.AssertionError) return true; throw e; } };
 
-const report = {format: "mana.r2-closure-native.v2", platform: process.platform, launcher: createHash("sha256").update(fs.readFileSync(launcher)).digest("hex"), corpora: {}};
+const report = {format: "mana.r2-closure-native.v3", platform: process.platform, launcher: launcherDigest, corpora: {}};
 
 // --- 1–3. Exit corpus: frozen holdout v3, compact multi-section selection --------------------
 const samples = [];
@@ -106,6 +106,8 @@ const samples = [];
     samples.push({id, native, body, visible, critical});
   }
   checkGate(m);
+  assert.deepEqual(m.sectionRecall, [10, 10], "preserve all ten sections on the exit corpus");
+  assert.deepEqual(m.critical, [13, 13], "preserve all thirteen facts on the exit corpus");
   report.corpora["oj4-control-v3"] = {role: "exit corpus (gated)", sha256, questions: rows.length, parity: "byte-identical", ...m,
     costRatio: Math.round(m.netTokens / m.completeTokens * 10000) / 10000, gate: "PASS"};
 }
@@ -152,33 +154,47 @@ const samples = [];
 
 // --- 4. Composition ---------------------------------------------------------------------------
 {
-  const goals = corpus("oj4-control-v3").rows.map((r) => r.goal).concat(corpus("oj4-multi-control").rows.map((r) => r.goal));
-  let cases = 0, parts = 0, stated = 0, delivered = 0, gapParts = 0;
-  for (const goal of goals) for (const budget of [300, 1500]) {
-    const out = mana(["skills", "compose", ...goal.split(" "), "--budget", String(budget)]);
-    const lines = out.trimEnd().split("\n");const last = lines.at(-1);
-    const m = last.match(/^skills=(\S+) omitted=(\S+) abstained=(\S+) tokens=(\d+) budget=(\d+)$/);assert.ok(m, last);
-    const kept = m[1] === "none" ? [] : m[1].split(",").map((x) => x.split(":"));
-    const body = lines.slice(0, -1).join("\n");
-    let sum = 0;
-    for (const [id, cost] of kept) {
-      const skillBody = await readSkill(id);
-      const raw = mana(["skills", "select", id, "--multi", "--compact", ...goal.split(" ")]);const wire = raw.trimEnd();
-      assert.ok(body.includes(wire), `compose: ${id} is not its verbatim compact wire`);
-      checkWire(raw, skillBody, `compose ${id}`);
-      const reference = compactSkillSelection(await selectSkillSections(id, skillBody, goal));
-      const [ofSelect, inserted] = tokens([reference, wire]);
-      assert.equal(ofSelect, Number(cost), `compose: stated cost of ${id} is not the cost of its select wire`);
-      assert.ok(ofSelect - inserted >= 0 && ofSelect - inserted <= 1, `compose: ${id} inserted text differs by more than its final newline`);
-      gapParts += ofSelect - inserted;sum += Number(cost);parts++;
+  const questions = [...corpus("oj4-control-v3").rows, ...corpus("oj4-multi-control").rows];
+  // For these fixed inputs none of the relevant complete wires fit a 300-token reply.
+  // Every other non-abstaining skill fits, and all fit at 1500. Guard against empty success.
+  const omitAt300 = new Set(["web-examples", "java-double", "java-mock-data"]);
+  const rows = [];
+  let parts = 0, stated = 0, delivered = 0, inserted = 0;
+  for (const {id, skill, goal, critical} of questions) {
+    const ranked = [];
+    for (const entry of findSkills(goal).slice(0, 3)) {
+      const body = await readSkill(entry.id);
+      const reference = compactSkillSelection(await selectSkillSections(entry.id, body, goal));
+      const raw = mana(["skills", "select", entry.id, "--multi", "--compact", ...goal.split(" ")]);
+      assert.equal(raw, reference, id + ": compact wire differs from the frozen reference");
+      const {mode, texts} = checkWire(raw, body, "compose " + entry.id);
+      if (mode !== "abstain" && entry.id === skill) {
+        assert.equal(criticalSeen(texts, critical), critical.length, id + ": missing critical fact");
+      }
+      ranked.push({id: entry.id, wire: mode === "abstain" ? null : reference});
     }
-    assert.equal(sum, Number(m[4]));assert.ok(sum <= budget, "compose: budget exceeded");
-    // The final delivered text: every part, the separators and the trailer line, as the agent receives it.
-    stated += sum;delivered += tokens([out])[0];cases++;
+    const available = ranked.filter((k) => k.wire !== null);
+    for (const budget of [300, 1500]) {
+      const expected = budget === 300 && omitAt300.has(id) ? [] : available.map((k) => k.id);
+      const out = mana(["skills", "compose", ...goal.split(" "), "--budget", String(budget)]);
+      const checked = checkComposition(out, budget, ranked, expected);
+      const counts = tokens([out, ...available.map((k) => k.wire)]);
+      const costs = new Map([...checked.kept, ...checked.omitted].map((k) => [k.id, k.cost]));
+      assert.deepEqual(counts, [checked.delivered, ...available.map((k) => costs.get(k.id))],
+        id + ": native and independent token counts");
+      available.forEach((k, i) => { if (expected.includes(k.id)) inserted += counts[i + 1]; });
+      rows.push({id, ...checked, overBudget: counts[0] > budget, sha256: createHash("sha256").update(out).digest("hex")});
+      parts += checked.kept.length;
+      stated += checked.tokens;
+      delivered += counts[0];
+    }
   }
-  report.composition = {cases, composedParts: parts, verbatim: true, withinBudget: true,
-    statedSum: stated, finalDeliveredTokens: delivered, partsTextBelowStated: gapParts,
-    note: "the trailer's tokens= is the sum of each skill's select-wire cost, not the exact cost of the final reply; the final reply (separators and trailer included) is measured as finalDeliveredTokens"};
+  assert.equal(rows.length, 36);
+  assert.equal(parts, 15, "only the overflowing java-double selection is now omitted");
+  report.composition = {cases: rows.length, composedParts: parts, verbatim: true, withinBudget: true,
+    statedSum: stated, finalDeliveredTokens: delivered, partsTextBelowStated: stated - inserted,
+    note: "tokens= sums intact select wires. delivered= counts complete stdout including its last LF. Both counters agree.",
+    rows};
 }
 
 // --- 5. Negative controls: each defect must be detected ---------------------------------------
