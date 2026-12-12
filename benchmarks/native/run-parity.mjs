@@ -19,7 +19,12 @@
  * `--observe` (raw streams printed, `recordSimulation` stored).
  *
  * Invalid UTF-8 (code page 850, Latin-1, truncated, overlong, surrogate and final incomplete
- * sequences) is written into a share of the generated files: the stored logs must hold U+FFFD.
+ * sequences) is written into a share of the generated files. The strict comparison always
+ * uses the original bytes. On Windows, a second comparison of each affected scenario expects
+ * CP850 for invalid lines and unchanged UTF-8 otherwise. The TypeScript CLI gets these known
+ * inputs as UTF-8 in a fresh home. Its outputs, all costs, hashes and state must match Rust.
+ * No differences are excused on the basis of an observed output. Use --strict to require
+ * historical parity as well. See output-encoding-contract.mjs for independent known answers.
  *
  * Commands: `sh -c` on Unix, `cmd /d /c` on Windows, printing generated files (small, large and
  * repeated outputs, diagnostics, ANSI, CRLF, secrets to redact, Unicode), with exit codes 0..3,
@@ -35,7 +40,7 @@
  */
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
-import {createHash} from "node:crypto";
+import {windowsCapture} from "./windows-capture-fixture.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -68,8 +73,8 @@ let idCounter=0;
 const nextId=()=>{let n=idCounter++,s="";for(let i=0;i<8;i++){s="23456789ABCDEFGHJKLMNPQRSTUVWXYZ"[n%32]+s;n=Math.floor(n/32);}return s;};
 const data=path.join(work,"data");fs.mkdirSync(data);
 // Fake liquibase: `liquibase <stdout-file> <stderr-file|-> <exit>`.
-if(windows)fs.writeFileSync(path.join(tools,"liquibase.cmd"),"@type \"%~1\"\r\n@if not \"%~2\"==\"-\" type \"%~2\" 1>&2\r\n@exit /b %~3\r\n");
-else{fs.writeFileSync(path.join(tools,"liquibase"),"#!/bin/sh\ncat \"$1\"\n[ \"$2\" != - ] && cat \"$2\" >&2\nexit \"$3\"\n");fs.chmodSync(path.join(tools,"liquibase"),0o755);}
+const capture=windows?windowsCapture(tools,data):undefined;
+if(!windows){fs.writeFileSync(path.join(tools,"liquibase"),"#!/bin/sh\ncat \"$1\"\n[ \"$2\" != - ] && cat \"$2\" >&2\nexit \"$3\"\n");fs.chmodSync(path.join(tools,"liquibase"),0o755);}
 
 // Fake developer tools (Unix only): print MANA_FAKE_OUT / MANA_FAKE_ERR, exit MANA_FAKE_EXIT.
 const fakes=["tsc","ng","psql","rg","npm","docker","make"];
@@ -103,13 +108,15 @@ let fileNo=0;
 // continuation byte, truncated and overlong sequences, a surrogate encoding): TypeScript decodes
 // the streams with StringDecoder("utf8"), so the stored evidence holds U+FFFD for each.
 const invalid=[[0x82],[0xe9],[0x80],[0xc3],[0xe2,0x82],[0xf0,0x9f,0x98],[0xc0,0xaf],[0xed,0xa0,0x80],[0xff,0xfe]];
-function textFile(r,lines){const p=path.join(data,"f"+(fileNo++)+".txt");
+function textFile(r,lines){const p=path.join(data,(windows?"été & (2) ! # ^ ":"")+"f"+(fileNo++)+".txt");
   const text=Array.from({length:lines},()=>pieces[Math.floor(r()*pieces.length)]+(r()<0.3?" "+Math.floor(r()*1000):"")).join(r()<0.2?"\r\n":"\n")+(r()<0.6?"\n":"");
   if(r()<0.3){const parts=text.split("\n").map(l=>Buffer.from(l+"\n"));for(let i=0;i<parts.length;i++)if(r()<0.2)parts[i]=Buffer.concat([Buffer.from("Fichier sp"),Buffer.from(invalid[Math.floor(r()*invalid.length)]),Buffer.from("cifi\u00e9 "),parts[i]]);
     const all=Buffer.concat(parts);fs.writeFileSync(p,r()<0.3?Buffer.concat([all,Buffer.from(invalid[Math.floor(r()*invalid.length)])]):all);}
-  else fs.writeFileSync(p,text);return p;}
+  else fs.writeFileSync(p,text);
+  capture?.prepare(p);
+  return p;}
 function shell(out,err,code){
-  if(windows)return ["cmd",["/d","/c",(out?`type "${out}"`:"ver>nul")+(err?` & type "${err}" 1>&2`:"")+` & exit /b ${code}`]];
+  if(windows)return capture.command(out,err,code);
   return ["sh",["-c",(out?`cat '${out}'`:":")+(err?`; cat '${err}' >&2`:"")+`; exit ${code}`]];
 }
 const liquibaseFixtures=["liquibase-evidence-01","audit-liquibase-sql"].map(n=>path.join(repo,"benchmarks","fixtures",n));
@@ -178,6 +185,11 @@ for(const k of ["MANA_HOME","MANA_PROFILE_FILE","MANA_MISSION_ID","MANA_SESSION_
   "MANA_CONTEXT_BUDGET","MANA_CONTEXT_ID","CODEX_THREAD_ID","CLAUDE_CODE_SESSION_ID","MANA_ENGINE_FEEDBACK","MANA_FILTERS","NODE_OPTIONS","MANA_NATIVE_TRACE"])delete clean[k];
 const sep=windows?";":":";
 clean.PATH=tools+sep+(process.env.PATH??process.env.Path??"");if(windows)delete clean.Path;
+delete clean.MANA_PARITY_LIQUIBASE;
+// This synthetic corpus deliberately mixes pages. Keep the two paths reproducible in
+// detached processes, regardless of the console and settings inherited by the parent.
+clean.MANA_OUTPUT_CODEPAGE=windows?"850":"65001";
+if(windows)Object.assign(clean,{MANA_PARITY_OUT:data,MANA_PARITY_ERR:data});
 
 const resultsOf=home=>{const out=[];const s=path.join(home,"sessions");if(!fs.existsSync(s))return out;
   for(const session of fs.readdirSync(s)){const r=path.join(s,session,"results");if(fs.existsSync(r))for(const id of fs.readdirSync(r))out.push(id);}return out;};
@@ -224,7 +236,41 @@ function snapshot(home,ids){
   return {files:out,problems};
 }
 
-const mismatches=[];let steps=0,nativeSteps=0;const toolCounts={};
+function compare(s,list,ts,nat,A,B,kind){
+  const mismatches=[];
+  for(let i=0;i<list.length;i++){
+    const a=ts.outputs[i],b=nat.outputs[i];
+    // Stack frames name TypeScript's own files: compared without them, like every other contract.
+    const frames=t=>t.replace(/\n    at .*/g,"");
+    const want={status:a.status,stdout:relabel(a.stdout,ts.ids),stderr:frames(relabel(a.stderr,ts.ids)),created:a.created};
+    const got={status:b.status,stdout:relabel(b.stdout,nat.ids),stderr:frames(relabel(b.stderr,nat.ids)),created:b.created};
+    try{assert.deepEqual(got,want);}catch{mismatches.push({scenario:s,step:i,argv:list[i].argv,want,got});}
+  }
+  for(const p of [...A.problems,...B.problems])mismatches.push({scenario:s,problem:p});
+  const keys=new Set([...Object.keys(A.files),...Object.keys(B.files)]);
+  for(const k of keys)if(A.files[k]!==B.files[k]){
+    mismatches.push({scenario:s,file:k,want:A.files[k]?.slice(0,700),got:B.files[k]?.slice(0,700)});
+    if(process.env.MANA_RUN_PARITY_DUMP)fs.appendFileSync(process.env.MANA_RUN_PARITY_DUMP,JSON.stringify({kind,scenario:s,file:k,want:A.files[k],got:B.files[k]})+"\n");
+  }
+  return mismatches;
+}
+
+// Limit strict differences to the affected handles and their ledgers. Every file, including
+// the complete ledgers and all derived values, is checked again by the functional comparison.
+function relatedToInput(diff,inputs,A,B){
+  if(diff.problem)return false;
+  if(diff.step!==undefined)return !!inputs[diff.step]&&diff.want.status===diff.got.status&&diff.want.created===diff.got.created;
+  if(!Object.hasOwn(A.files,diff.file)||!Object.hasOwn(B.files,diff.file))return false;
+  const affected=id=>!!inputs[Number(/(?:^|\/)R(\d+)$/.exec(id)?.[1])-1];
+  if(diff.file.endsWith("/state.json"))return JSON.parse(B.files[diff.file]).observations.some(x=>affected(x.id));
+  if(diff.file.endsWith("/engine-cost.json"))return JSON.parse(B.files[diff.file]).rows.some(row=>row.recent.some(x=>affected(x.id)));
+  const match=/\/results\/R(\d+)\/(stdout\.log|stderr\.log|reduced\.json)$/.exec(diff.file);
+  if(!match)return false;
+  const input=inputs[Number(match[1])-1];
+  return !!input&&(match[2]==="reduced.json"||!!input.changes[match[2].split(".")[0]]);
+}
+
+const mismatches=[],strict=[],oem=[];let steps=0,nativeSteps=0;const toolCounts={};
 for(let s=0;s<scenarios;s++){
   const r=rng(s+101);
   const cwd=path.join(work,"ws"+s);fs.mkdirSync(cwd);
@@ -246,6 +292,7 @@ for(let s=0;s<scenarios;s++){
   const env={MANA_SESSION_ID:"parity"+s,MANA_CONTEXT_ID:"ctx"+(s%3),...(r()<0.3?{MANA_CONTEXT_BUDGET:String([64,256,2000][s%3])}:{})};
   const homes={ts:path.join(work,"home-ts-"+s),native:path.join(work,"home-native-"+s)};
   const fixedIds=list.map(nextId);
+  const inputs=list.map(x=>capture?.inspect(x,cwd,clean));
   // Each engine starts from an empty Maven workspace, so report freshness depends on its own steps.
   const resetMaven=()=>{fs.rmSync(path.join(cwd,"m"),{recursive:true,force:true});fs.mkdirSync(path.join(cwd,"m"));};
   resetMaven();const ts=runEngine("ts",homes.ts,cwd,list,env,fixedIds);
@@ -253,24 +300,27 @@ for(let s=0;s<scenarios;s++){
   for(const [i,id] of fixedIds.entries())if(ts.ids[i]&&ts.ids[i]!==id||nat.ids[i]&&nat.ids[i]!==id)mismatches.push({scenario:s,step:i,problem:"fixed id not used",ts:ts.ids[i],native:nat.ids[i],step_:{argv:list[i].argv,flags:list[i].flags,sub:list[i].sub,observe:list[i].observe,native:list[i].native}});
   steps+=list.length;nativeSteps+=list.filter(x=>x.native).length;
   for(const x of list){const t=path.basename(x.argv[0]);toolCounts[t]=(toolCounts[t]??0)+1;for(const k of [x.sub,...(x.flags??[])])if(k)toolCounts[k]=(toolCounts[k]??0)+1;}
-  for(let i=0;i<list.length;i++){
-    const a=ts.outputs[i],b=nat.outputs[i];
-    // Stack frames name TypeScript's own files: compared without them, like every other contract.
-    const frames=t=>t.replace(/\n    at .*/g,"");
-    const want={status:a.status,stdout:relabel(a.stdout,ts.ids),stderr:frames(relabel(a.stderr,ts.ids)),created:a.created};
-    const got={status:b.status,stdout:relabel(b.stdout,nat.ids),stderr:frames(relabel(b.stderr,nat.ids)),created:b.created};
-    try{assert.deepEqual(got,want);}catch{mismatches.push({scenario:s,step:i,argv:list[i].argv,want,got});}
-  }
   const A=snapshot(homes.ts,ts.ids),B=snapshot(homes.native,nat.ids);
-  for(const p of [...A.problems,...B.problems])mismatches.push({scenario:s,problem:p});
-  const keys=new Set([...Object.keys(A.files),...Object.keys(B.files)]);
-  for(const k of keys)if(A.files[k]!==B.files[k]){
-    mismatches.push({scenario:s,file:k,want:A.files[k]?.slice(0,700),got:B.files[k]?.slice(0,700)});
-    if(process.env.MANA_RUN_PARITY_DUMP)fs.appendFileSync(process.env.MANA_RUN_PARITY_DUMP,JSON.stringify({scenario:s,file:k,want:A.files[k],got:B.files[k]})+"\n");
+  const raw=compare(s,list,ts,nat,A,B,"strict");
+  strict.push(...raw);
+  if(!inputs.some(Boolean)){mismatches.push(...raw);continue;}
+  mismatches.push(...raw.filter(x=>!relatedToInput(x,inputs,A,B)));
+  const decoded=list.map((x,i)=>({...x,env:{...x.env,...inputs[i]?.env}}));
+  const home=path.join(work,"home-expected-"+s);
+  resetMaven();
+  const expected=runEngine("ts",home,cwd,decoded,env,fixedIds);
+  assert.deepEqual(expected.ids,nat.ids,"OEM result ids");
+  mismatches.push(...compare(s,list,expected,nat,snapshot(home,expected.ids),B,"oem"));
+  for(const [i,input] of inputs.entries()){
+    if(input)oem.push({scenario:s,step:i,streams:input.changes});
   }
 }
-fs.rmSync(work,{recursive:true,force:true});
-const report={format:"mana.run-parity.v1",platform:process.platform,scenarios,steps,nativeSteps,tools:toolCounts,mismatches:mismatches.length};
+if(!process.env.MANA_KEEP_BENCH_EVIDENCE)fs.rmSync(work,{recursive:true,force:true});
+const report={format:"mana.run-parity.v2",platform:process.platform,scenarios,steps,nativeSteps,tools:toolCounts,
+  mismatches:strict.length,historicalParity:strict.length?"FAIL":"PASS",
+  differences:strict.map(({scenario,step,file,problem})=>({scenario,step,file,problem})),oem,
+  functionalMismatches:mismatches.length,functional:mismatches.length?"FAIL":"PASS"};
 if(process.argv.includes("--json"))process.stdout.write(JSON.stringify(report)+"\n");else console.log(report);
 for(const m of mismatches.slice(0,6))console.error(JSON.stringify(m).slice(0,1500));
 assert.equal(mismatches.length,0,"run parity mismatches");
+if(process.argv.includes("--strict"))assert.equal(strict.length,0,"historical parity mismatches");

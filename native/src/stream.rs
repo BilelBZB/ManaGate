@@ -596,8 +596,7 @@ mod pem_tests {
 #[cfg(test)]
 mod text_tests {
     use super::{copy_text_code_page, copy_text_utf8};
-    /// `mana run` evidence: invalid bytes become U+FFFD exactly as Node's `StringDecoder` writes
-    /// them, including sequences split across reads and an incomplete tail.
+
     #[test]
     fn code_page_lines_are_decoded_utf8_kept_and_still_redacted() {
         let mut out = Vec::new();
@@ -624,6 +623,8 @@ mod text_tests {
         assert_eq!(a, b);
     }
 
+    /// Invalid UTF-8 bytes become U+FFFD exactly as Node's `StringDecoder` writes
+    /// them, including sequences split across reads and an incomplete tail.
     #[test]
     fn invalid_utf8_like_string_decoder() {
         struct Trickle<'a>(&'a [u8]);
@@ -646,7 +647,8 @@ mod text_tests {
             (b"\xee\x80\x80", "\u{E000}"),
         ] {
             let mut out = Vec::new();
-            super::copy_text(Trickle(input), &mut out).unwrap();
+            // Select the UTF-8 branch explicitly, independent of console or process settings.
+            copy_text_utf8(Trickle(input), &mut out).unwrap();
             assert_eq!(String::from_utf8(out).unwrap(), want, "{input:?}");
             assert_eq!(String::from_utf8_lossy(input), want);
         }

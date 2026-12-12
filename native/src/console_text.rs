@@ -146,7 +146,34 @@ mod tests {
             "déjà UTF-8 ✓\n"
         );
         assert_eq!(decode_line(&[0x82, 0x0a], 437), "é\n");
-        // An unknown code page without system support keeps the previous behaviour.
-        assert_eq!(decode_line(&[0x41, 0xff, 0x0a], 1), "A\u{FFFD}\n");
+    }
+
+    #[test]
+    fn unresolved_code_page_falls_back_to_lossy_utf8() {
+        let cp = u32::MAX;
+        // Verify rejection in the actual decoder before asserting the fallback. In
+        // particular, 1 is a Windows alias (CP_OEMCP), even if not an installed page.
+        assert_eq!(system_decode(b"A", cp), None);
+        assert_eq!(system_decode(b"A\xff\n", cp), None);
+        assert_eq!(decode_line(b"A\xff\n", cp), "A\u{FFFD}\n");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_oem_alias_and_explicit_ansi_page() {
+        use windows_sys::Win32::Globalization::{GetOEMCP, CP_OEMCP};
+        // SAFETY: GetOEMCP only reads the system OEM page. Its value depends on
+        // Windows locale, so do not assume 0xff is a non-breaking space everywhere.
+        let oem = unsafe { GetOEMCP() };
+        assert_eq!(CP_OEMCP, 1);
+        assert_eq!(system_decode(b"A", CP_OEMCP).as_deref(), Some("A"));
+        assert_eq!(
+            system_decode(b"A\xff\n", CP_OEMCP),
+            system_decode(b"A\xff\n", oem)
+        );
+        assert_eq!(
+            decode_line(b"Acc\xe8s refus\xe9.\r\n", 1252),
+            "Accès refusé.\r\n"
+        );
     }
 }
