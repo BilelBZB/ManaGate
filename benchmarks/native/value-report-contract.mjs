@@ -27,8 +27,18 @@ const run=(cwd,session,args)=>{const r=spawnSync(bin,args,{cwd,env:{...base,MANA
 for(let i=0;i<2;i++)assert.equal(run(alpha,"S-one",["run","--","git","ls-files"]).status,0);
 assert.equal(run(alpha,"S-one",["run","--","git","status","--short"]).status,0);
 assert.equal(run(beta,"S-two",["run","--","git","log","--oneline"]).status,0);
-assert.equal(run(beta,"S-two",["run","--","ls","-la"]).status,0);
+// Keep a real search-read operation in the second project. Git alone would put
+// all five commands in version-control. Include a hidden file as ls -a did.
+fs.writeFileSync(path.join(beta,".inventory"),"fixture\n");
+const inventory=run(beta,"S-two",["run","--","rg","--files","--hidden","--no-ignore","--max-depth","1","--sort","path"]);
+assert.equal(inventory.status,0,inventory.stderr);
 const results=fs.readdirSync(path.join(home,"sessions"));
+const betaResults=path.join(home,"sessions",results.find(s=>fs.readdirSync(path.join(home,"sessions",s,"results")).length===2),"results");
+const reports=fs.readdirSync(betaResults).map(id=>path.join(betaResults,id));
+const listing=reports.find(dir=>JSON.parse(fs.readFileSync(path.join(dir,"metadata.json"),"utf8")).executable==="rg");
+assert.ok(listing,"missing rg receipt in beta");
+const observed=fs.readFileSync(path.join(listing,"stdout.log"),"utf8").trimEnd().split(/\r?\n/).map(f=>f.replace(/^\.[\\/]/,"")).sort();
+assert.deepEqual(observed,[".inventory",...Array.from({length:40},(_,i)=>`file-${i}.txt`)].sort(),"complete beta inventory");
 const firstResult=fs.readdirSync(path.join(home,"sessions",results.find(s=>fs.readdirSync(path.join(home,"sessions",s,"results")).length===3),"results"))[0];
 assert.equal(run(alpha,"S-one",["recall",firstResult]).status,0);
 const gain=(cwd,s)=>JSON.parse(run(cwd,s,["gain"]).stdout);
@@ -53,18 +63,21 @@ for(const dim of ["byTool","byEngine","byProject","byTaskType","bySource"]){
   assert.equal(rows.reduce((n,x)=>n+x.rawTokens,0),v.measured.rawTokens,dim+" raw");
   assert.equal(rows.reduce((n,x)=>n+x.deliveredTokens,0),v.measured.deliveredTokens,dim+" delivered");
 }
-assert.deepEqual(Object.keys(v.byTool).sort(),["git","ls"]);
+assert.deepEqual(Object.keys(v.byTool).sort(),["git","rg"]);
+assert.ok(v.byTool.rg.rawTokens>0&&v.byTool.rg.deliveredTokens>0);
+assert.deepEqual(v.byTool.rg,v.byTaskType["search-read"]);
 assert.equal(v.byTaskType["version-control"].runs,4);assert.equal(v.byTaskType["search-read"].runs,1);
 assert.equal(Object.keys(v.byProject).length,2);
 assert.ok(v.measured.evidenceReuse.count>=1,"recall of a stored result is evidence reuse");
 assert.equal(v.estimated.avoidableRepeats.runs,1,"one identical rerun");
 assert.ok(!("avoidableRepeats" in v.measured),"estimates stay apart");
 const here=JSON.parse(run(beta,"S-two",["value","--here"]).stdout);
-assert.equal(here.measured.runs,2);assert.deepEqual(Object.keys(here.byTool).sort(),["git","ls"]);
+assert.equal(here.measured.runs,2);assert.deepEqual(Object.keys(here.byTool).sort(),["git","rg"]);
+assert.deepEqual(here.byTool.rg,v.byTool.rg);
 assert.equal(JSON.parse(run(alpha,"S-one",["value","--days","1"]).stdout).measured.runs,5);
 assert.equal(run(alpha,"S-one",["value","--days","0"]).status,2);
 assert.equal(run(alpha,"S-one",["value","--bogus"]).status,2);
 const empty=spawnSync(bin,["value"],{cwd:alpha,env:{...base,MANA_HOME:path.join(work,"empty")},encoding:"utf8"});
 assert.equal(empty.status,0);assert.equal(JSON.parse(empty.stdout).sessions,0);
 console.log(JSON.stringify({format:"mana.value-report-contract.v1",platform:process.platform,
-  runs:v.measured.runs,rawTokens:v.measured.rawTokens,deliveredTokens:v.measured.deliveredTokens,result:"PASS"}));
+  runs:v.measured.runs,inventoryFiles:observed.length,searchRead:v.byTool.rg,rawTokens:v.measured.rawTokens,deliveredTokens:v.measured.deliveredTokens,result:"PASS"}));

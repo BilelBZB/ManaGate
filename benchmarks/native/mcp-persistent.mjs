@@ -1,6 +1,6 @@
 // Mana Gate vs Context Mode, both as persistent MCP servers on identical scenarios.
 //
-// node benchmarks/native/mcp-persistent.mjs --rust=<mana[.exe]> [--repo=<git checkout with local edits>] [--runs=20]
+// node benchmarks/native/mcp-persistent.mjs --rust=<mana[.exe]> [--repo=<checkout>|--revision=<full SHA>] [--runs=20]
 //   [--context-mode=<unpacked context-mode package dir> --context-node=<node >= 24.15>
 //    --context-agent=<agent> (default codex)] [--order=mana-first|context-first] [--out=<report.json>]
 //
@@ -31,23 +31,30 @@
 // no other variable from the caller (no tokens, credentials or agent settings). Local only: no
 // provider call, no network. Nothing is installed and nothing is deleted.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { encode } from "gpt-tokenizer/encoding/o200k_base";
+import { foundFacts, foundLines, lineEvidence, manaContentRequests, rgReference, statusHeader } from "./mcp-persistent-facts.mjs";
 
 const arg = (name, fallback) => {
   const hit = process.argv.find((a) => a.startsWith(`--${name}=`));
   return hit ? hit.slice(name.length + 3) : fallback;
 };
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../..");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const rust = arg("rust") && path.resolve(arg("rust"));
 if (!rust || !fs.existsSync(rust)) throw new Error("--rust=<mana binary> is required");
 const runs = Number(arg("runs", "20"));
 const contextMode = arg("context-mode");
 const contextNode = arg("context-node", process.execPath);
 const contextAgent = arg("context-agent", "codex");
-const work = fs.mkdtempSync(path.join(os.tmpdir(), "mana-mcp-persistent-"));
+const revision = arg("revision");
+if (revision !== undefined && (arg("repo") || !/^[0-9a-f]{40}$/.test(revision))) {
+  throw new Error("--revision needs a full SHA and is exclusive with --repo");
+}
+const work = fs.mkdtempSync(path.join(process.env.MANA_VALIDATION_DIR ?? os.tmpdir(), "mana-mcp-persistent-"));
 const tokens = (text) => encode(text, { disallowedSpecial: new Set() }).length;
 const pct = (values, p) => {
   const s = [...values].sort((a, b) => a - b);
@@ -65,7 +72,7 @@ const baseEnv = Object.fromEntries(keep.filter((k) => process.env[k] !== undefin
 Object.assign(baseEnv, {
   HOME: isolatedHome, USERPROFILE: isolatedHome, APPDATA: path.join(isolatedHome, "AppData", "Roaming"),
   LOCALAPPDATA: path.join(isolatedHome, "AppData", "Local"), TEMP: path.join(work, "tmp"), TMP: path.join(work, "tmp"),
-  TMPDIR: path.join(work, "tmp"), GIT_CONFIG_GLOBAL: emptyGitConfig, GIT_CONFIG_NOSYSTEM: "1", NO_COLOR: "1",
+  TMPDIR: path.join(work, "tmp"), GIT_CONFIG_GLOBAL: emptyGitConfig, GIT_CONFIG_NOSYSTEM: "1", NO_COLOR: "1", LC_ALL: "C",
 });
 for (const dir of [baseEnv.APPDATA, baseEnv.LOCALAPPDATA, baseEnv.TEMP]) fs.mkdirSync(dir, { recursive: true });
 
@@ -81,7 +88,11 @@ function exec(command, args, cwd) {
 function scenarioRepo() {
   if (arg("repo")) return path.resolve(arg("repo"));
   const dir = path.join(work, "repo");
-  exec("git", ["clone", "--quiet", "--shared", root, dir], work);
+  exec("git", ["clone", "--quiet", "--shared", ...(revision ? ["--no-checkout"] : []), root, dir], work);
+  if (revision) {
+    exec("git", ["checkout", "--quiet", "--detach", revision], dir);
+    if (exec("git", ["rev-parse", "HEAD"], dir).trim() !== revision) throw new Error("Wrong fixture revision");
+  }
   const edit = (file, change) => { const f = path.join(dir, file); fs.writeFileSync(f, change(fs.readFileSync(f, "utf8"))); };
   edit("native/src/value.rs", (t) => t + "\n// benchmark edit\n");
   edit("native/src/reuse.rs", (t) => t.replace(/\n/, "\n// benchmark edit\n"));
@@ -95,29 +106,28 @@ const lines = (text) => text.split("\n").map((l) => l.trimEnd()).filter(Boolean)
 
 // Only commands both servers accept: the Mana Gate MCP allow-list (security.rs
 // allowed_via_mcp) is not widened for the benchmark.
-const branch = git("rev-parse", "--abbrev-ref", "HEAD").trim();
+const branch = git("branch", "--show-current").trim();
+const header = statusHeader(branch, git("status"));
+const rg = rgReference(exec("rg", ["-l", "pub fn", "native/src"], repo), exec("rg", ["-n", "pub fn", "native/src"], repo));
+if (revision === "ec3a0230f2634d92ba9d3c133667c74aefcc6975" && (rg.facts.length !== 87 || rg.content.size !== 481)) {
+  throw new Error(`Frozen rg reference changed: ${rg.facts.length} files, ${rg.content.size} lines`);
+}
 const scenarios = [
   { name: "git status", command: "git", args: ["status"],
-    facts: [branch, ...lines(git("status", "--porcelain=v1", "-uall")).map((l) => l.slice(3).replace(/^.* -> /, ""))] },
+    facts: [header, ...lines(git("status", "--porcelain=v1", "-uall")).map((l) => l.slice(3).replace(/^.* -> /, ""))] },
   { name: "git diff", command: "git", args: ["diff"],
     facts: lines(git("diff", "--numstat")).map((l) => l.split("\t")[2]) },
   { name: "git show --stat", command: "git", args: ["show", "--stat", "HEAD"],
     facts: [git("rev-parse", "--short=7", "HEAD").trim(), ...lines(git("show", "--numstat", "--format=", "HEAD")).map((l) => l.split("\t")[2])] },
   { name: "git log --oneline", command: "git", args: ["log", "--oneline", "--no-decorate"],
     facts: lines(git("log", "--format=%h")) },
-  { name: "rg pub fn", command: "rg", args: ["-n", "pub fn", "native/src"],
-    facts: [...new Set(lines(exec("rg", ["-l", "pub fn", "native/src"], repo)).map((f) => f.replace(/\\/g, "/")))],
-    // The matched lines themselves, for an agent that needs the text and not only the files.
-    content: lines(exec("rg", ["-n", "pub fn", "native/src"], repo)).map((l) => l.replace(/\\/g, "/")) },
+  { name: "rg pub fn", command: "rg", args: ["-n", "pub fn", "native/src"], ...rg },
 ];
 for (const s of scenarios) {
   s.facts = [...new Set(s.facts.filter(Boolean))];
   if (!s.facts.length) throw new Error(`${s.name}: no reference facts (the reference command produced nothing)`);
 }
-const found = (text, facts) => {
-  const normalized = text.replace(/\\/g, "/");
-  return facts.filter((f) => normalized.includes(f));
-};
+const found = (text, facts) => foundFacts(text, facts, header);
 const recall = (text, facts) => found(text, facts).length / facts.length;
 
 function procUsage(pid) {
@@ -244,15 +254,17 @@ async function measure(label, transportSpec, spec) {
     let content;
     if (s.content) {
       const files = s.facts;
-      const seen = new Set(found(first.text, s.content));
+      const seen = foundLines(first.text, s.content);
+      const firstCount = seen.size;
       let calls = 0, toks = 0, ms = 0;
       for (const request of spec.retrieveContent(files, firstIds.result)) {
         const r = await call(request.name, request.args);
         calls++; toks += tokens(r.text); ms += r.ms;
-        for (const f of found(r.text, s.content)) seen.add(f);
+        for (const key of foundLines(r.text, s.content)) seen.add(key);
       }
-      content = { lines: s.content.length, firstCallRecall: Number((found(first.text, s.content).length / s.content.length).toFixed(4)),
-        calls, tokens: toks, ms: round(ms), finalRecall: Number((seen.size / s.content.length).toFixed(4)),
+      content = { lines: s.content.size, firstCallRecall: Number((firstCount / s.content.size).toFixed(4)),
+        guided: true, firstResultId: firstIds.result, ...lineEvidence(s.content, seen),
+        calls, tokens: toks, ms: round(ms), finalRecall: Number((seen.size / s.content.size).toFixed(4)),
         cumulativeTokens: tokens(first.text) + toks };
     }
     rows.push({ scenario: s.name, facts: s.facts.length, ...(content ? { content } : {}),
@@ -271,7 +283,9 @@ async function measure(label, transportSpec, spec) {
   return { label, tools: listed.length, coldStartMs, server, children, scenarios: rows };
 }
 
-const report = { format: "mana.mcp-persistent.v2", platform: `${process.platform}-${process.arch}`, node: process.version,
+const report = { format: "mana.mcp-persistent.v3", platform: `${process.platform}-${process.arch}`, node: process.version,
+  binarySha256: createHash("sha256").update(fs.readFileSync(rust)).digest("hex"),
+  gitStatus: { attached: !!branch, header },
   repo, head: git("rev-parse", "HEAD").trim(), runs, rawTokens: {}, servers: [] };
 // Warm Git and the file cache before either server (twice), so the first measured call of
 // neither side pays the fresh clone's first index refresh.
@@ -287,10 +301,7 @@ jobs.push(() => measure("Mana Gate", { command: rust, args: ["mcp"], env: { ...b
   ids: (text) => ({ result: /^result=([A-Z0-9]+)/m.exec(text)?.[1] ?? /\bresult=([A-Z0-9]+)/.exec(text)?.[1] }),
   refs: (text) => [...text.matchAll(/(?:\bunchanged=|same as result )([A-Z0-9]{8})\b/g)].map((m) => m[1]),
   retrieve: (missing, resultId) => missing.map((pattern) => ({ name: "mana_result_grep", args: { resultId: resultId ?? "last", pattern } })),
-  // Batched grep: up to 20 files per call (`patterns`, any match; 200 matches per pattern, at
-  // most 1 000 per call, flagged when cut).
-  retrieveContent: (files, resultId) => Array.from({ length: Math.ceil(files.length / 20) }, (_, i) => files.slice(i * 20, i * 20 + 20))
-    .map(([first, ...more]) => ({ name: "mana_result_grep", args: { resultId: resultId ?? "last", pattern: first + ":", ...(more.length ? { patterns: more.map((f) => f + ":") } : {}) } })),
+  retrieveContent: manaContentRequests,
 }));
 
 if (contextMode) {
@@ -314,6 +325,9 @@ if (order === "context-first") jobs.reverse();
 report.order = order;
 for (const job of jobs) report.servers.push(await job());
 
+// Keep both measurements on disk even when Mana fails the content qualification.
+const mana = report.servers.find(s => s.label === "Mana Gate");
+if (mana.scenarios.find(s => s.content).content.quality !== "PASS") process.exitCode = 1;
 const out = arg("out");
 if (out) fs.writeFileSync(out, JSON.stringify(report, null, 2) + "\n");
 console.log(JSON.stringify(report));
