@@ -15,7 +15,7 @@ import {spawnSync} from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {localEnvironment} from "./local-validation-env.mjs";
+import {localEnvironment,compilationSpace} from "./local-validation-env.mjs";
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const debug=process.argv.includes("--debug");
@@ -25,6 +25,7 @@ const env=localEnvironment(root,work,!debug||process.argv.includes("--release-fl
 
 /** Run one step and stop on the first failure, echoing what ran. */
 const step=(label,cmd,args)=>{
+  for(const dir of [root,work,env.CARGO_TARGET_DIR])compilationSpace(dir,debug?10:25);
   console.log(`> ${label}`);
   const r=spawnSync(cmd,args,{cwd:root,env,stdio:"inherit",shell:process.platform==="win32"&&cmd==="npm",windowsHide:true});
   if(r.error)throw r.error;

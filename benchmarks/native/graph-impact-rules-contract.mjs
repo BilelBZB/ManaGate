@@ -47,10 +47,20 @@ if(reference!==undefined){
 }else fs.cpSync(fixture,root,{recursive:true});
 const g=(...a)=>execFileSync("git",["-c","user.email=a@b","-c","user.name=a",...a],{cwd:root});
 g("init","-q");g("add","-A");g("commit","-qm","fixture");
+const dump=process.env.MANA_IMPACT_DUMP;
+if(dump){
+  fs.writeFileSync(dump,"",{flag:"wx"});
+  fs.writeFileSync(dump+".trace","",{flag:"wx"});
+}
+const trace=data=>{if(dump)fs.appendFileSync(dump+".trace",JSON.stringify(data)+"\n");};
 const ask=(engine,f,l,c)=>{
+  const key={engine,f,l,c};
+  trace({...key,start:Date.now()});
   const r=engine==="native"
     ?spawnSync(launcher,["graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_HOME:path.join(work,"n"),MANA_EXPERIMENTAL_GRAPH_IMPACT:"1",MANA_EXPERIMENTAL_GRAPH_AST:"0"}})
     :spawnSync(process.execPath,[cli,"graph","impact",f,String(l),String(c)],{cwd:root,encoding:"utf8",env:{...process.env,MANA_HOME:path.join(work,"o")}});
+  trace({...key,end:Date.now(),exit:r.status,signal:r.signal,error:r.error?.code,
+    stderr:r.stderr?.slice(-2048)});
   return impactResult(engine,r)??"REFUSED";
 };
 const positions=[];
@@ -127,10 +137,9 @@ const batch=process.argv.includes("--batch-diagnostic")?await (await import("./g
 let identical=0,refused=0,oracleRefused=0;const divergent=[],missing=[],gaps=[],prudentAnswered=[],prudentOracleRefused=[],unexpectedRefusals=[];
 // Optional per-position record (MANA_IMPACT_DUMP=<file.jsonl>) for differential comparisons
 // between candidates; it does not change any assertion.
-const dump=process.env.MANA_IMPACT_DUMP?[]:null;
 for(const [i,[f,l,c,id]] of positions.entries()){
   const o=batch?(batch.answers[i].oracle??"REFUSED"):ask("oracle",f,l,c),n=batch?(batch.answers[i].native??"REFUSED"):ask("native",f,l,c);
-  dump?.push(JSON.stringify({key:`${f}:${l}:${c}`,id,oracle:o,native:n}));
+  if(dump)fs.appendFileSync(dump,JSON.stringify({key:`${f}:${l}:${c}`,id,oracle:o,native:n})+"\n");
   if(o==="REFUSED"&&prudent.has(`${f}:${l}:${c}`))prudentOracleRefused.push(`${f}:${l}:${c} ${id}`);
   if(o==="REFUSED"){oracleRefused++;if(required.has(`${f}:${l}:${c}`))missing.push(`${f}:${l}:${c} ${id}: oracle refused`);if(n!=="REFUSED")divergent.push([f,l,c,id,"native answered, oracle refused"]);continue;}
   if(n==="REFUSED"){refused++;gaps.push([f,l,c,id]);if(!prudent.has(`${f}:${l}:${c}`))unexpectedRefusals.push(`${f}:${l}:${c} ${id}`);if(required.has(`${f}:${l}:${c}`))missing.push(`${f}:${l}:${c} ${id}`);continue;}
@@ -138,7 +147,6 @@ for(const [i,[f,l,c,id]] of positions.entries()){
   if(n===o)identical++;else divergent.push([f,l,c,id,n.slice(0,200),o.slice(0,200)]);
 }
 if(reference!==undefined){assert.equal(positions.length,617,"reference position count");assert.equal(positions.length-oracleRefused,584,"reference oracle answer count");}
-if(dump)fs.writeFileSync(process.env.MANA_IMPACT_DUMP,dump.join("\n")+"\n");
 if(!process.env.MANA_KEEP_BENCH_EVIDENCE)fs.rmSync(work,{recursive:true,force:true});
 const report={format:"mana.graph-impact-rules.v1",platform:process.platform,positions:positions.length,oracleAnswered:positions.length-oracleRefused,identical,nativeRefused:refused,divergent:divergent.length,requiredMissing:missing.length,required:required.size,knownCoverageLimits:prudent.size,prudentAnswered:prudentAnswered.length,prudentOracleRefused:prudentOracleRefused.length,unexpectedRefusals:unexpectedRefusals.length,...(batch?batch.receipt:{}),...(reference!==undefined?{referenceTree}:{} )};
 console.log(JSON.stringify(report));

@@ -3,13 +3,39 @@ import path from "node:path";
 import os from "node:os";
 import {spawnSync} from "node:child_process";
 
+const gnu = "x86_64-pc-windows-gnu";
+const canonical = p => fs.existsSync(p) ? fs.realpathSync.native(p) : path.resolve(p);
+const flags = env => env.CARGO_ENCODED_RUSTFLAGS?.split("\x1f").filter(Boolean)
+  ?? (env.RUSTFLAGS ?? env.CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS ?? env.CARGO_BUILD_RUSTFLAGS ?? "").split(/\s+/).filter(Boolean);
+
+/** Portable MinGW needs the CRT objects bundled with Rust. Respect explicit linker choices. */
+export function portableLinkFlags(env, host, portable) {
+  if (!portable || host !== gnu || (env.CARGO_BUILD_TARGET ?? host) !== host) return [];
+  const prior = flags(env);
+  const choice = prior.findIndex(arg => /^(?:-C)?link-self-contained(?:=|$)/.test(arg));
+  if (choice >= 0) return [prior[choice].startsWith("-C") ? prior[choice] : "-C"+prior[choice]];
+  if (env.CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER || prior.some(arg=>/^(?:-C)?linker=/.test(arg))) return [];
+  return ["-Clink-self-contained=yes"];
+}
+
+/** Check the volume immediately before each compiler invocation, including standalone probes. */
+export function compilationSpace(dir, minimumGiB) {
+  let probe=path.resolve(dir);
+  while(!fs.existsSync(probe))probe=path.dirname(probe);
+  const {bsize,bavail}=fs.statfsSync(probe), bytes=bsize*bavail;
+  if(bytes<30*1024**3)console.error("Low space before compilation", probe, bytes, "bytes");
+  if(bytes<minimumGiB*1024**3)throw Error("Less than "+minimumGiB+" GiB available on "+probe+" ("+bytes+" bytes)");
+  return bytes;
+}
+
 /** Select the existing toolchain and a shared Cargo target on this host. Never install dependencies. */
 export function localEnvironment(root, work, release = false) {
+  root=canonical(root);
   const env={...process.env};
   for(const name of ["TMPDIR","TEMP","TMP"])env[name]=work;
   env.MANA_VALIDATION_DIR=work;
   const pathKey=Object.keys(env).find(k=>k.toUpperCase()==="PATH")??"PATH";
-  const cache=path.join(root,".tmp-dist","rust-local");
+  const cache=canonical(path.join(root,".tmp-dist","rust-local"));
   const cachedCargo=path.join(cache,"cargo","bin","cargo.exe");
   const portable=process.platform==="win32" && !env.RUSTUP_HOME && !env.CARGO_HOME &&
     fs.existsSync(cachedCargo) && spawnSync("cargo",["--version"],{stdio:"ignore",windowsHide:true}).status!==0;
@@ -21,16 +47,24 @@ export function localEnvironment(root, work, release = false) {
     const gitDll=git && path.resolve(path.dirname(git),"../mingw64/bin");
     env[pathKey]=[bin,path.join(cache,"ucrt64","bin"),path.join(env.CARGO_HOME,"bin"),env[pathKey],gitDll].filter(Boolean).join(path.delimiter);
   }
-  if (process.platform === "win32") {
+  for(const key of ["CARGO_HOME","RUSTUP_HOME","MANA_ZIG"])if(env[key])env[key]=canonical(env[key]);
+  const host=spawnSync("rustc",["-vV"],{env,encoding:"utf8",windowsHide:true}).stdout?.match(/^host: (\S+)/m)?.[1];
+  const link=portableLinkFlags(env,host,portable);
+  env.MANA_FIXTURE_LINK_FLAGS=JSON.stringify(link);
+  if(link.length && !flags(env).some(arg=>arg.includes("link-self-contained"))) {
+    env.CARGO_ENCODED_RUSTFLAGS=[...flags(env),...link].join("\x1f");
+  }
+  if (process.platform === "win32" && (env.CARGO_BUILD_TARGET??host)===gnu) {
     const zig = env.MANA_ZIG ?? spawnSync("where.exe", ["zig.exe"], {encoding: "utf8", windowsHide: true}).stdout?.trim().split(/\r?\n/)[0];
     if (zig) Object.assign(env, zigCEnvironment(zig, env));
   }
-  env.CARGO_TARGET_DIR=path.resolve(env.CARGO_TARGET_DIR??(portable?path.join(cache,"target"):path.join(root,"native","target")));
+  env.CARGO_TARGET_DIR=canonical(env.CARGO_TARGET_DIR??(portable?path.join(cache,"target"):path.join(root,"native","target")));
   env.CARGO_NET_OFFLINE="true";
   env.CARGO_BUILD_JOBS??="2";
-  env.MANA_LAB_POLICY=portable?path.join(cache,"policy.json"):path.join(root,".tmp-dist","local-validation","policy.json");
+  env.MANA_LAB_POLICY=path.join(root,".tmp-dist","local-validation","policy.json");
+  fs.mkdirSync(path.dirname(env.MANA_LAB_POLICY),{recursive:true});
   if (release) {
-    const prior = env.CARGO_ENCODED_RUSTFLAGS?.split("\x1f") ?? (env.RUSTFLAGS ?? "").split(/\s+/).filter(Boolean);
+    const prior = flags(env);
     const roots = [[os.homedir(), "/build/home"], [env.CARGO_HOME, "/build/cargo"],
       [env.RUSTUP_HOME, "/build/rustup"], [root, "/build/mana"]];
     for (const [source, replacement] of roots) {
@@ -55,6 +89,20 @@ export function localEnvironment(root, work, release = false) {
     for (const name of ["CFLAGS", "CXXFLAGS"]) env[name] = [env[name], ...cflags].filter(Boolean).join(" ");
   }
   return env;
+}
+
+/** rustc does not consume Cargo's RUSTFLAGS. Use the same portable tools for test executables. */
+export function compileFixture(source, output, cwd) {
+  const env = process.env.MANA_FIXTURE_LINK_FLAGS === undefined
+    ? localEnvironment(path.resolve(import.meta.dirname,".."),cwd) : process.env;
+  const link=JSON.parse(env.MANA_FIXTURE_LINK_FLAGS);
+  if(!Array.isArray(link)||link.some(a=>!/^(-Clink-self-contained)(=[\w,+-]+)?$/.test(a)))throw Error("Invalid fixture link option");
+  const bytes=compilationSpace(cwd,10);
+  const result=spawnSync("rustc",["--edition=2021",...link,source,"-o",output],{cwd,env,encoding:"utf8",windowsHide:true});
+  if(env.MANA_COMPILATION_LOG)fs.appendFileSync(env.MANA_COMPILATION_LOG,JSON.stringify({
+    source,output,bytes,link,exit:result.status,at:new Date().toISOString()
+  })+"\n");
+  if(result.error||result.status!==0)throw result.error??Error(result.stderr || "rustc failed");
 }
 
 /** The C toolchain variables that make `zig cc` build the C dependencies of the GNU target

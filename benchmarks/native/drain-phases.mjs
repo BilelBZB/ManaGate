@@ -38,8 +38,8 @@ const repo = path.join(work, "repo"), home = path.join(work, "store");
 await fs.mkdir(repo);
 const fake = path.join(repo, process.platform === "win32" ? "gcc.exe" : "gcc");
 const source = fileURLToPath(new URL("./fixtures/process_tree.rs", import.meta.url));
-const build = spawnSync("rustc", ["--edition=2021", source, "-o", fake], {cwd: work, encoding: "utf8"});
-assert.equal(build.status, 0, build.stderr);
+import {compileFixture} from "../../scripts/local-validation-env.mjs";
+compileFixture(source, fake, work);
 const env = {...process.env, MANA_HOME: home, LC_ALL: "C", GIT_CONFIG_NOSYSTEM: "1",
   GIT_CONFIG_GLOBAL: path.join(work, "config"), MANA_NATIVE_SESSION: "DRAINPHASE"};
 const pathKey = Object.keys(env).find((k) => k.toUpperCase() === "PATH");

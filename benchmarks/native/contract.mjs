@@ -11,7 +11,8 @@ const work=await fs.mkdtemp(path.join(os.tmpdir(),"mana-contract-"));
 const bin=path.join(work,"bin"),home=path.join(work,"proofs"),invalid=path.join(work,"regular-file");
 await fs.mkdir(bin);await fs.writeFile(invalid,"fixture");
 const fake=path.join(bin,process.platform==="win32"?"make.exe":"make");
-await exec("rustc",["--edition=2021",fileURLToPath(new URL("./fixtures/capture_streams.rs",import.meta.url)),"-o",fake],{cwd:work});
+import {compileFixture} from "../../scripts/local-validation-env.mjs";
+compileFixture(fileURLToPath(new URL("./fixtures/capture_streams.rs",import.meta.url)),fake,work);
 const pathKey=Object.keys(process.env).find(k=>k.toUpperCase()==="PATH");
 async function run(args,extra={}){
   const env={...process.env,MANA_HOME:home,[pathKey]:bin+path.delimiter+process.env[pathKey],...extra};
