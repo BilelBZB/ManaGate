@@ -27,6 +27,7 @@ const groups={
 //  --samples=2..50   benchmark only;
 //  --debug-only      full or processes only (debug build, release-only steps listed as skipped);
 //  --keep-going      record a failed step and run the independent steps; the receipt stays failed;
+//  --windows-f32786d-10gb  Windows qualification only, stop before compiling below 10 decimal GB.
 //  --reuse=<runId>   skip check steps that passed in that receipt when everything they depend on
 //                    is identical: HEAD on clean trees, platform and architecture (a Linux receipt
 //                    never stands in for Windows), Node, rustc and cargo, the lockfiles, the
@@ -35,7 +36,10 @@ const groups={
 //                    and packages always run again.
 const keepGoing=options.includes("--keep-going");
 const reuseFrom=options.find(o=>o.startsWith("--reuse="))?.slice(8);
-const rest=options.filter(o=>o!=="--keep-going"&&!o.startsWith("--reuse="));
+// Bilel's Windows qualification exception replaces only the 25 GiB compilation floor.
+const diskFlag="--windows-f32786d-10gb";
+const diskException=options.includes(diskFlag);
+const rest=options.filter(o=>o!=="--keep-going"&&!o.startsWith("--reuse=")&&o!==diskFlag);
 const debugOnly=["full","processes"].includes(profile) && rest.length===1 && rest[0]==="--debug-only";
 if(profile==="--help"){console.log("node scripts/validate.mjs <"+Object.keys(groups).join("|")+"> [--samples=2..50 for benchmark] [--debug-only for full or processes] [--keep-going] [--reuse=<runId>]");process.exit(0);}
 if(!Object.hasOwn(groups,profile) || rest.length>1 || reuseFrom==="" || !debugOnly && rest.some(s=>profile!=="benchmark"||!/^--samples=(?:[2-9]|[1-4]\d|50)$/.test(s)))throw Error("Unknown profile or option. See --help.");
@@ -44,6 +48,15 @@ const require=createRequire(import.meta.url);
 const git=(...args)=>{const r=spawn.sync("git",["-c","safe.directory="+path.resolve(root).replaceAll("\\","/"),...args],{encoding:"utf8"});if(r.status!==0)throw Error(r.stderr||"Git failed");return r.stdout.trim();};
 const head=git("rev-parse","HEAD"),dirty=()=>Boolean(git("status","--porcelain"));
 if(profile==="release"&&dirty())throw Error("A release requires a clean committed source tree");
+const source="f32786d86027afecd8cfff9d968bdac210189f5b";
+if(diskException){
+  if(process.platform!=="win32" || debugOnly || !["fast","full","release"].includes(profile) || dirty()
+    || git("diff","--name-only",source,head,"--",".",":(exclude)scripts/validate.mjs",
+      ":(exclude)docs/r2c/CORRECTIONS_WINDOWS_FINAL.md",":(exclude)docs/r2c/CONTROLES_PREALABLES_WINDOWS_f32786d.md"))
+    throw Error(diskFlag+" requires the clean Windows f32786d qualification tree");
+}
+const minimumBytes=diskException?10_000_000_000:(debugOnly?10:25)*1024**3;
+const minimumGiB=minimumBytes/1024**3;
 const runId=new Date().toISOString().replaceAll(":","-")+"-"+process.pid;
 const scratch=path.join(root,".tmp-dist","local-validation"), home=path.join(root,".mana-validation");
 fs.mkdirSync(scratch,{recursive:true});fs.mkdirSync(home,{recursive:true});
@@ -70,6 +83,10 @@ try {
     root:path.resolve(root),scratch:work,cargoTarget:env.CARGO_TARGET_DIR,freeBefore:free(root),steps:[],status:"running",
     keepGoing,reuseFrom:reuseFrom??null,failures:[],startedAt:new Date().toISOString(),
     fingerprint:fingerprint(env,buildProfile,["prebuilt"]),artifacts:{}};
+  if(diskException){
+    report.diskException={option:diskFlag,source,previousBytes:25*1024**3,minimumBytes};
+    console.log("Windows qualification disk exception",report.diskException);
+  }
   env.MANA_COMPILATION_LOG=path.join(output,"compilations.jsonl");
   const save=()=>{
     const text=JSON.stringify(report,null,2)+"\n";
@@ -83,14 +100,14 @@ try {
   const previous=reuseReader(home,report);
   const builds=new Set(["typecheck","typescript","test-compile","rust-build","rust-tests","l8-storage-v2-probe","alternate-build","resource-sampler"]);
   const neverReused=new Set([...builds,"token-index","test-tokenizer","native-policy","rust-version","packlist","package","native-package","git-benchmark"]);
-  let group;
+  let group, diskStop=false;
   const results=new Map();
   function fail(step,error) {
     step.error=String(error).slice(-4000);
     report.failures.push({label:step.label,error:step.error,status:step.status});
     save();
     console.log(step.status.toUpperCase(),step.label,step.error.slice(-300));
-    if(!keepGoing)throw Error(step.label+": "+step.error);
+    if(!keepGoing||diskStop)throw Error(step.label+": "+step.error);
   }
   function run(label,cmd,args,file=label+".log"){
     if(targets[label])args=[...args,"--message-format=json-render-diagnostics"];
@@ -115,7 +132,13 @@ try {
     }
     try {
       if(builds.has(label)){
-        step.freeBefore=[...new Set([root,work,env.CARGO_TARGET_DIR])].map(p=>compilationSpace(p,debugOnly?10:25));
+        try{
+          step.freeBefore=[...new Set([root,work,env.CARGO_TARGET_DIR])].map(p=>compilationSpace(p,minimumGiB));
+        }catch(error){
+          diskStop=diskException;
+          if(diskStop)throw Error("Compilation stopped (10 GB minimum). Notify Bilel before retrying. "+error.message);
+          throw error;
+        }
       }
       step.binaries={};
       for(const [name,artifact] of Object.entries(report.artifacts)){
@@ -177,8 +200,8 @@ try {
     node("test-tokenizer",["scripts/build-token-index.mjs",path.join(testDir,"src/core/metrics")]);
     compiledTests=true;
   }
-  // A release compilation needs 25 GiB free (docs/r2c rule); other steps keep 10 GiB.
-  function diskBudget(gib=debugOnly?10:25){
+  // Explicit 10 GiB budgets for non-build steps remain independent.
+  function diskBudget(gib=minimumGiB){
     for(const dir of [root,work,env.CARGO_TARGET_DIR]){
       let probe=path.resolve(dir);
       while(!fs.existsSync(probe))probe=path.dirname(probe);
@@ -335,7 +358,7 @@ try {
       try{steps[key]();}
       catch(error){
         // A step that throws outside run() (disk budget, missing output…) is a failure too.
-        if(!keepGoing)throw error;
+        if(!keepGoing||diskStop)throw error;
         report.failures.push({label:key,error:String(error.message).slice(0,4000)});save();
         console.log("FAIL",key,"(keep going)");
       }
