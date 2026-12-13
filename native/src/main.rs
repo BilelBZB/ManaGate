@@ -5,6 +5,7 @@ use std::process::Command;
 
 mod dashboard;
 mod hook_fast;
+mod launch;
 mod project;
 use mana_core::trace;
 
@@ -30,6 +31,15 @@ fn main() {
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     trace::start();
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    if args.first().is_some_and(|op| op == "launch") {
+        return launch::launch(&args[1..]);
+    }
+    if let [op, client] = args.as_slice() {
+        if op == "post-shell" {
+            launch::post(client.to_str().unwrap_or(""));
+            return Ok(());
+        }
+    }
     if args.first().is_some_and(|op| op == "reduce")
         && args.get(1).is_some_and(|flag| flag == "--shell")
     {
