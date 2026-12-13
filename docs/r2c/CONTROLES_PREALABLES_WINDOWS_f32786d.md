@@ -1,103 +1,303 @@
-# Mana Gate · Suivi unique de clôture Windows et proposition de pilote
+# Mana Gate · Qualification Windows et premier pilote · 13 décembre 2026
 
-**Mandat de Bilel : finir la recette du socle Rust et des corrections Graph déjà réunis, décider du pilote, puis utiliser Mana Gate.** Aucun développement supplémentaire hors défaut bloquant démontré. Ce fichier devient le suivi opérationnel unique ; les rapports et reçus antérieurs restent des preuves, pas des mandats concurrents.
+**Prêt pour un pilote réversible sur ManaGate après accord. La clôture globale reste ouverte.** Le profil release a réussi ses 98 étapes. L’essai réel n’a pas été activé. La [procédure du pilote](#pilote-managate-après-accord-de-bilel) figure en fin de suivi. La [coordination publiée au commit `5af0c8b`](https://github.com/BilelBZB/ManaGate/blob/5af0c8b5363a07796f0a2f65aa7adcf28b8b68a5/docs/r2c/CONTROLES_PREALABLES_WINDOWS_f32786d.md) consigne la relecture indépendante de Claude transmise par Bilel, sans nouveau défaut bloquant. Les résultats Linux ne sont pas additionnés aux résultats Windows.
 
-## Référence de livraison et portée
+| Lot | Verdict | Motif |
+|---|---|---|
+| R0 | **PASS Windows** | Profil release incluant full, 98/98. Les tests de liens vont jusqu’aux assertions. Gel de TypeScript, aides, refus natifs, sécurité, conservation des preuves et stress du verrou contrôlés. |
+| R6 | **Paquet autonome validé, clôture ouverte** | Les contrôles Windows et le parcours d’installation isolé sont concluants. Les écarts stricts OEM sont documentés. Le benchmark A/B/C/D du candidat reste non exécuté. |
+| R2 | **PASS sur le corpus de sortie** | 10/10 sections, 13/13 faits critiques, 29,12 % du coût de référence et 36/36 réponses complètes dans leur budget. |
+| Graph R2b | **PASS fonctionnel, 62 GAP** | 370/370 obligations, aucune divergence ni perte. Les 62 refus de couverture restent soumis à décision explicite. |
 
-| Élément | Référence retenue |
-|---|---|
-| Branche de travail unique | `codex/fix-qualif-windows-20261212` |
-| Candidat source et validateur à qualifier | **`79cb937d9c4367a82b5e46ff01a77da87d8c8cdc`** |
-| Base des corrections | `f32786d86027afecd8cfff9d968bdac210189f5b` |
-| Rapport des corrections | `c5f45aa39a74e3de9dd042e3ded33f25e56cf513`, `docs/r2c/CORRECTIONS_WINDOWS_FINAL.md` |
-| Sonde historique des prérequis | `8d88e3f441680acf2e5e26a55811bf187f687df2`, version antérieure de ce fichier |
-| Hors livraison | Retrieval expérimental `472a200`, conservé et non promu |
+Le [registre de corrections](https://github.com/BilelBZB/ManaGate/blob/c5f45aa39a74e3de9dd042e3ded33f25e56cf513/docs/r2c/CORRECTIONS_WINDOWS_FINAL.md) garde ses résultats initiaux. Le rapport de `e45f3ad` reste en échec à 95/98, SHA-256 `d2ce204994a4710733a0629581f3bf58411ec26a52b8177bc6954db8e9b996bd`. Son manifeste historique de 526 fichiers est conservé. L’[état préalable du 12 décembre](https://github.com/BilelBZB/ManaGate/blob/8d88e3f441680acf2e5e26a55811bf187f687df2/docs/r2c/CONTROLES_PREALABLES_WINDOWS_f32786d.md) conserve les anciens EPERM. Le présent suivi remplace ses conclusions de disponibilité et son ancien seuil disque. Les [critères R0, R6 et R2](CLOTURE_R0_R6_R2.md) et le [périmètre Graph](R2B_GRAPH_CLOTURE_2b057e7.md) restent distincts.
 
-Le commit `79cb937` ne change que `scripts/validate.mjs` : il ajoute la dérogation disque explicite de cette campagne. Le socle et Graph sont déjà réunis ; aucune réintégration des anciens candidats n'est demandée. Le présent changement est documentaire et ne déplace pas le candidat à qualifier vers une tête de branche arbitraire.
+## Candidat et paquet retenu
 
-**Traçabilité de la coordination.** La session principale a vérifié la tête distante à `79cb937` et relu les deux rapports demandés ainsi que le diff de la dérogation. Elle n'a pas d'accès d'exécution à la session Windows : aucune sonde de liens, aucun relevé disque local et aucun test Windows n'ont été refaits par elle. L'état local propre, les 7/7 contrôles de seuil, le profil fast 12/12, les 129 tests Rust réussis avec un cas ignoré, le paquet 44/44, le smoke 9/9 et les flux Windows conformes sont les derniers résultats **communiqués par Codex**, pas des exécutions de la session principale.
+- Branche `codex/fix-qualif-windows-20261212`, sources et validateur testés à `79cb937d9c4367a82b5e46ff01a77da87d8c8cdc`, arbre `604d574ed305275930a06878b0739f47bdce88c4`. Depuis `f32786d86027afecd8cfff9d968bdac210189f5b`, les seules différences avant recette sont deux rapports et la dérogation disque dans `scripts/validate.mjs`. Aucun changement du produit ni intégration de `472a200`. Les commits de coordination `5af0c8b5363a07796f0a2f65aa7adcf28b8b68a5` et de publication du présent suivi sont documentaires. Ce fichier reste le suivi opérationnel unique.
+- Windows x64, Node 22.21.1, Rust et Cargo 1.100.1, cible `x86_64-pc-windows-gnu`, Git `2.56.1.windows.2`. Build release `--offline --locked --no-default-features --features prebuilt`. Les caches Cargo et Node existants ont servi au profil.
+- Racine du worktree de recette, notée W dans les chemins locaux, `$HOME\Documents\Personal\ManaGate\.tmp-dist\w12\work`. Tous les noms de reçus commençant par `../` partent de W. Les journaux détaillés et les binaires restent locaux.
 
-La relecture indépendante de Claude est **réalisée selon son retour transmis par Bilel**, sans nouveau défaut bloquant signalé. Ne pas redemander cette revue. Ne pas additionner ses tests Linux aux tests Windows : plateformes et profils restent distincts.
-
-## Suivi de clôture
-
-| Lot | État réel | Preuve et SHA | Blocage | Prochaine action |
-|---|---|---|---|---|
-| R0 · consolidation | Ouvert ; ancien profil FAIL 95/98 ; profil final non établi | Rapport `c5f45aa`, profil exécuté à `e45f3ad` ; raccordement corrigé à `f32786d` ; fast communiqué sur `79cb937` | Scénarios de liens non exécutés et reçu final manquant | Reprendre la qualification consolidée sur `79cb937` après les quatre sondes réussies |
-| R6 · socle Rust | Ouvert ; paquet autonome vérifié sur les parcours exécutés | `c5f45aa`, binaire et paquet épinglés ci-dessous ; compléments communiqués sur `79cb937` | Integration, Checkpoint et scénario Maven liés aux fichiers incomplets ; autres critères de clôture conservés | Exécuter tous les contrôles obligatoires, rendre le verdict par critère ; aucun SKIP obligatoire assimilé à PASS |
-| R2 · skills | PASS sur le périmètre convenu ; pas de généralisation aux anciens corpus | `c5f45aa` : 36/36 plafonds complets, 10/10 sections, 13/13 faits, 2 138/7 341 tokens | Pas de nouveau défaut bloquant signalé | Conserver ces acquis et leur provenance dans le bilan final, sans nouvelle optimisation |
-| Graph R2b · sous-lot | PASS fonctionnel ; 62 limites de couverture conservées | `c5f45aa` : 370/370 obligations, 24 gains, un gain composite, zéro perte | Les limites ne sont pas acceptées implicitement ; vérification finale du candidat commun | Verdict distinct sur le sous-lot, sans exiger la résolution de tous les refus pour finir les corrections engagées |
-| Paquet et installation | Parcours sur fixtures vérifiés ; pas d'installation réelle | 44 entrées, smoke 9/9, installation, mise à jour et retour arrière dans `c5f45aa` | Pas encore de paquet attribué à une campagne consolidée finale réussie | Identifier SHA source, SHA-256 du binaire et manifeste du paquet réellement retenu |
-| Pilote Claude / Codex | Proposition préparée ci-dessous, **non autorisée à l'exécution** | Guide existant `docs/adoption-claude-codex.md` | Verdict de livraison et accord distinct de Bilel | Essai limité sur un seul projet, puis arrêt et vérification du retour arrière |
-
-## A. Prérequis Windows — seule intervention système potentielle
-
-Dernier constat local communiqué : les quatre tentatives échouent encore avec `EPERM`. La sonde archivée à `8d88e3f` utilisait le contexte exact de recette, avec quatre écritures témoins réussies et un jeton d'intégrité moyenne sans privilège `SeCreateSymbolicLinkPrivilege` visible. Elle ne permet pas de déduire les droits permanents du compte ni la politique responsable.
-
-| Contrat | Création effective à vérifier |
-|---|---|
-| Integration | `AGENTS.md` vers `GEMINI.md` |
-| Checkpoint | `git.exe` vers `no-node/git.exe` |
-| Checkpoint | `a.txt` vers `link.txt` |
-| Maven | `outside.xml` vers `target/surefire-reports/TEST-link.xml` |
-
-Codex vérifie de nouveau ces quatre créations **dans le processus et l'environnement qui exécuteront les contrats**, sans changer le poste. Si elles réussissent, il enchaîne le mandat autorisé sans demander un nouvel accord à chaque étape.
-
-Si elles échouent, une seule demande d'intervention est regroupée : indiquer le refus observé, le réglage minimal proposé et la réussite des quatre mêmes sondes comme critère de résolution. L'activation du seul mode développeur peut être proposée si son absence est confirmée et si la politique du poste l'autorise ; elle n'est **ni supposée active ni autorisée par le présent document**. Aucun portail d'appareil, découverte réseau, élévation de la campagne ou attribution de droit supplémentaire par défaut. Si ce réglage est déjà actif, ne pas le recommander à nouveau : préciser la restriction encore observée.
-
-Ne jamais remplacer les liens par des copies ou des jonctions pour satisfaire les assertions. Les autres contrôles indépendants réalisables restent autorisés, sans rejouer ceux déjà probants par habitude.
-
-## B. Disque et reprise du profil
-
-**La consigne actuelle de Bilel remplace le blocage historique à 25 Gio : 10 Go décimaux, soit `10_000_000_000` octets.** Le dernier relevé communiqué après la dérogation est 25,35 Go ; ce n'est pas un relevé en direct de la session principale. Au-dessus du seuil, poursuivre ; en dessous, prévenir Bilel avant une nouvelle compilation volumineuse. Bilel gère l'espace. Aucun nouvel audit de nettoyage, aucune suppression ou proposition automatique de purge.
-
-Sur l'arbre propre épinglé à `79cb937`, après satisfaction des prérequis :
+**Dossier natif retenu**, produit par la dernière étape du profil et utilisé tel quel, sans renommage, installation globale ni reconditionnement de livraison.
 
 ```text
-node scripts/validate.mjs release --keep-going --windows-f32786d-10gb
+$HOME\Documents\Personal\ManaGate\.tmp-dist\w12\work\.mana-validation\2026-12-12T23-07-08.524Z-44700\native-package
 ```
 
-L'option est nécessaire : sans elle, le seuil historique du validateur reste applicable. La dérogation est déjà commitée ; ne pas la réimplémenter. Elle est enregistrée dans le reçu avec sa référence source. Elle n'autorise aucun affaiblissement des autres contrôles.
+| Objet | SHA-256 |
+|---|---|
+| `mana.exe` du paquet et `bin/mana.exe` épinglé, 57 357 312 octets | `3c9ad9e5590c9b57bf62da39db9bca42c2a157456e8fa17549014a765a261a5b` |
+| `MANIFEST.json`, tailles et empreintes des 44 entrées | `1041ed1b49969cbbafb44e1d8e172fb163bc5727c4a4c408323f99b1861f3ff3` |
+| Inventaire de 45 fichiers, manifeste inclus, 58 018 839 octets | `3905fe95baf44434c37f3a9d4e8885ded3fe3639264eba074ba4eda06e7d0526` |
+| Reçu final `report.json` | `5a9b8811fb14b542d2db69b49f2db735a00ab28d46972b68d045551d67dc8686` |
 
-Avant reprise, Codex compare HEAD local, référence distante et travail concurrent. Réutiliser les worktrees et caches compatibles, sans écraser les binaires de référence. Un nouveau commit purement documentaire ne doit pas être confondu avec une modification du produit ; rapporter le SHA réellement exécuté.
+L’inventaire par fichier est dans `../final-package-Ot9f9v/package-evidence/inventory.json`. Son empreinte d’ensemble utilise les chemins relatifs POSIX triés, avec, pour chaque ligne UTF-8, le SHA-256 en minuscules, deux espaces, le chemin et LF. Contrôle indépendant du manifeste contre les 43 ressources attendues, dont 25 licences et 7 notices. Licence et provenance bpe-openai présentes. Aucun `dist/` ou marqueur `.mana-hybrid`. Aucune occurrence des chemins locaux recherchés en UTF-8 ou UTF-16LE sur les 45 fichiers.
 
-La réutilisation d'un résultat exige la validation du reçu, des dépendances, de la plateforme, des sources, des outils, des paramètres et des binaires par le validateur. Aucun reçu d'`e45f3ad` n'est rebaptisé reçu réussi de `79cb937`. Le profil fast ne remplace pas le profil final. Ne pas assouplir les conditions de `--reuse` pour éviter un contrôle obligatoire.
+Le smoke sans Node ni Python réussit 9/9. Les 14 cas CLI sur PATH vide réussissent 14/14, y compris les refus attendus. Le contrat `self-install-contract.mjs` confirme sur une nouvelle fixture privée la vérification, l’installation, trois refus, l’auto-mise à jour, la préservation des données, le retour arrière et la désinstallation de cette seule installation d’essai (`../final-install-Vdpl9w`). L’archive hybride du profil ne sert pas au pilote.
 
-En fin de campagne : confirmer l'exécution des séries Integration et Checkpoint, du scénario Maven sans SKIP lié aux permissions, du paquet autonome et des contrôles obligatoires. Tout échec bloquant reste ouvert ; toute correction bloquante nécessite un commit identifié et ses contrôles ciblés. Aucune campagne longue répétée hors dépendance démontrée.
+## Traçabilité de la campagne
 
-## C. Registre limité des décisions et réserves
+La commande finale dans W utilise le lanceur local de recette. Le seuil dérogatoire est de **10 000 000 000 octets**. Les heures de cette section sont en UTC.
 
-| Classe | Élément | Traitement |
+```powershell
+node ../job.cjs resume13 node scripts/validate.mjs release --windows-f32786d-10gb --keep-going --reuse=2026-12-12T22-05-09.318Z-34564
+```
+
+| Reçu sous `W/.mana-validation/` | État conservé et décision |
+|---|---|
+| `2026-12-12T20-58-09.634Z-43964` | **FAIL 97/98**. Après 91 positions, le natif ne trouve plus Git à `src/assertion-intersection.ts:8:7` à 21 h 14 min 35 s. Le Git initial était en 2.51.2. Le nouveau `git.exe` a été créé à la même seconde. Échec d’environnement, distinct d’un refus de typage. La position repasse isolément (`../graph-point-gpvoGn`), puis dans la campagne. Empreinte de Git modifiée, aucun transfert de ce reçu au suivant. |
+| `2026-12-12T22-05-09.318Z-34564` | **INTERROMPU** par redémarrage, reçu brut resté `running`. 39 étapes terminées, 1 090 positions Graph enregistrées. Vérification du PID disparu et des empreintes, copie de la trace dans `../final-git-EwpGuR`. Seul le verrou orphelin autorisé a été renommé en `active.2026-12-12T22-05-09.318Z-34564.interrupted.lock`. |
+| `2026-12-12T23-07-08.524Z-44700` | **PASS 98/98**. Du 12 à 23 h 07 au 13 à 01 h 43. Code 0, aucune étape bloquée ou perturbée, arbre propre et inchangé, 69 étapes exécutées et 29 reprises par le validateur. Le contrat Graph élargi a redémarré à la première position. |
+
+La chaîne a été vérifiée à nouveau avec `reuseReader`, sur les mêmes outils, verrous de dépendances, identité des commandes, dépendances et binaires. Les 179 journaux et annexes des 98 étapes et les trois exécutables épinglés correspondent à leurs empreintes (`../chains13-KAYBvB/chains.json`). Le reçu parent des 29 reprises a pour SHA-256 `bcaf8015734311cd12ec35c147cf1dbfbe9d2fd15f5c30567636b392e4f5fb8f`. Les constructions, tests Rust et paquets ont été exécutés à nouveau. C: comptait 56 737 165 312 octets libres au début de la reprise, au moins 56 568 090 624 aux six contrôles avant compilation et 52 569 341 952 à la fin. Aucun autre déplacement de verrou, aucune purge ou modification de worktree concurrent.
+
+## Liens et contrôles obligatoires
+
+Le réglage Windows `AllowDevelopmentWithoutDevLicense` vaut 1. Les processus Node ordinaires et `node --test` ont un jeton d’intégrité moyenne, sans `SeCreateSymbolicLinkPrivilege` visible. Le test effectif établit la capacité de ce processus. Aucune élévation ou modification de droits. Les sondes vérifient le type du lien et l’égalité des cibles résolues. Reçus `../prereq-kNrt0k`, `../prereq-CjnJdw` et `../prereq-PUnAZ4`.
+
+| Contrôle | Lien effectivement créé | Résultat dans le profil final |
 |---|---|---|
-| Défaut bloquant démontré | Aucun nouveau défaut signalé depuis les corrections et la relecture | Ne modifier le produit que si un nouveau défaut bloquant est reproduit |
-| Contrôle non exécuté | Liens de fichiers et validation consolidée finale | Les terminer ; aucun PASS de substitution |
-| Limite connue | 62 refus Graph, recherche littérale dépendante des séparateurs Windows | Garder les limites visibles ; décision de portée avant pilote, pas acceptation implicite |
-| Mesure / critère restant | Benchmark A/B/C/D non lancé ; pas d'économie fournisseur démontrée | Conserver son statut et tout critère obligatoire déjà convenu ; ne pas le déclarer réussi ni le retirer pour clôturer R6 |
-| Amélioration ultérieure | Latence CLI (+247,32 / +275,23 ms observés), recherche expérimentale | Aucun nouveau chantier dans ce mandat |
-| Relecture indépendante | Réalisée par Claude, retour transmis par Bilel | Acquis méthodologique ; pas de nouvelle demande de revue identique |
+| Integration | `GEMINI.md` vers `AGENTS.md` | Rejoué, 30 scénarios, 210 comparaisons natives, 0 écart. |
+| Checkpoint | `no-node/git.exe` vers Git hôte et `link.txt` vers `a.txt` | Rejoué, 40 scénarios, 307 comparaisons natives, 0 écart. |
+| Maven | `TEST-link.xml` vers `outside.xml` | Le collecteur écarte le rapport externe. Test nº 29 exécuté dans le journal parent accepté, sans directive SKIP. 212/212 tests Node, aucun ignoré. |
 
-Les écarts OEM stricts documentés restent distincts des verdicts fonctionnels. Les tokens locaux et les rappels guidés ne prouvent pas des économies fournisseur ni le succès autonome d'un agent.
+Les contrôles ciblés indépendants dans `../links-target-JzMY7u` avaient déjà donné 210/210, 307/307 et 5/5 pour Maven. Dans le profil, Rust réussit 125 tests de bibliothèque et 4 du lanceur. **NON EXÉCUTÉ** hors des critères de clôture, le test `dashboard::tests::capture_terminal_frames` exige un terminal interactif et un répertoire privé. Il ne figure pas parmi les réussites.
 
-## D. Premier essai réel proposé — aucune activation maintenant
+- **R0 et R6** — 143 cas d’aide, 155 requêtes MCP, 52 cas MCP context, 18 cas Hook Replace, 9 177 contrôles du shim Windows et 400 commandes de parité retrieval sans écart. Stress du verrou avec huit concurrents et 320 puis 620 incréments. Activation native testée uniquement sur fixtures, 50 contrôles sur 12 profils.
+- **Maven et encodage** — 14/14 rendus TS et natifs Maven/Liquibase. Le témoin historique en flux brut reste à 0/14. Le shim MCP vérifie huit points, deux lancements et deux preuves. Le contrat des flux Windows a bien tourné, 48 vérifications et 3 cas cmd. `run-parity` sur 131 étapes reste **FAIL en parité historique stricte**, 43 différences sur les entrées OEM. Le contrat fonctionnel fondé sur les octets connus donne 0 écart résiduel. Le détail des inventaires rg diffère intentionnellement du rendu TS figé.
+- **Hors profil** — `../checks13-FyD4iA` contient les comparaisons de tokenisation avec `98fd5c3`, 229 602 tokens de chaque côté, 0 différence sur 140 textes. Unicode, 0 écart sur les 62 588 cas historiques et les 63 160 cas du checkout lors du test. Les deux opérations par chemin SQLite passent aux longueurs 176, 248, 252 et 268, en ASCII et avec accents et espaces. Les six cas d’inventaire rg passent.
+- **R2** — Le contrat natif et les deux contrôles `skill-selection-v3` et `skill-multi-control` ont été exécutés. Sur `oj4-control-v3`, 8 questions, 11 passages verbatim, 1 abstention, 2 138/7 341 tokens, aucun fait critique perdu. Les 36 compositions totalisent 6 180 tokens livrés pour 5 318 tokens de parties. Les contrôles négatifs sont détectés et les 201 cas de parité des skills concordent. Les corpus antérieurs conservent leurs limites, notamment 12/14 sections et 23/23 faits en multi, et 7/8 sections sur le contrôle de section.
 
-**Projet proposé : le dépôt de développement ManaGate lui-même**, dans un emplacement existant choisi par Codex hors des dossiers de fixtures et sans travail concurrent. Ni MyPilot, ni MyERP, ni production. Le chemin exact, le paquet final et les fichiers de configuration touchés sont inscrits dans ce suivi avant de demander l'accord de pilote. Ne pas créer un clone ou un worktree supplémentaire sans nécessité.
+## Graph et limites de couverture
 
-1. **Préparer et sauvegarder.** Identifier le paquet qualifié et son manifeste ; relever la version et les empreintes. Lister les fichiers réellement touchés par l'activation pour les deux clients, enregistrer leur présence ou absence initiale et conserver des copies avec empreintes. Préserver les données existantes ; utiliser un magasin pilote distinct. Aucun changement de PATH global ni de profil global non expressément autorisé.
-2. **Demander une seule approbation de pilote.** Présenter projet, paquet, fichiers concernés, profils, tâche de lecture, contrôles et retour arrière. Cette préparation n'autorise pas l'activation, la confiance du client ni un appel fournisseur. Aucun budget API ou abonnement supplémentaire n'est engagé.
-3. **Après accord seulement, démarrer successivement les deux clients sur le même projet.** Selon le guide déjà présent : `mana activate codex --adoption`, puis `mana activate claude --adoption`, en appelant le binaire du paquet identifié par son chemin réel. Respecter les approbations normales des clients. Aucun privilège de recette hérité pour l'usage des agents.
-4. **Tâche bornée.** Une consultation en lecture seule du dépôt, un appel explicite à `mana_lookup` pour un skill et une vérification d'une preuve relue. Contrôler les reçus avec `mana doctor` et `mana adoption report --verify`. Distinguer « installé », « reconnu », « appelé » et « appel réussi » ; classer les appels imposés par ce test comme demandés, pas spontanés. Pas de modification métier, de Graph expérimental, d'apprentissage activé ni de nouvelle campagne comparative.
-5. **Arrêter et vérifier.** Exécuter après accord `mana deactivate codex` et `mana deactivate claude` dans le même projet ; fermer/recharger les sessions clientes concernées, vérifier l'arrêt du serveur pilote et les empreintes des configurations restaurées. En cas de conflit, ne pas écraser une modification de l'utilisateur. Conserver les preuves et historiques. `mana self rollback` n'est pertinent que si une version précédente installée existe et a été identifiée ; sinon, utiliser le paquet précédent conservé sans supprimer les données.
+Le contrat élargi a traité les 2 040 positions en CLI ordinaire, en 6 559 487 ms. Les 4 080 paires de début et fin ont été contrôlées par moteur, position, code de sortie et résultat. 84 refus communs, 1 894 réponses identiques sur les 1 956 de l’oracle, 62 refus natifs connus, 0 refus inattendu et 0 divergence. Les 370 obligations sont satisfaites. SHA-256 du dump `fd8f9960a5af033da6da28ccaa0a40e0660fc90541a81da0a52feda998da1fb8`.
 
-**Réussite du pilote :** appels réels retrouvés pour chaque client, contenu relisible avec sa provenance, aucune modification hors du périmètre autorisé, désactivation et restauration vérifiées. Il ne s'agit ni d'une qualification de toute la roadmap ni d'une preuve d'économie de quota.
+Comparaison sur les mêmes clés avec les références du socle `ec3a023` dans `../diff13-KYAUGl`. Aucune perte, aucun nouveau refus, aucune divergence, aucun changement d’oracle, aucune position manquante. Gains de 24 sur les règles et d’un sur le composite. Le composite compte 47 réponses identiques, 10 refus et 44 obligations. Les contrats scope (20 réponses), result (13 cas) et batch-boundary (10 contrôles) sont conformes.
 
-## Sources et preuves conservées
+Le contrat historique `--reference=dd343a0944d608fae33161b84253d85f312477c6` a été exécuté séparément, en CLI ordinaire, sur 617 positions. 584/584 réponses, 93/93 obligations, 0 refus supplémentaire et 0 divergence. Le reçu `../graph13-Q4iU1a` contient aussi les sept tirages figés de 150 positions, chacun en `--batch-diagnostic` avec 16 recoupements CLI. Arbres ManaGate `ec6df5a35f7acdf153ab21505cf891eb81e499c3` et Angular `b12cda66d61e77d4f393a582445f98c2210184bc`. Les tirages avec répétition servent au décompte absolu. Les différentiels utilisent les positions distinctes et ne montrent aucune perte ni changement d’oracle.
 
-- [Rapport des corrections, version immuable c5f45aa](https://github.com/BilelBZB/ManaGate/blob/c5f45aa39a74e3de9dd042e3ded33f25e56cf513/docs/r2c/CORRECTIONS_WINDOWS_FINAL.md).
-- [Sonde historique et inventaire, version immuable 8d88e3f de ce fichier](https://github.com/BilelBZB/ManaGate/blob/8d88e3f441680acf2e5e26a55811bf187f687df2/docs/r2c/CONTROLES_PREALABLES_WINDOWS_f32786d.md). Ses anciens seuils disque et propositions de nettoyage ne sont plus les consignes actives ; les constats et preuves restent inchangés à leur révision.
-- Dérogation : commit `79cb937d9c4367a82b5e46ff01a77da87d8c8cdc`, seul `scripts/validate.mjs` modifié.
-- Binaire de référence du profil sur `e45f3ad` : `3c9ad9e5590c9b57bf62da39db9bca42c2a157456e8fa17549014a765a261a5b` ; manifeste natif : `1041ed1b49969cbbafb44e1d8e172fb163bc5727c4a4c408323f99b1861f3ff3`. Le dernier retour Codex annonce la même empreinte après le profil fast ; il faut la relier aux nouveaux reçus, pas réattribuer rétroactivement le paquet.
-- Preuves locales du profil : `.tmp-dist/w12/work/.mana-validation/2026-12-12T15-23-41.433Z-22448/report.json`, SHA-256 `d2ce204994a4710733a0629581f3bf58411ec26a52b8177bc6954db8e9b996bd`, toujours `failed`.
-- Manifeste `preuves-finales.json` : 526 fichiers, SHA-256 `fc9b94037205388fadc09da7281e68946899ce11ee8ef728bd3796d4104ce231` ; contrôle historique 526/526 et paquet 44/44.
-- Sondes locales : `.tmp-dist/w12/prereq-Rdcyeu/out` (`ac71db7ebbefb23da6f947d20fc3292cff992434f5f39d671bb436a5c743efbd`) et `.tmp-dist/w12/audit-u4PIi4/evidence.json` (`00af6b06679906867d1f8428bde6b9c13206f49a4f3af96ab5e8bf7dbe5328e4`). Aucune nouvelle inspection de nettoyage demandée.
+| Projet et graine | Distinctes | Identiques | Refus communs | Refus en plus | Divergences | Couverture de l’oracle |
+|---|---:|---:|---:|---:|---:|---:|
+| mana-11 | 150 | 69 | 81 | 0 | 0 | 100 % |
+| mana-42 | 149 | 58 | 92 | 0 | 0 | 100 % |
+| mana-99 | 150 | 65 | 85 | 0 | 0 | 100 % |
+| mana-5 | 149 | 64 | 86 | 0 | 0 | 100 % |
+| angular-11 | 148 | 59 | 91 | 0 | 0 | 100 % |
+| angular-7 | 147 | 60 | 90 | 0 | 0 | 100 % |
+| angular-99 | 149 | 78 | 72 | 0 | 0 | 100 % |
 
-**Publication documentaire :** absence de `.github/workflows` vérifiée dans l'arbre de `79cb937`. Le réglage Actions est déclaré désactivé dans les derniers contrôles locaux ; sa lecture directe n'est pas exposée par le connecteur de la session principale. La dérogation de publication précédemment accordée par Bilel en cas de lecture indisponible est utilisée, sans toucher aux réglages ni déclencher de workflow. Aucun accès d'exécution au poste Windows, aucune activation et aucune suppression ne résultent de cette mise à jour.
+<details>
+<summary>Les 62 refus de couverture à soumettre à Bilel, par fichier et ligne:colonne</summary>
+
+Sous `benchmarks/native/fixtures/impact-rules/`. Les refus ne sont pas acceptés pour la clôture par le seul fait que le contrat les reconnaît.
+
+| Fichier | Positions |
+|---|---|
+| `src/any-key-table.ts` | `8:39`, `9:61` |
+| `src/assertion-intersection.ts` | `11:21`, `12:53`, `14:56`, `17:32`, `18:51`, `23:22`, `24:50`, `27:38`, `30:24`, `31:51`, `33:62`, `36:24`, `37:52`, `39:74`, `42:22`, `43:51`, `44:51`, `46:72`, `49:24`, `50:55`, `52:66` |
+| `src/confined-literal.ts` | `2:22`, `6:29`, `6:56` |
+| `src/enum-computed.ts` | `2:26`, `2:68`, `3:54`, `5:37` |
+| `src/guard-family.ts` | `11:36`, `12:51` |
+| `src/guard-flow-catch.ts` | `2:24`, `2:41`, `11:107` |
+| `src/guard-flow.ts` | `1:37`, `2:37`, `11:87`, `12:90`, `13:80`, `14:83`, `15:99` |
+| `src/inline-union-family.ts` | `1:38`, `1:75`, `9:55`, `11:52` |
+| `src/namespace-flow-bad.ts` | `1:14` |
+| `src/namespace-flow-negative.ts` | `4:38` |
+| `src/nullish-record-flow.ts` | `8:31`, `10:105`, `10:126` |
+| `src/spread-context.ts` | `10:26`, `11:53` |
+| `src/tuple-number-index.ts` | `2:28`, `4:81` |
+| `src/tuple-open-shapes.ts` | `5:27`, `6:26`, `7:27`, `11:66`, `12:69`, `13:71`, `17:88` |
+
+</details>
+
+## Réserves et décisions encore ouvertes
+
+- **R6 et Graph** — Décision de Bilel sur les 62 limites. **Benchmark non lancé** pour A/B/C/D sur ce candidat. L’autorisation du pilote n’emporte pas celle d’une campagne comparative ou fournisseur.
+- **Recherche littérale** — Dans le contrat MCP du candidat, `native/src\lot A\café.rs:` donne deux lignes et `native/src/lot A/café.rs:` zéro. Sur le corpus de recette `ec3a023`, les [mesures antérieures](CORRECTIONS_WINDOWS_FINAL.md#mesures-locales-de-recette) retrouvent 481/481 lignes et 87/87 fichiers en cinq recherches guidées dans les deux ordres, après un inventaire initial sans ligne complète. Cela ne démontre pas une récupération autonome. Context Mode retrouvait 378 et 350 lignes.
+- **Latences historiques**, conservées avec leur provenance, sans nouvelle campagne. Surcoûts CLI médians de +247,32 ms pour status et +275,23 ms pour diff, au-dessus du repère indicatif de 100 ms. Démarrage MCP Mana de 208,1 et 213,2 ms, Context Mode de 520,1 et 484,5 ms. Aucune conclusion de coût fournisseur.
+- **Pilote réel** — Accord explicite de Bilel requis. Les deux appels et leur restauration en conditions réelles restent NON EXÉCUTÉS. Aucune modification réelle de client ou de magasin durant cette préparation. La première décision attendue est l’accord pour l’essai borné ci-dessous, en connaissance des limites. Cet accord n’accepte pas les refus Graph pour la clôture.
+
+Le registre local `../resume13-Io5qsX/preuves-79cb937.json` réunit 395 empreintes relatives au dépôt canonique. SHA-256 `713ac7d5f43d44d75d857bb989c2c5920e3d17fd4c6a6a0271839f7cfdb634db`. Les travaux concurrents, reçus d’échec et d’interruption sont conservés.
+
+## Pilote ManaGate après accord de Bilel
+
+**Préparé, non activé.** Les blocs PowerShell ont été analysés sans lancement de client. Le contrôle initial des 44 empreintes et une relecture Git sur magasin isolé ont été vérifiés. Les clients réels et leur reconnaissance n’ont pas été testés. Utiliser uniquement le worktree de recette `.tmp-dist\w12\work` du dépôt ManaGate, hors production. Le checkout canonique contient des travaux distincts. Aucune installation globale. Le [guide d’adoption](../adoption-claude-codex.md) prévoit `--adoption` pour activer le guide et le seul outil MCP `mana_lookup`. Tester Claude Code, le désactiver, vérifier la restauration, puis répéter avec Codex. Aucun hook à ajouter.
+
+### 1. Préparer et sauvegarder
+
+Après accord explicite pour le pilote, ouvrir un PowerShell dédié. Garder cette console pour tout l’essai. Réserver le worktree à cette seule opération. Si une autre session y travaille, si le projet est déjà activé, si la branche ou le contenu diffère, arrêter. Ne pas utiliser MyPilot, MyERP ni un dossier de fixture. La confiance du dossier, l’approbation du serveur et tout éventuel budget fournisseur relèvent de Bilel. Ne faire aucune requête facturable sans budget explicite.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$root = Join-Path $HOME 'Documents\Personal\ManaGate\.tmp-dist\w12\work'
+Set-Location -LiteralPath $root
+$sha = '79cb937d9c4367a82b5e46ff01a77da87d8c8cdc'
+$run = '2026-12-12T23-07-08.524Z-44700'
+$pkg = Join-Path $root ".mana-validation\$run\native-package"
+$mana = Join-Path $pkg 'mana.exe'
+$manifest = Join-Path $pkg 'MANIFEST.json'
+function Assert-ManaPilotTree {
+    $branch = git branch --show-current
+    if ($LASTEXITCODE -ne 0 -or $branch -ne 'codex/fix-qualif-windows-20261212') { throw 'Branche inattendue' }
+    $state = git status --porcelain
+    if ($LASTEXITCODE -ne 0 -or $state) { throw 'Worktree indisponible' }
+    git diff --quiet $sha HEAD -- . ':(exclude)docs/r2c/CONTROLES_PREALABLES_WINDOWS_f32786d.md'
+    if ($LASTEXITCODE -ne 0) { throw 'Source différente du candidat' }
+    if (Test-Path -LiteralPath '.tmp-dist\local-validation\active.lock') { throw 'Validation active' }
+}
+Assert-ManaPilotTree
+if ((Get-FileHash -LiteralPath $manifest).Hash -ne '1041ed1b49969cbbafb44e1d8e172fb163bc5727c4a4c408323f99b1861f3ff3') { throw 'Manifeste différent' }
+$entries = (Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json).files
+foreach ($item in $entries) {
+    $file = Join-Path $pkg $item.path
+    if ((Get-Item -LiteralPath $file).Length -ne $item.size -or
+        (Get-FileHash -LiteralPath $file).Hash -ne $item.sha256) { throw $item.path }
+}
+if ($entries.Count -ne 44 -or (Test-Path "$pkg\.mana-hybrid") -or (Test-Path "$pkg\dist")) { throw 'Paquet inattendu' }
+$backup = Join-Path $env:LOCALAPPDATA ('ManaGate-Pilot-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $backup | Out-Null
+$backup
+$files = 'CLAUDE.md','.mcp.json','AGENTS.md','AGENTS.override.md','.codex/config.toml','.codex/hooks.json','.claude/settings.local.json'
+function Get-ManaPilotState {
+    foreach ($rel in $files) {
+        $path = Join-Path $root $rel
+        $digest = 'ABSENT'
+        if (Test-Path -LiteralPath $path) {
+            $item = Get-Item -LiteralPath $path -Force
+            if ($item.PSIsContainer -or $item.LinkType) { throw "Cible à examiner $rel" }
+            $digest = (Get-FileHash -LiteralPath $path).Hash
+        }
+        "$digest  $rel"
+    }
+}
+foreach ($dir in '.claude','.codex') {
+    if ((Test-Path -LiteralPath $dir) -and (Get-Item -LiteralPath $dir -Force).LinkType) { throw $dir }
+}
+$before = @(Get-ManaPilotState)
+$before | Set-Content -LiteralPath "$backup\before.txt" -Encoding UTF8
+foreach ($rel in $files) {
+    if (Test-Path -LiteralPath $rel) {
+        $dest = Join-Path $backup $rel
+        [IO.Directory]::CreateDirectory((Split-Path -Parent $dest)) | Out-Null
+        [IO.File]::Copy((Join-Path $root $rel), $dest, $false)
+        if ((Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $rel).Hash) { throw $rel }
+    }
+}
+function Invoke-ManaPilotJson {
+    $reply = & $mana @args
+    if ($LASTEXITCODE -ne 0) { throw 'Commande Mana en échec' }
+    $reply -join [Environment]::NewLine | ConvertFrom-Json
+}
+function Assert-ManaPilotStopped {
+    $servers = Get-Process -Name mana -ErrorAction SilentlyContinue | Where-Object Path -eq $mana
+    if ($servers) { throw 'Binaire du pilote encore actif. Fermer normalement le client puis revérifier.' }
+}
+function Assert-ManaPilotRestored {
+    $delta = Compare-Object $before @(Get-ManaPilotState)
+    if ($delta) { $delta; throw 'Restauration incomplète' }
+    Assert-ManaPilotTree
+}
+Assert-ManaPilotStopped
+Assert-ManaPilotRestored
+$initial = Invoke-ManaPilotJson adoption report
+if ($initial.clients | Where-Object installed -ne 'inactive') { throw 'Activation préexistante à examiner' }
+$env:MANA_HOME = Join-Path $backup 'pilot-home'
+New-Item -ItemType Directory -Path $env:MANA_HOME | Out-Null
+$doctor = Invoke-ManaPilotJson doctor
+if ($doctor.runtime -ne 'rust') { throw 'Moteur inattendu' }
+$doctor.clients
+$env:MANA_SESSION_ID = 'pilotproof'
+$projectHead = git rev-parse --verify HEAD
+if ($LASTEXITCODE -ne 0) { throw 'HEAD indisponible' }
+& $mana run -- git rev-parse --verify HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Preuve Git absente' }
+$proof = Invoke-ManaPilotJson recall last --lines stdout 1 1
+if ($proof.stream -ne 'stdout' -or $proof.text.Trim() -ne $projectHead) { throw 'Preuve Git différente' }
+$proof | ConvertTo-Json | Set-Content -LiteralPath "$backup\proof.json" -Encoding UTF8
+```
+
+Conserver le chemin affiché de `$backup` en privé. Les fichiers peuvent contenir des secrets. Pour la syntaxe vérifiée, voir `native/src/integration/activation.rs` et `native/src/integration.rs`. Le profil écrit `CLAUDE.md` et `.mcp.json` pour Claude, le guide Codex et `.codex/config.toml` pour Codex. Le guide est `AGENTS.override.md` s’il existe et contient du texte, sinon `AGENTS.md`. Les deux fichiers de hooks sont des témoins. Lancer les clients depuis cette console pour leur transmettre `MANA_HOME`. Contrôler que le serveur hérite bien de cette variable. Une règle de filtrage du client peut l’empêcher. Si la réception dans ce magasin n’est pas observée, interrompre l’essai sans modifier la configuration globale.
+
+### 2. Essai réel séquentiel
+
+Définir ces fonctions dans la même console. Une nouvelle entrée MCP demandée et réussie doit faire progresser `guideConfirmed`. La fonction `record_adoption` attend précisément `springboot-tdd check-xxxxxxxx` avec les huit chiffres hexadécimaux du guide concerné. Ni le libellé « Guide check » ni son point final n’entrent dans la requête. Une liste d’outils ou un succès ancien ne suffit pas.
+
+```powershell
+function Start-ManaPilot([ValidateSet('claude','codex')][string]$Client) {
+    Assert-ManaPilotRestored
+    $initial = Invoke-ManaPilotJson adoption report
+    if ($initial.clients | Where-Object installed -ne 'inactive') { throw 'Profil déjà actif' }
+    if (Test-Path -LiteralPath "$backup\$Client-before.json") { throw 'Conserver les témoins du précédent essai' }
+    $initial | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath "$backup\$Client-before.json" -Encoding UTF8
+    $state = Invoke-ManaPilotJson activate $Client --adoption
+    if ($state.state -ne 'active') { throw 'Activation non confirmée' }
+    $now = (Invoke-ManaPilotJson adoption report).clients | Where-Object client -eq $Client
+    if ($now.installed -ne 'active' -or !$now.adoptionEnabled) { throw 'Profil incorrect' }
+    git status --short
+}
+function Test-ManaPilot([ValidateSet('claude','codex')][string]$Client) {
+    $base = Get-Content -LiteralPath "$backup\$Client-before.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+    $old = $base.clients | Where-Object client -eq $Client
+    $health = Invoke-ManaPilotJson doctor
+    if ($health.clients.$Client -ne 'active') { throw 'Client non installé dans ce projet' }
+    $report = Invoke-ManaPilotJson adoption report --verify
+    $report | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath "$backup\$Client-after.json" -Encoding UTF8
+    $now = $report.clients | Where-Object client -eq $Client
+    $now | Select-Object client,installed,recognition,successfulMcpUse,calls,successful,requested,guideConfirmed
+    $call = $now.recent | Where-Object { $_.id -gt $old.calls -and $_.kind -eq 'skill' -and $_.success -and $_.origin -eq 'requested' }
+    if ($now.installed -ne 'active' -or !$now.adoptionEnabled -or $now.recognition -ne 'recognized' -or
+        $now.successfulMcpUse -ne 'observed' -or !$call -or $now.successful -le $old.successful -or
+        $now.guideConfirmed -le $old.guideConfirmed) { throw 'Appel non prouvé. Passer à la désactivation.' }
+}
+function Stop-ManaPilot([ValidateSet('claude','codex')][string]$Client) {
+    if ($env:MANA_HOME -ne (Join-Path $backup 'pilot-home') -or
+        !(Test-Path -LiteralPath "$backup\$Client-before.json") -or
+        (Get-Location).Path -ne $root) { throw 'Vérifier le contexte du pilote' }
+    $state = Invoke-ManaPilotJson deactivate $Client
+    if ($state.state -ne 'inactive') { throw 'Désactivation non confirmée' }
+    if ((Invoke-ManaPilotJson adoption report).clients | Where-Object installed -ne 'inactive') { throw 'Profil encore actif' }
+    Assert-ManaPilotRestored
+    Assert-ManaPilotStopped
+    'Profils inactifs, serveur arrêté et fichiers restaurés'
+}
+```
+
+**Claude Code en premier.** Après accord, exécuter les deux commandes séparément. Vérifier les changements annoncés avant d’ouvrir le client.
+
+```powershell
+Start-ManaPilot claude
+claude
+```
+
+Dans le client, examiner la demande de confiance et le serveur de projet `mana` dans `/mcp`. Vérifier que la commande pointe vers le binaire du paquet retenu. Après approbation et seulement si l’appel réel est autorisé, donner cette instruction une seule fois à chaque client dans sa propre session.
+
+> Lis dans ton guide de projet le marqueur « Guide check » de ton client. Appelle exactement une fois l’outil MCP mana_lookup du serveur mana, avec kind égal à skill et query composé de springboot-tdd, d’une seule espace et du marqueur check-xxxxxxxx exact, sans point final. Donne le résultat renvoyé. N’utilise ni commande shell ni outil de substitution. Ne modifie rien.
+
+Quitter normalement Claude, puis exécuter la vérification. Exécuter l’arrêt même si le contrôle échoue, avant tout autre essai.
+
+```powershell
+Test-ManaPilot claude
+Stop-ManaPilot claude
+```
+
+**Codex ensuite**, uniquement si l’appel Claude est prouvé et le contrôle de restauration réussi. Répéter la vérification de confiance, `/mcp` et la même instruction avec le marqueur Codex. Quitter Codex avant les deux dernières commandes.
+
+```powershell
+Start-ManaPilot codex
+codex
+Test-ManaPilot codex
+Stop-ManaPilot codex
+```
+
+### 3. Arrêt ou reprise après incident
+
+Si le client refuse ou si une étape échoue, le fermer et lancer uniquement `Stop-ManaPilot claude` ou `Stop-ManaPilot codex` selon le client en cours, dans la console du pilote avec le même `MANA_HOME`. La désactivation gérée restitue les originaux et retire ses seuls fichiers créés si leur contenu est intact. En cas de conflit, conserver le journal et les sauvegardes. Ne forcer aucune restauration. Vérifier manuellement la différence avant de poursuivre.
+
+Si la console est perdue, reprendre les définitions de chemins et de fonctions sans refaire la sauvegarde ni activer. Renseigner `$backup` avec le chemin conservé (`$backup = Read-Host 'Chemin complet de la sauvegarde'`), puis exécuter les lignes suivantes avant l’arrêt du client concerné.
+
+```powershell
+$env:MANA_HOME = Join-Path $backup 'pilot-home'
+$before = @(Get-Content -LiteralPath "$backup\before.txt" -Encoding UTF8)
+(Invoke-ManaPilotJson adoption report).clients | Select-Object client,installed
+```
+
+Après restauration, fermer la console dédiée. Le pilote utilise le dossier natif directement. Aucun `mana self rollback` n’est nécessaire sans installation antérieure. Le paquet, les preuves et la sauvegarde restent en place. Ne pas arrêter un processus de force. Ne commiter aucune configuration du pilote.
