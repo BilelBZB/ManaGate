@@ -45,6 +45,12 @@ for(const [cmd,raw] of [["git status",git],["rg -n sample .",rg],["rg -n sample 
   results.push({raw:digest(raw),chars:raw.length,delivered:t?.length??raw.length,changed:!!t});
 }
 assert.ok(results[0].changed&&results[1].changed);
+env.MANA_SESSION_ID="nostatus";
+const missing=event("git status",git);
+delete missing.tool_response.exitCode;
+const unknown=send(missing).hookSpecificOutput.updatedToolOutput;
+assert.equal(unknown.exitCode,undefined);
+assert.match(unknown.stdout,/exit unknown, result=/);
 const denied={...event("git status",git),tool_response:{exit_code:1,output:git}};
 assert.deepEqual(send(denied,"codex"),{});
 const success={...denied,tool_response:{exit_code:0,output:git}};

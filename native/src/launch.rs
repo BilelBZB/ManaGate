@@ -181,6 +181,48 @@ fn codex_text(response: &Value) -> Option<(&str, String)> {
     Some((body, format!("{meta}\nOutput:\n")))
 }
 
+// Claude's successful Bash event can omit exitCode. Never synthesize a process
+// status. Only use text formatters on the bytes actually retained by the store.
+fn without_status(capture: &observe_cli::Capture, raw: &str, id: &str) -> Option<String> {
+    use mana_core::dev_tools;
+    let name = exec_route::executable_name(&capture.executable);
+    let argv = &capture.args;
+    let sub = argv.first().map(String::as_str);
+    let summary = match (name.as_str(), sub) {
+        ("git", Some("status")) => dev_tools::compact_git_status(raw)?,
+        ("git", Some("diff")) => dev_tools::compact_diff(raw)?,
+        ("rg", _) if argv.iter().any(|a| a == "--files") => dev_tools::group_paths(raw)?,
+        ("rg", _) => dev_tools::group_matches(raw)?,
+        ("mvn" | "mvnd" | "mvnw", _) => {
+            // Omit Maven progress chatter only. Retain every non-INFO line,
+            // build outcome, suite name, count, duration and diagnostic.
+            if !raw.lines().any(|l| l == "[INFO] BUILD SUCCESS") {
+                return None;
+            }
+            raw.lines()
+                .filter(|l| {
+                    !l.starts_with("[INFO]")
+                        || mana_core::signals::is_critical_line(l)
+                        || [
+                            "Building ",
+                            "BUILD ",
+                            "Running ",
+                            "Tests run:",
+                            "Total time:",
+                            "Compiling ",
+                            "Reactor Summary",
+                        ]
+                        .iter()
+                        .any(|s| l.contains(s))
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+        _ => return None,
+    };
+    Some(format!("[Mana Gate excerpt, exit unknown, result={id}]\n{summary}\n[more: mana recall {id} --lines stdout 1 80]"))
+}
+
 fn response(client: &str, event: &Value) -> Option<Value> {
     if event.get("hook_event_name")? != "PostToolUse" || event.get("tool_name")? != "Bash" {
         return None;
@@ -280,14 +322,27 @@ fn response(client: &str, event: &Value) -> Option<Value> {
     let JsValue::String(id) = observation.get("resultId")? else {
         return None;
     };
+    let paths = mana_core::execute::result_paths(home.to_str()?, &session, id);
+    let alternative = if capture.exit_code.is_none() {
+        std::fs::read_to_string(&paths.stdout)
+            .ok()
+            .and_then(|raw| without_status(&capture, &raw, id))
+    } else {
+        None
+    };
+    let text = alternative.as_ref().unwrap_or(text);
     let value = format!("{prefix}{text}");
-    if !text.contains(id)
+    let skip = !text.contains(id)
         || tokens(&value) >= tokens(body)
         || body
             .lines()
             .filter(|l| mana_core::signals::is_critical_line(l))
-            .any(|l| !text.contains(l))
-    {
+            .any(|l| !text.contains(l));
+    let proof = json!({"version":1,"client":client,"id":id,"originalTokens":tokens(body),"deliveredTokens":if skip{tokens(body)}else{tokens(&value)},"replace":!skip,"unknownExit":capture.exit_code.is_none()});
+    // A hook receipt is a proposal. Only the client's trace establishes delivery.
+    let receipt = Path::new(&paths.directory).join("launch.json");
+    std::fs::write(receipt, proof.to_string()).ok()?;
+    if skip {
         let _ = mana_core::session_state::Ledger::new(&home, &session)
             .mark_not_presented(id, runtime::now_ms());
         return None;
