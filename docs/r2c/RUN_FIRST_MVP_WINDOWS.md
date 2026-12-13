@@ -2,6 +2,21 @@
 
 **Décision 3 — MVP incomplet. Ne pas livrer pour un usage quotidien.** Claude Code a effectivement reçu des sorties réduites automatiquement après exécution. Les trois corrections ON passent les mêmes contrôles que les trois OFF. Le gain net local cumulé est de **11,90 %**, sous le seuil de **15 %**. Le total médian observé côté modèle baisse de **1,26 %**. La durée médiane augmente de **1,496 s**. Codex a chargé le hook mais le maintient sans confiance. Aucune mesure économique Codex n’est disponible. Aucun des clients ne passe par une réécriture automatique vers `mana run`.
 
+## Comparaison des deux économies
+
+| Client | Gain net local cumulé sur les sorties shell | Total médian du modèle OFF → ON | Variation médiane | Variation des cumuls |
+|---|---:|---:|---:|---:|
+| Claude Code | **11,90 %** (1 158 / 9 728) | 52 066 → 51 409 | **−1,26 %** | −1,07 % |
+| Codex | Inconnu | Non mesuré | Inconnue | Inconnue |
+
+Le gain local compare les sorties brutes et livrées des mêmes commandes ON. La variation du modèle compare le total des entrées et sorties de sessions indépendantes OFF et ON. Les six mesures Claude existantes sont conservées sans nouvelle exécution.
+
+### Reprise Codex sur le paquet final
+
+La sonde antérieure nommée `verifyDX2` pointait encore sur le premier paquet. Son constat ne constituait pas une preuve sur le candidat final. Le nouveau contrôle vérifie directement l’empreinte du binaire `package2`, celle du client et le chemin reçu par `hooks/list`. Dans le profil initialement vide, le client retourne un seul hook de session `PostToolUse`, activé, non approuvé, sans avertissement ni erreur. Le profil requiert une connexion ChatGPT distincte. Aucun fichier d’authentification transféré.
+
+Le contrôle local du format `continue=false` / `stopReason` transforme une sortie Git de 3 087 caractères en un extrait de 356 caractères. La preuve attendue dans le client exige que le résultat visible contienne l’identifiant émis et exclue le détail brut omis. Une seconde commande doit encore réussir dans le même tour et restituer un témoin indépendant. Le contrôle synthétique seul ne valide aucun de ces points. Aucun essai Codex n’est engagé tant que ces vérifications manquent.
+
 ## Résultats de développement
 
 Les volumes et nombres de commandes sont cumulés par condition. Les valeurs entre crochets donnent le minimum et le maximum. Un tiret signifie non mesuré.
