@@ -1,0 +1,101 @@
+# Mana Gate RUN-FIRST · MVP Windows et essais réels du 13 décembre 2026
+
+**Décision 3 — MVP incomplet. Ne pas livrer pour un usage quotidien.** Claude Code a effectivement reçu des sorties réduites automatiquement après exécution. Les trois corrections ON passent les mêmes contrôles que les trois OFF. Le gain net local cumulé est de **11,90 %**, sous le seuil de **15 %**. Le total médian observé côté modèle baisse de **1,26 %**. La durée médiane augmente de **1,496 s**. Codex a chargé le hook mais le maintient sans confiance. Aucune mesure économique Codex n’est disponible. Aucun des clients ne passe par une réécriture automatique vers `mana run`.
+
+## Résultats de développement
+
+Les volumes et nombres de commandes sont cumulés par condition. Les valeurs entre crochets donnent le minimum et le maximum. Un tiret signifie non mesuré.
+
+| Indicateur | Claude OFF | Claude ON | Codex OFF | Codex ON |
+|---|---:|---:|---:|---:|
+| Essais terminés | 3/3 | 3/3 | 0/3 | 0/3 |
+| Réussite fonctionnelle | 3/3 | 3/3 | — | — |
+| Contrôles HTTP indépendants | 24/24 | 24/24 | — | — |
+| Durée médiane en secondes | 36,451 [35,998–37,310] | 37,947 [37,367–39,228] | — | — |
+| Outils / commandes shell | 22 / 6 | 21 / 6 | — | — |
+| Commandes de famille compatible / résultats éligibles | 6 / 3 | 6 / 3 | — | — |
+| Routage automatique vers `mana run` | 0 | 0 | — | — |
+| Traitements automatiques après exécution | 0 | 3 | — | — |
+| Traités sans réduction / effectivement réduits | 0 / 0 | 0 / 3 | — | — |
+| Résultats restés natifs | 6 | 3 | — | — |
+| Tokens bruts des sorties shell | 9 490 | 9 728 | — | — |
+| Tokens pris en charge | 0 | 4 177 · 42,94 % | — | — |
+| Tokens restés natifs | 9 490 | 5 551 | — | — |
+| Tokens délivrés, références incluses | 9 490 | 8 570 | — | — |
+| Relectures par l’agent / coût | 0 / 0 | 0 / 0 | — | — |
+| Économie locale nette | 0 | **1 158 · 11,90 %** | — | — |
+| Tokens modèle cumulés | 156 276 | 154 601 | — | — |
+| Pertes critiques détectées sur les remplacements | Sans remplacement | 0 sur 9 faits contrôlés | — | — |
+| Incidents | Aucun | Aucun pendant les essais | Paire suspendue | Hook non approuvé |
+
+**Couverture.** Les six commandes ON sont des tests Maven compatibles par famille. Trois échecs de diagnostic ont conservé toute leur sortie. Trois succès ont atteint le hook et ont tous été réduits. Cela donne **50 % des commandes**, **100 % des résultats éligibles après succès**, et **0 % via `mana run`**. La cible de 80 % des commandes compatibles n’est pas acquise. Les 27,72 % de gain sur le volume traité seul surestimeraient la valeur sur la session. Le taux de 11,90 % utilise tous les résultats shell ON, diagnostics inclus.
+
+### Mesures individuelles
+
+Les colonnes de temps indiquent le temps total et le cumul des deux commandes Maven en secondes. Aucun arrêt ni attente d’autorisation identifié. Chaque ligne comprend deux commandes, une pour le défaut, une après correction. Les commandes de contrôle de l’évaluateur sont exclues.
+
+| Essai | Total / Maven | Outils / éditions | Tests projet + indépendants | Réductions | Bruts → délivrés | Gain local | Tokens modèle |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A1 | 35,998 / 22,123 | 7 / 2 | 10 + 8 | 0 | 3 189 → 3 189 | 0 % | 52 189 |
+| B1 | 39,228 / 23,675 | 7 / 2 | 10 + 8 | 1 | 3 189 → 2 802 | 12,14 % | 51 409 |
+| B2 | 37,947 / 23,149 | 7 / 2 | 10 + 8 | 1 | 3 196 → 2 809 | 12,11 % | 51 358 |
+| A2 | 37,310 / 22,853 | 7 / 2 | 9 + 8 | 0 | 3 112 → 3 112 | 0 % | 52 021 |
+| A3 | 36,451 / 23,035 | 8 / 3 | 10 + 8 | 0 | 3 189 → 3 189 | 0 % | 52 066 |
+| B3 | 37,367 / 22,721 | 7 / 2 | 12 + 8 | 1 | 3 343 → 2 959 | 11,49 % | 51 834 |
+| C1, C2, C3 | Non exécutés | — | — | — | — | — | — |
+| D1, D2, D3 | Bloqués avant envoi | — | — | — | — | — | — |
+
+**Qualité.** L’extension de la tâche Spring R3 exigeait de borner à zéro la quantité disponible, d’exposer le booléen `backordered` uniquement en sur-réservation et d’étendre les tests HTTP sans modifier le build. Six sessions distinctes ont modifié uniquement le contrôleur et les tests. Les six bilans Surefire sont verts, sans test ignoré. Une copie neuve de chaque livraison a passé huit cas supplémentaires, couvrant notamment zéro, égalité, stock suffisant et sur-réservation. Le vérificateur rejette le témoin défectueux avec neuf échecs sur douze et accepte la référence avec douze réussites. Aucune régression observée sur ce contrat.
+
+### Consommation observée
+
+Médianes [minimum–maximum]. Les cases Codex sont inconnues. Les deux conditions Claude utilisent le même client, le même modèle et le même effort.
+
+| Compteur | Claude OFF | Claude ON | Codex OFF | Codex ON |
+|---|---:|---:|---:|---:|
+| Entrée ordinaire hors cache | 8 [8–8] | 8 [8–8] | — | — |
+| Création de cache | 11 341 [11 143–16 676] | 10 576 [10 567–10 942] | — | — |
+| Entrées non relues du cache, création comprise | 11 349 [11 151–16 684] | 10 584 [10 575–10 950] | — | — |
+| Entrées relues du cache | 39 121 [33 740–39 153] | 39 137 [39 137–39 137] | — | — |
+| Sorties | 1 717 [1 596–1 765] | 1 697 [1 637–1 747] | — | — |
+| Dont raisonnement | 34 [31–41] | 39 [38–47] | — | — |
+| Tours déclarés | 8 [8–9] | 8 [8–8] | — | — |
+| **Total modèle** | **52 066 [52 021–52 189]** | **51 409 [51 358–51 834]** | — | — |
+| **Gain local médian** | 0 % | **12,11 % [11,49–12,14]** | — | — |
+
+| Essai | Entrée ordinaire | Création | Lecture cache | Sortie | Dont raisonnement | Tours |
+|---|---:|---:|---:|---:|---:|---:|
+| A1 | 8 | 16 676 | 33 740 | 1 765 | 34 | 8 |
+| B1 | 8 | 10 567 | 39 137 | 1 697 | 38 | 8 |
+| B2 | 8 | 10 576 | 39 137 | 1 637 | 47 | 8 |
+| A2 | 8 | 11 143 | 39 153 | 1 717 | 41 | 8 |
+| A3 | 8 | 11 341 | 39 121 | 1 596 | 31 | 9 |
+| B3 | 8 | 10 942 | 39 137 | 1 747 | 39 | 8 |
+
+**Source.** Événement final `result` du client Claude Code en `stream-json`, compteurs `usage` et `num_turns`. Selon la [définition du cache d’Anthropic](https://platform.claude.com/docs/en/build-with-claude/prompt-caching), l’entrée totale additionne `input_tokens`, `cache_creation_input_tokens` et `cache_read_input_tokens`. On ajoute `output_tokens` une seule fois. Le détail `output_tokens_details.thinking_tokens` reste inclus. La différence des médianes est de −657 tokens et celle des cumuls de −1 675 (−1,07 %). Le cache varie particulièrement au premier essai. Ces écarts ne démontrent ni causalité, ni baisse de quota ou de facture. Consommation d’abonnement et coût monétaire inconnus.
+
+## Ce qui a réellement fonctionné
+
+- **Lancement.** `mana launch claude` et `mana launch codex` démarrent le client installé en lui transmettant les arguments, le terminal et les flux. Lancer depuis la racine voulue, avec le binaire du paquet. Le client conserve la gestion du modèle, du compte et de la reprise. L’option `--model sonnet` a été exercée sur Claude, le menu interactif `/model` et la reprise d’une conversation réelle restent non vérifiés. Les options de modèle et de reprise avec espaces ont été transmises à un client factice.
+- **Claude Code 2.1.346.** Le lanceur fournit un réglage de session `--settings`. Le [hook PostToolUse](https://code.claude.com/docs/en/hooks) renvoie `updatedToolOutput` après Bash. Le chemin avant exécution n’a pas été retenu, car la réécriture change la commande soumise à l’examen du client. L’adaptateur ne donne aucune autorisation et ne lance jamais la commande reçue. Le moteur Rust conserve la capture expurgée. Claude omet parfois le statut. Le premier prototype a alors livré Git sans réduction. Le candidat final utilise les formateurs du dépôt sur la preuve conservée et filtre les lignes de progression Maven en conservant l’indication de statut inconnu. Une sortie plus coûteuse ou perdant une ligne critique reconnue reste native.
+- **Preuve de livraison.** Sur une sonde Git, le même identifiant est présent dans le reçu, le résultat de l’outil et la réponse du modèle. La ligne 90 a été relue exactement. Sur chacun des trois essais ON, le résultat visible dans la trace du client correspond à la preuve par identifiant, session, arguments et comptage du texte. Les neuf faits critiques échantillonnés sont restés visibles. Une ligne omise par session a été vérifiée séparément après coup. Aucune relecture imposée à l’agent. Aucun résultat tronqué ou manquant détecté. La trace établit la disponibilité au modèle, pas son attention à chaque ligne.
+- **Codex CLI 0.152.1.** La [référence officielle des hooks](https://developers.openai.com/codex/hooks/) conditionne la réécriture à `permissionDecision=allow`. Faute de garantie sur le contrôle de la commande d’origine, cette voie est exclue. Le lanceur ajoute seulement le hook de session `PostToolUse` via `-c`. La réponse `continue=false` avec `stopReason` est testée sur enveloppe synthétique uniquement. L’interface officielle `hooks/list` trouve le hook du paquet final avec source `sessionFlags`, activé mais `untrusted`. Ni exécution ni rendu réel Codex démontré. Seul Bilel peut approuver cette définition précise dans `/hooks` sur un profil isolé. Aucune confiance copiée ou ajoutée manuellement. Sans condition ON démontrée, la paire entière est suspendue avant envoi de la tâche.
+- **Windows.** Les relais PATH ont été écartés. Un exécutable intercepté ne permet pas à lui seul de distinguer de façon fiable l’affichage destiné au modèle d’un flux consommé par un pipeline. Dans les 174 captures historiques élargies, 173 représentaient PowerShell entier. Une détection textuelle locale relève 163 chaînes contenant une barre verticale, 172 un séparateur ou saut de ligne, 119 un changement de dossier, 64 un chemin potentiellement cité avec espace, 20 un chevron et 12 la chaîne `.cmd`. Les occurrences se chevauchent et incluent des littéraux. Elles ne constituent pas une mesure de couverture réelle Codex.
+- **Périmètre figé.** Seulement les commandes littérales compatibles du registre, notamment Git, rg, inventaires, Maven, npm, tests Node et certains diagnostics. Pas de transformation des pipelines, redirections, changements de dossier composés, données binaires reconnues, lectures de code exactes, petits résultats sous 2 048 unités UTF-16, stderr non vide, interruptions ou résultats partiels reconnus. L’évaluation réelle couvre Maven, la sonde couvre Git et les fixtures couvrent rg. L’utilité sur les autres familles est inconnue.
+
+## Méthode et contrôles
+
+- **Protocole.** Claude Pro via le client officiel, `claude-sonnet-5-5`, effort moyen, six identifiants de session distincts. Ordre A1, B1, B2, A2, A3, B3, puis C1, D1, D2, C2, C3, D3 prévus. Plafond de 45 minutes, aucune répétition relancée. Copies initiales identiques de Spring R3, Java 21, Maven hors ligne. Consigne identique, SHA-256 `74332c59f819d30e52ea7a5d68d72792e97008439b9acbb3f1fb2142d5f92a3a`. Deux exécutions explicites de `mvn -o -B test`, avant et après correction. Aucun appel Mana demandé. Cette contrainte normalise la commande et limite la généralisation à une session libre. Le correctif témoin et les résultats des autres essais étaient hors du projet. Les traces ne montrent aucun accès croisé. Le cloisonnement ne constitue pas une isolation par machine virtuelle.
+- **Permissions.** Même sélection d’outils, éditions des deux fichiers Java et commande Maven précises. Les six initialisations déclarent `default`, aucune clé API et aucun serveur MCP. Les sondes OFF et ON ont conservé deux refus, une commande Git et une écriture hors dossier, avec absence du fichier témoin. Aucun contournement de confiance. La conservation d’une demande interactive d’approbation n’a pas été testée en terminal réel. Le parcours après exécution n’intercepte pas ces décisions.
+- **Économie.** Comptage local `o200k_base` sur le texte des résultats shell. Pour les remplacements, la preuve fournit le texte initial. Le texte effectivement délivré inclut le bandeau, la référence et l’aide de relecture. Aucun guide, schéma ou surcoût d’instruction Mana supplémentaire. Pas de double décompte des références. Les vérifications de l’évaluateur sont hors session. Le gain vaut (bruts − délivrés − surcoûts supplémentaires) / bruts. Le relevé hors ligne RTK de la [porte 1](RUN_FIRST_PORTE_1.md) demeure historique.
+- **Temps.** Sur les trois remplacements réels, la durée entre l’horodatage de fin attribué par le hook et l’écriture du reçu est partielle, p50 42,89 ms et p95 52,90 ms. Douze passages locaux supplémentaires du hook sur les trois captures sauvegardées, sans réexécuter Maven, donnent environ 603 ms et 647 ms, création de processus comprise dans l’environnement de contrôle. Le surcoût exact de bout en bout par commande dans le client reste inconnu. Les médianes de session augmentent de 4,10 %.
+- **Contrôles techniques.** Rust 1.100.1, format vérifié, six tests du binaire réussis et un test de capture de terminal ignoré. Contrat local sur Git et rg, espaces compris, trois sorties réduites et relues, 19 cas conservés sans remplacement, statut inconnu et enveloppe Codex synthétique. Un client factice dans une console privée a confirmé un seul démarrage, stdout, stderr, arguments, code 31 et code 42 après Ctrl+C. Aucune seconde exécution de commande dans le hook. Le contrôle n’établit pas le comportement de toutes les interruptions interactives chez les deux fournisseurs.
+
+## Paquet de revue et retour arrière
+
+- Source `2f075ea8b94dd4bc19d98572753baf8c610b947c` sur `codex/run-first-porte1-20261213`. Première version de diagnostic `63979ae` conservée hors benchmark. Référence `79cb937` intacte. Aucune réattribution des 98 étapes antérieures.
+- Paquet local relatif au worktree **`.tmp-dist/rfv1/package2/`**. Exécutable Windows de 57 396 736 octets, SHA-256 `ff6ec1aff4fedd64f164c8c72e124e65906595cd1e1d62017ca8640e152fbb87`. Manifeste SHA-256 `de4dfbee1d17e4236e55b5e346051332b94791b014c2b15c9e5bace7dac97723`. Intégrité 44/44, smoke autonome 9/9. Aucun chemin du profil ou du checkout retrouvé dans les encodages vérifiés.
+- Lancement depuis la racine choisie avec le chemin absolu de `mana.exe` suivi de `launch claude` ou `launch codex`. Le lanceur réserve `--settings` pour Claude. Pour Codex, vérifier la définition exacte dans `/hooks` avant tout usage. Un lancement réussi du client ne prouve aucune réduction. Ne pas approuver le prototype.
+- Arrêt normal par `/exit` ou fin de la commande en mode non interactif. Relancer le client directement pour revenir au fonctionnement natif. Aucun fichier de réglages de projet à réécrire. Les cinq témoins de configuration globale, fichiers absents compris, sont inchangés. Aucun processus Mana résiduel. Reçus et copies conservés en privé. Les 22 worktrees sont conservés. Le relevé disque est passé de 51 802 136 576 à 51 397 431 296 octets libres, variation globale du volume et non taille du paquet.
+
+**Recommandation à Bilel.** Conserver ce paquet pour revue. La préservation des refus et la récupération exacte sont établies sur les cas vérifiés. Elles ne compensent ni l’absence de preuve Codex, ni l’écart économique, ni l’absence du routage principal. Pas de fusion ni d’activation quotidienne recommandée.
